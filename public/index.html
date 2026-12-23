@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skill Grill — Build with AI. Five days to ship.</title>
+  <meta name="description" content="A browser card strategy game about AI-assisted software engineering. Ship two-click checkout by Friday before Bot's Context Stack overflows into the Dumb Zone.">
+  <link rel="canonical" href="https://legard.github.io/skill-grill/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Skill Grill — Build with AI. Five days to ship.">
+  <meta property="og:description" content="Ship two-click checkout by Friday. Manage your AI agent's Context Stack, write decisions to Repo Files, and play Ship Week, Free Run, Daily Grill, and the 25-card Skill Codex.">
+  <meta property="og:url" content="https://legard.github.io/skill-grill/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skill Grill — Build with AI. Five days to ship.">
+  <meta name="twitter:description" content="A browser card strategy game about building software with AI. Five days to ship.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./play/style-pack/tokens.css">
+  <style>
+    :root {
+      --ink: #241f3a;
+      --wine: #922548;
+      --gold: #ffe174;
+      --paper: #fffaf0;
+      --mono: var(--ga-mono-font, "JetBrains Mono", monospace);
+      --display: var(--ga-font, "Oswald", "PingFang SC", "Microsoft YaHei", sans-serif);
+      color: var(--ink);
+      font-family: var(--ga-ui-font, "Onest", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+      background: #fff1cd;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(#a0713926 0.85px, transparent 1px) center / 6px 6px;
+      min-height: 100vh;
+      min-height: 100svh;
+      padding: 0 max(4vw, 16px) 24px;
+      display: flex;
+      flex-direction: column;
+    }
+    h1, h2, p { margin: 0; }
+    .wrap {
+      max-width: 1140px;
+      width: 100%;
+      margin: auto;
+    }
+    header, footer, .branding, .lang-switch, .btn, .genre {
+      display: flex;
+      align-items: center;
+    }
+    header, footer {
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      padding: clamp(18px, 4vh, 40px) 0 clamp(14px, 2.8vh, 28px);
+    }
+    .branding {
+      gap: 12px;
+    }
+    .controller {
+      width: 48px;
+      transform: rotate(-8deg);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font: 700 24px/1.1 var(--display);
+      letter-spacing: -0.02em;
+      text-transform: uppercase;
+    }
+    .lang-switch {
+      flex-shrink: 0;
+      border: 2px solid var(--ink);
+      background: var(--paper);
+      overflow: hidden;
+      border-radius: 7px;
+      box-shadow: 2px 3px 0 var(--ink);
+    }
+    .lang-btn {
+      color: inherit;
+      appearance: none;
+      font: 700 14px var(--mono);
+      min-width: 48px;
+      min-height: 42px;
+      padding: 0 11px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .lang-btn + .lang-btn {
+      border-left: 1.5px solid rgba(36, 31, 58, 0.2);
+    }
+    .lang-btn:hover { background: var(--gold); }
+    .lang-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: #ffffff;
+    }
+    :focus-visible {
+      outline: 3px solid #006856;
+      outline-offset: 4px;
+    }
+    .lang-btn:focus-visible {
+      outline-offset: -4px;
+      outline-color: currentColor;
+    }
+    .card {
+      display: grid;
+      position: relative;
+      grid-template-columns: 53% 47%;
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 12px;
+      box-shadow: 6px 6px 0 var(--ink);
+      isolation: isolate;
+      overflow: hidden;
+      container-type: inline-size;
+    }
+    .art {
+      --cut: 13%;
+      position: absolute;
+      inset: 0 0 0 46%;
+      z-index: -1;
+      clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+      background: var(--ink);
+    }
+    .scene {
+      position: absolute;
+      inset: 0 0 0 3px;
+      overflow: hidden;
+      clip-path: inherit;
+      background: #f1b440;
+    }
+    .bot {
+      width: 100%;
+      position: absolute;
+      inset: 0;
+      object-fit: cover;
+      object-position: 50% 100%;
+      top: -8%;
+      height: 108%;
+    }
+    .fan {
+      position: absolute;
+      bottom: 4.8%;
+      left: 9%;
+      width: 87%;
+      aspect-ratio: 2.25;
+    }
+    .skill {
+      position: absolute;
+      left: 33%;
+      bottom: 0%;
+      width: 34%;
+      background: #fff8dc;
+      border: max(2px, 0.3cqw) solid var(--ink);
+      border-radius: 6%;
+      text-align: center;
+      padding: 0.35cqw;
+      font: 700 1.78cqw/1.8 var(--display);
+      box-shadow: 0.38cqw 0.4cqw 0 var(--ink);
+      transform: rotate(-3deg);
+    }
+    .skill img {
+      display: block;
+      width: 100%;
+      border: 2px solid var(--ink);
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+    .skill:first-child {
+      left: 2%;
+      bottom: 1%;
+      transform: rotate(-13deg);
+      text-indent: -0.92em;
+      font-size: 1.65cqw;
+      line-height: 1.95;
+    }
+    .skill:nth-child(2) {
+      left: 63%;
+      bottom: 1%;
+      transform: rotate(13deg);
+    }
+    .copy {
+      padding: 4.5cqw 0 4.1cqw 4.2cqw;
+      align-self: center;
+    }
+    .genre {
+      color: #19574c;
+      font: 700 clamp(13px, 1.32cqw, 16px)/1.3 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      gap: 0.65em;
+    }
+    .genre::before {
+      content: "";
+      width: 1.65em;
+      height: 0.95em;
+      background: repeating-linear-gradient(110deg, currentColor 0 0.29em, transparent 0.29em 0.53em);
+    }
+    h1.hero-title {
+      font: 700 7.8cqw/1.1 var(--display);
+      letter-spacing: -0.038em;
+      text-transform: uppercase;
+      margin: 1.05cqw 0 2.2cqw -0.05em;
+      transform: skew(-6deg) rotate(-2deg);
+      transform-origin: 0 50%;
+      text-shadow: 0.035em 0.045em 0 var(--gold);
+    }
+    h1.hero-title span {
+      color: var(--wine);
+    }
+    .sub {
+      max-width: 20em;
+      font-size: 2.18cqw;
+      line-height: 1.22;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .desc {
+      max-width: 23em;
+      margin-top: 1cqw;
+      font-size: max(16px, 1.6cqw);
+      line-height: 1.44;
+      color: #4c4356;
+      text-wrap: pretty;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 1.35cqw;
+      max-width: 40cqw;
+      margin-top: 2.6cqw;
+    }
+    .btn {
+      justify-content: center;
+      gap: 0.55em;
+      color: var(--ink);
+      background: #ffffff;
+      border: 2px solid var(--ink);
+      min-height: max(48px, 4.7cqw);
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: max(14px, 1.55cqw);
+      text-decoration: none;
+      box-shadow: 2px 3px 0 var(--ink);
+      transition: transform 90ms ease, background-color 120ms ease;
+    }
+    .btn svg {
+      width: 1.35em;
+      height: 1.35em;
+      flex-shrink: 0;
+    }
+    .btn.primary {
+      grid-column: 1 / -1;
+      min-height: max(58px, 6cqw);
+      background: var(--wine);
+      color: #ffffff;
+      font: 700 max(21px, 2.35cqw)/1.2 var(--display);
+      border-width: 3px;
+      box-shadow: 3px 4px 0 var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .btn.primary svg {
+      width: 1em;
+      height: 1em;
+      color: var(--gold);
+    }
+    .btn.codex {
+      grid-column: 1 / -1;
+      min-height: 44px;
+      justify-self: center;
+      color: var(--ink);
+      background: transparent;
+      box-shadow: none;
+      border: none;
+      border-radius: 0;
+    }
+    .btn:hover {
+      background: var(--gold);
+      transform: translateY(-2px);
+    }
+    .btn.primary:hover {
+      background: #751638;
+    }
+    .btn:active {
+      transform: translate(2px, 3px);
+      box-shadow: none;
+    }
+    .btn.codex:is(:hover, :active) {
+      color: var(--wine);
+      background: transparent;
+      text-decoration: underline;
+      text-underline-offset: 0.25em;
+      transform: none;
+    }
+    .about {
+      font-size: 14px;
+      line-height: 1.45;
+      max-width: 33em;
+      color: #3b334c;
+      margin-top: 8px;
+    }
+    .about p {
+      margin-top: 8px;
+    }
+    footer {
+      padding: 20px 0 6px;
+      font-size: 14px;
+      color: #534055;
+      flex-wrap: wrap;
+    }
+    footer a {
+      color: var(--ink);
+      font-weight: 600;
+      text-underline-offset: 3px;
+    }
+    footer a:hover {
+      color: var(--wine);
+    }
+    footer a::after {
+      content: " ↗";
+      font-family: var(--mono);
+    }
+    @media (max-width: 900px) {
+      .actions { max-width: 42cqw; }
+      .copy { padding-left: 3.2cqw; }
+      .desc { max-width: 41cqw; }
+      .btn { gap: 0.35em; }
+      .art { left: 47%; }
+      .sub { font-size: max(18px, 2.18cqw); }
+    }
+    @media (min-width: 761px) and (max-width: 820px) {
+      .actions { grid-template-columns: 1.38fr 1fr; }
+      .btn { padding-inline: 4px; }
+    }
+    @media (max-width: 760px) {
+      .wrap { max-width: 540px; }
+      header { padding: 16px 0; }
+      .branding { gap: 8px; }
+      .controller { width: 34px; }
+      .brand-name { font-size: clamp(16px, 4.5vw, 22px); }
+      .lang-btn { min-width: 42px; font-size: 13px; padding: 0 8px; }
+      .card { display: block; }
+      .art {
+        position: relative;
+        inset: auto;
+        width: 100%;
+        height: clamp(164px, 51cqw, 250px);
+        clip-path: none;
+        border-bottom: 3px solid var(--ink);
+      }
+      .scene {
+        inset: 0;
+        background: radial-gradient(#fff6d42a 1px, transparent 1.3px) 0 0 / 5px 5px, #902846;
+      }
+      .scene::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--ink);
+        clip-path: polygon(0 0, 58% 0, 48% 100%, 0 100%);
+      }
+      .bot {
+        width: 62%;
+        height: 110%;
+        top: -7%;
+        left: -4%;
+        clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+        object-position: 50% 30%;
+      }
+      .fan {
+        width: 40%;
+        bottom: 8%;
+        left: 54%;
+        aspect-ratio: 1.5;
+      }
+      .skill {
+        font-size: 3.1cqw;
+        width: 72%;
+        padding: 0.6cqw;
+        left: 12%;
+        border-width: 2px;
+        box-shadow: 2px 3px 0 var(--ink);
+        border-radius: 6px;
+        bottom: 0;
+      }
+      .skill:not(:last-child) {
+        font-size: 0;
+        width: 56%;
+      }
+      .skill:first-child { left: -5%; bottom: 65%; }
+      .skill:nth-child(2) { left: 44%; bottom: 52%; }
+      .skill img { border-width: 1.5px; }
+      .copy { padding: 20px 5cqw 16px; }
+      .genre { font-size: 12px; }
+      h1.hero-title { font-size: 14.5cqw; margin: 6px 0 12px -0.04em; }
+      .sub { font-size: clamp(18px, 5cqw, 22px); max-width: none; }
+      .desc { margin-top: 8px; font-size: 15px; max-width: none; }
+      .actions { margin-top: 18px; max-width: none; gap: 12px 10px; }
+      .btn { gap: 5px; font-size: clamp(13px, 4cqw, 16px); padding: 6px 4px; }
+      .btn.primary { gap: 10px; font-size: 21px; min-height: 54px; }
+      footer { font-size: 12px; gap: 10px; justify-content: center; padding: 14px 0 0; }
+    }
+    @media (max-width: 370px) {
+      body { padding-inline: 10px; }
+      .controller { width: 28px; }
+      .copy { padding-inline: 12px; }
+      .btn:not(.primary) svg { width: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="branding">
+        <svg class="controller" viewBox="0 0 56 46" aria-hidden="true">
+          <path fill="currentColor" d="M18 7c-7-2-12 1-14 10L1 33c-1 10 7 13 13 7l7-7h14l7 7c6 6 14 3 13-7l-3-16C50 8 45 5 38 7L32 8h-8Z"/>
+          <path fill="#ffe174" d="M13 14h5v5h5v5h-5v5h-5v-5H8v-5h5z"/>
+          <circle cx="37" cy="24" r="3.3" fill="#faf1d2"/>
+          <circle cx="44" cy="17" r="3.3" fill="#ff6576"/>
+        </svg>
+        <span class="brand-name" id="brand-name">Skill Grill</span>
+      </div>
+      <div class="lang-switch" id="lang-switch" role="group" aria-label="Language switcher">
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+        <button type="button" class="lang-btn" data-lang="ru" aria-pressed="false">RU</button>
+      </div>
+    </header>
+
+    <main>
+      <article class="card">
+        <div class="art" aria-hidden="true">
+          <div class="scene">
+            <img class="bot" src="./play/assets/characters/bot-smart.webp" alt="" fetchpriority="high">
+            <div class="fan">
+              <div class="skill"><img src="./play/assets/cards/diagnose.webp" alt="">/diagnosing-bugs</div>
+              <div class="skill"><img src="./play/assets/cards/retro.webp" alt="">/retro</div>
+              <div class="skill"><img src="./play/assets/cards/grill.webp" alt="">/grill-with-docs</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="copy">
+          <p class="genre" id="hero-genre">Card strategy</p>
+          <h1 class="hero-title" id="hero-title">Skill <span>Grill</span></h1>
+          <p class="sub" id="hero-sub">Build with AI. Five days to ship.</p>
+          <p class="desc" id="hero-desc">Ship two-click checkout by Friday. Bot forgets details, the team is rushing you, and every move costs time. Can you get it live?</p>
+
+          <div class="actions">
+            <a class="btn primary" id="link-campaign" href="./play/?mode=campaign&lang=en">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3Q5 1 7 2L22 11Q23 12 22 13L7 22Q5 23 5 21Z" fill="currentColor"/></svg>
+              <span id="label-campaign">Ship Week</span>
+            </a>
+            <a class="btn" id="link-run" href="./play/?mode=run&lang=en">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h10l-7 8h6L6 23l4-10H4Z" fill="#ffce3e" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/></svg>
+              <span id="label-run">Free Run</span>
+            </a>
+            <a class="btn" id="link-daily" href="./play/?mode=daily&lang=en">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1C17 4 16 9 16 11Q19 10 19 7C26 20 15 22 12 22C4 22 1 15 6 8Q6 11 8 12C8 9 13 7 10 1Z" fill="#ff7443" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/><path fill="#ffe174" d="M12 12q7 8 0 8q-4-1 0-8"/></svg>
+              <span id="label-daily">Daily Grill</span>
+            </a>
+            <a class="btn codex" id="link-codex" href="./play/?codex=1&lang=en">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>
+              <span id="label-codex">Skill Codex</span>
+            </a>
+          </div>
+
+          <div class="about" id="hero-about">
+            <p>10 stages · Progress saved in this browser. No AI experience needed.</p>
+            <p>Learn to clarify requirements, save decisions to Repo Files, and clear Bot’s memory.</p>
+            <p>Choose a five-day route in Free Run. Daily Grill gives everyone the same challenge with a twist.</p>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <footer>
+      <div>
+        <span id="source-prefix">Inspired by: </span>
+        <a href="https://github.com/mattpocock/skills" target="_blank" rel="noopener noreferrer">mattpocock/skills</a>
+      </div>
+      <div>
+        <span id="footer-prefix">Source code: </span>
+        <a href="https://github.com/legard/skill-grill" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="./landing.js"></script>
+</body>
+</html>

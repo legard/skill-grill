@@ -1,0 +1,19 @@
+name: Feature or translation improvement
+description: Suggest a gameplay improvement, new localization, or copy fix
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to improve?
+      description: Explain the player experience or developer problem this addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe your idea or suggested copy/translation change.
+    validations:
+      required: false

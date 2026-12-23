@@ -1,0 +1,1898 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "path": "style-bold-comic/display.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/oswald/about",
+        "author": "Vernon Adams, Kalapi Gajjar, Cyreal",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource/oswald/files/oswald-latin-700-normal.woff2",
+        "sha256": "aae665c75af89ea7cb7d8ccc8b0911ea72267442ebcd84f6e3efa041ad3b3c16",
+        "at": "2026-12-09T11:48:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/display-cyrillic.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/oswald/about",
+        "author": "Vernon Adams, Kalapi Gajjar, Cyreal",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource/oswald/files/oswald-cyrillic-700-normal.woff2",
+        "sha256": "92867238f947d9b25b2d22c0ef38916e10824f5482f6ba078190738e392c1246",
+        "at": "2026-12-09T11:48:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/ui-latin.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/onest/about",
+        "author": "The Onest Project Authors",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource-variable/onest@5.3.2/files/onest-latin-wght-normal.woff2",
+        "sha256": "052df74533250c2e0ca0c4bdd32de594e107d99c1648e63820ef9c6142067828",
+        "at": "2026-12-11T17:38:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/ui-cyrillic.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/onest/about",
+        "author": "The Onest Project Authors",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource-variable/onest@5.3.2/files/onest-cyrillic-wght-normal.woff2",
+        "sha256": "68e5e01d6265bd68967746d4f5a9d18d0e6cbb5d15583c7082d6384ab1229b27",
+        "at": "2026-12-11T17:38:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/mono-latin.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/jetbrains-mono/about",
+        "author": "The JetBrains Mono Project Authors",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5.2.5/files/jetbrains-mono-latin-wght-normal.woff2",
+        "sha256": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
+        "at": "2026-12-12T11:30:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/mono-cyrillic.woff2",
+      "kind": "font",
+      "source": {
+        "kind": "reuse",
+        "url": "https://fontsource.org/fonts/jetbrains-mono/about",
+        "author": "The JetBrains Mono Project Authors",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5.2.5/files/jetbrains-mono-cyrillic-wght-normal.woff2",
+        "sha256": "d274604c40757f98f07df623a8b8fb5194508a6fa4f5413a7a107f09e3b7452a",
+        "at": "2026-12-12T11:30:00.000Z"
+      }
+    },
+    {
+      "path": "style-bold-comic/OFL.txt",
+      "kind": "reference",
+      "source": {
+        "kind": "reuse",
+        "url": "https://scripts.sil.org/OFL",
+        "author": "The Oswald Project Authors; The Onest Project Authors; The JetBrains Mono Project Authors",
+        "license": "OFL-1.1",
+        "downloadUrl": "https://scripts.sil.org/OFL",
+        "sha256": "0bd42939578b766d7a4063f12ecafc676e308e8fd55b360c54de5e7e9f3532de",
+        "at": "2026-12-12T11:30:00.000Z"
+      }
+    },
+    {
+      "path": "characters/matt-calm.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Approved Bold Comic hero portrait of Matt (calm ironic half-smile, tortoiseshell glasses, dark collared shirt, broadcast mic) derived from Matt Pocock references.",
+        "sha256": "a6416512093907ded4d0e6e8c2e49ffbd8c9cccc6f9f07233cb0473c07dba983",
+        "at": "2026-12-07T23:21:03.637624Z"
+      },
+      "anchor": true
+    },
+    {
+      "path": "characters/bot-smart.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Approved Bold Comic base portrait of Bot (wine-magenta and cream retro monitor robot, glowing yellow eyes, emerald context thermometer antenna).",
+        "sha256": "09b7ababf4cc5cb99a29c442b9079e54dccf5236ff477eb31ddab76dd2fea0e0",
+        "at": "2026-12-07T23:21:03.637624Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/lena-pitch.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Approved Bold Comic base portrait of Lena (energetic product manager in emerald blazer holding blank sticky notes and laptop).",
+        "sha256": "d15cab69bcf3c9cffad49f52052017adb00c7c7699a71cb68e09031c60ffaa8a",
+        "at": "2026-12-07T23:21:03.637624Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/denis-cocky.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Approved Bold Comic base portrait of Denis (cocky vibe-coder in plum hoodie with canary drawstrings, headphones, and crimson coffee mug).",
+        "sha256": "a011190ed3ed43d8c9f3c28a02aa52aa7d6cc3d78c50a6ccbeea9c0b98346890",
+        "at": "2026-12-07T23:21:03.637624Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/matt-explain.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Matt character from reference matt.png and the three Matt Pocock photos (bald/closely shaved head with very short light-brown hair along sides, round tortoiseshell glasses, light stubble, dark indigo-charcoal collared button-up shirt #241f3a, sleek matte-black podcast microphone on boom arm with tiny emerald LED dots entering from lower-left). Expression and pose: animatedly explaining a key idea, bright focused eyes, mouth slightly open mid-sentence, one hand raised near chest gesturing clearly with an open explaining hand. Identical Bold Comic style to matt.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour around silhouette, flat cel-shading with hard shadows, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary yellow (#ffe174) halftone background with cream (#fff5cc) graphic starburst behind him. Not photorealistic, not 3D. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "bf6fcce43449f3194fd84c8ecb0786dcea6a8a17986b3dd70c67cb90b16dde40",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/matt-skeptic.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Matt character from reference matt.png and the three Matt Pocock photos (bald/closely shaved head with short light-brown sides, round tortoiseshell glasses, light stubble, dark indigo-charcoal collared button-up shirt #241f3a). Expression and pose: dry skeptical reaction to a bad shortcut — one eyebrow arched high, eyes slightly narrowed behind glasses, wry flat skeptical mouth, head tilted slightly, one hand raised calmly near chin in a questioning stop posture. Identical Bold Comic style to matt.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour around silhouette, flat cel-shading with hard shadows, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary yellow (#ffe174) halftone background with cream (#fff5cc) graphic starburst behind him. Not photorealistic, not 3D. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "2a97931a7fc72b4906933fc053482e16d037571787e46804ea44eeb79fed0f5c",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/matt-approve.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Matt character from reference matt.png and the three Matt Pocock photos (bald/closely shaved head with short light-brown sides, round tortoiseshell glasses, light stubble, dark indigo-charcoal collared button-up shirt #241f3a). Expression and pose: warm genuine approving smile, relaxed happy eyes behind his round tortoiseshell glasses, confident approving nod with a clean crisp thumbs-up hand raised near his shoulder. Identical Bold Comic style to matt.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour around silhouette, flat cel-shading with hard shadows, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary yellow (#ffe174) halftone background with bright cream (#fff5cc) graphic starburst and subtle emerald (#20584d) accent sparkles. Not photorealistic, not 3D. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "cf91f99b26a84d8293f72408a4995ebaca058391478426050ffe9034ea07def5",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/bot-focus.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same retro-futuristic robot character from reference bot.png (chunky rounded wine-magenta #842950 and cream #fff5cc metal monitor head with rivets, dark indigo #241f3a glass face screen, top glass context-thermometer antenna bulb glowing emerald green #20584d with minimal tick marks). Expression and pose: locked in sharp engineering focus — glowing canary-yellow (#ffe174) eyes narrowed into sleek determined horizontal visor-lenses with focused slanted brows, small straight determined mouth line, head angled slightly forward, subtle emerald scanning sheen across the screen glass. Identical Bold Comic style to bot.png: thick #241f3a ink outlines, white sticker-border contour, flat cel-shading, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary (#ffe174) halftone background with cream (#fff5cc) starburst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "838014e8c0a0c59472d9c2f0f4135e8ae039650c09387df05224491b57f7f58a",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "characters/bot-strained.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same retro-futuristic robot character from reference bot.png (chunky rounded wine-magenta #842950 and cream #fff5cc metal monitor head with rivets, dark indigo #241f3a glass face screen, top glass context-thermometer antenna bulb). Risk Zone strained expression: the top glass thermometer bulb is now glowing hot amber-orange (#e3a94b / #d9822b) filled almost to the top with tiny thin wisps of cartoon steam; on its face screen, glowing canary-yellow asymmetrical worried eyes, upturned anxious brows, and a wavy nervous mouth; two crisp comic sweat drops flying off the cream bezel. Identical Bold Comic style to bot.png: thick #241f3a ink outlines, white sticker-border contour, flat cel-shading, Ben-Day halftone dots, warm amber-ochre (#e3a94b) to canary (#ffe174) halftone background with cream (#fff5cc) starburst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "cbbdf0a1d2ddb11514037b6fac089e3c8dc405f4b37243072d2ecbe415e87149",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "characters/bot-tornado.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same retro-futuristic robot character from reference bot.png (chunky rounded wine-magenta #842950 and cream #fff5cc metal monitor head with rivets, dark indigo #241f3a glass face screen, top glass context-thermometer antenna bulb). Dumb Zone 'Tactical Tornado' meltdown expression: top glass thermometer bulb overheated glowing bright crimson-red (#a7353a) and crackling with sharp canary-yellow comic lightning sparks; on its dark screen, chaotic glowing crimson-and-yellow dizzy spiral eyes and a wild jagged grin; dynamic inked comic tornado swirl lines and tiny flying sparks whipping around its head and shoulders. Identical Bold Comic style to bot.png: thick #241f3a ink outlines, white sticker-border contour, flat cel-shading, Ben-Day halftone dots, intense crimson-red (#a7353a) and ochre-gold (#e3a94b) halftone background with jagged cream-canary (#ffe174) action burst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "ff8d6588b883ffbd47e8fb44779cd3b8f9e03341430d46c91dd0863d2aaaf605",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "characters/lena-skeptic.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Lena character from reference lena.png (woman in early 30s with dynamic shoulder-length dark chestnut wavy bob, small gold earrings, tailored deep emerald green blazer #20584d over warm cream top #fff5cc). Skeptical expression and pose: one eyebrow arched sharply in doubt, questioning side-glance, slight skeptical pursed lips, resting her chin thoughtfully on one hand while holding a single blank canary-yellow (#ffe174) sticky note in the other (completely blank paper). Identical Bold Comic style to lena.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour, flat cel-shading with hard shadows, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary (#ffe174) halftone background with cream (#fff5cc) starburst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "aca596c805e80c4ceeaacec28b6fac0bd553060997358ec613bb31b41edf5e52",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "characters/lena-urgent.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Lena character from reference lena.png (woman in early 30s with dynamic shoulder-length dark chestnut wavy bob, small gold earrings, tailored deep emerald green blazer #20584d over warm cream top #fff5cc). Urgent deadline-pressure expression and pose: wide intense eyes, furrowed concerned brows, mouth slightly open calling out urgently, leaning forward while tapping a minimalist round wristwatch on her raised wrist (plain graphic clock hands, NO numbers or letters). Identical Bold Comic style to lena.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour, flat cel-shading, Ben-Day halftone dots, energetic ochre-gold (#e3a94b) to crimson-tinted (#a7353a) speed-line halftone background with sharp cream (#fff5cc) burst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "e4785ffa2b290fc3784720f8a65c93c48662dabad9fd491aec5b2cd15eca00fc",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "characters/lena-happy.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Lena character from reference lena.png (woman in early 30s with dynamic shoulder-length dark chestnut wavy bob, small gold earrings, tailored deep emerald green blazer #20584d over warm cream top #fff5cc). Joyful celebratory expression and pose: radiant wide open smile, bright joyful eyes, energetic victorious fist-pump raised near shoulder celebrating a clean release, lively comic sparkle stars around the burst. Identical Bold Comic style to lena.png: thick deep indigo-black ink outlines (#241f3a), crisp white sticker-border contour, flat cel-shading, Ben-Day halftone dots, bright ochre-gold (#e3a94b) to canary yellow (#ffe174) halftone background with glowing cream (#fff5cc) starburst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "7d3bb967d0979a38a0227fb143702be9ae30680d345c29f23ece1310e17318fb",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "characters/denis-rush.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Denis character from reference denis.png (young developer in late 20s with tousled dark hair, oversized deep plum-purple hoodie #553061 with canary-yellow drawstrings #ffe174, dark wireless headphones around neck, chunky blank crimson-red ceramic coffee mug #a7353a). Impatient rushing expression and pose: leaning eagerly forward with wide hyped eyes and an impatient fast-talking grin, pointing one finger urgently ahead ('ship it now!') while his other hand holds the sloshing crimson coffee mug. Identical Bold Comic style to denis.png: thick #241f3a ink outlines, crisp white sticker-border contour, flat cel-shading, Ben-Day halftone dots, ochre-gold (#e3a94b) to canary (#ffe174) halftone background with sharp cream (#fff5cc) motion burst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "e7998f727f1dd5189bef022b344ba1daa3f40d724aa96a22c1785d9c1be6a6c4",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "characters/denis-panic.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Denis character from reference denis.png (young developer in late 20s with tousled dark hair, oversized deep plum-purple hoodie #553061 with canary-yellow drawstrings #ffe174, dark wireless headphones around neck). Full comedic panic expression and pose: wide shocked eyes with tiny startled pupils, open-mouthed horrified gasp, both hands clutching the sides of his tousled hair in comic distress, a couple of comic sweat drops and a splash of coffee droplets flying up near the lower edge. Identical Bold Comic style to denis.png: thick #241f3a ink outlines, crisp white sticker-border contour, flat cel-shading, Ben-Day halftone dots, crimson-amber (#a7353a / #e3a94b) halftone background with jagged cream (#fff5cc) shock burst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "0ed958e0644d8cca3cce39f18926cf78b0907d870f453e341ea1ccf03b4cb8da",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "characters/denis-respect.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "2D Western indie pop-comic bust portrait (1:1 square, centered with generous headroom) of the exact same Denis character from reference denis.png (young developer in late 20s with tousled dark hair, oversized deep plum-purple hoodie #553061 with canary-yellow drawstrings #ffe174, dark wireless headphones around neck). Begrudgingly impressed respectful expression and pose: sheepish warm half-smile, relaxed humble eyebrows, scratching the back of his tousled hair with one hand while giving an acknowledging nod of genuine respect. Identical Bold Comic style to denis.png: thick #241f3a ink outlines, crisp white sticker-border contour, flat cel-shading, Ben-Day halftone dots, warm ochre-gold (#e3a94b) to canary (#ffe174) halftone background with cream (#fff5cc) starburst. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO WATERMARKS.",
+        "sha256": "ab68ce582a032b95a25badb4100fddae2aa362930d35ed0efea0344d7a67757b",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "cutscenes/strip_act1_open-p1.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration (Day Shift warm golden-ochre palette). Monday morning sunny tech studio scene: on the left wall hangs a cream corkboard covered in colorful completely blank canary-yellow (#ffe174), emerald (#20584d), and wine-magenta (#842950) sticky notes beside a minimalist 5-column wall calendar grid with the 5th column boldly circled in crimson red (#a7353a) (purely geometric grid, ZERO numbers or letters). On the right foreground, Lena (matching reference lena.png: dark chestnut wavy bob, emerald green blazer over cream top) points enthusiastically toward the red-circled deadline with a bright energetic smile. Bold deep indigo-black ink outlines (#241f3a), crisp graphic cel-shading, Ben-Day halftone dot shading, palette #e3a94b / #ffe174 / #fff5cc / #241f3a / #842950 / #20584d / #a7353a. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "8be19df35502f2f0a2a29920a0a862bcc26347364853034cc6e7285ce5a97113",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act1_open-p2.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "openai-imagegen",
+        "license": "own",
+        "prompt": "Redraw this one supplied Skill Grill comic panel as a polished replacement frame for the same scene. Widescreen 16:9 edge to edge landscape. Keep exactly the reference character designs, front proportions, simple flat 2D bold dark plum ink contour with halftone dots, warm golden office background and wooden table. The story is that the player is the tech lead holding the cards and these two coworkers wait for the player's decision. First-person perspective from my chair across the table. In the lower center foreground, my single left hand seen from my viewpoint rises from the bottom edge holding a small fan of THREE distinct rectangular game cards with cream borders, thick dark outlines and ONE big simple symbol centered on each colored face: a dark magnifying glass on gold, a white gear on teal, a yellow lightning bolt on plum. Keep all three card symbols easy to read at thumbnail size. Across the desk Denis on the left, same tousled dark hair, headphones and plum hoodie with yellow cords, looks directly at me with a cheeky raised brow and smile, suggesting the lightning card with a relaxed open palm gesture; blank red coffee mug on the desk. On the right the same adorable wine-and-cream retro robot with a green glowing bulb, same big yellow eyes, slightly tilts its head inquisitively towards the viewer and waits. Keep both faces fully unobstructed and large, isolated against warm yellow. Make the relationship crystal clear: I hold the cards, neither other character touches them. Eliminate the laptop and keyboard. Exactly one human visible across the table, one robot and my foreground hand. NO card labels, letters, numbers, speech bubbles, captions, text, writing, logos, panels within panels or watermarks.",
+        "sha256": "d63a48f5ec79822bb1d8970fe4feeea21264bf5cacd472eed457b518dd2d037b",
+        "at": "2026-12-15T19:42:12.767Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "cutscenes/strip_act1_open-p3.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. In the center-left foreground, Matt (matching reference matt.png and the three Matt Pocock photos: bald/closely shaved head with short sides, round tortoiseshell glasses, dark indigo collared shirt #241f3a) holds up one calm open palm in a measured 'hold on' gesture with a dry knowing expression. In the graphic background behind him: on the left stands Bot (matching bot.png) with a neat vertical stack of floating translucent colored context blocks above its head, and on the right stands a sturdy emerald-framed (#20584d) repository shelf holding neat blank color-coded binders and blueprint cards. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-canary palette. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "88df98d752453181b526564a84b0c43f0a5dcb9ae5b6c3b9c95abb67a2c38566",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act1_open-p4.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic diagonal split-screen panel illustration with a bold crisp black-ink lightning/diagonal divider down the center. LEFT HALF (Day Shift, warm sunlit ochre-gold #e3a94b and canary #ffe174): Matt (matching matt.png and reference photos: bald, round tortoiseshell glasses, dark collared shirt) places a glowing golden blueprint card onto a clean emerald repository shelf. RIGHT HALF (Night Shift, deep indigo #241f3a and plum #553061 with halftone stars and glowing emerald/canary rim-light): Bot (matching bot.png) splits into three sleek glowing mini-drones zipping in parallel along luminous emerald circuit tracks with bright green checkmarks lighting up behind them. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "748fc18297ba1e618c8eae549d4f755fb7d5427ddd71518d2d1fab93d484299f",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act2_shift-p1.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration (Wednesday Day Shift, warm ochre-gold palette). On the left foreground, Lena (matching reference lena.png: dark chestnut bob, emerald green blazer) holds up hand-drawn wireframe sketch cards showing simple boxy UI rectangles and a shopping-cart icon (purely geometric icons, zero text), looking skeptical and thoughtful. On the right mid-ground, Bot (matching bot.png) stands at a workstation while translucent amber-yellow jittery noise blocks begin stacking high above its head and its top glass thermometer glows warning amber. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, palette #e3a94b / #ffe174 / #fff5cc / #241f3a / #842950 / #20584d. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "5035c74608c26904029dbe01bb508c2e79550fcd568a254400c75e064d6ceb1d",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act2_shift-p2.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. In the center-right, Matt (matching reference matt.png and the three Matt Pocock photos: bald/closely shaved head with short sides, round tortoiseshell glasses, dark indigo collared shirt #241f3a) has a calm knowing half-smile as he smoothly peels bright crimson-red (#a7353a) completely blank rectangular warning stickers off a cream project board on the left and slips a stack of removed red stickers into his shirt pocket. Clean graphic diagram shapes on the board, zero words or symbols on the red stickers. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-canary background. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "98fb9d1bddb01cd69fc9a6429a61ba8c66bbd62b502e555a0d7e55810690c400",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act2_shift-p3.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. Creeping out from the lower-left corner around the base of a repo shelf is a stylized comic 'Ball of Mud' — a dark sticky plum-brown tangled blob of knotted wires, rusted gears, and sloppy code blocks (#553061 / #241f3a). In the center, Denis (matching reference denis.png: tousled dark hair, plum hoodie with yellow drawstrings, blank crimson mug) waves casually at the blob with a reckless grin. On the right, Matt (matching matt.png and reference photos: bald, tortoiseshell glasses, dark collared shirt) stands with arms crossed and a sharp skeptical raised-eyebrow frown. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-gold backdrop. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "75b5373d38c3ddbe08207d7f13c87036c809cbb91beb3e2e2ba90ddffd4e5513",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act3_wayfinder-p1.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. On the left, Lena (matching reference lena.png: dark chestnut bob, emerald blazer) urgently unrolls a huge cascading cream blueprint scroll that loops across the desk covered in complex interconnected database cylinder icons, cloud nodes, and branching arrows (pure graphic icons, ZERO text or numbers). On the right, Bot (matching bot.png) clutches the sides of its monitor head in comic overwhelm, worried wide yellow eyes on screen, its top glass context-thermometer bulb glowing hot amber-red and puffing thick cartoon steam clouds. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-amber palette. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "37f765fc3f1904e1000ab42e1044089ca34633f43c3b1123a2b1a0cbd14093fe",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act3_wayfinder-p2.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. Three-quarter angled view over a sturdy emerald-bordered repository shelf table: Matt (matching reference matt.png and Matt Pocock photos: bald, round tortoiseshell glasses, dark collared shirt) spreads out a clean graphic wayfinder compass-and-trail map showing three distinct branching diamond-node cards connected by crisp dotted paths (pure visual map with compass rose icon, ZERO text). With one hand Matt places a bold crimson octagonal stop marker token beside the first branch while calmly explaining. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-gold and emerald palette. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "52acc5006ee3f61834df35f3c5846d584be0e3fdfefd560e8113f5a9ba130bc7",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_act3_wayfinder-p3.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic book panel illustration. Atmospheric late-afternoon twilight office scene: through a wide studio window, golden sunset ochre (#e3a94b) shifts into deep starry Night Shift indigo (#241f3a). On the left, Matt (matching reference matt.png and Matt Pocock photos: bald, tortoiseshell glasses, dark collared shirt) smiles calmly and gestures toward a clean stepping-stone sequence of three sparkling fresh transparent glass frames lined up in perspective leading toward a glowing emerald-lit repo shelf ready for autonomous Night Shift assembly. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "c095c77ffb1019cfac8d4d7bed1ea3fd1c95d4dda249c42baecb3280150123b6",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_friday_boss-p1.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "openai-imagegen",
+        "license": "own",
+        "prompt": "Edit this supplied 16:9 pop comic panel for the game Skill Grill. This is a precise correction to the illustration, keep the same image composition, same character Lena with her green jacket and same worried expression addressing the viewer, same ink outlines, halftone amber background and red analog deadline clock set to four o'clock. On the clipboard, replace ALL its icons with three entirely separate, bold and clean pictograms. At upper left draw a simple teal branching decision tree of three small connected square nodes. Upper right draw a golden padlock and key. Centered below the pair draw a miniature smartphone outline displaying a simple rectangular colored button. These represent decisions, access credentials and testing a mobile mockup. Icons must be large enough to read, visually balanced across the cream clipboard paper, dark plum outlines, spare geometric shapes. No beetle, insects or bug icons, gears, no text, no letters or numbers, no speech bubbles, no UI overlay. Match the flat 2D original and keep everything outside the clipboard the same. Widescreen landscape 16:9.",
+        "sha256": "eba97baf93400d00973e933b50ba7eae69bc9428df9b7ba1b6a1ae8c277db1a6",
+        "at": "2026-12-15T19:42:12.776Z"
+      },
+      "derivedFrom": "characters/lena-urgent.webp"
+    },
+    {
+      "path": "cutscenes/strip_friday_boss-p2.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic dynamic action panel! On the left, Denis (matching reference denis.png: tousled dark hair, plum hoodie #553061 with yellow drawstrings) in wide-eyed frantic panic hurls armfuls of messy blank paper sheets and glowing red code blocks straight across the room. On the right, Bot (matching bot.png) has erupted into full 'Tactical Tornado' meltdown — overheated crimson thermometer antenna crackling with yellow lightning, dizzy spiral glowing crimson eyes and wild jagged mouth on its screen, surrounded by a massive inked whirlwind vortex sucking up loose gears, wires, and sparks against a crimson-amber halftone storm. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "e5fcc925bcde1ec8ce14b040adf78f6dd7aa14c95c69f3e78c99001c57322912",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_friday_boss-p3.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic heroic composition. In the crisp foreground rests a rock-solid emerald-trimmed (#20584d) repository shelf packed with clean neatly aligned blueprint folders beside a gleaming chunky tactile canary-and-emerald arcade reset button with a pure minimalist sparkle/sweep icon on top (ZERO letters or words on the button). Behind the shelf in heroic three-quarter view, Matt (matching reference matt.png and Matt Pocock photos: bald, round tortoiseshell glasses, dark collared shirt) calmly adjusts his glasses with steady confidence against a bright cream-and-gold comic burst. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "19fb4f16f1d0c346179fad7cf051a55b67df7b6bd71ed95347dcc6299461b59e",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p1.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic celebratory victory panel! Golden Friday evening studio glow. On the left, a large sleek widescreen monitor glows vibrant emerald green (#20584d) displaying a crisp rising canary-yellow line graph climbing upward to a giant glowing checkmark icon (pure graphics, ZERO text or numbers). On the right foreground, Lena (matching reference lena.png: dark chestnut wavy bob, emerald green blazer) beams with pure ecstatic joy, raising a blank cream-and-gold mug in a celebratory toast with festive comic confetti sparkles in the air. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "5d00d246427a8c30c426fa24ca2d1084a22aa88d3cec13a680220cdee6215300",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p2.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic warm victory panel! On the left, Bot (matching reference bot.png: wine-magenta #842950 and cream #fff5cc retro monitor robot, healthy glowing emerald glass thermometer bulb) beams proudly with a big bright glowing emerald checkmark symbol right on its dark face screen and happy curved eyes, gesturing proudly toward the right. On the right stands the sturdy emerald repository shelf where a row of gleaming golden-and-emerald hexagonal tech upgrade chips sparkle neatly in their slots. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-canary glow. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "90598a7cf008e648e1365bd84992f3cf759311c10102162536ae660dc8a0dc40",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p3-architect.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic grand victory epilogue panel ('Architect of Clean Repo'). Center-background features a spotless radiant emerald-framed repository shelf lined with crisp geometric crystalline deep-module blocks and pristine blank blueprint binders shining in golden sunlight. On the left, Matt (matching reference matt.png and Matt Pocock photos: bald, tortoiseshell glasses, dark collared shirt) nods warmly with a proud approving smile and thumbs-up. On the right, Denis (matching denis.png: tousled dark hair, plum hoodie with canary drawstrings) scratches the back of his head with a sheepish admiring grin of newfound respect. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "87d529340836db9d47228c6017094d62a988323e20fcf51dc55b09229c3d02cb",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p3-night_sprinter.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic Night Shift victory epilogue panel ('Night Sprinter'). Deep indigo (#241f3a) and plum (#553061) night office skyline glowing with electric canary (#ffe174) and emerald (#20584d) highlights: across the upper background, three luminous parallel light beams from mini-drone subagents finish in three bright glowing emerald checkmarks. On the left, Matt (matching reference matt.png and Matt Pocock photos: bald, tortoiseshell glasses, dark collared shirt) gives an impressed approving smile and nod; on the right, Denis (matching denis.png: plum hoodie, blank crimson coffee mug) pumps his fist in thrilled celebration. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "fd1fd48851cf24760296ea5fea8d36efdd39fd160ec851b80406d07eb45b4ca4",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p3-adrenaline_firefighter.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Wide 16:9 2D Western indie pop-comic comedic battle-scarred victory epilogue panel ('Adrenaline Firefighter'). In the center stands the repository shelf looking slightly singed with two comical crossed beige adhesive bandages stuck onto tilted module blocks and tiny harmless cartoon wisps of smoke rising, yet right beside it a big round emerald-green launch lamp shines triumphantly bright with a clean checkmark icon (ZERO text). On the left, Matt (matching reference matt.png and Matt Pocock photos: bald, tortoiseshell glasses, dark collared shirt) smiles calmly with dry wry amusement. On the right, Bot (matching bot.png) fans its warm steaming amber thermometer antenna with a small paper fan, looking exhausted and relieved. Bold #241f3a ink outlines, flat cel-shading, Ben-Day halftone dots, warm ochre-gold backdrop. Not 3D, not photorealistic. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES, ZERO CAPTIONS, ZERO WATERMARKS.",
+        "sha256": "501d7a655df999efcd324f2b1b4c9619cedbee07b4143dae082db29f67cc65dd",
+        "at": "2026-12-07T23:27:07.946604Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "characters/matt-boss.webp",
+      "kind": "ui",
+      "size": {
+        "w": 512,
+        "h": 512
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "bold-comic-compositor",
+        "license": "own",
+        "prompt": "Bold Comic secret boss portrait of Dark Matt (villains cape, comic glasses glint, golden lightning) composed from Matt Pocock portrait.",
+        "sha256": "3eedcc615a68a2a33772b7f54e88a2202e3742bc061434e28083ffb40170432c",
+        "at": "2026-12-08T08:20:37.906Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_boss_matt_intro-p1.webp",
+      "kind": "ui",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 Bold Comic boss intro panel 1: Matt in #241f3a collared shirt and crimson-lined villain cape smirks as he pulls off his tortoiseshell glasses while the twilight office wall shatters into a glowing crimson-magenta Red-Team arena with golden lightning; shocked retro-CRT Bot leans back with sweat drop on the right. Zero text or speech bubbles.",
+        "sha256": "6af60195022ab3d8a2bb5065b278ed15cdd3958f0840a40402c0633d70ba3d14",
+        "at": "2026-12-08T21:53:00Z"
+      },
+      "derivedFrom": "characters/matt-boss.webp"
+    },
+    {
+      "path": "cutscenes/strip_boss_matt_intro-p2.webp",
+      "kind": "ui",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 Bold Comic boss intro panel 2: arcade fighting-game face-off split by a diagonal golden lightning slash; focused Bot in fighting stance against emerald-gold halftone burst on the left, facing Dark Matt in crimson-lined cape with glinting glasses and podcast-mic scepter against plum-crimson halftone burst on the right. Zero text or speech bubbles.",
+        "sha256": "b9421881db7d74aa60ad2229e1fdd3d4d193497c359d08afa674fab099582868",
+        "at": "2026-12-08T21:53:00Z"
+      },
+      "derivedFrom": "characters/matt-boss.webp"
+    },
+    {
+      "path": "cutscenes/strip_boss_matt_twist-p1.webp",
+      "kind": "ui",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "bold-comic-compositor",
+        "license": "own",
+        "prompt": "Bold Comic twist panel 1: Matt laughs and sheds villain cape as emerald simulation grid glitches behind him with surprised Bot.",
+        "sha256": "d0af0afa8977cfe2ca6351b9a2841bbdbf88d04beb2dceb8eaf4b6be1c5772a4",
+        "at": "2026-12-08T08:20:38.183Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_boss_matt_twist-p2.webp",
+      "kind": "ui",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "bold-comic-compositor",
+        "license": "own",
+        "prompt": "Bold Comic twist panel 2: Matt points to holographic eval harness wall displaying Lena, Denis, and Bot fixture nodes.",
+        "sha256": "d89f76684d92d20c718c7ee3c35d939a3a4c7a6aba09504248af5bab5ce55d1d",
+        "at": "2026-12-08T08:20:38.449Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_boss_matt_twist-p3.webp",
+      "kind": "ui",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "bold-comic-compositor",
+        "license": "own",
+        "prompt": "Bold Comic twist panel 3: Full team celebration (Lena, Matt, Bot, Denis) under golden arcade crown with confetti.",
+        "sha256": "2e8015b463508c10d9fe736d32235a96e1ef2e7c6f5e1858bc51b5c186fbf8d8",
+        "at": "2026-12-08T08:20:38.706Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cutscenes/strip_victory_epilogue-p3-king_of_duct_tape.webp",
+      "kind": "background",
+      "size": {
+        "w": 768,
+        "h": 432
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 Bold Comic victory epilogue panel 3 for King of Duct Tape ending: beaming Denis on the left wearing a crooked silver duct-tape crown holding a steaming coffee mug and silver duct tape roll in front of comic starburst rays; crooked smoking gray repo shelf in the center plastered with crisscrossed duct tape, band-aids, blue folders, emerald cubes, and a taped green checkmark; skeptical Matt on the right with crossed arms giving a deadpan sideways glance against a warm golden-amber halftone backdrop. Zero text or speech bubbles.",
+        "sha256": "2bb7c6db361ab8196020e54777714a0179d93cd3201fdb4ffbf95faf3b24ba4c",
+        "at": "2026-12-08T17:35:00Z"
+      },
+      "derivedFrom": "cutscenes/strip_victory_epilogue-p3-architect.webp"
+    },
+    {
+      "path": "cards/grill.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep plum #553061 halftone background with cream #fff5cc starburst: a blank cream documentation scroll roasting over glowing orange-red flames on a round charcoal kettle grill with yellow sparks. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "b940360b50b93d710abb986d2f537f446bb430d6a0612e5a5657f33e65d2befa",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/prototype.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on wine-magenta #842950 halftone background with cream #fff5cc starburst: three blank wireframe UI sketch cards fanned out with a brass drafting compass and yellow pencil. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "5a688d42c226f61074b685159dafddd6dcd72757005ce0c5b380e8c443f55082",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/implement-spec.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on crimson #a7353a halftone background: three mini-bots flying in parallel formation along three glowing emerald circuit tracks with golden sparks. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "9f00570ea0717482f5fb94f42843fcf423d4973d8f267984336c0ef4167fdad1",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "cards/retro.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on warm ochre-gold #e3a94b/#ffe174 halftone background: a gleaming golden shield with a central star emblem and a steel wrench bolting it into place with bright sparks. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "bb594b81372a1b501e76f33394da92fc7a28c9b311d9f96888cbf1248d2c0fec",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/diagnose.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on emerald-teal #20584d radar circuit background (5% outer cream border cropped to full-bleed): a golden magnifying glass spotlighting a red clockwork mechanical beetle bug on a printed circuit board. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "e642efa32a45ed17ad84c00f3bfedb409b0208c0cfa753e68a65fe8f01fe01d6",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/arch.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on emerald #1e6b5b halftone background: three classical cream-gold architectural columns of deep modules rising cleanly above a tangled ball of dark wires. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "c1ca2d903705a12eae161be51f1426d7491094e3d7bf509b24c2dbe29453e4b4",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/denis-hack.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on crimson-plum striped halftone background: a grinning comic bomb wrapped in messy silver duct tape with a sizzling sparkling fuse. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "9cfda8b97607279f433c8a5470ad7c590024ceaf527cf65d457d0615c50a7990",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "boundaries/clear-day.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic button background: calm clean cream #fffdf4 left 45% for text overlay; right 55% shows a crisp comic emerald ocean wave with foam and yellow sparks washing away tumbling gray noise cubes. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "97cd8ea645cb5f522b0d2795beee5ffa2b3ff3527800714ff1d31849111ffc36",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "boundaries/handoff-day.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic button background: calm clean cream #fffdf4 left 45%; right 55% shows a golden relay baton handed cleanly between robot hands through a comic portal. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "2aac084c52e89def19d5ba030ad749c807e0f6c82f30d83a1cda17943cb081b5",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "boundaries/handoff-night.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic night button background: calm clean dark indigo #1d1934 left 45%; right 55% shows a glowing golden relay baton passed between robot hands through a vivid plum-violet portal. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "b37e1ac78a2b5f0b786c8d2989a5d96418d948f72c9e4b34404f10e17ca92c7d",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "boundaries/subagent-day.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic button background: calm clean cream #fffdf4 left 45%; right 55% shows a mini-bot carrying a noisy amber block away through a turquoise isolation ring. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "bf90b60733c6237017fad03c721440b6da49209301701c15bfbecbfe00ead454",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "boundaries/subagent-night.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic night button background: calm clean dark indigo #1d1934 left 45%; right 55% shows a glowing mini-bot isolating a noisy block through a luminous cyan portal ring. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "a0928af4eb969f9d7441af0b8588d07e5bb4b266d3ae66fd51f44c5d984f803f",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "boundaries/compact-day.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic button background: calm clean cream #fffdf4 left 45%; right 55% shows a yellow-and-black hazard striped industrial press crushing colorful blocks into a cracked gray cube. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "076f447142a7e80e7ec1c3f1c895cd10914dbcc1c358dc489e4f0002760fd889",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "boundaries/compact-night.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 comic night button background: calm clean dark indigo #1d1934 left 45%; right 55% shows a glowing industrial yellow-and-black hazard press compressing colored blocks into a dense cracked gray stone. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "4226effc48b87dda47e4ab2685f33c9e67aa6d0f5b59816aeff0966a75508aae",
+        "at": "2026-12-11T17:48:10.585087Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/setup.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on a deep plum #553061 background with vintage Ben-Day halftone dots and a bold cream #fff5cc graphic starburst behind the centerpiece. Centerpiece: a sleek open steel-blue developer toolbox and brass stand holding a gleaming golden precision gear, a crisp blank cream folder with no markings, and an ornate golden setup key radiating small yellow sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, crisp shadows, no outer border or frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "e947e7b9095450edd03235be224d95baf12c29d25de85012b054c7c7f495a74c",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/grill-me.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep plum #553061 background with Ben-Day halftone dots and a sharp cream #fff5cc graphic starburst. Centerpiece: a glowing charcoal grill grate angled dramatically under two crisscrossing warm golden interrogation spotlight beams from above, with intense amber embers underneath and crisp golden diamond sparks popping upward (absolutely NO question mark symbols). Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed to edges with no border. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO QUESTION MARKS, ZERO SPEECH BUBBLES.",
+        "sha256": "b8a3e0c696bc7c9209e2fadaf6127f60a3779acc35e42b4bfd62df73003e579b",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/to-spec.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep plum #553061 background with Ben-Day halftone dots and a cream #fff5cc graphic starburst. Centerpiece: an unrolled architectural blueprint scroll in crisp teal-indigo grid with purely abstract geometric rectangle blocks and connector lines (zero words or numbers), pinned down by a gleaming golden wax seal stamp and a brass drafting set-square triangle. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "8f34d660d561e43715919418d57a36d794db184d2eb95aa701c71f5e79c7887d",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/to-tickets.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep plum #553061 background with Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: sharp brass tailor shears slicing cleanly across a teal blueprint sheet, splitting it into three neat blank vertical cream ticket stubs connected by bold golden directional dependency arrows, with small geometric header bars only (no text or digits). Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "66d3b33c746e1581f22569b9ee7e980f01bbd96b982f19f64614c1b01a57dd1a",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/wayfinder.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on rich wine-magenta #842950 background with vintage Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: a detailed brass nautical compass with a glowing emerald-and-gold needle (strictly NO N/S/E/W letters or numbers on the dial) resting atop an unfolded blank parchment trail map showing branching dotted paths, glowing diamond waypoint nodes, and swirling dark plum fog-of-war clouds at the far edges. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "41a5e0a942ceaa8cccaddc1b584980fbd668e0d258027c9d77df0d1225f1a5b0",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/questionnaire.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on rich wine-magenta #842950 background with Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: an angled dark-plum clipboard holding a crisp cream sheet with three clean empty square checkboxes and two bright emerald-green checkmarks beside simple horizontal abstract bars (zero text, zero letters), paired with a sleek golden stylus pen hovering to tick the next box with tiny yellow sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO QUESTION MARKS, ZERO SPEECH BUBBLES.",
+        "sha256": "88a7fabe6801508afde647f2bc9d2b784d329a6f88156d05ca3d076fbc930237",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "cards/implement.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on bold crimson #a7353a background with vintage Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: the retro-futuristic wine-magenta and cream comic robot (matching reference Bot, glowing yellow eyes on dark screen face, glowing emerald bulb antenna) leaning forward in sharp focus, assembling one luminous emerald circuit module onto a sleek metallic rail track while bright golden welding sparks fly from its precision tool arm. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "9c2d05f379ac04cf727d69aec2337080dee369cc43d735719a2179c9bb266be6",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "cards/tdd.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on bold crimson #a7353a background with vintage Ben-Day halftone dots and a bright cream #fff5cc graphic starburst. Centerpiece: a dynamic circular loop of three chunky curved comic arrows chasing each other clockwise — top-left crimson-red circle badge with a bold X cross, top-right emerald-green circle badge with a bold checkmark, bottom golden-yellow circle badge with a crisp steel wrench icon — glowing energy trail linking the three stages. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "852a6af3115be8a366a36482a3584e9aaf4cb4f18f00c2d44a58c2df8f966edf",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/code-review.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on bold crimson #a7353a background with vintage Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: a neat stack of crisp blank cream cards with abstract colored geometric bars (strictly zero text) being swept simultaneously by two crisp intersecting laser scanner beams — one gleaming golden-yellow beam from upper left and one luminous emerald-teal beam from upper right — emitting tidy golden sparkle glints where the beams cross. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "fc99435709ca9fe562b5508503e074267e07f2a4994a3384fcddcd469f23a86a",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/pr.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on bold crimson #a7353a background with Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: two sleek metallic railway branch tracks curving smoothly together through a glowing golden Y-shaped merge switch into one gleaming unified track, crowned by a tall classic mechanical railway semaphore signal shining a bright emerald-green go light with golden speed sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "8c02eb5100e6c3b4985d504f66c0fce62d590389d72ecbd2f09cb84d21155cfe",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/triage.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep emerald-teal #20584d background with vintage Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: a crisp angled comic sorting conveyor belt feeding into three color-coded sorting trays (crimson red, golden yellow, emerald teal) with blank luggage-style paper tags on strings fluttering cleanly above (strictly blank tags with zero letters, zero numbers, zero symbols). Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "700d049a74ffd17d7aea85da0b4d9c895dc4c57ef3909a25576e47b171754088",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "cards/research.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep emerald-teal #20584d background with vintage Ben-Day halftone dots and a cream #fff5cc graphic starburst. Centerpiece: a gleaming brass telescope and classic binoculars perched dramatically atop a neat stack of three thick leather-bound reference tomes (completely blank spines and covers, zero letters) with a bright golden silk ribbon bookmark and sparkling cyan light glinting off the lens. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "682cf6b6bc8b5c9778e10e5578d8420c953b0269a30000ee234e11903f09dd10",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/wait-what.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on deep emerald-teal #20584d background with vintage Ben-Day halftone dots. Centerpiece: an open hardcover glossary book (completely blank cream pages with purely geometric lines, zero letters) resting at bottom-center, projecting a crisp, radiant warm golden-cream beam of clarity upward that slices through and disperses a swirling violet-plum fog cloud packed with tangled dark cable knots, turning them into clean floating golden geometric sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO QUESTION MARKS, ZERO SPEECH BUBBLES.",
+        "sha256": "3d448d575a0a0275f677edad794ef2ab84d7f1b0c5a7766826d1e891b62c882b",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "cards/wizard.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 comic card illustration on rich wine-magenta #842950 background with vintage Ben-Day halftone dots and a cream #fff5cc starburst. Centerpiece: a sturdy comic brick barrier wall featuring a heavy ornate golden padlock swinging open as a gleaming hand-forged brass skeleton key turns inside it, illuminated by a warm glowing step-by-step brass hand lantern hanging beside the doorway with golden rays spilling through the opening. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "348a2f5a8900c6358091c91a116ab7644ce43770f67068b5d290b3240408db4f",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "boundaries/clear-night.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "16:9 wide Bold Comic night-shift button background matching the exact dark-indigo layout of night boundary cards. CRITICAL LAYOUT: the entire left 45% of the frame MUST be a calm, completely clean, dark indigo #1d1934 background with only very subtle dark halftone dots at the far edges — ZERO bright beams, ZERO sparks, ZERO waves, ZERO clutter in the left 45% so UI command text and hotkey overlay read effortlessly. Strictly inside the right 55% of the frame: a dramatic luminous emerald-cyan comic ocean wave curling with crisp white-mint foam, bright golden-yellow impact sparks, and dark indigo-gray tumbling noise cubes being swept cleanly off the right edge. Thick ink-indigo #241f3a outlines, flat cel-shading, full bleed with no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "1d80113e17ad230507895ac3c52c906ad7ed4337156df055c6b82c44401a953b",
+        "at": "2026-12-11T17:53:19.564875Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "boundaries/continue.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 270
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 16:9 centered Bold Comic scene for the Codex card: the retro-futuristic wine-magenta and cream comic Bot (matching reference Bot, glowing yellow eyes, steady emerald-green antenna bulb) cruising smoothly forward from left to right along a clean glowing emerald conveyor lane with tidy speed lines and a cream #fff5cc starburst behind it on a warm ochre-teal comic backdrop with Ben-Day halftone. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "2e06340aa01f10003cf8a846e87b633402345483de2b2106cbbce9ddbb0be902",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "trophies/zen_master.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean deep-plum #241f3a circular shield with a crisp white sticker outline and subtle Ben-Day halftone: the calm wine-magenta and cream comic Bot sitting in serene lotus meditation floating above a glowing emerald-teal lotus flower with calm golden halo arcs and zero storm clutter. Strong silhouette readable even in monochrome grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "e30e58ff1c0a73bf50f5738e3bad5515cb9e0c7fbed77e52b5c931534fe5b95a",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "trophies/run_winner.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean wine-plum shield with a crisp white sticker outline: a gleaming golden compass star linked to five luminous geometric diamond nodes arranged in a triumphant arc, wrapped with a crisp flowing emerald victory ribbon (completely blank ribbon, zero letters). Strong iconic silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "1c88e1f0706734ca6d5916d6e1972c745bf654866d377c7dcd19f939b4440845",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "trophies/boss_ko.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean deep crimson-plum shield with a crisp white sticker outline: Dark Matt's spiked dark-violet iron crown dramatically cracked down the middle by a bright golden-yellow comic lightning bolt above a gleaming gold-and-emerald championship belt buckle. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "50ef58d3a266b33c14c68a9ec32a49fdef1fd09f6ae2cd14c62b4dda020f7839",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-boss.webp"
+    },
+    {
+      "path": "trophies/survived_vibecode.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean dark-indigo shield with a crisp white sticker outline: a radiant golden retro-monitor Bot head emerging triumphant and unscathed out of a shattered yellow-and-black hazard striped trap cage with bright cream #fff5cc starburst rays. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "79f007659445745a06ad97362d3dd6e3264c43c3a5800ade1d6e07432f5e1a3f",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "trophies/daily_streak_3.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean warm-plum shield with a crisp white sticker outline and golden circular frame: three identical blazing bright orange-and-gold comic flames burning in a neat horizontal row above dark charcoal grill grate bars. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "91f9cda7246970e227b5ab5d0614823d631d3177d648b7c195827fb36c930b87",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "trophies/clean_boundary.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean deep-teal shield with a crisp white sticker outline: a sharp faceted crystal emerald-mint prism barrier slicing cleanly down the center, separating orderly glowing cream-gold geometric blocks on one side from fading dark fragments on the other. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "e42ec4ac5bfe96ea4c97af074a55e795593e999b0e25c88d702fda5a8deddbf0",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "trophies/s_rank.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean wine-crimson shield with a crisp white sticker outline: a luxurious scalloped golden wax seal framed by an emerald laurel wreath with a radiant faceted diamond star gem at the center (strictly NO letter S, zero letters or text). Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "830abf55010ff782d47afa9c2066705b699a901d29363dafb672f6a526c164ba",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "trophies/king_duct_tape.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean crimson-plum shield with a crisp white sticker outline: a lopsided royal golden crown heavily wrapped in crisscrossing strips of silver-gray duct tape, with a tiny coiled bomb fuse puffing a curl of comic smoke from the top point. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "8b05005aa5521ac6c067ba1a8cf9e6de29e6626e24844282fd5254db02609d0a",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "trophies/overtime_8.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean dark-indigo shield with a crisp white sticker outline: a dramatic brass hourglass blazing with orange-gold flames at its base, encircled by a glowing emerald-and-fire infinity loop of bright comic sparks (zero digits or numbers). Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "e12275857abbf0b3c791e57f5bff7b320ab45441b9fe93df4135c516b745de91",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "trophies/no_badges_clear.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean dark-plum #553061 shield with a crisp white sticker outline: sleek dark comic sunglasses perched coolly over a mirror-polished completely blank cream-and-gold metal shield with a bright diagonal shine glint and zero stickers or blemishes. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "7f206ec11651b7245180ac32679600c46e81461bd37c02b14e4d40a29467a610",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "trophies/architect_pure.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean emerald-teal #20584d shield with a crisp white sticker outline: three immaculate golden classical architectural columns standing symmetrically on a clean stepped stone pedestal, framed inside a crisp emerald-and-gold laurel wreath. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "01c58c36668217d1dd8b8967826f5700575c93493995b2d748fe2747e5b25d55",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "trophies/duel_challenger.webp",
+      "kind": "ui",
+      "size": {
+        "w": 256,
+        "h": 256
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "1:1 Bold Comic enamel medallion badge on a clean wine-magenta #842950 shield with a crisp white sticker outline: two crossed comic dueling gauntlets and twin crackling golden lightning bolts striking above a sealed blank golden challenge envelope stamped with a tiny crimson star wax seal. Strong silhouette readable in grayscale. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "79d4f152076ae218c24c3837afb73f11e73fa34a7534a376e8d2f4d901be1c72",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/prod_bug.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a dark crimson-indigo background with vintage Ben-Day halftone: a flashing crimson emergency alarm beacon spinning bright red-gold light beams across a smoking dark server rack while a mechanical crimson clockwork beetle sparks on the right side. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "c464b3a97d903db1f47f2c0d521626e6ea76f0d1f1a7795faec89f41f772ccc9",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/debt_audit.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a deep teal-indigo background with Ben-Day halftone: a crisp sweeping emerald-cyan diagnostic beam cutting horizontally across a sprawling dark tangle of rusty industrial pipes, knotted cables, and corroded gears, turning scanned segments into neat gleaming geometric blocks. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "cb13f457b725b11f86c44558b2fcaabfcf9c7e0d38ace15659f79392d9ea2c5f",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/wayfinder_epic.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a rich wine-plum and warm cream parchment backdrop with Ben-Day halftone: a wide unfolded stylized mountain-pass trail map with branching golden dotted routes, glowing emerald diamond landmarks, swirling indigo mist, and a gleaming brass compass resting cleanly on the right (strictly no compass letters). Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "7af5a3bcbbcaf57fbe86394192e3d5e3242e1a24e45dbd6643d42984a56b8dc1",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/product_feature.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a warm sunny ochre-gold #e3a94b/#ffe174 backdrop with Ben-Day halftone: a lively creative product design studio desk strewn with blank canary sticky notes, clean geometric UI wireframe cards, drafting tools, and a glowing emerald-and-cream showcase mockup gleaming on the right. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "e1178c2298484d9d20f57f991002dd881c584ff9c04fd5702a68c653564e0302",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/lena-pitch.webp"
+    },
+    {
+      "path": "run-map/friday_boss.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration against a dramatic fiery wine-crimson and golden sunset sky with Ben-Day halftone rays: a giant glossy crimson push-button console under an open safety flip-cover on the left, paired with an intense vintage analog clock dial (strictly blank tick marks only, ZERO numbers) whose hands approach the midnight top mark with golden warning sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "02914c0ce57653279907fecce1307734d2f404b2a2086da9bc08315d85476d77",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "arena/boss-phase-1.webp",
+      "kind": "background",
+      "size": {
+        "w": 1280,
+        "h": 720
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 16:9 widescreen Bold Comic arcade fighting arena backdrop (Phase 1): a dramatic deep crimson-and-plum #3b0829 / #64113d coliseum stage with sweeping warm golden overhead spotlights from the upper corners, stylized graphic Ben-Day halftone comic sky, bold perspective stage floor receding cleanly, and a deliberately calm dark central backdrop zone so foreground character portraits and UI HUD remain ultra-legible. Thick ink-indigo #241f3a outlines, flat cel-shading, no characters in frame, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "65aa227dca56c3d7edbef58eb05ce428122f53c255e0cbaf837ecfaf8675c4a5",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-boss.webp"
+    },
+    {
+      "path": "arena/boss-phase-2.webp",
+      "kind": "background",
+      "size": {
+        "w": 1280,
+        "h": 720
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 16:9 widescreen Bold Comic arcade fighting arena backdrop (Phase 2): an electrified deep emerald-teal #0e2624 / #20584d matrix cyber-ring with crisp glowing perspective grid lines, dramatic crackling golden #ffe174 and cyan comic lightning arcs along the outer perimeter, subtle Ben-Day halftone atmosphere, and a calm dark central arena field for high HUD and fighter contrast. Thick ink-indigo #241f3a outlines, flat cel-shading, no characters in frame, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "11d3a03b902ac57b7d00585246158b09a4751baf33b328c0a0c6ad41f2f1407b",
+        "at": "2026-12-11T18:04:34.213202Z"
+      },
+      "derivedFrom": "characters/matt-boss.webp"
+    },
+    {
+      "path": "cards/retro/tdd_seams.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a curved riveted golden-and-emerald guardrail shield bumper reinforced with crimson X, emerald checkmark, and golden wrench circular medallions deflecting a jagged crimson lightning bolt into yellow sparks. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "1bbfed8ff0057c82dacbe18ffa08b3c4f2c8cacbbe015d6d35c46dd907cee953",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/double_review.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: twin overlapping riveted gold-framed and emerald-teal magnifying loupes inspecting an angled stack of blank cream code cards with purely abstract colored bars, crossing scanner glints meeting at a sparkling emerald checkmark. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "63894d7979ffa998c424d7de0d448c9b113b210d036bdd0b9e2d07074e4ae562",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/subagent_pool.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a riveted brass-and-emerald launch bay dock holding three identical wine-magenta and cream mini-bot drones side-by-side beneath a crackling turquoise-emerald isolation halo arc. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "a4db2ae2534a33aff73781fcd978c46fc0562e38c89de4294003feb50baad34f",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "cards/retro/auto_wizard.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a brushed-steel and brass clockwork robotic gripper-arm turning an ornate golden skeleton key inside an unlocking emerald-and-gold padlock with a glowing brass hand-lantern hanging beside it. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "13046fa7bc6cec8edff87d9562f540305bb69d0257120e7e0148897aa8a76493",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/deep_modules.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: three pristine interlocking emerald-teal and cream architectural foundation columns clamped by riveted golden dovetail brackets on a clean pedestal crushing tangled dark plum wires and rusty gears. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "0519ee7a01e5f36499d1dfbd2c59c26f46206cebaf4b32dcdd82c18761bbdf61",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/clean_pr.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: two brushed-steel railway branch tracks merging horizontally left-to-right through an emerald-and-gold Y-junction into one unified track capped by a riveted golden checkmark seal medallion and a compact green-lit railway semaphore arm. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "d31869461d09d1d60c992186346f50c770cba5307566417ee5f23fc41782de89",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/quick_clear.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a chunky riveted brass-and-emerald arcade speed-reset button (blank glossy emerald cap with a single white four-point sparkle) bursting sideways with a curling turquoise-emerald comic ocean wave sweeping three tiny gray noise cubes aside. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "ad3b86c363f224bb45cb586105e9e67f0a10573f9aa5e42bc631474f4523ae2b",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/fresh_glossary.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: an open emerald-teal and riveted-gold hardcover glossary book with blank cream pages and a golden bookmark ribbon projecting a glowing emerald-and-gold clarity dome arc that repels swirling dark plum fog puffs into golden sparkles. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "d65f626719f7056e152462959bd3a7b4071168d0422ee315370f3688590a1766",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/smart_compact.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a precision riveted brass-and-steel twin-jaw hydraulic vise press gently compressing loose geometric cubes from left and right into a spotless radiant faceted emerald crystal diamond cube. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "5da814b3300ba3c97ad16e6c5f2b3f66cd43a5ac28fd2c2492e7cc3ac03a1cd9",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/spec_fanout.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a compact riveted golden-and-emerald blueprint spec-seal disc fanning horizontally along three tight emerald-teal circuit ribbons into three zooming wine-magenta and cream mini-bot drones in a compact staggered arrow formation. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "1d52bab2396a82704afc79885317ccbd7e4459203a949a02af18905fb9acd0cd",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/bot-smart.webp"
+    },
+    {
+      "path": "cards/retro/yolo_deploy.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a blank glossy crimson emergency launch button bolted onto a brass-and-steel turbo rocket thruster recklessly wrapped in silver duct tape with a sizzling cartoon bomb fuse and roaring downward exhaust flames. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "608e0d53e2b6c5708c03f28f748826a1a5ef325fe9c443871ffe10159654873e",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/denis-cocky.webp"
+    },
+    {
+      "path": "cards/retro/monorepo_steroids.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a hulking dark-plum and riveted-steel monolithic server-block cube overstuffed with blank cream folders, supercharged with oversized golden hydraulic pistons, crimson power coils, glowing cracks, and three roaring jet boosters. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "f8debe0686949e69638a96ce1b22c6eb317d920f5d33390b9b2f7be2ae307d94",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/async_senior.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a gleaming brass reconnaissance spyglass telescope and riveted emerald radar dish mounted atop a heavy crimson clamping vise squeezing a luminous emerald crystal gauge bar narrowly while beaming golden radar waves. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "7694dd85b5f6e2176087b0f5119a1b734da65750d710fac5185753020f257320",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/iron_lint.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a heavy riveted dark-iron and brushed-brass armored shield clamp gripping a luminous emerald checkmark gem locked tight by chunky dark-indigo iron anchor chains and a riveted crimson-and-brass padlock. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "a88dcb07cc89c13cc1e5d0580f1836497dad0a95ca2be7d455be85136e6fc79c",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/hotfix_gremlin.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: a gleaming brass pocket stopwatch (purely geometric ticks, zero numbers), golden crescent moon, and blank crimson coffee mug strapped with dark-plum cables onto a crackling overloaded plum-and-amber power block. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "e70b865f76ead1d1a4abd9608581912db50f8ed86cec80ed56bdbefc69413ff1",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/log.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration matching cards/retro.webp on warm ochre-gold #e3a94b to canary #ffe174 Ben-Day halftone background with cream #fff5cc starburst and white sticker contour: an unrolling spiral of perforated cream session-log tape with purely abstract colored horizontal dash bars curling into a riveted golden guardrail shield with an emerald five-point star, inspected by a brass magnifying lens with golden sparks. Thick ink-indigo #241f3a outlines, flat cel-shading. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS.",
+        "sha256": "c834753b268124793ce1d259b46a3a75c7c67cc6731f0d0e26179bbbce21f3b2",
+        "at": "2026-12-12T10:38:13.677226Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    }
+  ]
+}

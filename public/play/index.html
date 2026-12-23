@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="en" data-pack="bold-comic">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Skill Grill</title>
+  <meta name="description" content="A card strategy game about building software with AI. Ship two-click checkout by Friday before your context window turns into a Tactical Tornado.">
+  <link rel="canonical" href="https://legard.github.io/skill-grill/play/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Skill Grill — Build with AI. Five days to ship.">
+  <meta property="og:description" content="Card strategy game about AI-assisted software engineering: Ship Week campaign, Free Run with Overtime, Daily Grill, and a 25-card Skill Codex.">
+  <meta property="og:url" content="https://legard.github.io/skill-grill/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skill Grill — Build with AI. Five days to ship.">
+  <meta name="twitter:description" content="Ship two-click checkout by Friday. Manage your AI agent's context window, save decisions to repo files, and survive Friday release.">
+  <link rel="preload" as="image" href="assets/cutscenes/strip_act1_open-p1.webp">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style-pack/entry.css" data-ga-style>
+  <link rel="stylesheet" href="scene.css">
+</head>
+<body>
+  <main data-ga-world data-ga-art-stage id="stage" data-shift="day" data-zone="smart">
+    <div class="shift-lamp-beam" aria-hidden="true"></div>
+    <canvas id="world-canvas" hidden aria-hidden="true"></canvas>
+
+    <button id="skip-cards" type="button" data-i18n="skipCards">Jump to cards</button>
+    <div class="app-shell">
+      <div id="mobile-sticky-bar" class="mobile-sticky-bar" hidden aria-live="polite"></div>
+      <div id="duel-challenge-banner" class="duel-challenge-banner" hidden aria-live="polite"></div>
+      <div id="migration-notice-bar" class="migration-notice-bar" hidden role="status" aria-live="polite">
+        <span id="migration-notice-text" class="migration-notice-text"></span>
+        <button type="button" class="migration-notice-close" id="migration-notice-close" data-i18n-aria="closeBtn" aria-label="Close">×</button>
+      </div>
+
+      <aside id="bot-world" class="bot-world" data-i18n-aria="botWorldAria" aria-label="Bot session panel">
+        <div class="bot-zone-overlay" aria-hidden="true"></div>
+        <div class="clear-sweep-overlay" id="clear-sweep-overlay" aria-hidden="true"></div>
+        <svg class="tornado-cracks" viewBox="0 0 400 800" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="20,0 55,80 32,145 92,220" fill="none" stroke="#ffe174" stroke-width="3"/>
+          <polyline points="380,40 315,130 352,210 275,305" fill="none" stroke="#ff5c62" stroke-width="3"/>
+          <polyline points="0,560 72,595 45,660 125,740" fill="none" stroke="#ffe174" stroke-width="2.5"/>
+        </svg>
+        <div class="bot-top-bar">
+          <div class="bot-world-label">
+            <span class="bot-led" aria-hidden="true"></span>
+            <span class="bot-world-title" data-i18n="botSessionTitle">Bot Session</span>
+          </div>
+          <button type="button" class="zone-pill-btn info-disclosure-btn" id="bot-zone-pill" data-stat-id="zone" aria-expanded="false" aria-controls="card-info" data-i18n="zoneSmart">Smart Zone</button>
+        </div>
+
+        <div class="bot-hero-grid">
+          <div class="portrait-frame portrait-bot" id="bot-portrait" aria-hidden="true"></div>
+          <div id="stats" class="gauges" data-ga-hud="critical" data-i18n-aria="statsAria" aria-label="Stage resources"></div>
+        </div>
+
+        <p hidden id="bot-opening" data-i18n="payBotOpening"></p>
+        <article id="stack-space" class="space-panel stack-panel">
+          <div class="space-header stack-space-header">
+            <div class="space-heading stack-heading-row">
+              <h2 id="stack-heading" data-i18n="stackTitle">Bot's Context Stack</h2>
+              <span class="stack-volatile-pill" id="stack-volatile-pill" data-i18n="stackVolatileBadge">wiped on /clear</span>
+              <span class="space-sub" id="stack-sub" data-i18n="stackSubtitle">Chat memory in tokens (k = thousand) — wiped on /clear</span>
+            </div>
+            <div class="stack-readout">
+              <strong class="stack-k" id="stack-tokens">0k</strong>
+              <span class="stack-thresh" id="stack-thresh">· limit 100k</span>
+            </div>
+          </div>
+
+          <div class="zone-meter" data-i18n-aria="zoneMeterAria" aria-label="Smart Zone meter">
+            <div class="zone-track">
+              <div class="zone-seg zone-seg-smart" id="zone-seg-smart"></div>
+              <div class="zone-seg zone-seg-risk" id="zone-seg-risk"></div>
+              <div class="zone-seg zone-seg-dumb" id="zone-seg-dumb"></div>
+              <div class="zone-fill" id="stack-zone-fill"></div>
+              <div class="zone-preview" id="stack-zone-preview" hidden></div>
+              <span class="zone-tick tick-100" data-i18n-title="tickSmartTitle" title="Smart Zone limit: 100k tokens">100k</span>
+              <span class="zone-tick tick-145" data-i18n-title="tickDumbTitle" title="Tactical Tornado threshold: 145k tokens">145k</span>
+            </div>
+          </div>
+
+          <div class="flask-wrap" id="flask-wrap">
+            <button type="button" class="mobile-flask-opener" id="mobile-flask-opener" hidden data-i18n-aria="mobileFlaskOpenAria" aria-label="Open Context Stack blocks" aria-expanded="false" aria-controls="stack-blocks-sheet-wrap"></button>
+            <div class="flask-ruler" aria-hidden="true">
+              <span class="ruler-mark m145" id="flask-mark-dumb"><span class="ruler-k">145k</span><span class="ruler-lbl" data-i18n="flaskMarkDumb">DUMB</span></span>
+              <span class="ruler-mark m100" id="flask-mark-smart"><span class="ruler-k" id="flask-mark-smart-k">100k</span><span class="ruler-lbl" data-i18n="flaskMarkSmart">SMART</span></span>
+              <span class="ruler-mark m0">0k</span>
+            </div>
+            <div class="flask-tube" id="flask-tube">
+              <div class="flask-bubbles" aria-hidden="true"></div>
+              <div class="compact-jaw is-top" id="compact-jaw-top" aria-hidden="true"></div>
+              <div class="compact-jaw is-bot" id="compact-jaw-bot" aria-hidden="true"></div>
+              <div class="flask-laser l145" aria-hidden="true"></div>
+              <div class="flask-laser l100" id="flask-laser-smart" aria-hidden="true"></div>
+              <div class="flask-mini-bars" id="flask-mini-bars" aria-hidden="true"></div>
+              <div class="stack-blocks-sheet-wrap" id="stack-blocks-sheet-wrap">
+                <div class="mobile-sheet-head" id="mobile-stack-sheet-head" hidden>
+                  <div class="mobile-sheet-grabber" aria-hidden="true"></div>
+                  <div class="mobile-sheet-head-row">
+                    <span class="mobile-sheet-title" id="mobile-stack-sheet-title" data-i18n="stackTitle">Bot's Context Stack</span>
+                    <button type="button" class="mobile-sheet-close" id="mobile-stack-close" data-i18n-aria="closeBtn" aria-label="Close">×</button>
+                  </div>
+                </div>
+                <div class="stack-blocks" id="stack-blocks" data-i18n-aria="stackBlocksAria" aria-label="Context Stack blocks"></div>
+              </div>
+              <div class="flask-ghost" id="flask-ghost" hidden aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="stack-clear-preview" id="stack-clear-preview" hidden>
+            <strong id="stack-clear-title"></strong>
+            <span id="stack-clear-detail"></span>
+          </div>
+          <button type="button" class="mobile-clear-select" id="mobile-clear-select" hidden data-i18n-aria="mobileClearSelectAria" aria-label="Select /clear in confirm dock">/clear</button>
+          <div class="stack-fx" id="stack-fx" aria-hidden="true"></div>
+        </article>
+
+        <button type="button" class="phase-tree-trigger info-disclosure-btn" id="phase-tree-trigger" hidden aria-expanded="false" aria-controls="card-info" data-i18n-aria="phaseTreeTriggerAria">
+          <img src="assets/boundaries/continue.webp" alt="" width="36" height="30">
+          <span class="memory-question" data-i18n="phaseTreeTriggerBtn">How do I manage Bot's memory?</span>
+          <span class="memory-short" data-i18n="memoryShort">Memory</span>
+          <span aria-hidden="true">ⓘ</span>
+        </button>
+
+        <div class="phase-tray" id="phase-tray">
+          <div class="mobile-sheet-grabber phase-sheet-grabber" aria-hidden="true"></div>
+          <div class="tray-head">
+            <span class="tray-title" id="phase-heading" data-i18n="phaseHeading">Phase Boundary</span>
+            <button type="button" class="mobile-sheet-close" id="mobile-phase-close" hidden data-i18n-aria="closeBtn" aria-label="Close">×</button>
+          </div>
+          <p class="phase-tree" id="phase-tree" data-i18n="phaseTreeHint">Continue (card) → /clear → /handoff → Subagent → /compact</p>
+          <div class="boundary-controls" id="boundary-controls"></div>
+        </div>
+      </aside>
+
+      <div id="desk-world" class="desk-world">
+      <div class="desk-content">
+      <header id="mast" data-ga-hud="critical">
+        <div class="brand-cluster">
+          <button type="button" class="ga-button issue-tag" id="stage-badge" data-i18n-title="stageBadgeTitle" title="Open Ship Week campaign">STAGE 1/10 ▾</button>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1 data-ga-copy="title" data-i18n="title">Skill Grill</h1>
+              <span class="shift-pill" id="shift-pill">☀ Day Shift</span>
+              <button type="button" class="clean-run-pill info-disclosure-btn" id="clean-run-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+            </div>
+          </div>
+        </div>
+
+        <div id="settings" class="tools" data-ga-hud>
+          <button type="button" class="ga-button tool-btn tool-mode" id="modes-btn" data-i18n="modesBtn" data-i18n-title="modesBtnTitle" title="Choose mode: Ship Week, Free Run, Daily Grill">Modes ▾</button>
+          <button type="button" class="ga-button tool-btn tool-codex" id="codex-btn" data-i18n="codexBtn" data-i18n-title="codexBtnTitle" title="Open Skill Codex (20 skills + 5 phase boundaries)">Codex</button>
+          <span class="tool-matt-group">
+            <button type="button" class="ga-button tool-btn tool-matt" id="hint-btn" aria-keyshortcuts="P" data-i18n-title="hintBtnTitle" title="Ask Matt (P): 1st click — symptom cue (no penalty); 2nd — reveal card (caps run rank at A, even after Retry)">Ask Matt</button>
+            <button type="button" class="tool-matt-info info-disclosure-btn" id="hint-info-btn" aria-expanded="false" aria-controls="card-info" data-i18n-title="hintInfoBtnAria" data-i18n-aria="hintInfoBtnAria" title="How Ask Matt works" aria-label="How Ask Matt works">ⓘ</button>
+          </span>
+          <button type="button" class="ga-button tool-btn" id="guide-btn" aria-keyshortcuts="?" data-i18n-title="guideBtnTitle" data-i18n-aria="guideBtnTitle" title="Game Rules (?)" aria-label="Game Rules (?)"><span class="guide-btn-full" data-i18n="guideBtn">Rules ?</span><span class="guide-btn-compact" aria-hidden="true">?</span></button>
+          <button type="button" class="ga-button tool-btn tool-lang" id="locale-btn" data-ga-locale-switch="zh" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button tool-btn tool-mute" id="mute-btn" aria-keyshortcuts="M" aria-pressed="false" data-i18n-title="muteBtnTitle" data-i18n-aria="muteBtnAriaOn" title="Mute or unmute all audio (M)" aria-label="Audio on — click to mute (M)">🔊</button>
+          <button type="button" class="ga-button tool-btn" id="pause" aria-keyshortcuts="Escape" data-i18n="pauseBtn" data-i18n-title="pauseBtnTitle" title="Menu & Settings (Esc)">Menu</button>
+        </div>
+      </header>
+
+      <section class="story-row" data-i18n-aria="storyRowAria" aria-label="Mission and feedback">
+        <article id="mission-callout" class="mission-bubble" aria-live="polite">
+          <div class="portrait-frame" id="mission-portrait" aria-hidden="true"></div>
+          <div class="mission-body">
+            <div class="mission-meta">
+              <span class="mission-day" id="mission-day"></span>
+              <span class="mission-domain" id="mission-domain"></span>
+              <span class="mission-speaker" id="mission-speaker"></span>
+              <button type="button" class="mission-scale-pill info-disclosure-btn" id="mission-scale-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-brief-btn info-disclosure-btn" id="mission-brief-btn" hidden aria-haspopup="dialog" aria-controls="project-journal"></button>
+              <button type="button" class="mission-scene-btn info-disclosure-btn" id="mission-scene-btn" hidden aria-haspopup="dialog" aria-controls="scene-modal"></button>
+              <button type="button" class="mission-check-shift-pill info-disclosure-btn" id="mission-check-shift-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-persona-pill info-disclosure-btn" id="mission-persona-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-rank-pill info-disclosure-btn" id="mission-rank-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-caprice-pill info-disclosure-btn" id="mission-caprice-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-noisy-spec-pill info-disclosure-btn" id="mission-noisy-spec-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+            </div>
+            <div class="mission-brief">
+              <h2 class="mission-title" id="mission-title"></h2>
+              <p class="mission-text" id="mission-text"></p>
+              <button type="button" id="mission-details" class="info-disclosure-btn" aria-labelledby="mission-title" aria-controls="card-info" aria-expanded="false">ⓘ</button>
+            </div>
+            <div class="retro-header-actions" id="retro-header-actions" hidden>
+              <button type="button" class="ga-button tab-btn retro-debrief-btn" id="retro-debrief-btn"></button>
+            </div>
+            <div class="mission-edge-chips">
+              <div class="jit-cue-banner" id="jit-cue-banner" hidden role="status" aria-live="polite"></div>
+              <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
+              <div class="mid-event-banner" id="mid-event-banner" hidden></div>
+            </div>
+            <div class="mission-symptoms" id="mission-symptoms" hidden></div>
+            <div class="mission-notes" id="mission-notes" hidden></div>
+          </div>
+        </article>
+
+        <aside id="news" class="feedback-strip" data-ga-feedback data-tone="neutral" aria-live="polite">
+          <div class="portrait-frame portrait-sm" id="news-portrait" aria-hidden="true"></div>
+          <div class="news-body">
+            <div class="news-head">
+              <span class="news-stamp" id="news-stamp"></span>
+              <span class="news-bark" id="news-bark"></span>
+            </div>
+            <p class="news-consequence" id="news-consequence"></p>
+            <button type="button" id="diagnosis-proof" aria-haspopup="dialog" hidden></button>
+            <div class="news-footer-row">
+              <div class="news-cascade" id="news-cascade" hidden></div>
+              <button type="button" class="ga-button tab-btn transition-debrief-btn" id="transition-debrief-btn" hidden></button>
+              <details class="move-history-details" id="move-history-details" hidden>
+                <summary id="move-history-summary"></summary>
+                <ol class="move-history-list" id="move-history-list"></ol>
+              </details>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Round 06: 5-Day Branching Free Run Map (shown when run.phase === 'map') -->
+      <section id="run-map-panel" class="run-map-panel" hidden data-i18n-aria="runMapAria" aria-label="Free Run map">
+        <div class="run-map-head">
+          <div class="run-map-title-group">
+            <h2 id="run-map-title" data-i18n="runMapTitle">Free Run Map · pick your route</h2>
+            <span class="run-seed-pill" id="run-seed-pill">Seed #1</span>
+            <span class="run-record-pill" id="run-record-pill" hidden></span>
+            <span class="run-persona-pill" id="run-persona-pill" hidden></span>
+          </div>
+          <div class="run-days-track" id="run-days-track" data-i18n-aria="runDaysTrackAria" aria-label="Free Run days"></div>
+        </div>
+        <div class="run-map-overtime-strip" id="run-map-overtime-strip" hidden></div>
+        <div class="run-fork-grid" id="run-fork-grid"></div>
+        <div class="run-map-build-bar" id="run-map-build-bar"></div>
+      </section>
+
+      <!-- Round 08 + Ticket 10: Secret Arcade Fighting-Game Boss Arena (Dark Matt · The Rulemaker) -->
+      <section id="boss-arena" class="boss-arena" hidden data-i18n-aria="boss_arena_aria" aria-label="Secret arcade fighting arena against Dark Matt · The Rulemaker">
+        <div class="boss-bg-layer" aria-hidden="true">
+          <img class="boss-bg-img" id="boss-bg-img" src="assets/arena/boss-phase-1.webp" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="boss-phase-banner" id="boss-phase-banner" hidden aria-hidden="true"></div>
+        <div class="boss-hud">
+          <div class="fighter-bar is-player">
+            <div class="fighter-bar-head">
+              <span class="fighter-name" data-i18n="boss_hud_player_name">YOU + BOT</span>
+              <span class="fighter-hp-num" id="boss-player-hp-num">100/100</span>
+            </div>
+            <div class="hp-track"><div class="hp-fill is-player" id="boss-player-hp-fill"></div></div>
+            <div class="super-row">
+              <span class="super-label" data-i18n="boss_hud_ult_label">SUPER</span>
+              <div class="super-track">
+                <div class="super-fill" id="boss-super-fill"></div>
+                <div class="super-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              </div>
+              <span class="super-pct" id="boss-super-pct">0%</span>
+              <span class="combo-pill" id="boss-combo-pill" hidden>STREAK 2 (+2 DMG)</span>
+            </div>
+          </div>
+
+          <div class="boss-vs-center">
+            <span class="vs-badge">VS</span>
+            <span class="boss-round-pill" id="boss-round-pill">ROUND 1</span>
+          </div>
+
+          <div class="fighter-bar is-boss">
+            <div class="fighter-bar-head">
+              <span class="fighter-hp-num" id="boss-enemy-hp-num">220/220</span>
+              <span class="fighter-name" data-i18n="boss_hud_enemy_name">DARK MATT</span>
+            </div>
+            <div class="hp-track"><div class="hp-fill is-boss" id="boss-enemy-hp-fill"></div></div>
+            <div class="boss-phase-row">
+              <span class="boss-phase-pill" id="boss-phase-pill">PHASE 1 · THE RULEMAKER</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="boss-stage" id="boss-stage">
+          <div class="fighter-unit is-player" id="fighter-player">
+            <div class="fighter-portrait-wrap" id="boss-player-portrait"></div>
+            <span class="fighter-tag" data-i18n="boss_tag_player">SUBAGENT BOT</span>
+          </div>
+
+          <div class="boss-center-stage">
+            <div class="boss-callout-burst" id="boss-callout-burst">ROUND 1 · FIGHT!</div>
+            <div class="boss-telegraph-card" id="boss-telegraph-card">
+              <div class="boss-telegraph-head">
+                <span class="boss-telegraph-eyebrow" data-i18n="boss_telegraph_eyebrow">⚡ DARK MATT'S NEXT ATTACK</span>
+                <span class="boss-telegraph-badge" id="boss-attack-badge"></span>
+              </div>
+              <h3 class="boss-attack-name" id="boss-attack-name"></h3>
+              <p class="boss-attack-text" id="boss-attack-text"></p>
+            </div>
+            <p class="boss-taunt-line" id="boss-taunt-line"></p>
+          </div>
+
+          <div class="fighter-unit is-boss" id="fighter-boss">
+            <div class="fighter-portrait-wrap" id="boss-enemy-portrait"></div>
+            <span class="fighter-tag is-boss" data-i18n="boss_tag_enemy">DARK MATT</span>
+          </div>
+        </div>
+
+        <div class="boss-controls-wrap">
+          <div class="boss-controls-head">
+            <span class="tray-title" id="boss-controls-title">Pick your skill counter (1–7 · Space — Super)</span>
+            <span class="boss-controls-tip" data-i18n="boss_controls_tip">Read Matt's attack! Hard Guard catches Feints and saves you on cooldown — never hit “Vibecode*”!</span>
+          </div>
+          <div class="boss-moves-grid" id="boss-moves-grid"></div>
+        </div>
+      </section>
+
+      <section id="board" class="spaces-grid" data-i18n-aria="boardAria" aria-label="Bot's Context and Repo Files">
+        <article id="shelf-space" class="space-panel shelf-panel">
+          <div class="review-scanner" id="review-scanner" aria-hidden="true"><span>STANDARDS</span><span>SPEC</span></div>
+          <button type="button" class="mobile-shelf-toggle" id="mobile-shelf-toggle" hidden aria-expanded="false"></button>
+          <div class="space-header shelf-space-header">
+            <div class="space-heading">
+              <h2 id="shelf-heading" data-i18n="shelfTitle">Repo Files</h2>
+              <span class="space-sub" id="shelf-sub" data-i18n="shelfSubtitle">Saved after /clear · select to preview</span>
+            </div>
+            <div class="shelf-badges">
+              <button type="button" class="prep-pill info-disclosure-btn" id="shelf-prep-badge" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="debt-pill info-disclosure-btn" id="shelf-debt-badge" hidden aria-expanded="false" aria-controls="card-info"></button>
+            </div>
+          </div>
+          <div class="shelf-track" id="shelf-track" hidden></div>
+          <div class="shelf-collapsible" id="shelf-collapsible">
+            <div class="shelf-items" id="shelf-items" data-i18n-aria="shelfItemsAria" aria-label="Repo Files artifacts"></div>
+
+            <div class="shelf-chips-bar" id="shelf-chips-bar">
+              <div class="shelf-chips-row">
+                <span class="shelf-chips-title" id="shelf-chips-title">Env Guardrails /retro (0/4)</span>
+                <div class="shelf-chips" id="shelf-chips"></div>
+              </div>
+              <div id="retro-salvage-bar" class="retro-salvage-bar" hidden></div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="objects" class="hand-tray" data-i18n-aria="objectsAria" aria-label="Skills and phase boundaries">
+        <div class="tray-head">
+          <div class="tray-title-group">
+            <span class="tray-title" id="hand-heading" data-i18n="handHeading">Skill Hand</span>
+            <button type="button" class="queue-pill info-disclosure-btn" id="hand-queue-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+            <button type="button" class="dilemma-banner info-disclosure-btn" id="dilemma-banner" hidden aria-expanded="false" aria-controls="card-info"></button>
+          </div>
+          <button type="button" class="mobile-phase-trigger" id="mobile-phase-trigger" hidden aria-expanded="false" aria-controls="phase-tray">⚡ Phase Boundary (4) ▾</button>
+        </div>
+        <p id="hand-skill-intro" class="hand-skill-intro" hidden></p>
+        <aside id="hand-feedback" class="hand-feedback" data-tone="neutral" data-rolled-back="false" aria-live="polite" hidden>
+          <div class="hf-head">
+            <span class="hf-stamp" id="hand-feedback-stamp"></span>
+          </div>
+          <p class="hf-text" id="hand-feedback-text"></p>
+          <div class="hf-cascade" id="hand-feedback-cascade" hidden></div>
+        </aside>
+        <div class="hand-row-shell">
+          <div class="hand-cards" id="hand-cards"></div>
+          <div id="denis-hack-pocket" class="denis-hack-pocket" hidden></div>
+        </div>
+        <div class="more-actions-wrap" id="more-actions-wrap" hidden>
+          <button type="button" class="more-toggle-btn" id="more-toggle-btn" aria-expanded="false" aria-controls="more-drawer">
+            <span class="more-toggle-label" id="more-toggle-label">More actions</span>
+            <span class="more-toggle-meta"><span class="hk-pill">E</span><span class="more-toggle-caret" id="more-toggle-caret" aria-hidden="true">▾</span></span>
+          </button>
+          <div class="more-drawer" id="more-drawer" hidden role="region" data-i18n-aria="moreDrawerAria" aria-label="Other unlocked actions"></div>
+        </div>
+        <div id="retro-skip-bar" class="retro-skip-bar" hidden></div>
+      </section>
+      </div>
+
+      <div id="inspector-anchor" class="inspector-anchor">
+        <div id="inspector-rest" class="inspector-rest">
+          <span class="tray-hint" id="deck-hint" data-i18n="deckHintMouse">Hover over a card for a preview. Click to play.</span>
+          <span class="insp-rest-keys" id="insp-rest-keys" aria-hidden="true">1–5 · C · Esc</span>
+        </div>
+        <div id="card-info" class="card-info" role="tooltip" aria-live="polite" aria-atomic="true" hidden></div>
+      </div>
+      </div>
+    </div>
+
+    <div id="mobile-confirm-dock" class="mobile-confirm-dock" hidden aria-live="polite">
+      <div class="mcd-idle" id="mcd-idle" data-i18n="mobileConfirmIdle">Tap a card for a preview. Tap Play to make your move.</div>
+      <div class="mcd-active" id="mcd-active" hidden>
+        <div class="mcd-top">
+          <span class="mcd-cmd" id="mcd-cmd"></span>
+          <span class="mcd-forecast" id="mcd-forecast"></span>
+        </div>
+        <p class="mcd-desc" id="mcd-desc"></p>
+        <div class="mcd-actions">
+          <button type="button" class="ga-button mcd-play-btn" id="mobile-confirm-play" data-primary></button>
+          <button type="button" class="mcd-cancel-btn" id="mobile-confirm-cancel" hidden data-i18n="mobileConfirmCancel">Cancel</button>
+          <button type="button" class="mcd-info-btn info-disclosure-btn" id="mobile-confirm-info" aria-expanded="false" aria-controls="card-info" data-i18n="mobileConfirmInfo">Info ⓘ</button>
+        </div>
+      </div>
+    </div>
+    <div id="mobile-sheet-backdrop" class="mobile-sheet-backdrop" hidden aria-hidden="true"></div>
+    <div id="modal-backdrop" class="modal-backdrop" hidden aria-hidden="true"></div>
+    <div id="mobile-toast" class="mobile-feedback-toast" hidden role="status" aria-live="polite"></div>
+    <div id="audio-toast" class="audio-status-toast" hidden role="status" aria-live="polite"></div>
+
+    <!-- Interactive 4-Step Spotlight Tour by Matt -->
+    <section id="tour-overlay" class="tour-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div class="tour-spotlight" id="tour-spotlight" aria-hidden="true"></div>
+      <div class="tour-card" id="tour-card">
+        <div class="tour-head">
+          <div class="portrait-frame portrait-sm" id="tour-portrait" aria-hidden="true"></div>
+          <div class="tour-head-copy">
+            <span class="tour-counter" id="tour-counter">Step 1 of 4</span>
+            <h2 class="tour-title" id="tour-title"></h2>
+          </div>
+          <button type="button" class="ga-button tab-btn tool-btn tool-mute" id="tour-mute-btn" aria-pressed="false" title="Mute / unmute all sound (M)" aria-label="Mute all sound">🔊</button>
+          <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="tour-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+        </div>
+        <p class="tour-text" id="tour-text"></p>
+        <div class="tour-actions">
+          <button type="button" class="ga-button tab-btn tour-skip-btn" id="tour-skip" data-i18n="tourSkip">Skip</button>
+          <div class="tour-nav">
+            <button type="button" class="ga-button tab-btn" id="tour-prev" data-i18n="tourPrev">Back</button>
+            <button type="button" class="ga-button tab-btn" data-primary id="tour-next" data-i18n="tourNext">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comic Strip Cutscene Overlay -->
+    <section id="comic-overlay" class="comic-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="comic-title">
+      <div class="comic-sheet">
+        <header class="comic-header">
+          <div class="comic-title-wrap">
+            <span class="comic-day-tag" id="comic-day"></span>
+            <h2 id="comic-title"></h2>
+          </div>
+          <div class="comic-head-actions">
+            <span class="comic-counter" id="comic-counter"></span>
+            <button type="button" class="ga-button tab-btn tool-btn tool-mute" id="comic-mute-btn" aria-pressed="false" title="Mute / unmute all sound (M)" aria-label="Mute all sound">🔊</button>
+            <button type="button" class="ga-button tab-btn tool-lang" id="comic-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+            <button type="button" class="ga-button tab-btn" id="comic-skip" data-i18n="comicSkip">Skip</button>
+          </div>
+        </header>
+        <div class="comic-panels" id="comic-panels"></div>
+        <footer class="comic-footer">
+          <button type="button" class="ga-button tab-btn" id="comic-prev" data-i18n="tourPrev">Back</button>
+          <span class="comic-keys-hint" data-i18n="comicKeysHint">Click / Space — next · Esc — skip</span>
+          <button type="button" class="ga-button tab-btn" data-primary id="comic-next" data-i18n="comicNext">Next</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- Round 06: Two-Vector /code-review Choice Modal -->
+    <section id="review-choice-modal" class="ga-menu modal-card review-choice-modal" hidden role="dialog" aria-modal="true" aria-labelledby="review-choice-title" aria-describedby="review-choice-text">
+      <div class="review-choice-head">
+        <div class="portrait-frame portrait-sm" id="review-choice-portrait" aria-hidden="true"></div>
+        <div class="review-choice-copy">
+          <span class="review-vector-pill" id="review-vector-pill">/code-review</span>
+          <h2 id="review-choice-title">Review Finding</h2>
+        </div>
+        <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="review-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+      </div>
+      <p class="review-choice-text" id="review-choice-text"></p>
+      <div class="review-choice-actions" id="review-choice-actions"></div>
+      <details class="choice-modal-help" id="review-choice-help">
+        <summary data-i18n="choiceModalHelpSummary">ⓘ How does this choice work?</summary>
+        <p id="review-choice-help-body" data-i18n="reviewChoiceHelpBody">At most 1 /code-review bounce per stage. “Fix” spends the listed hours (2h in a compacted window or on fan-out; 1h normally) with no review hit, though Risk Zone (−5%/−10%) and compacted-close (−4%) costs still apply. “Push” saves hours at the cost of Repo Health (shielded by /tdd Seams).</p>
+      </details>
+    </section>
+
+    <!-- Ticket 05: Interactive GLOSSARY.md Wording Choice Modal -->
+    <section id="glossary-choice-modal" class="ga-menu modal-card review-choice-modal" hidden role="dialog" aria-modal="true" aria-labelledby="glossary-choice-title" aria-describedby="glossary-choice-text glossary-impact">
+      <div class="review-choice-head">
+        <div class="portrait-frame portrait-sm" id="glossary-choice-portrait" aria-hidden="true"></div>
+        <div class="review-choice-copy">
+          <span class="review-vector-pill">/grill-with-docs · GLOSSARY.md</span>
+          <h2 id="glossary-choice-title">Write Term to GLOSSARY.md</h2>
+        </div>
+        <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="glossary-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+      </div>
+      <p class="review-choice-text" id="glossary-choice-text"></p>
+      <p class="review-choice-text" id="glossary-impact" hidden></p>
+      <div class="review-choice-actions" id="glossary-choice-actions"></div>
+      <details class="choice-modal-help" id="glossary-choice-help">
+        <summary data-i18n="glossaryHelpTitle">ⓘ What stays after /clear?</summary>
+        <p id="glossary-choice-help-body" data-i18n="glossaryChoiceHelpBody">Saving a term to GLOSSARY.md is free (0h, 0k), and the wording is tested after your next /clear: precise wording earns +10 score on build, while vague wording triggers a review mismatch.</p>
+      </details>
+    </section>
+
+    <!-- Ticket 07: Interactive /wayfinder Frontier Branch Picker Modal -->
+    <section id="wayfinder-choice-modal" class="ga-menu modal-card review-choice-modal" hidden role="dialog" aria-modal="true" aria-labelledby="wayfinder-choice-title" aria-describedby="wayfinder-choice-text">
+      <div class="review-choice-head">
+        <div class="portrait-frame portrait-sm" id="wayfinder-choice-portrait" aria-hidden="true"></div>
+        <div class="review-choice-copy">
+          <span class="review-vector-pill" id="wayfinder-choice-dest">/wayfinder · wayfinder:map</span>
+          <h2 id="wayfinder-choice-title">Pick a Frontier Branch</h2>
+        </div>
+        <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="wayfinder-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+      </div>
+      <p class="review-choice-text" id="wayfinder-choice-text"></p>
+      <div class="review-choice-actions" id="wayfinder-choice-actions"></div>
+      <details class="choice-modal-help" id="wayfinder-choice-help">
+        <summary data-i18n="wfHelpTitle">ⓘ Why one branch at a time?</summary>
+        <p data-i18n="wayfinderChoiceHelpBody">Pick one open frontier branch per session. Run /clear between branches — wayfinder:map stays safe in Repo Files. A key branch lifts Fog of War into Out of Scope and saves hours.</p>
+      </details>
+    </section>
+
+    <!-- Round 06: Overtime Choice Modal -->
+    <section id="overtime-modal" class="ga-menu modal-card overtime-modal" hidden role="dialog" aria-modal="true" aria-labelledby="overtime-title">
+      <div class="review-choice-head">
+        <div class="portrait-frame portrait-sm" id="overtime-portrait" aria-hidden="true"></div>
+        <div class="review-choice-copy">
+          <span class="end-seal" id="overtime-seal" data-i18n="overtimeSealBoss">FRIDAY BOSS CLEARED!</span>
+          <h2 id="overtime-title" data-i18n="overtimeTitle">Friday Boss Cleared!</h2>
+        </div>
+        <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="overtime-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+      </div>
+      <p class="review-choice-text" id="overtime-desc"></p>
+      <p class="overtime-locked-note" id="overtime-locked-note"></p>
+      <div class="overtime-preview" id="overtime-preview" hidden></div>
+      <div class="end-tally" id="overtime-tally"></div>
+      <div class="end-actions">
+        <button type="button" class="ga-button" data-primary id="overtime-finish-btn" data-i18n="overtimeFinishBtn">Finish run &amp; save record</button>
+        <button type="button" class="ga-button" id="overtime-enter-btn">Enter Overtime · Day 6</button>
+      </div>
+    </section>
+
+    <!-- Victory / Defeat Modal (Pinned Header & Footer + Scrollable Body) -->
+    <section id="end" class="ga-menu modal-card end-card" hidden role="dialog" aria-modal="true" data-i18n-aria="endModalAria" aria-label="Week summary">
+      <div class="end-head-fixed">
+        <div class="end-hero">
+          <div class="portrait-frame portrait-end" id="end-portrait" aria-hidden="true"></div>
+          <div class="end-hero-copy">
+            <div class="end-seal" id="end-seal"></div>
+            <h2 id="end-title"></h2>
+            <p class="end-archetype" id="end-archetype" hidden></p>
+          </div>
+          <div class="end-head-summary">
+            <div class="end-rank-stamp" id="end-rank-stamp" data-rank="C" aria-live="polite">C</div>
+            <div class="end-head-metrics" id="end-head-metrics"></div>
+          </div>
+          <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="end-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+        </div>
+      </div>
+      <div class="end-body-scroll" id="end-body-scroll">
+        <div class="end-col-lead">
+          <details id="plan-fold" open>
+            <summary data-i18n="planToggle">Tomorrow's plan</summary>
+            <div id="tomorrow-plan-box" class="tomorrow-plan-box" hidden></div>
+          </details>
+          <div id="boss-cert-box" class="boss-cert-box" hidden></div>
+        </div>
+        <div class="end-col-stats">
+          <p data-ga-cause id="end-cause"></p>
+          <div id="end-duel-verdict" class="end-duel-verdict" hidden></div>
+          <ul class="end-facts" id="end-facts" hidden></ul>
+          <button type="button" class="ga-button desk-open" id="end-desk" aria-haspopup="dialog" data-i18n="deskTitle" hidden>My desk</button>
+          <div id="end-trophies-box" class="end-trophies-box" hidden></div>
+          <div id="next-modes" hidden></div>
+          <div id="end-team-fates" class="end-team-fates" hidden></div>
+          <div id="tally" class="end-tally"></div>
+          <div id="end-viral-bar" class="end-viral-bar" hidden>
+            <button type="button" class="ga-button" id="end-share-png-btn" data-i18n="sharePngBtn">📸 Release Pass PNG</button>
+            <button type="button" class="ga-button" id="end-duel-btn" hidden data-i18n="duelChallengeBtn">⚔️ Challenge a peer</button>
+          </div>
+          <div id="daily-share-box" class="daily-share-box" hidden>
+            <div class="daily-share-head">
+              <span class="daily-share-title" data-i18n="dailyShareTitle">Share card (spoiler-free)</span>
+              <span class="daily-streak-pill" id="daily-end-streak"></span>
+            </div>
+            <pre class="daily-share-preview" id="daily-share-preview"></pre>
+            <div class="daily-share-btns">
+              <button type="button" class="ga-button" data-primary id="daily-share-copy-btn" data-i18n="dailyShareCopyBtn">Copy result</button>
+            </div>
+          </div>
+          <div id="end-debrief" class="debrief end-debrief" data-i18n-aria="endDebriefAria" aria-label="Stage debrief"></div>
+        </div>
+      </div>
+      <button type="button" id="end-scroll-hint" class="end-scroll-hint" hidden data-i18n="plan_scroll_hint">↓ Scroll down — Stats &amp; Debrief</button>
+      <div class="end-actions">
+        <div class="end-actions-secondary">
+          <button type="button" class="end-sec-btn" id="end-codex-btn" hidden data-i18n="openCodexCta">Skill Codex 📖</button>
+          <button type="button" class="end-sec-btn" id="watch-epilogue-btn" hidden data-i18n="watchEpilogueBtn">Watch epilogue comic</button>
+          <button type="button" class="end-sec-btn" id="end-daily-btn" hidden data-i18n="toDailyCta">Daily Grill 🔥</button>
+          <button type="button" class="end-sec-btn" id="end-archive-btn" hidden data-i18n="openDailyArchiveBtn">Daily Archive 🔥</button>
+          <button type="button" class="end-sec-btn" id="end-free-run-btn" hidden data-i18n="toFreeRunCta">Play Free Run ⚡</button>
+        </div>
+        <div class="end-actions-primary">
+          <button type="button" class="ga-button" id="end-same-seed-btn" hidden>Replay seed</button>
+          <button type="button" class="ga-button" id="end-resume-campaign" hidden>Back to Ship Week</button>
+          <button type="button" class="ga-button" id="retry-level" hidden>Retry stage</button>
+          <button type="button" class="ga-button boss-cta-btn" id="end-boss-btn" hidden data-i18n="bossModeBtn">🥊 Dark Matt · The Rulemaker</button>
+          <button type="button" class="ga-button" data-primary data-ga-ui="restart" id="restart" data-i18n="startCampaignBtn">New Ship Week (Stage 1)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause & Settings Modal -->
+    <section id="menu" class="ga-menu modal-card menu-modal" hidden role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="guide-header menu-header">
+        <h2 id="menu-title" data-i18n="pausedTitle">Menu &amp; Settings</h2>
+        <button type="button" class="ga-button tab-btn" id="menu-close" data-i18n="closeBtn">Close</button>
+      </div>
+      <p class="goal" data-ga-goal data-ga-copy="subtitle" data-i18n="subtitle">Roast the idea before your agent burns out</p>
+
+      <div class="menu-primary-row">
+        <button type="button" class="ga-button menu-resume-btn" data-primary id="resume" data-i18n="resume">Resume</button>
+        <button type="button" class="ga-button desk-open" id="menu-desk" aria-haspopup="dialog" data-i18n="deskTitle" hidden>My desk</button>
+      </div>
+
+      <div class="menu-sections-grid">
+        <button type="button" class="ga-button menu-section-btn" id="menu-modes" data-i18n="menuModesBtn">Modes &amp; Personas ⚡</button>
+        <button type="button" class="ga-button menu-section-btn" id="menu-levels" data-i18n="menuLevelsBtn">Ship Week Campaign (1–10)</button>
+        <button type="button" class="ga-button menu-section-btn" id="menu-codex" data-i18n="menuCodexBtn">Skill Codex 📖 (25 cards)</button>
+        <button type="button" class="ga-button menu-section-btn" id="menu-trophies">Trophies &amp; Rewards 🏆 (0/12)</button>
+        <button type="button" class="ga-button menu-section-btn" id="menu-guide" data-i18n="menuGuideBtn">Rules &amp; Guide ?</button>
+        <button type="button" class="ga-button menu-section-btn" id="menu-comics" data-i18n="menuComicsBtn">Campaign Comic Strips</button>
+      </div>
+
+      <button class="ga-button tab-btn" type="button" id="retry-deadline" hidden></button>
+      <button class="ga-button tab-btn" type="button" id="copy-diagnostics" data-i18n="diagnosticCopy">Copy game details</button>
+      <output id="diagnostic-result"></output>
+      <div class="menu-settings-block">
+        <div class="menu-settings-row audio-row">
+          <button type="button" class="ga-button tab-btn" id="sound">SFX: ON</button>
+          <button type="button" class="ga-button tab-btn" id="music">Music: ON</button>
+          <button type="button" class="ga-button tab-btn menu-lang-btn" id="menu-locale-btn" data-i18n-title="langSwitchTitle" title="Switch language (EN / ZH / RU)">
+            <span data-i18n="menuLangBtn">Language</span>
+            <span class="menu-lang-pill"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></span>
+          </button>
+        </div>
+
+        <div class="audio-sliders-row" id="audio-sliders-row">
+          <label class="audio-slider-control" for="music-vol">
+            <span class="audio-slider-head">
+              <span data-i18n="musicVolLabel">Music</span>
+              <output class="audio-slider-val" id="music-vol-val" for="music-vol">100%</output>
+            </span>
+            <input type="range" class="audio-slider" id="music-vol" min="0" max="100" step="1" value="100">
+          </label>
+          <label class="audio-slider-control" for="sfx-vol">
+            <span class="audio-slider-head">
+              <span data-i18n="sfxVolLabel">SFX</span>
+              <output class="audio-slider-val" id="sfx-vol-val" for="sfx-vol">100%</output>
+            </span>
+            <input type="range" class="audio-slider" id="sfx-vol" min="0" max="100" step="1" value="100">
+          </label>
+        </div>
+
+        <label class="setting-toggle menu-clean-toggle" for="toggle-hide-badges">
+          <input type="checkbox" id="toggle-hide-badges">
+          <span class="setting-copy">
+            <strong data-i18n="hideBadgesLabel">Clean Run (Dark Matt)</strong>
+            <small data-i18n="hideBadgesHint">Dark Matt · The Rulemaker boss modifier: hides attack badges, adds +6 boss damage, triggers earlier Phase 2, and locks up to 3 moves. Enable before starting the boss fight to qualify.</small>
+            <small class="setting-mode-note" id="toggle-hide-badges-mode-note" data-i18n="hideBadgesAlwaysOnModeNote">Applies only to Dark Matt · The Rulemaker; Ship Week, Free Run, and Daily Grill do not use this toggle.</small>
+          </span>
+        </label>
+      </div>
+
+      <div class="menu-reset-strip menu-actions">
+        <button type="button" class="ga-button menu-reset-btn" id="reset" data-i18n="menuResetBtn">Restart Ship Week (Stage 1)</button>
+        <button type="button" class="ga-button menu-reset-all-btn" id="menu-reset-all" data-i18n="menuResetAllBtn">Reset all progress (Trophies &amp; Codex)</button>
+      </div>
+    </section>
+
+    <!-- Round 07: Mode Switcher Modal (Campaign / Free Run / Daily Grill) -->
+    <section id="modes-modal" class="ga-menu modal-card modes-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modes-modal-title">
+      <div class="guide-header">
+        <h2 id="modes-modal-title" data-i18n="modesModalTitle">Skill Grill Modes</h2>
+        <div class="guide-tabs">
+          <button type="button" class="ga-button tab-btn modes-trophies-btn" id="modes-trophies-btn" data-i18n-title="modesTrophiesTitle" title="Trophy Board">🏆 0/12</button>
+          <button type="button" class="ga-button tab-btn tool-lang" id="modes-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button tab-btn" id="modes-close" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+      <div class="modes-grid" id="modes-grid"></div>
+    </section>
+
+    <!-- Round 07: Skill Codex Modal (20 Skills + 5 Phase Boundaries) -->
+    <section id="codex-modal" class="ga-menu modal-card codex-modal" hidden role="dialog" aria-modal="true" aria-labelledby="codex-modal-title">
+      <div class="guide-header">
+        <div class="codex-title-group">
+          <h2 id="codex-modal-title" data-i18n="codexModalTitle">Skill Codex · 20 skills + 5 phase boundaries</h2>
+          <span id="codex-progress" class="codex-progress" aria-live="polite">Unlocked 0/25</span>
+        </div>
+        <div class="guide-tabs">
+          <button type="button" class="ga-button tab-btn tool-lang" id="codex-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button tab-btn" id="codex-comics-btn" data-i18n="comicsBtn">Comics</button>
+          <button type="button" class="ga-button tab-btn" id="codex-close" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+      <div class="codex-toolbar">
+        <div class="codex-tabs" id="codex-tabs" role="tablist" data-i18n-aria="codexCategoriesAria"></div>
+      </div>
+      <div class="codex-filters">
+        <input type="search" id="codex-search" data-i18n-aria="codexSearch" autocomplete="off" aria-controls="codex-grid">
+        <span id="codex-count" role="status"></span>
+        <label class="codex-show-all" for="codex-show-all">
+          <input type="checkbox" id="codex-show-all">
+          <span data-i18n="codexShowAll">Show all 25</span>
+        </label>
+      </div>
+      <div class="codex-scroll" id="codex-scroll">
+        <div id="book-tools" class="book-actions"></div>
+        <div id="book-page"></div>
+        <details class="codex-legend">
+          <summary data-i18n="codexLegend">How to read the cards</summary>
+          <p class="codex-model-note" data-i18n="codexModelInvokedNote">Auto-Invoked skills run automatically at work. In the game you play those cards yourself. Cascade Steps run within a move.</p>
+          <p class="codex-mode-footnote" id="codex-mode-footnote" hidden></p>
+        </details>
+        <div class="codex-grid" id="codex-grid" role="tabpanel"></div>
+      </div>
+      <div class="codex-footer">
+        <button type="button" class="ga-button" id="codex-guide-btn" data-i18n="guideBtn">Rules ?</button>
+        <button type="button" class="ga-button" data-primary id="codex-done-btn" data-i18n="codexDoneBtn">Back to game</button>
+      </div>
+    </section>
+
+    <!-- Round 11: Trophies, Rewards & 7-Day Daily Archive Modal -->
+    <section id="trophies-modal" class="ga-menu modal-card trophies-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trophies-modal-title">
+      <div class="guide-header">
+        <h2 id="trophies-modal-title" data-i18n="trophiesTitle">Trophy Board · Skill Grill</h2>
+        <div class="guide-tabs">
+          <button type="button" class="ga-button tab-btn tool-lang" id="trophies-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button tab-btn" id="trophies-close" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+      <p class="levels-sub" id="trophies-sub" data-i18n="trophiesSub">Achievements save locally and unlock Persona Lena, the Golden Bot skin, and the 7-Day Daily Archive.</p>
+      <div id="trophies-rewards-bar" class="trophies-rewards-bar"></div>
+      <div id="trophies-grid" class="trophies-grid"></div>
+    </section>
+
+    <!-- Comics Rewatch Gallery Modal -->
+    <section id="comics-modal" class="ga-menu modal-card comics-modal" hidden role="dialog" aria-modal="true" aria-labelledby="comics-modal-title">
+      <div class="guide-header">
+        <h2 id="comics-modal-title" data-i18n="comicsModalTitle">Campaign Comic Strips</h2>
+        <button type="button" class="ga-button tab-btn" id="comics-close" data-i18n="closeBtn">Close</button>
+      </div>
+      <p class="levels-sub" data-i18n="comicsModalSub">Unlocked Ship Week comic strips. On your first playthrough, they open automatically.</p>
+      <button type="button" class="book-link lesson-open" data-book="gallery"><span class="lesson-icon" aria-hidden="true"></span><span data-i18n="lessonGallery">Skill comics</span></button>
+      <div id="comics-list" class="comics-list"></div>
+    </section>
+
+    <!-- Debrief Modal -->
+    <section id="debrief-modal" class="ga-menu modal-card debrief-modal" hidden role="dialog" aria-modal="true" aria-labelledby="debrief-title">
+      <div class="debrief-heading">
+        <h2 id="debrief-title">Stage Debrief</h2>
+        <button type="button" class="ga-button desk-open" id="result-desk" aria-haspopup="dialog" data-i18n="deskTitle" hidden>My desk</button>
+      </div>
+      <div id="debrief-body" class="debrief"></div>
+      <button type="button" class="ga-button" data-primary id="debrief-close" data-i18n="debriefCloseBtn">Next: pick a /retro guardrail</button>
+    </section>
+
+    <!-- Office Scene Modal -->
+    <section id="scene-modal" class="ga-menu modal-card scene-modal" hidden role="dialog" aria-modal="true" aria-labelledby="scene-title">
+      <header class="scene-header">
+        <div class="scene-head-titles">
+          <div class="scene-kicker" id="scene-kicker"></div>
+          <h2 id="scene-title"></h2>
+        </div>
+        <div class="scene-head-actions">
+          <button type="button" class="ga-button scene-locale-btn" id="scene-locale-btn" data-ga-locale-switch="zh" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button scene-close-x" id="scene-close-x" data-i18n-aria="closeBtn" aria-label="Close">×</button>
+        </div>
+      </header>
+      <div class="scene-body" id="scene-body"></div>
+      <footer class="scene-footer">
+        <span class="scene-foot-hint" id="scene-foot-hint"></span>
+        <button type="button" class="ga-button scene-ok-btn" data-primary id="scene-ok-btn"></button>
+      </footer>
+    </section>
+
+    <!-- Confirm Fresh Campaign Modal -->
+    <section id="confirm-modal" class="ga-menu modal-card confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <h2 id="confirm-title" data-i18n="confirmTitle">Restart Ship Week?</h2>
+      <p id="confirm-text"></p>
+      <div class="menu-actions">
+        <button type="button" class="ga-button" data-primary id="confirm-no" data-i18n="confirmNo">Stay in campaign</button>
+        <button type="button" class="ga-button" id="confirm-yes" data-i18n="confirmYes">Start over</button>
+      </div>
+    </section>
+
+    <!-- One-time Side-Mode Bridge Modal (Free Run / Daily Grill / Dark Matt) -->
+    <section id="side-mode-bridge-modal" class="ga-menu modal-card side-mode-bridge-modal" hidden role="dialog" aria-modal="true" aria-labelledby="side-mode-bridge-title">
+      <div class="guide-header">
+        <div class="side-mode-bridge-head">
+          <span class="side-mode-bridge-badge" id="side-mode-bridge-badge" data-i18n="sideModeBridgeBadge">Side Mode · Roguelite</span>
+          <h2 id="side-mode-bridge-title"></h2>
+        </div>
+        <button type="button" class="ga-button tab-btn" id="side-mode-bridge-close" data-i18n="closeBtn">Close</button>
+      </div>
+      <p class="side-mode-bridge-lead" id="side-mode-bridge-lead"></p>
+      <ul class="side-mode-bridge-list" id="side-mode-bridge-list"></ul>
+      <div class="menu-actions">
+        <button type="button" class="ga-button" data-primary id="side-mode-bridge-go" data-i18n="sideModeBridgeGo">Got it · Play</button>
+      </div>
+    </section>
+
+    <!-- Campaign & Stages Modal -->
+    <section id="levels-modal" class="ga-menu modal-card levels-modal" hidden role="dialog" aria-modal="true" aria-labelledby="levels-modal-title">
+      <div class="guide-header">
+        <h2 id="levels-modal-title" data-i18n="levelsTitle">Campaign · Ship Week</h2>
+        <button type="button" class="ga-button tab-btn" id="levels-close" data-i18n="closeBtn">Close</button>
+      </div>
+      <div id="levels-campaign-bar" class="campaign-bar">
+        <button type="button" class="ga-button tab-btn" data-primary id="resume-campaign-btn" hidden>Resume Ship Week</button>
+        <button type="button" class="ga-button tab-btn" id="start-campaign-btn" data-i18n="startCampaignBtn">New Ship Week (Stage 1)</button>
+      </div>
+      <p class="levels-sub" data-i18n="levelsSub">Choose a stage to start your campaign. Progress saves automatically.</p>
+      <div id="levels-grid" class="levels-grid"></div>
+    </section>
+
+    <!-- Unified Rules Guide Modal (physics, resources, glossary, shortcuts + link to Skill Codex) -->
+    <section id="guide" class="ga-menu modal-card" hidden role="dialog" aria-modal="true" data-i18n-aria="guideAria" aria-label="Game Rules · Skill Grill">
+      <div class="guide-header">
+        <h2 data-i18n="guideTitle">Rules · Skill Grill</h2>
+        <div class="guide-tabs">
+          <button type="button" class="ga-button tab-btn tool-lang" id="guide-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button tab-btn" id="guide-header-close" data-i18n="closeBtn">Close</button>
+        </div>
+      </div>
+
+      <div class="guide-tabbar" role="tablist" data-i18n-aria="guideTablistAria" aria-label="Rules sections">
+        <button type="button" role="tab" class="guide-tab-btn is-active" id="guide-tab-quick" aria-selected="true" aria-controls="guide-panel-quick" tabindex="0" data-guide-tab="quick" data-i18n="guideTabQuick">Quick Start</button>
+        <button type="button" role="tab" class="guide-tab-btn" id="guide-tab-ref" aria-selected="false" aria-controls="guide-panel-ref" tabindex="-1" data-guide-tab="ref" data-i18n="guideTabRef">Mechanics Reference</button>
+      </div>
+
+      <div id="panel-rules" class="guide-body" tabindex="0">
+        <div id="guide-panel-quick" class="guide-panel-quick" role="tabpanel" aria-labelledby="guide-tab-quick">
+          <details class="guide-team">
+            <summary>
+              <span class="guide-quick-goal" data-i18n-html="guideQuickGoal"><b>You're the tech lead</b> Finish each stage on time and keep Repo Health above 0%.</span>
+              <strong data-i18n="guideTeam">Your team</strong>
+            </summary>
+            <p data-i18n="guideLead"></p>
+            <ul>
+              <li><img src="assets/characters/lena-pitch.webp" alt=""><div><b data-i18n="speaker_lena"></b><span data-i18n="teamLena"></span></div></li>
+              <li><img src="assets/characters/denis-cocky.webp" alt=""><div><b data-i18n="speaker_denis"></b><span data-i18n="teamDenis"></span></div></li>
+              <li><img src="assets/characters/bot-smart.webp" alt=""><div><b data-i18n="speaker_bot"></b><span data-i18n="teamBot"></span></div></li>
+              <li><img src="assets/characters/matt-explain.webp" alt=""><div><b data-i18n="speaker_matt"></b><span data-i18n="teamMatt"></span></div></li>
+            </ul>
+          </details>
+          <div class="guide-playbook">
+            <div class="guide-routes-strip">
+              <div id="book-route"></div>
+              <details id="book-routes">
+                <summary data-i18n="guideOtherRoutes">Other paths</summary>
+                <div class="guide-routes-grid" id="guide-routes-grid">
+                  <div class="guide-route-card" data-route="bug">
+                    <img src="assets/cards/diagnose.webp" width="72" height="54" alt="">
+                    <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteBugName">Bug</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
+                    <div class="guide-route-path" data-i18n-html="guideRouteBugPath">Run <code>/diagnosing-bugs</code> in one window without <code>/clear</code>.</div>
+                  </div>
+                  <div class="guide-route-card" data-route="off_repo">
+                    <img src="assets/cards/grill-me.webp" width="72" height="54" alt="">
+                    <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteOffRepoName">Off-Repo Task</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
+                    <div class="guide-route-path" data-i18n-html="guideRouteOffRepoPath">Gather the facts → <code>/grill-me</code>. No code or PR needed.</div>
+                  </div>
+                  <div class="guide-route-card" data-route="single">
+                    <img src="assets/cards/implement.webp" width="72" height="54" alt="">
+                    <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteSingleName">1 Ticket</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
+                    <div class="guide-route-path" data-i18n-html="guideRouteSinglePath">Clarify scope with <code>/grill-with-docs</code> → build with <code>/implement</code>.</div>
+                  </div>
+                  <div class="guide-route-card" data-route="multi">
+                    <img src="assets/cards/to-tickets.webp" width="72" height="54" alt="">
+                    <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteMultiName">Multi-Ticket</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
+                    <div class="guide-route-path" data-i18n-html="guideRouteMultiPath"><code>/grill-with-docs</code> → <code>/to-spec</code> → <code>/to-tickets</code>.<br>Use <code>/implement</code> with <code>/clear</code> between tickets or run <code>/implement-spec</code> for all at once.</div>
+                  </div>
+                  <div class="guide-route-card" data-route="epic">
+                    <img src="assets/cards/wayfinder.webp" width="72" height="54" alt="">
+                    <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteEpicName">Epic</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
+                    <div class="guide-route-path" data-i18n-html="guideRouteEpicPath">Map the epic with <code>/wayfinder</code>. Use <code>/clear</code> between branches. Finish with <code>/implement</code> or <code>/to-spec</code>.</div>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div class="guide-basics">
+              <h3 data-i18n="guideQuickHelpH">How to play a turn</h3>
+              <ol class="guide-steps">
+                <li><span id="guide-read-brief" data-i18n-html="guideQuickHelp2"><b>Read the brief.</b> Clear blockers like jargon first. You only need some of the cards in your hand.</span><span id="guide-setup" data-i18n-html="guideSetup" hidden><b>Set up the tracker.</b> Play <code>/setup-matt-pocock-skills</code> to save settings in <code>docs/agents</code>.</span></li>
+                <li data-i18n-html="guideCheckCost"><b>Check the card cost.</b> Hours to Ship count down as the Bot's context fills up. Compare the forecast with the zones below.</li>
+                <li data-i18n-html="guideKeepPlan"><b>Save the plan before clearing.</b> For 1h, <code>/clear</code> resets chat. Repo Files stay ready for the build.</li>
+              </ol>
+              <h3 class="guide-meter"><span data-i18n="guideMeterTitle">Bot context in tokens</span><span id="guide-context"></span></h3>
+              <div class="guide-zones">
+                <div><img src="assets/characters/bot-smart.webp" alt=""><b data-i18n="zoneSmart"></b><strong id="guide-smart"></strong><span data-i18n="guideSmart">Keep going</span></div>
+                <div><img src="assets/characters/bot-strained.webp" alt=""><b data-i18n="zoneRisk"></b><strong id="guide-risk"></strong><span data-i18n="guideRisk">Review risk</span></div>
+                <div><img src="assets/characters/bot-tornado.webp" alt=""><b data-i18n="zoneHudDumb"></b><strong id="guide-danger"></strong><span data-i18n="guideDanger">Move fails</span></div>
+              </div>
+              <div class="guide-matt">
+                <img src="assets/characters/matt-explain.webp" width="64" height="64" alt="">
+                <p data-i18n-html="guideQuickHelp4"><b>Ask Matt (P)</b> The first clue is free. Revealing the card caps your run at rank A, even after a retry.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="guide-panel-ref" class="guide-panel-ref" role="tabpanel" aria-labelledby="guide-tab-ref" hidden>
+          <details class="guide-ref-section">
+            <summary>
+              <img src="assets/boundaries/clear-day.webp" width="76" height="57" alt="">
+              <span><strong data-i18n="guideRef1Title">When should I clear context?</strong><small data-i18n="guideRef1Topics">Hours and Bot zones · Repo Files · /clear · /handoff · Subagent · /compact</small></span>
+            </summary>
+            <div class="guide-ref-body">
+              <h4 data-i18n="guideRulesH1">What survives /clear?</h4>
+              <ul>
+                <li data-i18n-html="guideRulesS1Li1"><b>The Stack</b> holds your conversation with the Bot, measured in tokens. <code>/clear</code> erases anything left only in chat.</li>
+                <li data-i18n-html="guideRulesS1Li2"><b>Repo Files</b> survive a reset. After <code>/clear</code> the Bot can read the glossary <code>GLOSSARY.md</code>, plan <code>SPEC.md</code> and task list <code>TICKETS</code> again.</li>
+                <li data-i18n-html="guideRulesS1Li3"><b>Day Shift</b> is for clarifying scope and writing the plan. On <b>Night Shift</b>, build with <code>/implement</code> or <code>/implement-spec</code>.</li>
+              </ul>
+              <h4 data-i18n="guideRulesH2">Hours, context and Repo Health</h4>
+              <ul>
+                <li data-i18n-html="guideRulesS2Li4"><b>Hours to Ship</b> reset each stage. You can finish the task in the last hour. Open work at zero means a missed deadline.</li>
+                <li id="guide-res-health-li" data-i18n-html="guideRulesS2Li5"><b>Repo Health (0–100%):</b> codebase integrity across the whole run. Drops on Tactical Tornado, pushed PR defects, and wrong moves; at <code>0%</code> the release fails.</li>
+                <li data-i18n-html="guideRulesS2Li1"><b>Smart Zone (0–100k tokens; 80k with Daily's “Narrow Smart Zone: 80k” modifier, down to 50k in Overtime, and −15k to a 45k floor with Async Senior):</b> clean Stack — Bot reasons cleanly and follows domain rules.</li>
+                <li data-i18n-html="guideRulesS2Li2"><b>Risk Zone (above Smart Zone up to 145k tokens):</b> building here always costs <code>−5%</code> Repo Health (<code>−10%</code> with YOLO Deploy), and <code>/code-review</code> bounce risk rises from exceeding Smart Zone, <code>/compact</code>, missing <code>GLOSSARY.md</code>, Debt Tax, and <code>Repo Health &lt; 60%</code> (on fan-out) — gamble to save hours, or clear/compact the Stack.</li>
+                <li data-i18n-html="guideRulesS2Li3"><b>Dumb Zone (&gt;145k tokens):</b> Tactical Tornado — the work fails, the hour is spent, Tornado noise stays in Stack, and <b>Repo Health</b> takes a hit while Repo Files survive (only Stage 1 Tutorial Shield rolls back a mistake).</li>
+                <li data-i18n-html="guideQuickGlossaryDiscount"><b><code>GLOSSARY.md</code> discount:</b> writing domain terms via <code>/grill-with-docs</code> cuts later skill token costs by <code>−25%</code>.</li>
+              </ul>
+              <h4 data-i18n="guideRulesH5">Five ways to continue</h4>
+              <ol>
+                <li data-i18n-html="guideRulesS5Li1"><b>Continue:</b> simply play the next card in the same window.</li>
+                <li data-i18n-html="guideRulesS5Li2"><code>/clear</code> (<code>1h</code>) — reset Stack to <code>0k</code> once a phase is ready in Repo Files (after <code>TICKETS</code> at <code>&gt; 45k</code>, between <code>/implement</code> tickets, between <code>/wayfinder</code> branches, or after single-ticket prep from <code>30k</code> — even lower if build would exceed Smart Zone or the window was compacted). When premature (phase not ready), <code>&lt; 50k</code> is a needless clear and <code>≥ 50k</code> loses the thread (before <code>/to-spec</code> wipes grilling).</li>
+                <li data-i18n-html="guideRulesS5Li3"><code>/handoff</code> — pass context via a handoff file into a clean session (≤ 42k) in 3 cases: separate directory for <code>/prototype</code> (and returning findings), handing to a colleague, or switching harness/fork. Blocked by Jargon Fog — run <code>/wait-what</code> first.</li>
+                <li data-i18n-html="guideRulesS5Li4"><code>Subagent</code> — useful in two cases: offloads the 1 heaviest noise block <code>≥ 18k</code> (<code>+4k</code> summary), OR runs an isolated review cutting <code>/code-review</code> bounce risk by <code>−45%</code> (<code>×0.55</code>, even without an <code>≥ 18k</code> block). A wasted call costs <code>−1h</code>, <code>−6%</code> Repo Health, and <code>+4k</code> noise.</li>
+                <li data-i18n-html="guideRulesS5Li5"><code>/compact</code> — squash the Stack into a Compacted Summary mid-phase (threshold <code>max(55k, Smart Zone − 25k)</code>: <code>75k</code> at <code>100k</code> base, down to a <code>55k</code> floor): adds <code>+16%</code> <code>/implement</code> risk (or <code>+25%</code> on <code>/implement-spec</code> if compacted before <code>/to-spec</code>, surviving <code>/clear</code>), costs <code>−4%</code> Repo Health on stage close while still compacted (<code>0%</code> with Smart <code>/compact</code> or Iron Lint), and raises serial review fix cost to <code>2h</code> while the current window stays compacted (normal <code>1h</code> after <code>/clear</code>, no last-hour discount).</li>
+              </ol>
+              <h4 data-i18n="guideRef1BlocksH">Stack Block Types</h4>
+              <ul>
+                <li data-i18n-html="guideRef1BlockWork"><b>Working block:</b> normal session progress; disappears on <code>/clear</code> (keep durable files in Repo Files).</li>
+                <li data-i18n-html="guideRulesS3Li2"><b>Noise</b> — stray logs and scraps in Bot's Context: they don't enter the <code>/code-review</code> formula directly, but burn tokens pushing the Stack into the Risk Zone; <code>Subagent</code> offloads a heavy <code>≥ 18k</code> noise block.</li>
+                <li data-i18n-html="guideRef1BlockJargon"><b>Jargon → Clarified:</b> Jargon Fog blocks builds and <code>/handoff</code>; <code>/wait-what</code> (+6k) turns it into a clean Clarified block (also cleared by <code>/clear</code>).</li>
+                <li data-i18n-html="guideRef1BlockCompact"><b>Compacted Summary &amp; Tornado:</b> gray summary from <code>/compact</code> raises review risk and fix cost until <code>/clear</code>; passing <code>145k</code> triggers a Tactical Tornado (work fails, hour is spent, noise stays, Repo Files survive).</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="guide-ref-section">
+            <summary>
+              <img src="assets/cards/code-review.webp" width="76" height="57" alt="">
+              <span><strong data-i18n="guideRef2Title">How do I pass review?</strong><small data-i18n="guideRef2Topics">Fix costs · Noisy Spec · GLOSSARY.md · Parallel builds</small></span>
+            </summary>
+            <div class="guide-ref-body">
+              <ul>
+                <li data-i18n-html="guideRef2Review"><b><code>/code-review</code> rules:</b> at most <b>1 bounce per stage</b>. Fix costs <code>1h</code> normally, or <code>2h</code> in a compacted window or on <code>/implement-spec</code>. On fan-out, <code>Repo Health &lt; 60%</code> adds <code>+18%</code> risk. Guaranteed Risk Zone (<code>−5%/−10%</code>) and compacted-close (<code>−4%</code>) Repo Health costs still apply on Fix.</li>
+                <li data-i18n-html="guideRef2NoisySpec"><b>Noisy Spec:</b> triggered when grilling, <code>/to-spec</code>, or <code>/to-tickets</code> ends inside the Risk Zone (or via Denis's shortcut). Survives <code>/clear</code> and adds <code>+15%</code> risk to <code>/implement</code> and <code>+25%</code> to <code>/implement-spec</code>.</li>
+                <li id="guide-conflict" data-i18n-html="guideConflict"><b>Conflict on /implement-spec.</b> A noisy spec, compression before writing the spec, a missing glossary, a chat-only plan or debt triggers a conflict. A Night Shift <code>Subagent</code> check cuts the risk from 100% to 45%. The main chat's Risk Zone alone has no effect on parallel work.</li>
+                <li data-i18n-html="guideRef2Glossary"><b><code>GLOSSARY.md</code> choice:</b> free (<code>0h</code>, <code>0k</code>) wording check tested after your next <code>/clear</code> — precise wording grants <code>+10</code> score on build, while vague wording triggers a review mismatch.</li>
+              </ul>
+              <h4 data-i18n="guideRulesH4">Choosing your next move</h4>
+              <ol>
+                <li data-i18n-html="guideRulesS4Li1">Inside a repo, <code>/grill-with-docs</code> saves terms and decisions to files. Outside a repo, <code>/grill-me</code> keeps answers in chat until <code>/clear</code>.</li>
+                <li data-i18n-html="guideRulesS4Li2">Use <code>/clear</code> before a risky build when the plan is on disk. If you still need the conversation, <code>/compact</code> keeps a summary but loses detail.</li>
+                <li data-i18n-html="guideRulesS4Li3">For a Ball of Mud, use <code>/improve-codebase-architecture</code> to find a weak module, then plan and build the fix to remove Debt Tax.</li>
+                <li data-i18n-html="guideRulesS4Li4">Ticket-by-ticket <code>/implement</code> (with <code>/clear</code> between tickets, safer on fragile repos) vs parallel <code>/implement-spec</code> (no main-chat <code>/clear</code>).</li>
+              </ol>
+            </div>
+          </details>
+
+          <details class="guide-ref-section">
+            <summary>
+              <img src="assets/cards/retro.webp" width="76" height="57" alt="">
+              <span><strong data-i18n="guideRef3Title">What carries over between stages?</strong><small data-i18n="guideRef3Topics">Debt · /retro · Blockers and clues · Glossary</small></span>
+            </summary>
+            <div class="guide-ref-body">
+              <ul>
+                <li data-i18n-html="guideRef3Carry"><b>Cross-stage carryover:</b> skipping <code>GLOSSARY.md</code> adds <code>+14k</code> drift on later stages; <b>Denis's Time Bomb</b> persists across the run; unresolved tech debt leaves a <b>Debt Tax</b> trail; clean <code>/retro</code> grants a <code>−4k</code> start bonus.</li>
+                <li data-i18n-html="guideRef3DebtBug"><b>Ball of Mud &amp; Echo-Bug:</b> clear tech debt in 3 steps (<code>Survey → /grill-with-docs → build</code>) or pay recurring token/risk tax; skipping bugs or dirty fixes can trigger an echo-bug later.</li>
+                <li data-i18n-html="guideRef3Events"><b>Challenges, Shortcuts, Events &amp; Check Shift:</b> Lena's Challenges give bonus rewards (forfeited if you use Denis's Shortcut); Mid-Stage Events can add OAuth walls or jargon bursts; <b>Check Shift</b> keeps Level 1 cues free while locking Level 2 direct spoilers.</li>
+                <li data-i18n-html="guideRef3Retro"><b>Double <code>/clear</code> &amp; <code>/retro</code> slots:</b> inside <code>/retro</code>, 1st <code>/clear</code> drops to a 1-card session-log pick, 2nd skips. Slots hold 4 guardrails (5 for Lena); full slots unlock <b>Replace</b> or <b>Salvage</b> (<code>+1h</code> or <code>+15%</code> / <code>+8%</code> in Overtime). Risky Guardrails cannot be removed until all slots are full.</li>
+                <li data-i18n-html="guideRef3Order"><b>Blocker order &amp; Tutorial Shield:</b> Jargon Fog → Triage → Bug → Research/Questionnaire → Wayfinder → Prototype → Human Wall. Stage 1 <b>Tutorial Shield</b> rolls back the first mistake of each type with 0 loss.</li>
+              </ul>
+              <h4 data-i18n="guideRulesH3">Quick Glossary</h4>
+              <ul class="glossary-compact">
+                <li data-i18n-html="guideQuickHelp1"><b>The ⓘ icon</b> explains a control on the board. The Skill Codex includes prompts to try with an agent.</li>
+                <li data-i18n-html="guideRulesS3Li1"><b>Auto-Invoked</b> — a playable card the agent triggers on its own in real work, clicked by you in-game; a <b>Cascade Step</b> (<code>▸ /...</code>) fires automatically inside a move.</li>
+                <li data-i18n-html="guideRulesS3Li3"><b>Seams</b> — clean module boundaries built for fast, reliable tests.</li>
+                <li data-i18n-html="guideRulesS3Li4"><code>ADR</code> — a concise Repo Files note capturing why an architectural decision was made.</li>
+                <li data-i18n-html="guideRulesS3Li5"><b>Harness</b> — the shell running the agent (terminal, IDE, or CI).</li>
+                <li data-i18n-html="guideRulesS3Li6"><b>Failing test</b> — a reproducible check that reliably catches the bug before editing.</li>
+                <li data-i18n-html="guideRulesS3Li7"><code>docs/agents</code> — issue-tracker config that <code>/setup-matt-pocock-skills</code> writes to Repo Files once.</li>
+                <li data-i18n-html="guideRulesS3Li8"><b>Fan-out</b> (<code>/implement-spec</code>) — running parallel subagents across separate tickets at once.</li>
+                <li data-i18n-html="guideRulesS3Li9"><b>Grilling &amp; vertical slices:</b> questioning requirements before coding (<code>/grill-with-docs</code>) and splitting work into small end-to-end tickets (<code>/to-tickets</code>).</li>
+                <li data-i18n-html="guideRulesS3Li10"><b>Env Guardrail (<code>/retro</code>):</b> a permanent upgrade to repo rules, linters, and tests mounted in Repo Files after a cleared stage.</li>
+                <li data-i18n-html="guideRulesS3Li11"><b><code>/wayfinder</code> map &amp; Fog of War:</b> clears an epic 1 branch per <code>/clear</code>; a key branch lifts <b>Fog of War</b> into Out of Scope (<code>+1 h</code>), grilling auto-closes with the map, and the exit goes either straight to <code>/implement</code> (inplace) or to <code>/to-spec</code>.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="guide-ref-section" id="guide-ref-score-section">
+            <summary>
+              <img src="assets/cards/pr.webp" width="76" height="57" alt="">
+              <span><strong data-i18n="guideRef4Title">What determines my rank?</strong><small data-i18n="guideRef4Topics">Score · S/A/B/C ranks · Damage · Retries</small></span>
+            </summary>
+            <div class="guide-ref-body">
+              <ul>
+                <li data-i18n-html="guideRef4Score"><b>Score &amp; Ranks:</b> total = base move/stage score + <code>Repo Health × 2</code>. <b>S</b>: score <code>≥ 180×N + 160</code>, <code>Repo Health ≥ 85%</code>, <code>0</code> Tornadoes, <code>0</code> Denis's Shortcuts, within mistake limit (<code>≤ 1</code>, Daily <code>0</code>), and <code>0</code> Level 2 Ask Matt reveals. <b>A</b>: <code>0</code> Tornadoes, <code>Repo Health ≥ 65%</code>, score <code>≥ 130×N + 130</code> (or S capped by L2/Shortcut). <b>B</b>: <code>Repo Health ≥ 40%</code>. <b>C</b>: <code>&lt; 40%</code>.</li>
+                <li data-i18n-html="guideRef4Damage"><b>Damage scaling:</b> Stage 1 mistakes deal <code>×0.5</code> damage; Stages 2–3 deal <code>×1.0</code>; Stages 4–10, Free Run, and Daily Grill deal <code>×1.25</code> (Overtime and YOLO Deploy scale further).</li>
+                <li data-i18n-html="guideRef4Retry"><b>Retry rules:</b> retrying a stage resets that stage's board and hours, but run-wide flags persist — a Level 2 Ask Matt reveal keeps the run capped at <code>A</code>, and forfeiting Clean Run stays forfeited.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="guide-ref-section">
+            <summary>
+              <img src="assets/cards/wayfinder.webp" width="76" height="57" alt="">
+              <span><strong data-i18n="guideRef5Title">How do I pick a stage?</strong><small data-i18n="guideRef5Topics">Game modes · Choosing a campaign stage</small></span>
+            </summary>
+            <div class="guide-ref-body">
+              <ul>
+                <li data-i18n-html="guideRef5Modes"><b>Modes:</b> <b>Ship Week</b> (10-stage campaign), <b>Free Run</b> (5-day branching map with <b>Personas</b>), endless <b>Overtime</b> (narrowing Smart Zone down to <code>50k</code>, halved healing), <b>Daily Grill</b> (shared daily seed + modifier), and <b>Duel</b> (head-to-head seed challenge).</li>
+                <li data-i18n-html="guideRef5Clean">Choose your starting stage in the campaign menu.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <button type="button" class="guide-scroll-hint" id="guide-scroll-hint" hidden data-i18n="scrollMoreHint">↓ Scroll down for more rules</button>
+      <div class="guide-keys" data-i18n-html="guideKeys">Keys: <code>1–5</code> cards · <code>C</code> /clear · <code>H</code> /handoff · <code>S</code> Subagent · <code>K</code> /compact · <code>P</code> tip · <code>M</code> mute · <code>Space</code> comic · <code>L</code> campaign · <code>?</code> rules · <code>Esc</code> menu.</div>
+      <div class="guide-footer">
+        <button type="button" class="ga-button tab-btn" id="guide-codex-btn" data-i18n="guideCodexBtn">Skill Codex</button>
+        <button type="button" class="ga-button tab-btn" id="guide-tour-btn" data-i18n="guideTourBtn">Table tour</button>
+        <button type="button" class="ga-button" data-primary id="guide-close" data-i18n="guideClose">Play</button>
+      </div>
+    </section>
+    <dialog id="project-journal" aria-labelledby="project-title">
+      <header class="project-header">
+        <div class="project-head-titles">
+          <div id="project-kicker" class="project-kicker" hidden></div>
+          <h2 id="project-title" data-i18n="projectTitle">Week history</h2>
+        </div>
+        <div class="project-head-actions">
+          <button type="button" class="ga-button project-locale-btn" id="project-locale-btn" hidden data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" class="ga-button" id="project-close" autofocus data-i18n="closeBtn">Close</button>
+        </div>
+      </header>
+      <div id="project-tabs" class="dossier-tabs-bar" hidden>
+        <div class="dossier-tab-list" role="tablist" data-i18n-aria="dossierTabsAria">
+          <button type="button" class="dossier-tab is-active" id="project-tab-dossier" data-dossier-tab="dossier" role="tab" aria-selected="true" aria-controls="project-body" tabindex="0">Stage Dossier</button>
+          <button type="button" class="dossier-tab" id="project-tab-week" data-dossier-tab="week" role="tab" aria-selected="false" aria-controls="project-body" tabindex="-1">Ship Week Map</button>
+        </div>
+        <span id="project-stamp" class="dossier-stamp"></span>
+      </div>
+      <div id="project-body" role="tabpanel" aria-labelledby="project-tab-dossier"></div>
+      <footer id="project-footer" class="dossier-footer" hidden>
+        <span id="project-foot-hint" class="dossier-foot-hint"></span>
+        <button type="button" class="ga-button dossier-back-btn" id="project-ok-btn">Back to board</button>
+      </footer>
+    </dialog>
+    <dialog id="week-desk" aria-labelledby="desk-title">
+      <header>
+        <h2 id="desk-title" data-i18n="deskTitle">My desk</h2>
+        <span id="desk-position"></span>
+        <button type="button" id="desk-close" data-i18n="closeBtn" autofocus>Close</button>
+      </header>
+      <nav data-i18n-aria="deskDays"></nav>
+      <div class="week-panel">
+        <svg id="desk-scene" role="group" data-i18n-aria="deskExplore"></svg>
+        <div class="week-caption" aria-live="polite" aria-atomic="true">
+          <strong id="desk-object"></strong>
+          <p id="desk-memory"></p>
+        </div>
+      </div>
+      <footer>
+        <button type="button" id="desk-back" data-i18n-aria="deskBack">←</button>
+        <button type="button" id="desk-next" data-i18n-aria="deskNext">→</button>
+        <span data-i18n="deskExplore"></span>
+        <button type="button" id="desk-play"></button>
+      </footer>
+    </dialog>
+  </main>
+
+  <script src="ga-kernel.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

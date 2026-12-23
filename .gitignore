@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+
+# Logs & temporary artifacts
+*.log
+*.tmp
+*.bak
+.tmp/
+coverage/
+playwright-report/
+test-results/

@@ -1,0 +1,96 @@
+@font-face {
+  font-family: "Oswald";
+  src: url("../assets/style-bold-comic/display-cyrillic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Oswald";
+  src: url("../assets/style-bold-comic/display.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Onest";
+  src: url("../assets/style-bold-comic/ui-cyrillic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Onest";
+  src: url("../assets/style-bold-comic/ui-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/style-bold-comic/mono-cyrillic.woff2") format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/style-bold-comic/mono-latin.woff2") format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+:root {
+  --ga-pack: bold-comic;
+  --ga-sky: #e3a94b;
+  --ga-surface: #ffe174;
+  --ga-ink: #241f3a;
+  --ga-accent: #842950;
+  --ga-on-accent: #ffffff;
+  --ga-danger: #a7353a;
+  --ga-success: #20584d;
+  --ga-mid: #553061;
+  --ga-night: #241f3a;
+  --ga-ground: #c7709f;
+  --ga-font: "Oswald", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ga-ui-font: "Onest", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ga-mono-font: "JetBrains Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --ga-weight: 700;
+  --ga-type-small: 12px;
+  --ga-type-body: 16px;
+  --ga-type-label: 22px;
+  --ga-type-title: 34px;
+  --ga-type-display: 54px;
+  --ga-type-readable: max(var(--ga-type-body), 18px);
+  --ga-space-xs: 4px;
+  --ga-space-sm: 8px;
+  --ga-space-md: 14px;
+  --ga-space-lg: 20px;
+  --ga-space-xl: 30px;
+  --ga-radius-action: 0px;
+  --ga-radius-edge: 0px;
+  --ga-radius-icon: 50%;
+  --ga-type-fluid-title: clamp(var(--ga-type-label), 4vw, var(--ga-type-title));
+  --ga-type-fluid-display: clamp(var(--ga-type-title), 6vw, var(--ga-type-display));
+  --ga-type-ceremony: clamp(var(--ga-type-title), 10vw, var(--ga-type-display));
+  --ga-border: 3px;
+  --ga-shadow: 5px 5px 0 #241f3a;
+  --ga-ease: cubic-bezier(.22,.75,.27,1);
+  --ga-fast: 125ms;
+  --ga-action: 440ms;
+  --ga-idle: 2800ms;
+
+  /* Paired interactive state tokens (WCAG 2.2 AA+: >= 4.5:1 text, >= 3:1 borders) */
+  --ga-btn-bg: #ffe174;
+  --ga-btn-fg: #241f3a;
+  --ga-btn-border: #241f3a;
+  --ga-btn-hover-bg: #842950;
+  --ga-btn-hover-fg: #ffffff;
+  --ga-btn-active-bg: #842950;
+  --ga-btn-active-fg: #ffffff;
+  --ga-btn-primary-bg: #842950;
+  --ga-btn-primary-fg: #ffffff;
+  --ga-btn-primary-hover-bg: #6b1d40;
+  --ga-btn-primary-hover-fg: #ffffff;
+  --ga-focus-ring: #241f3a;
+}

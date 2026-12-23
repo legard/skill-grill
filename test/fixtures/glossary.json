@@ -1,0 +1,3097 @@
+{
+  "terms": {
+    "brand_skill_grill": {
+      "keys": [
+        "/title",
+        "/docTitle",
+        "/modesModalTitle",
+        "/guideTitle",
+        "/trophiesTitle"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Скилл-Гриль",
+          "variants": [
+            "Скилл-Гриля"
+          ],
+          "avoid": [
+            "Спринт скиллов"
+          ]
+        },
+        "en": {
+          "preferred": "Skill Grill",
+          "avoid": [
+            "Smart Zone Sprint",
+            "Skills Sprint"
+          ]
+        },
+        "zh": {
+          "preferred": "Skill Grill",
+          "variants": [],
+          "avoid": [
+            "技能烧烤",
+            "技能烤场",
+            "Smart Zone Sprint",
+            "Skills Sprint"
+          ]
+        }
+      }
+    },
+    "mode_ship_week": {
+      "keys": [
+        "/stageBadgeTitle",
+        "/menuLevelsBtn"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Неделя до прода",
+          "avoid": [
+            "10-уровневый забег"
+          ]
+        },
+        "en": {
+          "preferred": "Ship Week",
+          "avoid": [
+            "Week to Prod",
+            "10-level run"
+          ]
+        },
+        "zh": {
+          "preferred": "上线周",
+          "variants": [],
+          "avoid": [
+            "发货周",
+            "十关挑战"
+          ]
+        }
+      }
+    },
+    "mode_free_run": {
+      "keys": [
+        "/runMapTitle",
+        "/runWonTitle",
+        "/modesRunTitle"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Свободный забег",
+          "variants": [
+            "Свободного забега"
+          ],
+          "avoid": [
+            "Бесконечный режим"
+          ]
+        },
+        "en": {
+          "preferred": "Free Run",
+          "avoid": [
+            "Endless mode",
+            "Sandbox run"
+          ]
+        },
+        "zh": {
+          "preferred": "自由局",
+          "variants": [],
+          "avoid": [
+            "无尽模式",
+            "沙盒模式"
+          ]
+        }
+      }
+    },
+    "mode_overtime": {
+      "keys": [
+        "/runBadgeOvertime",
+        "/overtimeContinueTitle",
+        "/overtimeDesc",
+        "/overtimeEnterBtn"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Овертайм",
+          "variants": [
+            "Овертаймом"
+          ],
+          "avoid": [
+            "Дополнительные дни"
+          ]
+        },
+        "en": {
+          "preferred": "Overtime",
+          "avoid": [
+            "Extra time",
+            "Bonus days"
+          ]
+        },
+        "zh": {
+          "preferred": "无尽加班",
+          "variants": [],
+          "avoid": [
+            "加班赛",
+            "加时赛",
+            "额外天数"
+          ]
+        }
+      }
+    },
+    "mode_daily_grill": {
+      "keys": [
+        "/dailyBadge",
+        "/dailyWonTitle",
+        "/dailyLostTitle",
+        "/dailyReplayBtn"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Гриль дня",
+          "avoid": [
+            "Ежедневный забег"
+          ]
+        },
+        "en": {
+          "preferred": "Daily Grill",
+          "avoid": [
+            "Daily run",
+            "Daily challenge"
+          ]
+        },
+        "zh": {
+          "preferred": "每日拷问",
+          "variants": [],
+          "avoid": [
+            "每日烤场",
+            "每日挑战",
+            "每日一局"
+          ]
+        }
+      }
+    },
+    "mode_skill_codex": {
+      "keys": [
+        "/codexBtnTitle",
+        "/codexModalTitle",
+        "/openCodexCta",
+        "/menuCodexBtn"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Кодекс скиллов",
+          "avoid": [
+            "Энциклопедия",
+            "Шпаргалка"
+          ]
+        },
+        "en": {
+          "preferred": "Skill Codex",
+          "avoid": [
+            "Encyclopedia",
+            "Skill wiki",
+            "Cheatsheet"
+          ]
+        },
+        "zh": {
+          "preferred": "技能图鉴",
+          "variants": [],
+          "avoid": [
+            "技能百科",
+            "技能速查表"
+          ]
+        }
+      }
+    },
+    "boss_dark_matt": {
+      "keys": [
+        "/bossModeBtn",
+        "/modesBossDesc",
+        "/boss_stamp_ko",
+        "/bossEndLoseTitle",
+        "/bossEndWinCause",
+        "/bossEndLoseCause",
+        "/boss_arena_aria"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Тёмный Мэтт · Автор Правил",
+          "variants": [
+            "Тёмный Мэтт",
+            "Тёмного Мэтта"
+          ],
+          "avoid": [
+            "Злой Мэтт",
+            "Финальный босс",
+            "Мэтт Покок",
+            "Покок"
+          ]
+        },
+        "en": {
+          "preferred": "Dark Matt · The Rulemaker",
+          "variants": [
+            "Dark Matt"
+          ],
+          "avoid": [
+            "Evil Matt",
+            "Final Boss",
+            "Matt Pocock",
+            "Pocock"
+          ]
+        },
+        "zh": {
+          "preferred": "暗黑 Matt · 规则制定者",
+          "variants": [
+            "暗黑 Matt"
+          ],
+          "avoid": [
+            "邪恶 Matt",
+            "最终首领",
+            "Matt Pocock",
+            "规则之主"
+          ]
+        }
+      }
+    },
+    "cast_matt": {
+      "keys": [
+        "/speaker_matt",
+        "/hintBtnTitle"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Мэтт",
+          "variants": [
+            "Мэтта"
+          ],
+          "avoid": [
+            "Тренер",
+            "Инструктор"
+          ]
+        },
+        "en": {
+          "preferred": "Matt",
+          "avoid": [
+            "Coach",
+            "Instructor"
+          ]
+        },
+        "zh": {
+          "preferred": "Matt",
+          "variants": [],
+          "avoid": [
+            "马特",
+            "教练",
+            "导师"
+          ]
+        }
+      }
+    },
+    "cast_bot": {
+      "keys": [
+        "/speaker_bot",
+        "/stackEmpty"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Бот",
+          "variants": [
+            "Бота"
+          ],
+          "avoid": [
+            "ИИ-помощник"
+          ]
+        },
+        "en": {
+          "preferred": "Bot",
+          "avoid": [
+            "Assistant",
+            "Robot"
+          ]
+        },
+        "zh": {
+          "preferred": "Bot",
+          "variants": [],
+          "avoid": [
+            "机器人",
+            "助手"
+          ]
+        }
+      }
+    },
+    "cast_lena": {
+      "keys": [
+        "/speaker_lena"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Лена",
+          "variants": [
+            "Лены"
+          ],
+          "avoid": [
+            "Заказчик"
+          ]
+        },
+        "en": {
+          "preferred": "Lena",
+          "avoid": [
+            "Client"
+          ]
+        },
+        "zh": {
+          "preferred": "Lena",
+          "variants": [],
+          "avoid": [
+            "莉娜",
+            "客户"
+          ]
+        }
+      }
+    },
+    "cast_denis": {
+      "keys": [
+        "/speaker_denis"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Денис",
+          "variants": [
+            "Дениса"
+          ],
+          "avoid": [
+            "Стажёр",
+            "Джун"
+          ]
+        },
+        "en": {
+          "preferred": "Denis",
+          "avoid": [
+            "Junior",
+            "Intern"
+          ]
+        },
+        "zh": {
+          "preferred": "Denis",
+          "variants": [],
+          "avoid": [
+            "丹尼斯",
+            "实习生",
+            "新人"
+          ]
+        }
+      }
+    },
+    "space_context_stack": {
+      "keys": [
+        "/stackTitle",
+        "/stackBlocksAria",
+        "/noBadgesHint",
+        "/stageStartConsequence",
+        "/hint_default"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Стек",
+          "variants": [
+            "Стека",
+            "Стеком",
+            "Стеке",
+            "Контекст Бота"
+          ],
+          "avoid": [
+            "Голова Бота",
+            "окно токенов"
+          ]
+        },
+        "en": {
+          "preferred": "Context Stack",
+          "avoid": [
+            "Bot's Head",
+            "Token Window",
+            "AI Memory"
+          ]
+        },
+        "zh": {
+          "preferred": "上下文栈",
+          "variants": [],
+          "avoid": [
+            "上下文窗口",
+            "Bot 的大脑",
+            "AI 记忆"
+          ]
+        }
+      }
+    },
+    "space_repo_shelf": {
+      "keys": [
+        "/boardAria",
+        "/shelfItemsAria",
+        "/shelfTitle",
+        "/codexFieldShelf"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Файлы репо",
+          "variants": [
+            "Файлах репо",
+            "Файлы",
+            "Репо"
+          ],
+          "avoid": [
+            "Полка репозитория",
+            "Полка",
+            "база знаний",
+            "кэш"
+          ]
+        },
+        "en": {
+          "preferred": "Repo Files",
+          "avoid": [
+            "Repo Shelf",
+            "Shelf",
+            "Knowledge base",
+            "Storage",
+            "Cache"
+          ]
+        },
+        "zh": {
+          "preferred": "仓库文件",
+          "variants": [],
+          "avoid": [
+            "仓库货架",
+            "知识库",
+            "缓存区"
+          ]
+        }
+      }
+    },
+    "shift_day": {
+      "keys": [
+        "/shiftDay",
+        "/guideRulesS1Li3",
+        "/plan_patterns/spec_tickets/summary"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Дневная смена",
+          "variants": [
+            "Дневную смену"
+          ],
+          "avoid": [
+            "фаза проектирования"
+          ]
+        },
+        "en": {
+          "preferred": "Day Shift",
+          "avoid": [
+            "Design phase",
+            "Planning stage"
+          ]
+        },
+        "zh": {
+          "preferred": "白班",
+          "variants": [],
+          "avoid": [
+            "日班",
+            "规划阶段"
+          ]
+        }
+      }
+    },
+    "shift_night": {
+      "keys": [
+        "/shiftNight",
+        "/guideRulesS1Li3",
+        "/learn_to-tickets_when",
+        "/stamp_compact_night"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Ночная смена",
+          "variants": [
+            "Ночную смену",
+            "Ночной смене"
+          ],
+          "avoid": [
+            "фаза кодинга"
+          ]
+        },
+        "en": {
+          "preferred": "Night Shift",
+          "avoid": [
+            "Coding phase",
+            "Build stage"
+          ]
+        },
+        "zh": {
+          "preferred": "夜班",
+          "variants": [],
+          "avoid": [
+            "晚班",
+            "编码阶段"
+          ]
+        }
+      }
+    },
+    "zone_smart": {
+      "keys": [
+        "/zoneSmart",
+        "/zoneMeterAria",
+        "/tickSmartTitle",
+        "/stackEmpty"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Умная зона",
+          "variants": [
+            "Умной зоны",
+            "Умной зоне"
+          ],
+          "avoid": [
+            "зелёная полоса"
+          ]
+        },
+        "en": {
+          "preferred": "Smart Zone",
+          "avoid": [
+            "Green bar",
+            "Safe buffer"
+          ]
+        },
+        "zh": {
+          "preferred": "清醒区",
+          "variants": [],
+          "avoid": [
+            "绿色区",
+            "安全区"
+          ]
+        }
+      }
+    },
+    "zone_risk": {
+      "keys": [
+        "/zoneRisk",
+        "/guideRulesS2Li2",
+        "/core_symptom_risk-zone",
+        "/dilemma_risk-vs-clear_summary"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Зона риска",
+          "variants": [
+            "Зоне риска"
+          ],
+          "avoid": [
+            "жёлтый перегрев"
+          ]
+        },
+        "en": {
+          "preferred": "Risk Zone",
+          "avoid": [
+            "Yellow zone",
+            "Warning bar"
+          ]
+        },
+        "zh": {
+          "preferred": "风险区",
+          "variants": [],
+          "avoid": [
+            "黄色区",
+            "预警条"
+          ]
+        }
+      }
+    },
+    "zone_dumb": {
+      "keys": [
+        "/guideRulesS2Li3"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Зона тупняка",
+          "avoid": [
+            "красная зона отказа"
+          ]
+        },
+        "en": {
+          "preferred": "Dumb Zone",
+          "avoid": [
+            "Red zone",
+            "Overflow ban"
+          ]
+        },
+        "zh": {
+          "preferred": "降智区",
+          "variants": [],
+          "avoid": [
+            "红色区",
+            "溢出区"
+          ]
+        }
+      }
+    },
+    "tactical_tornado": {
+      "keys": [
+        "/zoneDumb",
+        "/guideRulesS2Li3",
+        "/causeTornado",
+        "/core_symptom_dumb-zone",
+        "/stamp_tactical_tornado"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Тактический торнадо",
+          "avoid": [
+            "баг ИИ",
+            "режим берсерка"
+          ]
+        },
+        "en": {
+          "preferred": "Tactical Tornado",
+          "avoid": [
+            "AI bug",
+            "Berserk mode"
+          ]
+        },
+        "zh": {
+          "preferred": "战术龙卷风",
+          "variants": [
+            "龙卷风"
+          ],
+          "avoid": [
+            "AI 故障",
+            "狂暴模式"
+          ]
+        }
+      }
+    },
+    "meter_repo_health": {
+      "keys": [
+        "/meterRepoHealth",
+        "/reviewChoiceFixSub",
+        "/reviewChoicePushSub",
+        "/retroSalvageHealBtn",
+        "/tutorialShieldUsedNote"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Здоровье репо",
+          "variants": [
+            "Здоровью репо",
+            "Здоровья репо"
+          ],
+          "avoid": [
+            "стабильность",
+            "Глубина модулей"
+          ]
+        },
+        "en": {
+          "preferred": "Repo Health",
+          "avoid": [
+            "Stability",
+            "Module Depth"
+          ]
+        },
+        "zh": {
+          "preferred": "仓库健康度",
+          "variants": [],
+          "avoid": [
+            "仓库稳定性",
+            "模块深度"
+          ]
+        }
+      }
+    },
+    "meter_hours_to_ship": {
+      "keys": [
+        "/meterHours",
+        "/guideRulesS2Li4"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Часы до релиза",
+          "avoid": [
+            "очки действия"
+          ]
+        },
+        "en": {
+          "preferred": "Hours to Ship",
+          "avoid": [
+            "Release Hours",
+            "Action Points"
+          ]
+        },
+        "zh": {
+          "preferred": "剩余工时",
+          "variants": [],
+          "avoid": [
+            "上线倒计时",
+            "距上线还有",
+            "行动点"
+          ]
+        }
+      }
+    },
+    "mechanic_retro_chip": {
+      "keys": [
+        "/retroHandHeading",
+        "/act_retro-a_ru",
+        "/act_retro-b_ru",
+        "/learn_retro-a_when",
+        "/learn_retro-b_when"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Защита среды",
+          "variants": [
+            "Защиты среды",
+            "Защит среды",
+            "защиту среды"
+          ],
+          "avoid": [
+            "Чип среды",
+            "чип среды",
+            "перк",
+            "бафф",
+            "Проклятый чип",
+            "Проклятие"
+          ]
+        },
+        "en": {
+          "preferred": "Env Guardrail",
+          "variants": [
+            "Env Guardrails"
+          ],
+          "avoid": [
+            "Retro Chip",
+            "Retro Chips",
+            "Perk",
+            "Buff",
+            "AI upgrade",
+            "Cursed chip"
+          ]
+        },
+        "zh": {
+          "preferred": "环境护栏",
+          "variants": [
+            "护栏"
+          ],
+          "avoid": [
+            "复盘芯片",
+            "环境芯片",
+            "增益道具",
+            "AI 升级"
+          ]
+        }
+      }
+    },
+    "mechanic_risky_chip": {
+      "keys": [
+        "/synergyCursedBadge",
+        "/retroCardCursed"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Рисковая защита",
+          "variants": [
+            "Рисковая"
+          ],
+          "avoid": [
+            "Рисковый чип",
+            "Перк",
+            "Бафф",
+            "Проклятый"
+          ]
+        },
+        "en": {
+          "preferred": "Risky Guardrail",
+          "variants": [
+            "Risky"
+          ],
+          "avoid": [
+            "Risky Chip",
+            "Perk",
+            "Buff",
+            "Cursed"
+          ]
+        },
+        "zh": {
+          "preferred": "高风险护栏",
+          "variants": [],
+          "avoid": [
+            "高危护栏",
+            "风险芯片",
+            "诅咒护栏"
+          ]
+        }
+      }
+    },
+    "concept_seams": {
+      "keys": [
+        "/act_to-spec_ru",
+        "/shelf_spec",
+        "/stack_spec_done"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "границы модулей",
+          "variants": [
+            "стыки модулей",
+            "границы",
+            "границы модулей (seams)"
+          ],
+          "avoid": [
+            "шов",
+            "швы"
+          ]
+        },
+        "en": {
+          "preferred": "seams",
+          "variants": [
+            "seam"
+          ],
+          "avoid": []
+        },
+        "zh": {
+          "preferred": "模块边界",
+          "variants": [],
+          "avoid": [
+            "接缝",
+            "缝线"
+          ]
+        }
+      }
+    },
+    "concept_vertical_slices": {
+      "keys": [
+        "/act_to-tickets_ru",
+        "/shelf_tickets",
+        "/core_scale_multi",
+        "/core_scale_single"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "сквозные тикеты",
+          "variants": [
+            "тикеты",
+            "тикет",
+            "тикетов",
+            "сквозные тикеты (vertical slices)"
+          ],
+          "avoid": [
+            "срез",
+            "срезы"
+          ]
+        },
+        "en": {
+          "preferred": "vertical slices",
+          "variants": [
+            "vertical slice",
+            "slices",
+            "slice",
+            "tickets"
+          ],
+          "avoid": []
+        },
+        "zh": {
+          "preferred": "垂直切片",
+          "variants": [
+            "切片",
+            "拆分工单"
+          ],
+          "avoid": [
+            "垂直切割",
+            "按层拆分"
+          ]
+        }
+      }
+    },
+    "mechanic_stage_incident": {
+      "keys": [
+        "/ot_mod_budget",
+        "/ot_mod_max_events",
+        "/midEvent_oauth_wall_title",
+        "/midEvent_jargon_burst_title",
+        "/midEvent_debt_spike_title"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "ЧП на этапе",
+          "variants": [
+            "ЧП"
+          ],
+          "avoid": [
+            "Дебафф",
+            "проклятие",
+            "Проклятия"
+          ]
+        },
+        "en": {
+          "preferred": "Stage Incident",
+          "variants": [
+            "Stage Incidents",
+            "Incident"
+          ],
+          "avoid": [
+            "Debuff",
+            "curse",
+            "curses"
+          ]
+        },
+        "zh": {
+          "preferred": "突发事件",
+          "variants": [],
+          "avoid": [
+            "阶段事故",
+            "减益效果",
+            "诅咒事件"
+          ]
+        }
+      }
+    },
+    "mechanic_compacted_summary": {
+      "keys": [
+        "/stack_compact_summary",
+        "/codex_cards/compact/shelfEffect"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Сжатый пересказ",
+          "avoid": [
+            "компрессия",
+            "дефрагментация"
+          ]
+        },
+        "en": {
+          "preferred": "Compacted Summary",
+          "avoid": [
+            "Compression",
+            "Defragmentation"
+          ]
+        },
+        "zh": {
+          "preferred": "压缩摘要",
+          "variants": [],
+          "avoid": [
+            "碎片整理",
+            "压缩包"
+          ]
+        }
+      }
+    },
+    "mechanic_ball_of_mud": {
+      "keys": [
+        "/shelfDebtBadge",
+        "/guideRulesS4Li3",
+        "/learn_arch_when",
+        "/notice_close_debt_skipped"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "ком грязи",
+          "variants": [
+            "кома грязи"
+          ],
+          "avoid": [
+            "спагетти-код"
+          ]
+        },
+        "en": {
+          "preferred": "Ball of Mud",
+          "avoid": [
+            "Spaghetti code",
+            "Dirty repo"
+          ]
+        },
+        "zh": {
+          "preferred": "大泥球",
+          "variants": [],
+          "avoid": [
+            "意大利面代码",
+            "脏仓库"
+          ]
+        }
+      }
+    },
+    "mechanic_debt_tax": {
+      "keys": [
+        "/guideRulesS4Li3"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "налог техдолга",
+          "avoid": [
+            "штраф долга"
+          ]
+        },
+        "en": {
+          "preferred": "Debt Tax",
+          "avoid": [
+            "Debt penalty"
+          ]
+        },
+        "zh": {
+          "preferred": "技术债税",
+          "variants": [],
+          "avoid": [
+            "债务罚款",
+            "技术债惩罚"
+          ]
+        }
+      }
+    },
+    "mechanic_human_wall": {
+      "keys": [
+        "/learn_wizard_when",
+        "/core_symptom_human-wall",
+        "/synergy_auto_wizard_effect",
+        "/stamp_wizard_unneeded",
+        "/notice_bug_fixed_wall"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "ручная стена",
+          "variants": [
+            "ручную стену",
+            "ручные стены",
+            "ручной стены"
+          ],
+          "avoid": [
+            "Ручн. шаг",
+            "блокер доступа"
+          ]
+        },
+        "en": {
+          "preferred": "Human Wall",
+          "variants": [
+            "Human Walls"
+          ],
+          "avoid": [
+            "Manual step",
+            "Access blocker"
+          ]
+        },
+        "zh": {
+          "preferred": "人工卡点",
+          "variants": [
+            "需人工介入"
+          ],
+          "avoid": [
+            "人墙",
+            "手动步骤",
+            "权限障碍"
+          ]
+        }
+      }
+    },
+    "mechanic_jargon_fog": {
+      "keys": [
+        "/learn_wait-what_when",
+        "/core_symptom_jargon",
+        "/stack_err_jargon",
+        "/synergy_fresh_glossary_effect",
+        "/stamp_wait_what_unneeded"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "жаргон",
+          "variants": [
+            "жаргоном",
+            "жаргона",
+            "жаргонный"
+          ],
+          "avoid": [
+            "языковой барьер"
+          ]
+        },
+        "en": {
+          "preferred": "Jargon Fog",
+          "avoid": [
+            "Language barrier"
+          ]
+        },
+        "zh": {
+          "preferred": "黑话迷雾",
+          "variants": [],
+          "avoid": [
+            "语言障碍",
+            "术语壁垒"
+          ]
+        }
+      }
+    },
+    "mechanic_denis_bait": {
+      "keys": [
+        "/learn_triage_not",
+        "/comp_denis-triage-bait_label"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "приманка Дениса",
+          "avoid": [
+            "ловушка триажа"
+          ]
+        },
+        "en": {
+          "preferred": "Denis's Bait",
+          "avoid": [
+            "Triage trap"
+          ]
+        },
+        "zh": {
+          "preferred": "Denis 的诱饵",
+          "variants": [],
+          "avoid": [
+            "Denis 的捷径诱饵",
+            "分诊陷阱"
+          ]
+        }
+      }
+    },
+    "mechanic_denis_time_bomb": {
+      "keys": [
+        "/notice_hack_ts_ignore",
+        "/notice_hack_copypaste",
+        "/notice_hack_make_pretty",
+        "/denisHack_hack_ts_ignore_bombLabel",
+        "/denisHack_hack_copypaste_bombLabel",
+        "/denisHack_hack_make_pretty_bombLabel"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Бомба Дениса",
+          "avoid": [
+            "Хак-перк"
+          ]
+        },
+        "en": {
+          "preferred": "Denis's Time Bomb",
+          "avoid": [
+            "Cheat cards",
+            "Hack perks"
+          ]
+        },
+        "zh": {
+          "preferred": "Denis 的定时炸弹",
+          "variants": [],
+          "avoid": [
+            "作弊卡",
+            "捷径奖励"
+          ]
+        }
+      }
+    },
+    "mechanic_lena_stretch_goals": {
+      "keys": [
+        "/capricePillPrefix"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Каприз",
+          "variants": [
+            "Капризы Лены"
+          ],
+          "avoid": [
+            "Сайд-квест"
+          ]
+        },
+        "en": {
+          "preferred": "Stretch Goal",
+          "variants": [
+            "Lena's Stretch Goals"
+          ],
+          "avoid": [
+            "Lena's Caprices",
+            "Side quests"
+          ]
+        },
+        "zh": {
+          "preferred": "加码需求",
+          "variants": [
+            "Lena 的加码需求"
+          ],
+          "avoid": [
+            "任性要求",
+            "支线任务"
+          ]
+        }
+      }
+    },
+    "mechanic_vibecode": {
+      "keys": [
+        "/bossEndLoseCause",
+        "/boss_controls_tip",
+        "/boss_move_boss_vibecode_cmd",
+        "/boss_move_boss_vibecode_label"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Вайбкод",
+          "avoid": [
+            "Авто-код"
+          ]
+        },
+        "en": {
+          "preferred": "Vibecode",
+          "avoid": [
+            "Auto-code",
+            "Quick hack"
+          ]
+        },
+        "zh": {
+          "preferred": "Vibecode",
+          "variants": [
+            "VIBECODE*"
+          ],
+          "avoid": [
+            "自动编程",
+            "快速补丁"
+          ]
+        }
+      }
+    },
+    "archetype_architect": {
+      "keys": [
+        "/boss_archetype_architect",
+        "/epilogue_architect_title",
+        "/trophy_architect_pure_desc"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Архитектор чистого репо"
+        },
+        "en": {
+          "preferred": "Clean-Repo Architect"
+        },
+        "zh": {
+          "preferred": "整洁派架构师",
+          "variants": [],
+          "avoid": [
+            "整洁仓库架构师"
+          ]
+        }
+      }
+    },
+    "archetype_night_sprinter": {
+      "keys": [
+        "/boss_archetype_night_sprinter",
+        "/epilogue_night_sprinter_title"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Ночной спринтер"
+        },
+        "en": {
+          "preferred": "Night Sprinter"
+        },
+        "zh": {
+          "preferred": "夜班冲刺手",
+          "variants": [],
+          "avoid": [
+            "夜间短跑选手"
+          ]
+        }
+      }
+    },
+    "archetype_adrenaline_firefighter": {
+      "keys": [
+        "/boss_archetype_adrenaline_firefighter",
+        "/epilogue_adrenaline_firefighter_title"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Пожарный на адреналине"
+        },
+        "en": {
+          "preferred": "Adrenaline Firefighter"
+        },
+        "zh": {
+          "preferred": "极限救火员",
+          "variants": [],
+          "avoid": [
+            "肾上腺素消防员",
+            "救火特种兵"
+          ]
+        }
+      }
+    },
+    "archetype_king_of_duct_tape": {
+      "keys": [
+        "/boss_archetype_king_of_duct_tape",
+        "/epilogue_king_of_duct_tape_title",
+        "/trophy_king_duct_tape_title"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Король костылей"
+        },
+        "en": {
+          "preferred": "King of Duct Tape"
+        },
+        "zh": {
+          "preferred": "补丁之王",
+          "variants": [],
+          "avoid": [
+            "胶带补丁之王",
+            "胶带大王"
+          ]
+        }
+      }
+    },
+    "artifact_tomorrows_plan": {
+      "keys": [
+        "/tomorrowPlanTitle"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "План на завтра",
+          "avoid": [
+            "Учебный гид"
+          ]
+        },
+        "en": {
+          "preferred": "Tomorrow's Plan",
+          "avoid": [
+            "Next steps report",
+            "Study guide"
+          ]
+        },
+        "zh": {
+          "preferred": "明日计划",
+          "variants": [],
+          "avoid": [
+            "后续报告",
+            "学习指南"
+          ]
+        }
+      }
+    },
+    "artifact_release_pass": {
+      "keys": [
+        "/pass_header"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Пропуск релиза",
+          "avoid": [
+            "Скриншот результата"
+          ]
+        },
+        "en": {
+          "preferred": "Release Pass",
+          "avoid": [
+            "Result screenshot",
+            "Badge image"
+          ]
+        },
+        "zh": {
+          "preferred": "上线通行证",
+          "variants": [],
+          "avoid": [
+            "结算截图",
+            "徽章图片"
+          ]
+        }
+      }
+    },
+    "onboarding_tutorial_shield": {
+      "keys": [
+        "/tutorialShieldUsedNote",
+        "/tutorialShieldUsedNoteV2"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Учебная страховка",
+          "avoid": [
+            "Бесплатный повтор"
+          ]
+        },
+        "en": {
+          "preferred": "Tutorial Shield",
+          "avoid": [
+            "Free retry",
+            "Safety net",
+            "Training wheel"
+          ]
+        },
+        "zh": {
+          "preferred": "新手护盾",
+          "variants": [],
+          "avoid": [
+            "免费重试",
+            "安全网",
+            "辅助轮"
+          ]
+        }
+      }
+    },
+    "concept_phase_boundary": {
+      "keys": [
+        "/phaseHeading",
+        "/codexModalTitle"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Граница фазы",
+          "variants": [
+            "границ фазы",
+            "границы фазы"
+          ],
+          "avoid": [
+            "Кнопка контекста"
+          ]
+        },
+        "en": {
+          "preferred": "Phase Boundary",
+          "variants": [
+            "phase boundaries"
+          ],
+          "avoid": [
+            "Context button",
+            "Session switch"
+          ]
+        },
+        "zh": {
+          "preferred": "阶段边界",
+          "variants": [
+            "阶段边界操作"
+          ],
+          "avoid": [
+            "上下文按钮",
+            "会话切换"
+          ]
+        }
+      }
+    },
+    "concept_model_invoked_skill": {
+      "keys": [
+        "/modelInvokedBadge",
+        "/codexModelInvokedBadge",
+        "/cardInfoModelLabel"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Агент берёт сам",
+          "variants": [],
+          "avoid": [
+            "авто-скилл",
+            "Пассивный скилл",
+            "Авто-бафф"
+          ]
+        },
+        "en": {
+          "preferred": "Model-Invoked Skill",
+          "variants": [
+            "Auto-Invoked",
+            "model-invoked"
+          ],
+          "avoid": [
+            "Passive skill",
+            "Auto-buff"
+          ]
+        },
+        "zh": {
+          "preferred": "模型自动调用",
+          "variants": [
+            "自动调用"
+          ],
+          "avoid": [
+            "被动技能",
+            "自动增益"
+          ]
+        }
+      }
+    },
+    "concept_cascade_step": {
+      "keys": [
+        "/jit_first_auto_skill_cascade",
+        "/cardInfoCascadeLabel"
+      ],
+      "locales": {
+        "ru": {
+          "preferred": "Авто-шаг каскада",
+          "variants": [
+            "Плашка каскада",
+            "Плашки каскада"
+          ],
+          "avoid": [
+            "авто-скилл",
+            "Скрытый скилл"
+          ]
+        },
+        "en": {
+          "preferred": "Cascade Step",
+          "variants": [
+            "Cascade Badge",
+            "Cascade badges"
+          ],
+          "avoid": [
+            "Hidden skill"
+          ]
+        },
+        "zh": {
+          "preferred": "连锁步骤",
+          "variants": [
+            "连锁标记"
+          ],
+          "avoid": [
+            "级联自动步",
+            "隐藏技能",
+            "被动技能"
+          ]
+        }
+      }
+    }
+  },
+  "shared": {
+    "/titleEn": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical English brand name"
+    },
+    "/tourSteps/0/target": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "DOM CSS selector for onboarding tour spotlight"
+    },
+    "/tourSteps/1/target": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "DOM CSS selector for onboarding tour spotlight"
+    },
+    "/tourSteps/2/target": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "DOM CSS selector for onboarding tour spotlight"
+    },
+    "/tourSteps/3/target": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "DOM CSS selector for onboarding tour spotlight"
+    },
+    "/act_setup_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_grill_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_grill-me_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_to-spec_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_to-tickets_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_implement_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_implement-spec_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_triage_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_diagnose_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_arch_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_research_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_prototype_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_questionnaire_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_wizard_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_wait-what_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_wayfinder_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_clear_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_handoff_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_subagent_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_compact_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_retro-a_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_retro-b_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/strips/strip_act1_open/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act1_open/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act1_open/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act1_open/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act1_open/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act1_open/panels/2/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act1_open/panels/2/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act1_open/panels/2/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act1_open/panels/2/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act1_open/panels/3/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act1_open/panels/3/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act1_open/panels/3/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act1_open/panels/3/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act2_shift/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act2_shift/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act2_shift/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act2_shift/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act2_shift/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act2_shift/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act2_shift/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act2_shift/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act2_shift/panels/2/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act2_shift/panels/2/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act3_wayfinder/panels/0/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act3_wayfinder/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/2/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/2/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_act3_wayfinder/panels/2/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_act3_wayfinder/panels/2/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_friday_boss/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_friday_boss/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_friday_boss/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_friday_boss/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_friday_boss/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_friday_boss/panels/1/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_friday_boss/panels/2/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_friday_boss/panels/2/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_friday_boss/panels/2/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_friday_boss/panels/2/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/architect/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/night_sprinter/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/adrenaline_firefighter/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_victory_epilogue/endings/king_of_duct_tape/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_intro/panels/0/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_intro/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_intro/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_twist/panels/0/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/1/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/1/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/1/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_twist/panels/1/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/scene": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal comic artwork scene identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/0/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/0/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/0/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/1/speaker": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal cast speaker identifier"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/1/tail": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Comic speech-bubble tail alignment token"
+    },
+    "/strips/strip_boss_matt_twist/panels/2/bubbles/1/emotion": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Internal portrait emotion identifier"
+    },
+    "/denisHack_hack_ts_ignore_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical TypeScript directive in code"
+    },
+    "/act_retro-c_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_tdd_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_code-review_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_pr_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_grilling_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_domain-modeling_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_regression-test_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_codebase-design_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/act_retro_cmd": {
+      "locales": [
+        "ru",
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical mattpocock/skills slash command or phase-boundary action"
+    },
+    "/planHours": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Compact hour badge ({n}h)"
+    },
+    "/couponBasicOnly": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Coupon code test cases with ruble amounts"
+    },
+    "/couponInvalidOnly": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Coupon code test cases including BAD code"
+    },
+    "/demoSavedSwap": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Coupon code swap formula"
+    },
+    "/authReady": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Canonical triage label ready-for-agent"
+    },
+    "/surveyName": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character name Irina"
+    },
+    "/projectHelper": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Technical term Subagent"
+    },
+    "/lessons/implement/tag1": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Short dev tag Bug"
+    },
+    "/lessons/diagnose/tag0": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Short dev tag Bug"
+    },
+    "/title": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name Skill Grill"
+    },
+    "/docTitle": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name Skill Grill"
+    },
+    "/speaker_matt": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character name Matt"
+    },
+    "/speaker_bot": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character name Bot"
+    },
+    "/speaker_lena": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character name Lena"
+    },
+    "/speaker_denis": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character name Denis"
+    },
+    "/guideRouteEpicName": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Agile term Epic"
+    },
+    "/review_vector_standards": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Code-review axis name Standards"
+    },
+    "/review_vector_spec": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Code-review axis name Spec"
+    },
+    "/strips/strip_act1_open/panels/1/bubbles/1/role": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Role label Agent"
+    },
+    "/boss_tag_player": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Boss HUD tag Subagent Bot"
+    },
+    "/boss_move_boss_vibecode_cmd": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Boss mock command VIBECODE*"
+    },
+    "/boss_callout_ko": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Arcade knockout callout K.O."
+    },
+    "/boss_callout_vibecode": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Boss attack callout VIBECODE* −{dmg} HP"
+    },
+    "/boss_tally_bot_hp": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Compact boss meter Bot HP"
+    },
+    "/boss_png_stamp": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Victory stamp K.O."
+    },
+    "/act_retro-c_short": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Slash command short label /retro (C)"
+    },
+    "/act_retro-a_short": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Slash command short label /retro (A)"
+    },
+    "/act_retro-b_short": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Slash command short label /retro (B)"
+    },
+    "/act_retro-log_short": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Slash command short label /retro log"
+    },
+    "/pass_share_title": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name Skill Grill"
+    },
+    "/dossierInitialsIrina": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Character initials IR"
+    },
+    "/dossierS8Clue1Metric": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Numeric comparison 4% vs 9%"
+    }
+  }
+}

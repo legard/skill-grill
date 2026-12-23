@@ -1,0 +1,1370 @@
+import { projectSavings } from './project.js';
+import {releaseMapView} from './release.js';
+import {recovery} from './demo.js';
+import {matchesSource} from './sources.js';
+import { schedule } from './build-graph.js';
+import { billingView, reportParts } from './thursday.js';
+import { churnQuestions, isAnalytics, isPitch, pitchDraft, couponDetail, couponTrial, packageSizes } from './workshops.js';
+
+function element(parent, tag, text, id) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (id) el.id = id;
+  parent.append(el);
+  return el;
+}
+
+function button(parent, id, label, action) {
+  const node = element(parent,'button',label,id);
+  node.onclick = action;
+  return node;
+}
+
+function makeWorkshop(t,card) {
+  const dialog = element(document.body,'dialog',null,'workshop');
+  dialog.setAttribute('aria-labelledby','workshop-title');
+  // A held key must never confirm the next scene, even when focus moves.
+  dialog.addEventListener('keydown',event=>{
+    if (event.repeat && (event.key==='Enter' || event.key===' ')) event.preventDefault();
+  });
+  const header = element(dialog,'header');
+  const title = element(header,'h2','','workshop-title');
+  const trigger = document.activeElement;
+  button(header,'workshop-cancel',t('workshopCancel'),() => dialog.close());
+  const body = element(dialog,'section');
+  dialog.onclose = () => {
+    dialog.remove();
+    if (!dialog.returnValue && trigger?.isConnected) trigger.focus({preventScroll:true});
+  };
+  if (card) {
+    dialog.classList.add('action-sheet');
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = card==='handoff' ? 'assets/boundaries/handoff-day.webp'
+      : 'assets/cards/'+(card==='subagent'?'implement-spec':card)+'.webp';
+    header.prepend(image);
+  }
+  return {dialog,title,body};
+}
+
+export function openWorkshop(S, id, t, step, forecast, legalActions) {
+  const actions=legalActions();
+  const check = actions.find(a=>a.id==='subagent' && a.targets?.[0].tickets);
+  const {targets:options,workshop}=actions.find(a=>a.id===id) || {};
+  if (!workshop) return false;
+  if (!options) return false;
+  const route = S.mission.billing || (S.mission.release?.map && (id.startsWith('wayfinder_pick_') || id==='to-spec'));
+  const analytics = isAnalytics(S);
+  const art = id==='begin-demo' ? 'pr'
+    : route ? 'wayfinder'
+    : workshop==='graph' || analytics || id==='prototype' ? id : null;
+  const {dialog,title,body} = makeWorkshop(t,art);
+  const price = element(dialog,'p',forecast(id)?.text);
+  const confirm = target => {
+    if (id==='begin-demo') {
+      step({id,target});
+      const next=legalActions().find(action=>action.id===id);
+      if (S.mission.release?.demo && !S.mission.release.decision?.outcome && next?.targets) {
+        body.replaceChildren();
+        demoWorkshop({...ui,options:next.targets,fresh:true});
+        body.scrollTop=0;
+        const focus=body.querySelector('[autofocus]');
+        focus?.focus({preventScroll:true});
+        focus?.scrollIntoView({block:'nearest'});
+        return;
+      }
+    }
+    dialog.close('commit');
+    dialog.remove();
+    if (id!=='begin-demo') step({id,target});
+    else document.querySelector('#end:not([hidden]) #end-locale-btn')?.focus({preventScroll:true});
+  };
+  const submit = button(dialog,'workshop-submit','',() => confirm(options[0].target));
+  const ui = {S,id,t,title,body,price,submit,confirm,options,step,forecast,actions,check,dialog,legalActions};
+  if (id==='begin-demo' && S.mission.release.demo) demoWorkshop(ui);
+  else if (S.mission.release && id==='questionnaire') {
+    title.textContent='RELEASE-100 · /to-questionnaire';
+    element(body,'strong',t('relOwners'));
+    element(body,'p',t('relWaiting'));
+    submit.hidden=true;
+    for (const {target,key} of options) button(body,'rel-'+target,t(key),()=>confirm(target));
+  } else if (route) wayfinderMap(ui);
+  else if (workshop==='release') releaseChoice(ui);
+  else if (workshop==='receipt') refundTerms(ui);
+  else if (workshop==='graph') buildPlan(ui);
+  else if (analytics) analyticsWorkshop(ui);
+  else if (S.mission.auth && id === 'grill') {
+    title.textContent = 'AUTH-42 · AccessGuard';
+    element(body,'strong',t('authCompare'));
+    element(body,'p',t('authQuestionB'));
+    const answer = element(body,'output');
+    submit.disabled = true;
+    submit.textContent = t('authApprove');
+    for (const [key,ok] of [['authAllowB',false],['authDenyB',true]]) {
+      button(body,key,t(key),() => {
+        answer.textContent = t(ok ? 'authADR' : 'authCaveat');
+        submit.disabled = !ok;
+      });
+    }
+  } else if (S.mission.auth) {
+    title.textContent = 'AUTH-42 · /research';
+    element(body,'strong',t('authCriteria'));
+    element(body,'p',t('authProvider'));
+    submit.textContent = t('authQuestion');
+  } else if (isPitch(S)) pitchMeeting(ui);
+  else ({prototype:cartDrawer, handoff, grill:couponInterview, 'to-spec':couponSpec})[id](ui);
+  dialog.showModal();
+  return true;
+}
+
+// Both the trial and the live demo show the order from their own model.
+function basket(output,t,total,code) {
+  output.replaceChildren();
+  const line=element(output,'span');
+  line.className='basket-line';
+  const item=element(line,'span');
+  element(item,'strong',t('basketItem'));
+  if (code) element(item,'code',code);
+  const sum=element(line,'span');
+  if (total<1000) element(sum,'del','1 000 ₽');
+  else element(sum,'small',t('basketPrice'));
+  element(sum,'b',(total===1000?'1 000':total)+' ₽');
+}
+
+function cardBudget({S,id,price,t,actions,forecast}) {
+  const cost=actions.find(action=>action.id===id).forecast;
+  renderBudget(price,t,S.contextK,cost);
+  const saved=projectSavings(S,id);
+  if (saved) element(price,'strong',t(id==='grill'?'archiveSaved':'checkoutSaved',{n:saved}));
+  const preview=forecast(id);
+  const risk=id==='diagnose' && cost.reviewRisk && cost.rework
+    ? t('diagnosisCost',{risk:cost.reviewRisk,extra:t('planHours',{n:cost.rework}),left:t('planHours',{n:cost.hoursAfter-cost.rework})}) : '';
+  if (preview.lossWarning || risk || preview.zone==='risk') {
+    const warning=element(price.parentNode,'p',[preview.lossWarning,risk].filter(Boolean).join(' · ') || t('zoneRisk'));
+    warning.className='plan-warning';
+    price.before(warning);
+  }
+  return cost;
+}
+
+function cartDrawer(ui) {
+  const {t,title,body,submit,confirm}=ui;
+  title.textContent='/prototype';
+  element(title,'small',t('basketPreview'));
+  cardBudget(ui);
+  const output=element(body,'output',null,'trial-order');
+  const comparePrompt=element(body,'p',null,'trial-compare-prompt');
+  comparePrompt.className='coupon-compare-prompt';
+  const actions=element(body,'div',null,'trial-coupons');
+  const notes=element(body,'aside',null,'trial-notes');
+  notes.setAttribute('aria-live','polite');
+  const help=element(body,'details');
+  const summary=element(help,'summary',t('basketRules'));
+  const guide=element(help,'p',t('couponGuide'));
+  element(help,'p',t('couponSandbox'));
+  const amounts=couponTrial(true);
+  let compared=false;
+  let invalid=false;
+  let extra='';
+  const controls=[
+    ['welcome','basketApply','WELCOME100'],
+    ['stack','basketAdd','SAVE200'],
+    ['replace','basketSwap','SAVE200'],
+    ['invalid','basketTry','BAD'],
+    ['remove','couponRemove',''],
+  ];
+  function update(op) {
+    const code={welcome:'WELCOME100',stack:'WELCOME100 + SAVE200',replace:'SAVE200',invalid:'SAVE200'}[op];
+    basket(output,t,amounts[op] || 1000,code);
+    notes.replaceChildren();
+    if (op==='stack') compared=true;
+    if (compared && (op==='stack' || op==='replace')) {
+      element(notes,'span',t('speaker_denis')+' · '+t('couponDenis'));
+      element(notes,'span',t('speaker_lena')+' · '+t('couponLena'));
+    }
+    if (op==='invalid') invalid=true;
+    const ready=['replace','invalid','remove'].includes(op);
+    if (ready) {
+      extra=op==='remove' ? (invalid?'':'remove') : invalid?'invalid':'basic';
+      summary.textContent=t('basketDone');
+      const examples=couponTrial(compared,extra);
+      guide.textContent=t(couponDetail(examples));
+      if (op==='invalid') element(notes,'strong',t('couponError'));
+      if (op!=='remove') element(notes,'span',t('basketOptional'));
+      if (compared) element(notes,'code','700 ₽ → 800 ₽');
+    }
+    const promptKey = !op ? 'couponCompareInit' : op === 'welcome' ? 'couponCompareNow' : op === 'stack' ? 'couponCompareFinish' : '';
+    comparePrompt.hidden = !promptKey;
+    if (promptKey) comparePrompt.textContent = t(promptKey);
+    actions.dataset.step = op === 'welcome' ? 'compare' : (op || 'init');
+    const next={welcome:['stack','replace'],stack:['replace'],replace:['invalid','remove'],invalid:['remove'],remove:[]}[op] || ['welcome'];
+    for (const el of actions.children) el.hidden=!next.includes(el.dataset.op);
+    actions.hidden=!next.length;
+    submit.disabled=!ready;
+    if (op) (submit.disabled ? actions.querySelector('button:not([hidden])') : submit).focus();
+  }
+  for (const [op,label,code] of controls) {
+    const el=button(actions,'coupon-'+op,t(label),()=>update(op));
+    if (code) element(el,'code',code);
+    el.dataset.op=op;
+  }
+  submit.textContent=t('couponSend');
+  submit.onclick=()=>confirm((compared?'compare':'replace')+(extra?':'+extra:''));
+  update('');
+}
+
+function checkbox(body,id,text,type='checkbox') {
+  const label = element(body,'label');
+  const input = element(label,'input',null,id);
+  input.type = type;
+  label.append(text);
+  return input;
+}
+
+function handoff({S,t,title,body,price,submit,confirm,options}) {
+  const back = S.mission.prototyped;
+  title.textContent = 'handoff.md';
+  element(body,'p',t('kitSession'));
+  const recipient = element(body,'select',null,'kit-recipient');
+  recipient.setAttribute('aria-label',t('kitTo'));
+  const destinations = {kitTo:'kitTo',kitOut:'kitOutShort',kitBack:'kitBackShort'};
+  for (const [value,label] of Object.entries(destinations)) element(recipient,'option',t(label)).value = value;
+  const required = back ? 'kitBack' : 'kitOut';
+  const auto = button(body,'kit-auto',t('kitAuto'),() => {
+    recipient.value = required;
+    for (const [part,input] of entries) input.checked = options[0].parts.includes(part);
+    update();
+  });
+  const parts = [...new Set(options.flatMap(option => option.parts))];
+  const entries = parts.map(part => {
+    const input = checkbox(body,'kit-'+part,t('kit_'+part)+' · '+packageSizes[part]+'k');
+    input.onchange = () => {
+      if (back && input.checked) {
+        for (const [other,node] of entries) {
+          if (part !== other && (['code','history'].includes(part) || ['code','history'].includes(other))) node.checked = false;
+        }
+      }
+      update();
+    };
+    return [part,input];
+  });
+  const details = element(body,'output');
+  function update() {
+    const included = entries.filter(([,node]) => node.checked).map(([part]) => part);
+    const packet = options.find(option => option.parts.length === included.length && option.parts.every(p => included.includes(p)));
+    const missing = recipient.value !== required ? t('kitRecipient') :
+      !packet ? t('kitMissing') : back && !included.includes('examples') && !included.includes('history') ? t('kitNoExamples') : '';
+    const k = included.reduce((sum,part) => sum+packageSizes[part],0);
+    details.textContent = S.contextK+'k → '+k+'k · '+missing;
+    submit.disabled = !packet || recipient.value !== required;
+    submit.onclick = () => confirm(packet.target);
+  }
+  price.textContent = t('kitCost',{n:S.hoursLeft-1});
+  recipient.onchange = update;
+  submit.textContent = '/handoff';
+  if (back) auto.click();
+  else update();
+}
+
+function couponInterview({t,title,body,submit}) {
+  title.textContent = '/grill-with-docs';
+  element(body,'p',t('couponDecision'));
+  submit.disabled = true;
+  submit.textContent = t('couponWrite');
+  button(body,'coupon-ask',t('couponAsk'),event => {
+    event.currentTarget.disabled = true;
+    element(body,'output',t('couponInvalidRule'));
+    submit.disabled = false;
+    submit.focus();
+  });
+}
+
+function couponSpec({S,t,title,body,submit,options,confirm}) {
+  title.textContent = 'SPEC.md';
+  element(body,'p',t(S.mission.cart.rule));
+  element(body,'p',t('couponInvalidRule'));
+  if (options[0].target !== 'evidence') element(body,'strong',t('kitNoExamples'));
+  for (const {target} of options) {
+    const input = checkbox(body,'spec-'+target,t({evidence:couponDetail(S.mission.cart.examples),rule:'couponRuleOnly',stack:'couponProposal'}[target]),'radio');
+    input.name = 'coupon';
+    input.checked = target === options[0].target;
+    input.onchange = () => { submit.onclick = () => confirm(target); };
+  }
+  submit.textContent = '/to-spec';
+}
+
+function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,options}) {
+  title.textContent = t('pitchTitle');
+  element(body,'p',t('pitchProposal'));
+  element(body,'p',t('pitchJargon'));
+  if (id === 'grill') {
+    element(body,'strong',t('pitchNoDocs'));
+    submit.textContent = t('pitchTryDocs');
+    return;
+  }
+  const m = S.mission;
+  if (id === 'deliver-plan') {
+    element(body,'strong',t('pitchPlan',m.pitch));
+    element(body,'p',t('pitchEvidence'));
+    element(body,'p',t('pitchPending'));
+    submit.textContent = t('act_deliver-plan_ru');
+    return;
+  }
+  const explanation = element(body,'section');
+  function plain() {
+    explanation.replaceChildren();
+    element(explanation,'strong',t('pitchPlain'));
+    const terms = element(explanation,'details');
+    element(terms,'summary',t('pitchTerms'));
+    element(terms,'p',t('pitchDefinitions'));
+  }
+  if (m.pitchExplained) plain();
+  else if (m.jargonFog && !m.jargonCleared && S.hoursLeft >= 2) {
+    button(explanation,'pitch-explain',t('pitchExplain'),() => {
+      step({id:'wait-what',target:'plain'});
+      price.textContent = forecast(id)?.text;
+      plain();
+      element(explanation,'p',t('pitchLena')+' '+t('pitchBot'));
+    });
+  }
+  if (m.pitchCleared) element(body,'strong',t('pitchRestore')+' · +22k');
+  const question = element(body,'section');
+  const next = element(body,'section');
+  next.setAttribute('aria-live','polite');
+  element(question,'p',t('pitchRequest'));
+  submit.disabled = true;
+  submit.textContent = t('pitchDraft');
+  button(question,'pitch-pilot',t('pitchLimited'),() => check('pilot'));
+  button(question,'pitch-all',t('pitchEveryone'),() => {
+    next.replaceChildren();
+    element(next,'p',t('pitchProve'));
+    button(next,'pitch-proof',t('pitchTest'),() => check('all')).focus();
+  });
+  function check(proposal) {
+    next.replaceChildren();
+    element(next,'p',t('pitchBase'));
+    const slider = element(next,'input',null,'pitch-buyers');
+    slider.type = 'range';
+    const choices=options.filter(x=>x.proposal===proposal);
+    const counts=choices.map(x=>x.buyers).sort((a,b)=>a-b);
+    slider.min=counts[0];
+    slider.max=counts.at(-1);
+    slider.step=counts[1]-counts[0];
+    slider.value=choices[0].buyers;
+    const selected=()=>choices.find(x=>x.buyers===Number(slider.value));
+    slider.setAttribute('aria-label',t('pitchBuyers'));
+    const result = element(next,'output');
+    const update = () => {
+      const {buyers,revenue} = pitchDraft(selected());
+      result.textContent = t('pitchCalc',{buyers,revenue:(revenue/1000)+' 000'});
+    };
+    slider.oninput = update;
+    update();
+    slider.focus();
+    element(next,'p',t('pitchEvidence'));
+    element(next,'strong',t('pitchHow'));
+    const reaction = element(next,'p');
+    button(next,'pitch-signups',t('pitchCount'),() => {
+      reaction.textContent = t('pitchNo');
+      submit.disabled = true;
+    });
+    button(next,'pitch-control',t('pitchControl'),() => {
+      reaction.textContent = t('pitchTable');
+      submit.disabled = false;
+      submit.onclick = () => confirm(selected().target);
+      submit.focus();
+    });
+    submit.disabled = true;
+  }
+}
+
+// All four analytics cards use the same clock and Stack forecast as the hand.
+function analyticsWorkshop(ui) {
+  const {id,title,body,t,submit} = ui;
+  body.className = 'analytics';
+  body.dataset.card = id;
+  title.textContent = {questionnaire:'/to-questionnaire',wizard:'/wizard',grill:'/grill-with-docs',handoff:'/handoff'}[id];
+  element(title,'small',id==='wizard' ? t('wizardTitle') : 'ANALYTICS-108');
+  const cost=cardBudget(ui);
+  if (id==='questionnaire') questionnaire(ui);
+  else if (id==='wizard') wizard(ui);
+  else if (id==='grill') compareChurn(ui,cost);
+  else {
+    const packet = element(body,'div');
+    packet.className = 'packet';
+    const denis = element(packet,'img');
+    denis.alt = '';
+    denis.src = 'assets/characters/denis-respect.webp';
+    element(packet,'strong','✓ '+t('churnReady',{n:cost.nextK}));
+    const list = element(body,'ul');
+    for (const key of reportParts) element(list,'li',t('send_'+key));
+    element(body,'p',t('churnExclude'));
+    submit.textContent = t('churnDenis');
+  }
+}
+
+function questionnaire({t,body,submit}) {
+  element(body,'strong',t('surveyGoal'));
+  const recipients = element(body,'div',null,'survey-owner');
+  recipients.className = 'analytics-choices';
+  recipients.setAttribute('role','group');
+  recipients.setAttribute('aria-label',t('kitTo'));
+  let selected;
+  for (const [id,name] of [['denis','speaker_denis'],['irina','surveyName'],['partner','surveyPartner']]) {
+    const choice = button(recipients,'survey-'+id,'',()=>{
+      selected = id;
+      for (const other of recipients.children) other.setAttribute('aria-pressed',String(other===choice));
+      update();
+    });
+    choice.setAttribute('aria-pressed','false');
+    element(choice,'b',t(name)[0]).setAttribute('aria-hidden','true');
+    element(choice,'span',t(name));
+  }
+  const draft = element(body,'details');
+  const summary = element(draft,'summary');
+  const count = element(summary,'b');
+  element(summary,'code','to-questionnaire.md');
+  const questions = churnQuestions.map(key=>{
+    const input = checkbox(draft,'ask-'+key,t('survey_'+key));
+    input.checked = true;
+    input.onchange = update;
+    return input;
+  });
+  const feedback = element(body,'output');
+  function update() {
+    const missing = questions.filter(q=>!q.checked);
+    const wrong = selected && selected!=='irina';
+    count.textContent = t('surveyReview')+' '+(questions.length-missing.length)+'/'+questions.length;
+    submit.disabled = selected!=='irina' || missing.length>0;
+    submit.textContent = t(selected==='irina' ? 'surveySend' : 'surveyChoose');
+    feedback.dataset.error = String(!!wrong || !!missing.length);
+    feedback.textContent = wrong ? t('surveyWrong') : missing.length
+      ? t('surveyQuestions',{question:missing[0].parentNode.textContent})
+      : t(selected ? 'surveyDelay' : 'surveyPrepared');
+  }
+  update();
+}
+
+function wizard({t,body,submit}) {
+  element(body,'strong',t('wizardDemo'));
+  element(body,'p',t('wizardPrivate'));
+  submit.hidden = true;
+  button(body,'wizard-demo',t('wizardChoose')+' →',()=>{
+    body.replaceChildren();
+    element(body,'strong',t('wizardScope'));
+    element(body,'p',t('wizardScopeNote'));
+    // The explicit approval commits the move; the bot-back Office Scene plays
+    // once via #scene-modal after submit (respecting replay skip and ?fast=1).
+    submit.textContent = t('wizardAllow');
+    submit.hidden = false;
+    submit.focus();
+  });
+}
+
+function renderBudget(price,t,contextK,cost) {
+  const hours = value => t('planHours',{n:value});
+  price.replaceChildren();
+  price.className = 'build-budget';
+  for (const [key,value] of [['planCost',hours(cost.hours)],['projectStack',contextK+'k → '+cost.nextK+'k'],['planLeft',hours(cost.hoursAfter)]]) {
+    const stat = element(price,'span',t(key));
+    element(stat,'b',value);
+  }
+}
+
+function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,check,actions}) {
+  const graph = S.mission.graph;
+  const automatic = id === 'implement-spec';
+  const checking = id === 'subagent';
+  const plan = schedule(graph,true);
+  const merged = new Set(graph.jobs.map(job=>job.ticket));
+  const remaining = graph.nodes.length - merged.size;
+  const {forecast:cost} = actions.find(action=>action.id===id);
+  const hours = value => t('planHours',{n:value});
+  title.textContent = checking ? t('projectContracts') : '/'+id;
+  element(title,'small',automatic ? graph.branch : checking ? 'SPEC.md' : t('graphCurrent'));
+  // A column is a dependency level, not the worker's finish or merge order.
+  const flow = element(body,'ol');
+  flow.className = 'build-flow';
+  const levels = new Map();
+  const lanes = [];
+  for (const node of graph.nodes) {
+    const level = Math.max(0,...node.needs.map(dep=>levels.get(dep)+1));
+    levels.set(node.id,level);
+    const lane = lanes[level] ??= element(flow,'li');
+    const needs = node.needs.filter(dep=>!merged.has(dep));
+    const done = merged.has(node.id);
+    const item = element(lane,'article');
+    item.className = done ? 'done' : needs.length ? 'waiting' : 'ready';
+    if (id==='implement' && options.length>1 && options.some(o=>o.target===node.id)) {
+      button(item,'build-'+node.id,node.id,()=>select(node.id));
+    } else element(item,'code',node.id);
+    element(item,'b',t(node.label));
+    element(item,'small',done ? '✓ '+t('planMerged') : needs.length
+      ? t('graphWait')+' '+needs.join(' + ') : '▶ '+t('graphReady'));
+  }
+  if (automatic && options.length>1) {
+    const tie = element(body,'fieldset');
+    element(tie,'legend',t('graphTie'));
+    for (const option of options) {
+      const label = element(tie,'label');
+      const input = element(label,'input',null,'merge-'+option.target);
+      input.type = 'radio';
+      input.name = 'tie';
+      input.checked = option===options[0];
+      input.onchange = ()=>select(option.target);
+      label.append(option.target);
+    }
+  }
+  const extra = element(body,'details');
+  extra.className = 'build-extra';
+  element(extra,'summary',t('planDetails'));
+  if (plan.integrationHours) {
+    element(extra,'p',t('graphCosts',{manual:remaining,auto:plan.workHours,extra:plan.integrationHours,remaining:S.hoursLeft}));
+  } else if (remaining>1) {
+    body.insertBefore(element(body,'p',t('planSerial',{time:hours(plan.hours)})),extra);
+  }
+  const warn = text => {
+    const row = element(body,'p',text);
+    row.className = 'plan-warning';
+    extra.before(row);
+  };
+  if (check) {
+    const pair = check.targets[0].tickets.join(' + ');
+    const {followUp,hours} = check.forecast;
+    warn(pair+' · '+t('planConflict',{from:actions.find(a=>a.id==='implement-spec').forecast.reviewRisk,to:followUp.reviewRisk}));
+    const expected = hours + followUp.hours + followUp.reviewRisk * followUp.rework / 100;
+    element(extra,'p',t('graphRisk'));
+    element(extra,'p',followUp.nextK<=145 ? t('contractAverage',{expected,worst:hours+followUp.hours+followUp.rework}) : t('forecastTornadoWarn'));
+    if (!checking) element(extra,'p',t('projectContracts')+' · '+forecast('subagent').text);
+  }
+  const preview = forecast(id);
+  if (preview.lossWarning) warn(preview.lossWarning);
+  if (cost.requirements.length || cost.inputs.length) warn(preview.text);
+  const rework = cost.conditionalRework ?? cost.rework;
+  if (rework) {
+    const message = t('planRework',{time:hours(cost.hours+rework),left:hours(cost.hoursAfter-rework)});
+    warn((cost.reviewRisk ? cost.reviewRisk+'% · ' : '')+message);
+  }
+  for (const cmd of ['implement','implement-spec']) {
+    const offer = actions.find(a=>a.id===cmd);
+    if (!offer) continue;
+    const possible = offer.forecast.conditionalRework ?? offer.forecast.rework;
+    if (cmd!==id) element(extra,'p','/'+cmd+' · '+forecast(cmd).text);
+    if (cmd==='implement-spec' && check && possible)
+      element(extra,'p',t('contractImmediate',{success:offer.hours,failure:offer.hours+possible}));
+  }
+  for (const node of graph.nodes.filter(n=>n.source)) {
+    const record=S.project.materials.find(x=>x.id===node.source);
+    element(extra,'p',node.id+' · '+(record ? t(record.detailKey,record.params)+' v'+record.version : t('relMissing')));
+  }
+  element(extra,'p',t('graphRun'));
+  if (automatic) element(extra,'p',t('graphFresh'));
+  renderBudget(price,t,S.contextK,cost);
+  function select(target) {
+    if (automatic) {
+      for (const code of extra.querySelectorAll('code')) code.remove();
+      for (const job of schedule(graph,true,target).jobs) {
+        element(extra,'code',job.start+'–'+job.end+' · '+job.directory+' ← '+job.base);
+      }
+    }
+    for (const choice of flow.querySelectorAll('button')) choice.setAttribute('aria-pressed',String(choice.id==='build-'+target));
+    submit.textContent = automatic ? t('graphTitle') : t('graphNext')+' · '+target;
+    submit.onclick = ()=>confirm(target);
+  }
+  if (checking) submit.textContent = t('projectContracts');
+  else select(options[0].target);
+}
+
+export function integrationResult(view, stage, t, escape) {
+  const pr = view.project?.materials.findLast(item=>item.stage===stage && ['PR','branch'].includes(item.name) && item.jobs);
+  if (!pr) return '';
+  const jobs = pr.jobs.map(job=>'<li>'+escape(jobLine(job,t))+'</li>').join('');
+  const lines = view.project.scenes.find(scene=>scene.stage===stage && ['cart-order','receipt-fixed','receipt-saved','receipt-zeros'].includes(scene.id))?.lines || [];
+  return '<section class="graph-result"><strong>'+escape(t('graphAccepted'))+'</strong><ol>'+jobs+
+    '</ol><p>✓ '+escape(pr.detail)+' · /code-review · '+escape(pr.label)+'</p>'+
+    lines.map(line=>'<p><strong>'+escape(line.speaker)+'</strong> — '+escape(line.text)+'</p>').join('')+'</section>';
+}
+
+export function jobLine(job,t) {
+  return job.start+'–'+job.end+' · '+job.ticket+' · '+(job.fresh ? '0k · '+job.directory : t('graphCurrent'))+
+    ' · '+job.base+' → '+job.destination+' · ✓ /tdd'+(job.unlocked.length ? ' · '+t('graphReady')+' → '+job.unlocked.join(' + ') : '');
+}
+
+function refundTerms({S,t,title,body,options,submit,confirm,forecast}) {
+  title.textContent = t('amountQuestion');
+  const source = S.mission.sources[0];
+  const read = S.stack.find(b=>matchesSource(b,source));
+  if (read) {
+    element(body,'strong',t(source.findingKey));
+  } else {
+    element(body,'strong',t('projectArchive')+' · '+source.tokensK+'k');
+    element(body,'p',t('archiveDirect')+' · '+forecast('grill').text);
+    const alternative = forecast('subagent');
+    if (alternative) element(body,'p',t('projectHelper')+' · '+alternative.text);
+  }
+  let choice = options[0].target;
+  for (const option of options) {
+    const label = element(body,'label');
+    const input = element(label,'input',null,'amount-'+option.target);
+    input.type = 'radio';
+    input.name = 'convertAt';
+    input.checked = choice===option.target;
+    input.onchange = ()=>{choice = option.target;};
+    label.append(t(option.key));
+  }
+  submit.textContent = t('amountAgree');
+  submit.onclick = ()=>confirm(choice);
+}
+
+export function guestConsole(parent,access,t,attempt,churn) {
+  const box = element(parent,'details');
+  box.className = 'guest-console';
+  const heading = element(box,'summary');
+  heading.className = 'guest-heading';
+  const portrait = element(heading,'img');
+  portrait.src = 'assets/characters/denis-cocky.webp';
+  portrait.alt = t('speaker_denis');
+  const intro = element(heading,'div');
+  element(intro,'b','AUTH-42 · '+t('authOpen'));
+  element(intro,'span',t(churn ? 'authTryReport' : 'authTry'));
+  const cta = element(heading,'em',t('authOpenCta'));
+  cta.className = 'guest-cta';
+
+  box.ontoggle = () => {
+    if (box.open) box.scrollIntoView({block:'nearest'});
+  };
+  const roles = element(box,'div');
+  roles.className = 'guest-roles';
+  roles.setAttribute('role','group');
+  roles.setAttribute('aria-label',t('authHome'));
+  element(roles,'span',t('authHome'));
+  const projects = {A:'staff',B:'guest',C:'outsider'};
+  const discounts = {A:20,B:20};
+  for (const role of ['guest','staff','admin']) {
+    const choice = button(roles,null,t('auth_'+role),()=>{
+      projects.A = role;
+      refresh();
+    });
+    choice.dataset.role = role;
+  }
+
+  const table = element(box,'table');
+  table.setAttribute('aria-label',t('authProject'));
+  const head = element(element(table,'thead'),'tr');
+  element(head,'th',t('authProject')).scope = 'col';
+  const columns = Object.keys(projects);
+  const names = {};
+  for (const project of columns) {
+    const col = element(head,'th');
+    col.scope = 'col';
+    element(col,'b',project);
+    names[project] = element(col,'span');
+  }
+  const body = element(table,'tbody');
+  const cells = [];
+  for (const op of Object.keys(access.rights.admin)) {
+    const row = element(body,'tr');
+    element(row,'th',t('authAction_'+op)).scope = 'row';
+    for (const project of columns) {
+      const cell = button(element(row,'td'),null,'',()=>tryAction(cell,project,op));
+      cell.dataset.project = project;
+      cell.dataset.op = op;
+      // Locks are playable too. The mark describes the permission, not button availability.
+      cell.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/><g><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></g></svg>';
+      cells.push(cell);
+    }
+  }
+  const output = element(box,'output');
+  output.setAttribute('aria-live','polite');
+  output.setAttribute('aria-atomic','true');
+
+  function refresh() {
+    for (const btn of roles.querySelectorAll('button')) {
+      btn.setAttribute('aria-pressed',String(btn.dataset.role===projects.A));
+    }
+    for (const project of columns) names[project].textContent = t('auth_'+projects[project]);
+    for (const cell of cells) {
+      const {project,op} = cell.dataset;
+      const role = projects[project];
+      const allowed = access.rights[role][op];
+      cell.dataset.access = allowed ? 'allowed' : 'denied';
+      cell.removeAttribute('aria-current');
+      cell.setAttribute('aria-label',[project,t('auth_'+role),t('authAction_'+op),t(allowed?'authAllowed':'authDenied')].join(' · '));
+    }
+    output.dataset.access = 'idle';
+    output.textContent = t('authPick');
+  }
+
+  function tryAction(cell,project,op) {
+    const role = projects[project];
+    const allowed = access.rights[role][op];
+    for (const other of cells) other.removeAttribute('aria-current');
+    cell.setAttribute('aria-current','true');
+    output.dataset.access = cell.dataset.access;
+    output.replaceChildren();
+    element(output,'strong',project+' · '+t('auth_'+role)+' · '+t('authAction_'+op));
+    if (!allowed) {
+      const reason = role==='outsider' ? 'authNoProject' : {
+        launch:'auth_experiments',discount:'auth_coupons',customers:'authNoCustomers',
+      }[op];
+      element(output,'span',t('authDenied')+'. '+t(reason));
+      if (role==='guest' && op==='discount' && attempt()) {
+        const lines = element(output,'div');
+        lines.className = 'result-dialogue';
+        for (const key of ['auth99','authWhy','authInterest']) element(lines,'p',t(key));
+      }
+    } else {
+      if (op==='discount') discounts[project] = 99;
+      const value = ['discount','settings'].includes(op) ? 'SAVE200 · '+discounts[project]+'%' :
+        op==='report' ? t('authDemo') : op==='launch' ? t('authLaunch') : t('authCustomers');
+      element(output,'span',t('authAllowed')+' · '+value);
+      if (op==='report' && churn) {
+        const details = element(output,'details');
+        element(details,'summary',t('churnNumbers',churn));
+        element(details,'p',t('churnFormula'));
+      }
+    }
+    output.scrollIntoView({block:'nearest'});
+  }
+  refresh();
+  return box;
+}
+
+function routeTile(lane,node,t,choose) {
+  const tile = element(lane,'li');
+  tile.dataset.state = node.state;
+  tile.dataset.node = node.id || 'fog';
+  const mark = {answered:'✓',open:'?',blocked:'⊘',fog:'☁'}[node.state];
+  if (node.action) {
+    const pick = button(tile,'route-'+node.id,'',()=>choose(node.action,true));
+    element(pick,'small',mark+' '+t('bill_open'));
+    element(pick,'span',node.title);
+  } else if (node.answer) {
+    const info = element(tile,'details');
+    element(info,'summary',mark+' '+node.title);
+    element(info,'p',node.answer);
+  } else {
+    const hint=node.state==='fog' ? (node.requires.length===2?'routeBoth':'bill_fog') : 'bill_blocked';
+    element(tile,'small',mark+' '+t(hint));
+    element(tile,'span',node.title);
+  }
+}
+
+function billingLanes(map,nodes,t,choose) {
+  const root = element(map,'details');
+  element(root,'summary','✓ '+t('billQ_audit'));
+  element(root,'p',t('billAudit'));
+  // Group descendants by the first question after the audit.
+  const lanes = new Map();
+  for (const node of nodes) {
+    if (node.id==='audit' || node.state==='deferred') continue;
+    const parent = node.requires[0];
+    const lane = parent==='audit' ? element(map,'ol') : lanes.get(parent);
+    if (node.id) lanes.set(node.id,lane);
+    routeTile(lane,node,t,choose);
+  }
+  const later = element(map,'details');
+  element(later,'summary','↗ '+t('bill_deferred'));
+  for (const node of nodes.filter(x=>x.state==='deferred')) element(later,'p',node.title);
+}
+
+// The final decision joins two branches. Prior work is evidence, never
+// an extra prerequisite when the player starts directly at RELEASE-100.
+function releaseLanes(map,nodes,t,choose) {
+  const inputs=element(map,'ol');
+  inputs.className='route-inputs';
+  const forks=element(map,'ol');
+  forks.className='route-forks';
+  const join=element(map,'ol');
+  join.className='route-join';
+  for (const node of nodes) {
+    const lane=node.requires.length===0 ? inputs : node.requires.length===1 ? forks : join;
+    routeTile(lane,node,t,choose);
+  }
+}
+
+// Keep one native dialog while each paid answer still goes through G.step.
+// A file click opens the graph without selecting or charging for a move.
+export function openWayfinderMap(S,t,step,forecast,legalActions) {
+  const {dialog,title,body} = makeWorkshop(t,'wayfinder');
+  const price = element(dialog,'p');
+  const submit = button(dialog,'workshop-submit','',null);
+  wayfinderMap({S,t,step,forecast,legalActions,dialog,title,body,price,submit});
+  dialog.showModal();
+}
+
+// Only the current preview is local. Reopening uses the saved question graph.
+function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legalActions}) {
+  dialog.classList.add('migration');
+  body.id = 'route-board';
+  const map = element(body,'section',null,'migration-map');
+  const release = S.mission.release;
+  if (release) map.className='release-map';
+  const panel = element(body,'section',null,'route-choice');
+  panel.setAttribute('aria-live','polite');
+  panel.tabIndex = -1;
+  const close = dialog.querySelector('#workshop-cancel');
+  let actions;
+  function draw(selected,last) {
+    actions = legalActions();
+    const m = S.mission;
+    const nodes = release ? releaseMapView(S,t).nodes : billingView(m,t).nodes;
+    const mapped = release?.map || m.billing?.map;
+    const done = nodes.filter(x=>x.state==='answered').length;
+    const open = nodes.filter(x=>x.action);
+    title.textContent = (release?'RELEASE-100':'BILLING-70')+' · /wayfinder';
+    const progress=m.wayfound ? t('routeComplete') : t('routeProgress',{done,n:open.length});
+    element(title,'small',mapped ? progress : t('billQ_audit'));
+    close.textContent = t(mapped ? 'closeBtn' : 'workshopCancel');
+    map.replaceChildren();
+    if (!mapped) {
+      const intro = element(map,'article');
+      element(intro,'strong',t('billBrief'));
+      element(intro,'p',t('billSource'));
+    } else {
+      if (release) {
+        releaseLanes(map,nodes,t,choose);
+        if (release.scope && actions.some(a=>a.id==='wayfinder_pick_audience')) {
+          button(map,'route-revise',t('routeRevise'),()=>choose('wayfinder_pick_audience',true));
+        }
+      } else billingLanes(map,nodes,t,choose);
+      if (S.contextK && actions.some(a=>a.id==='clear')) {
+        button(map,'route-clear','/clear · '+S.contextK+'k → 0k',()=>choose('clear',true));
+      }
+    }
+    if (!selected && m.wayfound && actions.some(a=>a.id==='to-spec')) selected='to-spec';
+    if (selected) choose(selected,false);
+    else {
+      panel.replaceChildren();
+      if (last && last!=='audience') {
+        element(panel,'strong',last==='clear'?t('billRestore'):nodes.find(node=>node.id===last)?.answer);
+        if (last==='scope' && m.billing.history==='recent') {
+          const aside = element(panel,'aside');
+          aside.className = 'billing-roll';
+          for (const key of ['billFive','billRoll','billBack']) element(aside,'p',t(key));
+        }
+      }
+      if (release && m.wayfound) {
+        element(panel,'strong',t('relPlanning'));
+        element(panel,'p',t('relScope_'+release.scope));
+      } else {
+        if (release && !last) element(panel,'strong',t('relPlanning'));
+        if (!release || (!last && open.length===2)) element(panel,'p',t(release?'routeExplore':'billExplore'));
+        if (release && !last && S.project.pilot?.board==='limited') element(panel,'p',t('pitchApproved')).className='route-board-note';
+      }
+      price.className='route-resources';
+      price.textContent=t('planHours',{n:S.hoursLeft})+' · '+t('projectStack')+' '+S.contextK+'k';
+      submit.hidden=true;
+    }
+    if (dialog.open) {
+      body.scrollTop=0;
+      (map.querySelector('button') || panel).focus({preventScroll:true});
+    }
+  }
+
+  function choose(action,focus) {
+    const offer = actions.find(a=>a.id===action);
+    if (!offer) return;
+    const name = action.replace('wayfinder_pick_','');
+    for (const btn of map.querySelectorAll('button')) btn.setAttribute('aria-pressed',String(btn.id==='route-'+name || (name==='audience' && btn.id==='route-revise')));
+    panel.replaceChildren();
+    submit.hidden=false;
+    submit.disabled=false;
+    const cost=offer.forecast;
+    renderBudget(price,t,S.contextK,cost);
+    const preview=forecast(action);
+    let target=offer.targets?.[0]?.target;
+    submit.textContent=t('routeConfirm');
+    if (action==='wayfinder') {
+      element(panel,'strong',t('billGoal'));
+      submit.textContent=t('billQ_audit');
+    } else if (action==='clear') {
+      element(panel,'strong',t('billRestore'));
+      element(panel,'p',preview.lossWarning);
+      submit.textContent='/clear';
+    } else if (release && action==='to-spec') {
+      releaseSpec(panel,release,t);
+      submit.textContent='/to-spec · SPEC.md';
+    } else if (release) {
+      element(panel,'strong',t('relQ_'+name));
+      if (name==='audience') {
+        element(panel,'p',t('relThreshold'));
+        if (release.permissions.warning==='unconfirmed') element(panel,'p',t('relAnswer_draft')).className='plan-warning';
+        const labels={demo:'routeScope_demo',pilot:'routeScope_pilot',expand:'routeScope_expand'};
+        for (const option of offer.targets) {
+          const input=checkbox(panel,'rel-'+option.target,t(labels[option.target]),'radio');
+          input.name='audience';
+          input.onchange=()=>{
+            target=option.target;
+            effect.textContent=t(option.key);
+            submit.disabled=false;
+          };
+        }
+        submit.disabled=true;
+        const effect=element(panel,'p');
+        const rules=element(panel,'details');
+        element(rules,'summary',t('routeGate'));
+        for (const key of ['relGate','relMonitor']) element(rules,'p',t(key));
+      } else if (name==='visibility') {
+        element(panel,'p',t('relVisibility'));
+        const policy=S.project.access?.policy;
+        element(panel,'b',t(!policy?'relMissing':policy==='local'?'relLocal':'relShared'));
+      } else {
+        element(panel,'p',t('relDenisExtra'));
+        element(panel,'p',t('relConfirm'));
+      }
+    } else if (action==='to-spec') {
+      element(panel,'strong',t('billReady'));
+      element(panel,'p',t(S.mission.billing.answers.scope.answerKey));
+      element(panel,'p',t('billDeferred'));
+      submit.textContent='/to-spec · SPEC.md';
+    } else {
+      element(panel,'strong',t('billQ_'+name));
+      if (name==='lag') {
+        element(panel,'p',t('billLagQuestion'));
+        submit.disabled=true;
+        const answers=element(panel,'div');
+        const feedback=element(panel,'output');
+        feedback.hidden=true;
+        for (const [key,result] of [['billInstant','billInstantCost'],['billQuarter','billA_quarter'],['billDaily','billDailyCost']]) {
+          const choice=button(answers,key,t(key),()=>{
+            for (const other of answers.children) other.setAttribute('aria-pressed',String(other===choice));
+            feedback.hidden=false;
+            feedback.textContent=t(result);
+            submit.disabled=key!=='billQuarter';
+          });
+        }
+      } else if (offer.targets.length>1) {
+        if (name==='scope') element(panel,'p',t('billScope'));
+        submit.disabled=true;
+        for (const option of offer.targets) {
+          const input=checkbox(panel,'bill-'+option.target,t('billA_'+option.target),'radio');
+          input.name='billing';
+          input.onchange=()=>{target=option.target; submit.disabled=false;};
+        }
+      } else {
+        if (name==='isolation') element(panel,'p',t('billAccess'));
+        element(panel,'p',t('billA_'+target));
+      }
+    }
+    if (cost.inputs.length) element(panel,'small',t('billRead')+' · +'+cost.inputs[0].tokensK+'k');
+    if (action!=='clear' && (preview.lossWarning || preview.zone==='risk')) {
+      element(panel,'p',preview.lossWarning || t('zoneRisk')).className='plan-warning';
+    }
+    if (focus) {
+      panel.focus({preventScroll:true});
+      panel.scrollIntoView({block:'nearest'});
+    }
+    submit.onclick=()=>{
+      if (action==='to-spec') {
+        dialog.close('commit');
+        dialog.remove();
+        step({id:action,target});
+        return;
+      }
+      step({id:action,target});
+      if (!S.ok || (!S.mission.billing && !S.mission.release) || !legalActions().length) return dialog.close('commit');
+      draw(null,action==='wayfinder'?'audit':name);
+    };
+  }
+  draw(id);
+}
+
+function compareChurn({S,t,body,submit},cost) {
+  const answer = S.project.materials.find(item=>item.id===S.mission.questionnaire.answer);
+  const {base,cancelled,restored,newCustomers} = answer.example;
+  const lost = cancelled-restored;
+  const number = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  element(body,'strong',t('churnQuestion'));
+  const facts = element(body,'dl');
+  for (const [key,value] of [['churnStart',base],['churnCancelled',cancelled],['churnRestored',restored],['churnJoined',newCustomers]]) {
+    const fact = element(facts,'div');
+    element(fact,'dt',t(key));
+    element(fact,'dd',number(value));
+  }
+  const choices = element(body,'div');
+  choices.className = 'analytics-choices';
+  const feedback = element(body,'output');
+  feedback.textContent = t('churnRule');
+  submit.disabled = true;
+  submit.textContent = t('churnWrite');
+  for (const [key,n,d,result] of [
+    ['gross',cancelled,base,'churnGross'],
+    ['cohort',lost,base,'churnCorrect'],
+    ['new',lost,base+newCustomers,'churnNew'],
+  ]) {
+    const option = button(choices,'churn-'+key,'',()=>{
+      for (const other of choices.children) other.setAttribute('aria-pressed',String(other===option));
+      facts.dataset.choice = key;
+      feedback.textContent = t(result);
+      feedback.dataset.error = String(key!=='cohort');
+      submit.disabled = key!=='cohort';
+    });
+    option.setAttribute('aria-pressed','false');
+    const percent = (100*n/d).toLocaleString(document.documentElement.lang,{maximumFractionDigits:2});
+    element(option,'b',(key==='new' ? '≈ ' : '')+percent+'%');
+    element(option,'span',number(n)+' / '+number(d));
+  }
+  const reference = element(body,'details');
+  const input = cost.inputs.find(item=>item.materialId===answer.id);
+  element(reference,'summary',input ? t('churnIncluded',{n:input.tokensK}) : t('surveyIrina'));
+  element(reference,'p',t(answer.detailKey));
+}
+
+function releaseSpec(body,r,t) {
+  element(body,'strong',t('relScope_'+r.scope));
+  if (r.affected.length) element(body,'p',t('relRights'));
+  const details=element(body,'details');
+  element(details,'summary',t('routeSpec'));
+  for (const key of ['relFacts','relSpec','relVisibility']) element(details,'p',t(key));
+  if (r.scope!=='demo') element(details,'p',t('relMonitor'));
+}
+
+function releaseChoice({S,id,title,body,t,submit}) {
+  title.textContent='RELEASE-100 · '+t('relPlanning');
+  const r=S.mission.release;
+  if (id==='begin-demo') {
+    title.textContent=t('relMeeting');
+    const release=r.savedDemo?.release || r;
+    demoRoute(body,release,t);
+    for (const issue of release.candidate.blockers) element(body,'output',t('relBlock_'+issue));
+    const details=element(body,'details');
+    element(details,'summary',t('demoWhy'));
+    releaseResult(details,release,S.project.materials,t);
+    submit.textContent=t(r.savedDemo?'demoResume':'act_begin-demo_ru');
+    return;
+  }
+  if (id==='wizard') {
+    element(body,'strong',t('relGrantAsk'));
+    element(body,'p',t('rel_8'));
+    element(body,'output','payments:confirm · payments:refund');
+    submit.textContent=t('relGrantAsk');
+    return;
+  }
+  element(body,'p',t('relDenisExtra'));
+  element(body,'strong',t('relConfirm'));
+  submit.textContent=t('routeConfirm');
+  submit.disabled=true;
+  element(body,'p','WELCOME100 → SAVE200 · 900 ₽ → 800 ₽');
+  const output=element(body,'output');
+  const control=element(body,'div');
+  const steps=[['short','relShort'],['request','relPending'],['cancel','relCancelled'],
+    ['retry','relPending'],['confirm','relPaid']];
+  function next(i) {
+    control.replaceChildren();
+    if (i===steps.length) {
+      submit.disabled=false;
+      submit.focus();
+      return;
+    }
+    const [action,result]=steps[i];
+    const el=button(control,'rel-'+action,t('relTrial_'+action),()=>{
+      output.textContent=t(result);
+      next(i+1);
+    });
+    if (i) el.focus();
+  }
+  next(0);
+}
+
+export function releaseResult(parent,r,materials,t) {
+  const c=r.candidate;
+  const box=element(parent,'section',null,'release-result');
+  element(box,'h3',c.version || t('relFailed'));
+  if (c.pr) {
+    element(box,'strong',t('relBuilt'));
+    const pr=materials.find(x=>x.id===c.pr);
+    for (const job of pr.jobs) element(box,'p',jobLine(job,t));
+    element(box,'p',pr.checks.join(' · '));
+  }
+  for (const issue of c.blockers) element(box,'p',t('relBlock_'+issue));
+  element(box,'b',t('relSafe'));
+  element(box,'p',c.safeScenes.map(scene=>t('relScene_'+scene)).join(' · ') || t('relNone'));
+  if (c.debt) element(box,'p',t('relLocal'));
+  if (c.launchScopes.length) {
+    element(box,'p',t('relScope_'+c.scope));
+    element(box,'p',t('relMonitor'));
+  }
+}
+
+const demoLabels={
+  staff:'demoStaff',pilot:'demoPilot',expand:'demoExpand','launch-approved':'demoLaunch',
+  'stop-warning':'demoStopWarning','stop-integration':'demoStopIntegration','sign-off':'demoSign',
+  revise:'demoRevise',defer:'demoDefer',prepare:'demoReplan',
+  save:'couponReplace',invalid:'couponInvalid',pay:'demoPay',short:'demoShort',
+  wait:'demoWait',cancel:'demoCancel',confirm:'demoConfirm',receipt:'demoReceipt',
+  repeat:'demoRepeat',parallel:'demoParallel',partner:'demoPartner',
+  settings:'authAction_settings',discount:'demoDiscount',foreign:'demoForeign',customers:'authAction_customers',
+  launch:'authAction_launch',report:'authAction_report',formula:'demoFormula',exit:'demoExit',
+  'refund-check':'demoRefundCheck',refund:'demoRefund',buyer:'demoUpdated',decision:'demoDecision',
+};
+
+function demoRoute(body,r,t) {
+  const path=element(body,'ol',null,'demo-route');
+  path.setAttribute('aria-label',t('demoRoute'));
+  for (const id of [...r.candidate.safeScenes,'decision']) {
+    const done=r.demo?.completed.includes(id);
+    const label=t(id==='decision'?'demoVerdict':'relScene_'+id);
+    const node=element(path,'li',(done?'✓ ':'')+label);
+    if (done) node.className='done';
+    if (id===r.demo?.scene) node.setAttribute('aria-current','step');
+  }
+}
+
+function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
+  const d=S.mission.release.demo;
+  body.closest('dialog').querySelector('#workshop-cancel').textContent=t('closeBtn');
+  const o=d.order;
+  const r=S.mission.release;
+  const decision=d.scene==='decision';
+  const confirming=r.recommendation && !r.decision;
+  demoRoute(body,r,t);
+  title.textContent=decision?t('demoPrompt'):t('relScene_'+d.scene)+' · '+d.version;
+  if (decision) {
+    const c=r.candidate;
+    if (o?.refundKopecks && !confirming) element(body,'output',t('demoReceiptSummary',o));
+    const hold=r.recommendation?.startsWith('stop-');
+    if (r.decision) {
+      title.textContent=t('demoHeld');
+      element(body,'output',t(r.decision.action));
+    }
+    element(body,'strong',c.pr?'PR · '+c.version:t('relFailed'));
+
+    if (c.blockers.length) {
+      for (const issue of c.blockers) element(body,'output',t('relBlock_'+issue));
+      if (hold) {
+        const plan=recovery[r.recommendation.slice(5)];
+        for (const key of [plan.consequence,plan.action,plan.check]) element(body,'p',t(key));
+      }
+    } else if (c.launchScopes.length) {
+      const scope=confirming?r.recommendation:c.scope;
+      const label=t(scope==='expand'?'demoStampExpand':'demoStampPilot');
+      element(body,'output',confirming ? label : label+' · '+t(scope==='expand'?'relAnswer_expand':'relAnswer_pilot'));
+      if (confirming) element(body,'p',t('relMonitor'));
+    } else element(body,'output',t('relIsolated'));
+    if (c.debt) element(body,'p',t('demoDebt'));
+
+  }
+  price.textContent=t('demoFree');
+  submit.hidden=true;
+  const buyer=d.scene==='buyer';
+  if (buyer || d.scene==='events') {
+    element(body,'strong',t('demoBuyer')+' · '+o.id);
+    const result=element(body,'output',null,'demo-order');
+    basket(result,t,o.amount,o.coupon);
+    const counts=element(result,'span',null,'demo-counts');
+    for (const stat of t('demoCounts',o).split(' · ')) element(counts,'span',stat);
+    if (o.eventId) element(result,'p',t('demoEvent',o));
+    const status={
+      cart:d.last==='invalid'?'couponError':'demoCart',cancelled:'demoCancelled',card:'demoCard',
+      requires_action:o.doubleClick?'demoSame':'demoPending',succeeded:buyer?'demoPaid':d.serial && d.concurrent?'eventsDone':'demoProofEvent',
+    };
+    const replayed=d.last==='example' && o.status==='cart';
+    element(body,'p',t(replayed ? (o.coupon?'demoSavedSwap':'demoSavedRemove') : status[o.status]));
+  }
+  if (d.role==='guest') {
+    element(body,'strong',t('demoGuest'));
+    const reply={settings:'demoSettings',discount:'demoNoDiscount',foreign:'demoNoForeign',
+      launch:'demoNoLaunch',customers:'demoNoCustomers'};
+    if (d.scene==='partner') {
+      const message=element(body,'output',null,'demo-permission');
+      const allowed=d.last==='settings';
+      if (reply[d.last]) message.dataset.access=allowed?'allowed':'denied';
+      message.textContent=reply[d.last]?(allowed?'✓ ':'× ')+t(reply[d.last]):t('guestGoal');
+    }
+    if (d.scene==='analytics') {
+      element(body,'output',t('authAction_report')+' · '+S.project.churn.percent+'%');
+      if (d.metric) {
+        const {lost,base,percent}=d.metric;
+        element(body,'strong',lost+' / '+base.toLocaleString('en').replace(',',' ')+' = '+percent+'%');
+        element(body,'p',t('churnFormula'));
+        element(body,'b',t('surveyIrina')+' · '+t('demoIrina'));
+      }
+    }
+  }
+  if (d.scene==='refund') {
+    const staff=d.role==='staff';
+    element(body,'strong',t(staff?'demoStaff':'demoBuyer')+' · '+o.id);
+    element(body,'output',staff ? (o.refundKopecks?t('demoRefunded'):o.amount+' ₽') : t('demoBalance',o));
+  }
+  const controls=element(body,'div',null,'demo-controls');
+  // Keep controls in place across actions, independent of the solver's next move.
+  const order={
+    buyer:['welcome','save','invalid','example','short','pay','confirm','wait','cancel'],
+    events:['repeat','parallel','partner','staff'],
+    partner:['settings','report','foreign','discount','launch','customers'],
+  }[d.scene];
+  const visible=order?[...options].sort((a,b)=>order.indexOf(a.target)-order.indexOf(b.target)):options;
+  const examples={basic:'demoExample_basic',remove:'demoExample_remove',invalid:'demoExample_invalid'};
+  for (const {target} of visible) {
+    const checked=(target==='repeat' && d.serial) || (target==='parallel' && d.concurrent);
+    const label=target==='welcome'?'WELCOME100':target==='example'?t(examples[o.example]):t(demoLabels[target]);
+    button(controls,'demo-'+target,(checked?'✓ ':'')+label,()=>confirm(target));
+  }
+  if (fresh && d.reaction) {
+    const scene=S.project.scenes.find(x=>x.id===d.reaction);
+    const aside=element(body,'aside',null,'demo-reaction');
+    if (d.reaction==='demo-chair') {
+      const img=element(aside,'img');
+      img.src='assets/characters/denis-respect.webp';
+      img.alt='';
+    }
+    // Irina's finding already accompanies the metric, even on resume.
+    for (const line of scene.lines) {
+      if (line.key!=='demoIrina') element(aside,'p',t('speaker_'+line.author)+' · '+t(line.key));
+    }
+  }
+  // Do not preselect the solver's recommendation or a release decision.
+  if (options.length===1 && !decision) controls.firstElementChild.setAttribute('autofocus','');
+  else {
+    controls.tabIndex=-1;
+    controls.setAttribute('autofocus','');
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-labelledby','workshop-title');
+  }
+  const proof=element(body,'details',null,'demo-proof');
+  element(proof,'summary',t('demoWhy'));
+  if (decision) {
+    if (r.candidate.launchScopes.length && !r.candidate.launchScopes.includes('expand')) element(proof,'p',t('demoNoExpand'));
+    if (o?.refundKopecks) element(proof,'p',t('demoBalance',o));
+    if (S.project.billing) element(proof,'p',t('rel_7'));
+    element(proof,'p',t('demoRemaining'));
+    releaseResult(proof,r,S.project.materials,t);
+    return;
+  }
+  const ids=r.candidate.proof?.[d.scene] || [];
+  if (d.scene==='analytics' && S.project.billing) element(proof,'p',t('rel_7'));
+  const needed=['buyer','events'].includes(d.scene)?2:1;
+  const records=S.project.materials.filter(m=>ids.includes(m.id));
+  if (records.length<needed) element(proof,'p',t('relMissing'));
+  for (const m of records) {
+    element(proof,'p',t('sc_'+m.task+'_title')+' · '+m.name+' v'+m.version+' · '+t(m.detailKey,m.params)+' · '+m.checks.join(' · '));
+  }
+}
+
+// A choice belongs to the active card. Only committed actions enter history.
+export function askActOne(action,t,confirm,S,forecast,previous) {
+  const {dialog,title,body}=makeWorkshop(t,action.id);
+  title.textContent={grill:'/grill-with-docs',triage:'/triage',diagnose:'/diagnosing-bugs'}[action.id];
+  const price=element(dialog,'p');
+  cardBudget({S,id:action.id,price,t,actions:[action],forecast});
+  body.className='interview';
+  dialog.addEventListener('keydown',event=>{
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
+    const answer=body.querySelector('[data-index="'+event.key+'"]');
+    if (answer) {
+      event.preventDefault();
+      answer.click();
+    }
+  });
+
+  function prompt(portrait,key,line) {
+    body.replaceChildren();
+    const speaker=element(body,'aside');
+    const img=element(speaker,'img');
+    img.alt='';
+    img.src='assets/characters/'+portrait+'.webp';
+    const copy=element(speaker,'section');
+    if (line && !previous) element(copy,'p',t(line));
+    element(copy,'strong',t(key));
+    if (line && previous) detail('againStory',line);
+  }
+  function detail(label,key) {
+    const info=element(body,'details');
+    element(info,'summary',t(label));
+    element(info,'p',t(key));
+  }
+  function choice(label,target,click) {
+    const row=body.querySelector('.answers') || element(body,'div');
+    row.className='answers';
+    const el=button(row,null,t(label),click);
+    el.dataset.interview=target;
+    el.dataset.index=row.childElementCount;
+    el.setAttribute('aria-keyshortcuts',el.dataset.index);
+    return el;
+  }
+  function submit(target) {
+    dialog.close('commit');
+    dialog.remove();
+    confirm({id:action.id,target});
+  }
+  if (action.id==='grill') {
+    prompt('lena-pitch','payAsk','payLine');
+    for (const {labelKey,target} of action.targets) {
+      choice(labelKey,target,()=>{
+        if (target==='activation') return submit(target);
+        prompt('lena-skeptic','payRefocus');
+        choice('payQ_activation','activation',()=>submit(target)).focus();
+      });
+    }
+    detail('projectBriefLabel','projectBrief');
+  }
+  if (action.id==='triage') {
+    const reports=action.targets[0].target==='duplicates';
+    if (reports) prompt('denis-rush','inboxAsk','inboxBugs');
+    else prompt('bot-focus',action.targets[0].target==='signup'?'findings.ana-events-triage':'findings.pay-refunds-triage');
+    const decide=(first,pending)=>{
+      if (!pending.length) {
+        prompt('bot-smart','inboxQueue');
+        choice('inbox_link','link',()=>submit(first)).focus();
+        return;
+      }
+      const [group,...rest]=pending;
+      prompt('bot-focus','inbox_'+group);
+      const duplicates=group==='duplicates';
+      const choices=duplicates?['split','merge','close']:['build','request','close'];
+      const feedback=element(body,'p');
+      feedback.setAttribute('role','status');
+      for (const id of choices) {
+        choice('inbox_'+id,id,()=>{
+          if (id===choices[1]) decide(first,rest);
+          else feedback.textContent=t(duplicates?'inboxProof':'inboxMore');
+        });
+      }
+      detail('mailSample','inboxExamples');
+      body.querySelector('button').focus();
+    };
+    for (const {labelKey,target} of action.targets) {
+      choice(labelKey,target,()=>reports?decide(target,[target,target==='duplicates'?'missing':'duplicates']):submit(target));
+    }
+    if (reports) {
+      if (action.targets.some(item=>item.target===previous)) {
+        button(body,'repeat-inbox',t('againInbox'),()=>submit(previous));
+      }
+      detail('mailSample','inboxExamples');
+    }
+  }
+  if (action.id==='diagnose') {
+    prompt('bot-strained','raceAsk',S.mission.scenarioId==='wh-flaky-bug'?'raceBrief':null);
+    for (const {target,labelKey} of action.targets) choice(labelKey,target,()=>submit(target));
+  }
+  dialog.showModal();
+}
+
+export function diagnosisTrace(parent, project, item, t) {
+  if (item.reader) element(parent,'p',t('traceReader')+' · '+t(item.reader==='helper'?'projectHelper':'speaker_bot'));
+  const steps = element(parent,'ol');
+  steps.className = 'test-trace';
+  const race = item.task==='wh-flaky-bug';
+  const line = (kind, text) => {
+    const row = element(steps,'li',text);
+    row.className = kind;
+  };
+  if (race) line('failed',t('raceRed'));
+  const tests = item.order.map(key=>t('race_'+key));
+  const order = element(steps,'li',null);
+  element(order,'strong',t('traceFirst')+' · '+tests[0]);
+  element(order,'p',item.detail);
+  const fix = project.materials.find(x=>x.source===item.id && x.name==='branch');
+  const test = fix && project.materials.find(x=>x.source===fix.id && x.name==='regression.test');
+  if (fix && race) line('fix',fix.detail);
+  if (test) line('passed',test.detail);
+  else if (item.limits.length) line('failed',item.limits.join(' · '));
+  const more = element(parent,'details');
+  element(more,'summary',t('traceOrder'));
+  for (const [i, label] of tests.entries()) element(more,'p',(i+1)+'. '+label);
+  if (race) {
+    const scene = project.scenes.find(x=>x.id==='hooks-reproduction');
+    for (const line of scene?.lines || []) element(more,'p',line.speaker+' — '+line.text);
+  }
+}

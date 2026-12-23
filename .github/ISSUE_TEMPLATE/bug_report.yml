@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a gameplay bug, localization error, or layout issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include game mode, stage/day, seed (if visible), and the moves taken.
+      placeholder: |
+        1. Open Ship Week Stage 3 (?lang=en)
+        2. Play /grill-me, then ...
+    validations:
+      required: true
+  - type: dropdown
+    id: locale
+    attributes:
+      label: Language
+      options:
+        - English (en)
+        - Simplified Chinese (zh)
+        - Russian (ru)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser & device
+      placeholder: "Chrome 131 / macOS 15, Safari / iOS 18, etc."
+    validations:
+      required: false
