@@ -32,7 +32,7 @@
     "lint": "eslint public scripts test agents",
     "preflight": "node scripts/preflight.mjs",
     "test": "node --test test/rules.test.mjs",
-    "test:e2e": "node test/browser.e2e.mjs --filter=\"^(G[1-6]|review-week|T00 desktop-smoke|[1-7]\\. F|skill-comics|interactive-guide|release-screens|release-hints|campaign-desk|stage-clarity)\"",
+    "test:e2e": "node test/browser.e2e.mjs --filter=\"^(G[1-6] |review-week$|T00 desktop-smoke$|[1-7]\\. F|skill-comics$|interactive-guide$|release-screens$|release-hints$|campaign-desk$|stage-clarity$)\"",
     "test:smoke": "node test/browser.e2e.mjs --filter=smoke",
     "test:smoke:desktop": "node test/browser.e2e.mjs --filter=desktop-smoke",
     "check": "npm run lint && npm run preflight && npm test && npm run test:smoke:desktop",
