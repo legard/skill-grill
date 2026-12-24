@@ -36,7 +36,7 @@
     "screenshots": "node scripts/capture-screenshots.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "^9.24.0",
+    "@eslint/js": "^10.0.1",
     "eslint": "^9.24.0",
     "globals": "^16.0.0",
     "playwright": "1.65.1"
