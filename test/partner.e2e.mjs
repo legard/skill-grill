@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {BASE_URL,createGamePage} from './e2e-helper.mjs';
+import {BASE_URL,createGamePage,toggleEnRu} from './e2e-helper.mjs';
 
 export async function partner(browser) {
   await directReleaseMap(browser);
@@ -162,7 +162,7 @@ export async function partner(browser) {
       await demo('refund');
       await use('#workshop-cancel');
       await page.waitForSelector('#workshop',{state:'detached'});
-      await use('#locale-btn');
+      await toggleEnRu(page, '#locale-btn', { tap: touch });
       await page.waitForFunction(lang=>document.documentElement.lang!==lang,lang);
       await play('begin-demo');
       assert.equal(await page.locator('#demo-refund').count(),0);
@@ -188,8 +188,8 @@ export async function partner(browser) {
       await use('#demo-workflow summary');
       assert.match(await page.innerText('#demo-workflow'),/RELEASE-100/);
       await use('#end-epilogue-comic-btn');
-      assert.match(await page.textContent('#comic-panels'),/Context cleared|Контекст очищен/);
-      assert.match(await page.innerText('#comic-next'),/итоги|summary/i);
+      assert.match(await page.textContent('#comic-panels'),/Context cleared|Контекст очищен|上下文已清空/);
+      assert.match(await page.innerText('#comic-next'),/итоги|summary|总结/i);
       await use('#comic-next');
       assert.ok(await page.isVisible('#end'));
       // Same save, alternative legal response. The ending, desk and comic

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="#2b1c3d" stroke="#ffe174" stroke-width="4"/>
+  <!-- Beacon on top -->
+  <path d="M27 16v-4a5 5 0 0 1 10 0v4z" fill="#ff6b3d" stroke="#1a1228" stroke-width="2.5"/>
+  <rect x="24" y="15" width="16" height="4" rx="2" fill="#ffe174" stroke="#1a1228" stroke-width="2"/>
+  <!-- Bot TV head -->
+  <rect x="12" y="19" width="40" height="33" rx="9" fill="#9e2a4b" stroke="#1a1228" stroke-width="3"/>
+  <rect x="17" y="24" width="30" height="23" rx="5" fill="#1e2240" stroke="#ffe174" stroke-width="2"/>
+  <!-- Glowing eyes -->
+  <ellipse cx="26" cy="33" rx="3.4" ry="4.4" fill="#ffe174"/>
+  <ellipse cx="38" cy="33" rx="3.4" ry="4.4" fill="#ffe174"/>
+  <!-- Wavy nervous mouth -->
+  <path d="M24 42 q3-3 6 0 t6 0 t4-1" fill="none" stroke="#ffe174" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BASE_URL, createGamePage } from './e2e-helper.mjs';
+import { BASE_URL, createGamePage, toggleEnRu } from './e2e-helper.mjs';
 
 const { trace } = JSON.parse(readFileSync(new URL('./fixtures/path.json', import.meta.url), 'utf8'));
 
@@ -281,7 +281,7 @@ export async function releaseHints(browser) {
         assert.match(await page.textContent('#news-consequence'), /Повтори этап 4/);
         assert.equal(await page.locator('.hinted').count(), 0);
       }
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       assert.match(await page.textContent('#news-consequence'), /Retry stage 4/);
       await page.click('#pause');

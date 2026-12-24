@@ -51,7 +51,14 @@ export async function interactiveGuide(browser) {
     };
     const back = () => page.keyboard.press('Escape');
     const snapshot = () => page.evaluate(() => JSON.stringify(window.__GA__.state()));
-    const open = id => page.locator(`[data-book="${id}"]:visible`).first().click();
+    const open = async id => {
+      const sel = `[data-book="${id}"]:visible`;
+      for (const modal of ['#codex-modal:not([hidden])', '#guide:not([hidden])']) {
+        const inside = page.locator(`${modal} ${sel}`).first();
+        if (await inside.count()) return inside.click();
+      }
+      return page.locator(sel).first().click();
+    };
     try {
       await page.goto(`${BASE_URL}/?seed=${seed}&lang=${locale}&fast=1`);
       await page.waitForFunction(() => window.__GA_READY__);

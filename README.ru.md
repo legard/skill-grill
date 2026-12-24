@@ -4,9 +4,9 @@
 
 # Skill Grill (Скилл-Гриль)
 
-**Разработка с ИИ. До релиза пять дней.**
+**Практика [`mattpocock/skills`](https://github.com/mattpocock/skills). До релиза пять дней.**
 
-Браузерная карточная стратегия об инженерной работе с ИИ-агентами. До пятницы нужно запустить оплату в два клика и не дать **Стеку** Бота провалиться в **Зону тупняка**.
+Независимая неофициальная браузерная карточная стратегия для практики инженерного пайплайна Мэтта Покока ([`mattpocock/skills`](https://github.com/mattpocock/skills)). До пятницы нужно запустить оплату в два клика и не дать **Стеку** Бота провалиться в **Зону тупняка**.
 
 [![Играть](https://img.shields.io/badge/%D0%98%D0%B3%D1%80%D0%B0%D1%82%D1%8C-GitHub_Pages-842950?style=for-the-badge)](https://legard.github.io/skill-grill/?lang=ru)
 [![CI](https://github.com/legard/skill-grill/actions/workflows/ci.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/ci.yml)
@@ -31,11 +31,26 @@
 
 Параметр `?lang=ru`, `?lang=en` или `?lang=zh` в URL открывает игру сразу на нужном языке.
 
+<p align="center">
+  <img src="docs/media/gameplay.gif" alt="Геймплей Скилл-Гриля" width="820">
+</p>
+
 ## Как это устроено
 
 Покупатель вводит второй купон: он заменяет первый или складывается с ним? Если Бот забудет ваше решение из-за переполнения **Стека** выше **145k токенов**, **Тактический торнадо** разнесёт сборку прямо перед пятничным релизом.
 
 Каждый ход стоит **Часов до релиза** и нагружает контекст. Фиксируйте решения в **Файлах репо**, режьте задачу на **сквозные тикеты**, очищайте или сжимайте контекст на границе **Дневной** и **Ночной смен** и вовремя выбирайте между прототипом и прямой реализацией.
+
+## Какие скиллы вы тренируете (`mattpocock/skills`)
+
+Каждая карточка в **Кодексе скиллов (25 карт)** соответствует скиллу или приёму управления контекстом из [`mattpocock/skills`](https://github.com/mattpocock/skills):
+
+| Группа | Карты в игре |
+|---|---|
+| **Планирование и форма (8)** | `/setup-matt-pocock-skills`, `/grill-with-docs`, `/grill-me`, `/prototype`, `/to-spec`, `/to-tickets`, `/wayfinder`, `/to-questionnaire` |
+| **Сборка и релиз (6)** | `/implement`, `/implement-spec`, `/tdd`, `/code-review`, `/pr`, `/retro` |
+| **Диагностика и глубина (6)** | `/triage`, `/diagnosing-bugs`, `/improve-codebase-architecture`, `/research`, `/wizard`, `/wait-what` |
+| **Границы контекста (5)** | `Continue`, `/clear`, `/handoff`, `Subagent`, `/compact` |
 
 ### Режимы игры
 

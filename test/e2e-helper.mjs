@@ -55,3 +55,12 @@ export async function createGamePage(browser, viewport = { width: 1280, height: 
   await mountGameRoute(ctx, routeOptions);
   return { ctx, page };
 }
+
+export async function toggleEnRu(page, selector = '#locale-btn', { tap = false } = {}) {
+  const current = await page.evaluate(() => document.documentElement.lang);
+  const target = current === 'en' ? 'ru' : 'en';
+  const seg = `${selector} [data-lang-opt="${target}"]`;
+  const loc = (await page.locator(seg).count()) > 0 ? page.locator(seg).first() : page.locator(selector).first();
+  if (tap) await loc.tap();
+  else await loc.click();
+}

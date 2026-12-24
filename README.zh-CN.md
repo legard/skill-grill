@@ -4,9 +4,9 @@
 
 # Skill Grill
 
-**用 AI 做开发，五天冲上线。**
+**实战演练 [`mattpocock/skills`](https://github.com/mattpocock/skills)，五天冲上线。**
 
-一款以 AI 辅助软件工程为主题的浏览器卡牌策略游戏。在周五前把「两步结账」送上生产环境，别让 Bot 的**上下文栈**挤爆进**降智区**。
+一款独立、非官方的浏览器卡牌策略游戏，用来上手演练 Matt Pocock 的 AI 工程工作流（[`mattpocock/skills`](https://github.com/mattpocock/skills)）。在周五前把「两步结账」送上生产环境，别让 Bot 的**上下文栈**挤爆进**降智区**。
 
 [![立即开玩](https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E5%BC%80%E7%8E%A9-GitHub_Pages-842950?style=for-the-badge)](https://legard.github.io/skill-grill/?lang=zh)
 [![CI](https://github.com/legard/skill-grill/actions/workflows/ci.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/ci.yml)
@@ -31,11 +31,26 @@
 
 在任意链接后附加 `?lang=zh`、`?lang=en` 或 `?lang=ru` 即可指定启动语言。
 
+<p align="center">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill 实机演示" width="820">
+</p>
+
 ## 核心玩法
 
 买家输入了第二张优惠券：应该覆盖第一张，还是叠加生效？如果 Bot 因为**上下文栈**超过 **145k Token** 跌进**降智区**而忘了你的决定，**战术龙卷风**就会在周五发布前把构建掀翻。
 
 每一步都要消耗**剩余工时**并往 Bot 会话里塞入 Token。你需要把关键决策写进**仓库文件**，按**垂直切片**拆分工单，在**白班**（规划）和**夜班**（构建）之间及时 `/clear` 或 `/compact`，用最小代价平稳上线。
+
+## 对应演练的技能（`mattpocock/skills`）
+
+**技能图鉴（25 张）**中的每一张牌都对应 [`mattpocock/skills`](https://github.com/mattpocock/skills) 中的工程技能或上下文边界习惯：
+
+| 分类 | 游戏内卡牌 |
+|---|---|
+| **规划与塑形（8）** | `/setup-matt-pocock-skills`、`/grill-with-docs`、`/grill-me`、`/prototype`、`/to-spec`、`/to-tickets`、`/wayfinder`、`/to-questionnaire` |
+| **构建与交付（6）** | `/implement`、`/implement-spec`、`/tdd`、`/code-review`、`/pr`、`/retro` |
+| **诊断与深潜（6）** | `/triage`、`/diagnosing-bugs`、`/improve-codebase-architecture`、`/research`、`/wizard`、`/wait-what` |
+| **上下文边界（5）** | `Continue`、`/clear`、`/handoff`、`Subagent`、`/compact` |
 
 ### 游戏模式
 

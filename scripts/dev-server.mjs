@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let filePath = null;
+  let filePath;
   try {
     filePath = resolveFilePath(req.url);
   } catch {

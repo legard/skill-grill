@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BASE_URL, createGamePage } from './e2e-helper.mjs';
+import { BASE_URL, createGamePage, toggleEnRu } from './e2e-helper.mjs';
 
 const CYRILLIC_RE = /[А-Яа-яЁё]/;
 const SLASH_CMD_RE = /(^|[\s(«"'`])\/[a-z][a-z0-9-]*/i;
@@ -232,14 +232,14 @@ export async function stageClarity(browser) {
 
         // Live RU -> EN switch inside open Dossier (test on Stages 1, 6, 10)
         if (stageNum === 1 || stageNum === 6 || stageNum === 10) {
-          await press('#project-locale-btn');
+          await toggleEnRu(page, '#project-locale-btn');
           await page.waitForFunction(() => document.documentElement.lang === 'en');
           const enDossierText = await page.evaluate(() => document.getElementById('project-journal').innerText);
           assert.equal(CYRILLIC_RE.test(enDossierText), false, `${tag} Stage ${stageNum}: live RU->EN inside Dossier leaked Cyrillic: ${enDossierText.slice(0, 200)}`);
           await press('#project-tab-dossier');
           const enTab1Text = await page.evaluate(() => document.getElementById('project-body').innerText);
           assert.equal(CYRILLIC_RE.test(enTab1Text), false, `${tag} Stage ${stageNum}: live EN Dossier Tab 1 leaked Cyrillic`);
-          await press('#project-locale-btn');
+          await toggleEnRu(page, '#project-locale-btn');
           await page.waitForFunction(() => document.documentElement.lang === 'ru');
         }
 
@@ -308,13 +308,13 @@ export async function stageClarity(browser) {
       const s8Scene = await page.evaluate(() => document.getElementById('scene-modal').innerText);
       assert.match(s8Scene, /парол|password/i, `Stage 8 (${lang}): churn-intro must include Denis's password setup`);
       assert.equal(SLASH_CMD_RE.test(s8Scene), false, `Stage 8 (${lang}): Act 3 opener scene must not spoil /commands`);
-      await page.locator('#scene-locale-btn').click();
+      await toggleEnRu(page, '#scene-locale-btn');
       await page.waitForFunction((target) => document.documentElement.lang === target, lang === 'ru' ? 'en' : 'ru');
       const s8Switched = await page.evaluate(() => document.getElementById('scene-modal').innerText);
       if (lang === 'ru') {
         assert.equal(CYRILLIC_RE.test(s8Switched), false, 'Stage 8 scene live RU->EN leaked Cyrillic');
       }
-      await page.locator('#scene-locale-btn').click();
+      await toggleEnRu(page, '#scene-locale-btn');
       await page.waitForFunction((target) => document.documentElement.lang === target, lang);
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.getElementById('scene-modal').hidden === true);

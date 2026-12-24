@@ -11,10 +11,10 @@ import {
 
 const COPY = {
   en: {
-    pageTitle: 'Skill Grill — Build with AI. Five days to ship.',
+    pageTitle: 'Skill Grill — Practice mattpocock/skills. Five days to ship.',
     brand: 'Skill Grill',
     switchAria: 'Language switcher',
-    genre: 'Card strategy',
+    genre: 'Practice mattpocock/skills · Card strategy',
     titleLead: 'Skill ',
     titleAccent: 'Grill',
     sub: 'Build with AI. Five days to ship.',
@@ -35,7 +35,7 @@ const COPY = {
     pageTitle: 'Skill Grill — 用 AI 做开发，五天冲上线。',
     brand: 'Skill Grill',
     switchAria: '语言切换',
-    genre: '卡牌策略',
+    genre: '实战演练 mattpocock/skills · 卡牌策略',
     titleLead: 'Skill ',
     titleAccent: 'Grill',
     sub: '用 AI 做开发，五天冲上线。',
@@ -56,7 +56,7 @@ const COPY = {
     pageTitle: 'Скилл-Гриль — Разработка с ИИ. До релиза пять дней.',
     brand: 'Скилл-Гриль',
     switchAria: 'Выбор языка',
-    genre: 'Карточная стратегия',
+    genre: 'Практика mattpocock/skills · Карточная стратегия',
     titleLead: 'Скилл-',
     titleAccent: 'Гриль',
     sub: 'Разработка с ИИ. До релиза пять дней.',

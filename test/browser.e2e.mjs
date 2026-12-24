@@ -22,7 +22,7 @@ import { chromium } from 'playwright';
 import { pseudoLocaleTable } from './lib/i18n-check.mjs';
 import { getDailyInfo, observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
-import { BASE_URL, GAME_DIR, PUBLIC_DIR, MIME, createGamePage, mountGameRoute } from './e2e-helper.mjs';
+import { BASE_URL, GAME_DIR, PUBLIC_DIR, MIME, createGamePage, mountGameRoute, toggleEnRu } from './e2e-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export { BASE_URL, GAME_DIR, MIME, createGamePage, mountGameRoute };
@@ -524,7 +524,7 @@ export async function run(options = parseE2eOptions()) {
       const stateBeforeSwitch = await page.evaluate(() => window.__GA__.state());
       assert.equal(stateBeforeSwitch.turn, 1);
 
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const afterToRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -542,7 +542,7 @@ export async function run(options = parseE2eOptions()) {
       // Toggle RU -> EN from Settings menu (#menu-locale-btn)
       await page.click('#pause');
       await page.waitForTimeout(50);
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const afterMenuToEn = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -664,7 +664,7 @@ export async function run(options = parseE2eOptions()) {
       const stateMidRu = await page.evaluate(() => window.__GA__.state());
 
       // Switch RU -> EN mid-stage!
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(60);
 
@@ -704,12 +704,12 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(hintEn1.bark && !cyrillicRe.test(hintEn1.bark), `EN hint bark leaked Cyrillic: ${hintEn1.bark}`);
       assert.ok(hintEn1.text && !cyrillicRe.test(hintEn1.text), `EN hint text leaked Cyrillic: ${hintEn1.text}`);
 
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const hintRu = await page.evaluate(() => document.getElementById('news-consequence')?.textContent?.trim() || '');
       assert.equal(cyrillicRe.test(hintRu), true, 'Open Matt hint must switch to RU immediately');
 
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const hintEn2 = await page.evaluate(() => document.getElementById('news-consequence')?.textContent?.trim() || '');
       assert.equal(hintEn2, hintEn1.text, 'Open Matt hint must switch back to EN cleanly');
@@ -763,11 +763,11 @@ export async function run(options = parseE2eOptions()) {
         retroCardsMeta.length,
         'Visible /retro cards must display distinct thematic artworks',
       );
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const retroCardsRu = await page.evaluate(() => [...document.querySelectorAll('#hand-cards .playing-card')].map((c) => c.textContent.trim()));
       assert.ok(retroCardsRu.some((txt) => cyrillicRe.test(txt)), 'Retro cards must switch to RU live');
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const retroCardsEn2 = await page.evaluate(() => [...document.querySelectorAll('#hand-cards .playing-card')].map((c) => c.textContent.trim()));
       assert.deepEqual(retroCardsEn2, retroCardsEn, 'Retro cards must restore exact EN copy on switch back');
@@ -791,7 +791,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForTimeout(80);
       const compactEn = await page.evaluate(() => document.querySelector('#stack-blocks .block-label')?.textContent?.trim());
       assert.equal(compactEn, 'Compacted Summary');
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const compactRu = await page.evaluate(() => document.querySelector('#stack-blocks .block-label')?.textContent?.trim());
       assert.equal(compactRu, 'Сжатый пересказ');
@@ -832,7 +832,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(await page.textContent('.codex-cmd'), '/handoff');
         await page.click('.codex-prompt-label');
         assert.ok(await page.isVisible('.codex-copy-btn'));
-        await page.click('#codex-locale-btn');
+        await toggleEnRu(page, '#codex-locale-btn');
         await page.waitForFunction((prev) => document.documentElement.lang !== prev, lang);
         assert.ok(await page.isVisible('.codex-copy-btn'));
         assert.equal(await search.inputValue(), '/HANDOFF');
@@ -912,7 +912,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(/[А-Яа-яЁё]/.test(codexFreshEn.fullText), false, 'EN Skill Codex modal must have 0 Cyrillic');
 
       // Live toggle EN -> RU -> EN in empty Codex updates header, 0/25 counter, and empty prompt
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const codexFreshRu = await page.evaluate(() => ({
         title: document.getElementById('codex-modal-title')?.textContent?.trim(),
@@ -923,7 +923,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(codexFreshRu.progress, 'Открыто 0/25');
       assert.ok(codexFreshRu.emptyText.includes('Показать все 25'), `Expected RU initial empty prompt, got: ${codexFreshRu.emptyText}`);
 
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Toggling "Show all 25" ON reveals all 25 cards (20 skills + 5 boundaries), all marked Coming up on fresh profile
@@ -953,7 +953,7 @@ export async function run(options = parseE2eOptions()) {
       // Switch to 'Build & Review' tab, live toggle EN -> RU -> EN preserving active tab & showAll state
       await page.click('#codex-tabs .codex-tab-btn:nth-child(3)');
       await page.waitForTimeout(40);
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const codexSwitchedRu = await page.evaluate(() => ({
         selectedTab: document.querySelector('#codex-tabs .codex-tab-btn[aria-selected="true"]')?.textContent?.trim(),
@@ -964,7 +964,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(codexSwitchedRu.cardCount, 6);
       assert.equal(codexSwitchedRu.showAllChecked, true);
 
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const codexBackEn = await page.evaluate(() => ({
         selectedTab: document.querySelector('#codex-tabs .codex-tab-btn[aria-selected="true"]')?.textContent?.trim(),
@@ -1114,7 +1114,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForFunction(() => document.querySelector('.boundary-cheat')?.open === true);
       await page.click('#tp-codex-btn');
       await page.waitForFunction(() => !document.getElementById('codex-modal').hidden);
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.click('#codex-close');
       await page.waitForFunction(() => document.getElementById('codex-modal').hidden);
@@ -1171,7 +1171,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(/[А-Яа-яЁё]/.test(`${beforeSwitch.stageBadge} ${beforeSwitch.shiftPill}`), false, 'EN top mast boss pills leaked Cyrillic');
 
       // Live toggle EN -> RU mid-boss-fight
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.waitForTimeout(60);
 
@@ -1194,7 +1194,7 @@ export async function run(options = parseE2eOptions()) {
       assert.notEqual(afterToRu.taunt, beforeSwitch.taunt);
 
       // Live toggle RU -> EN back
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(60);
 
@@ -1477,7 +1477,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(comicEnBefore.title.includes('Ship Week'), `Expected Ship Week in EN comic title: ${comicEnBefore.title}`);
 
       // Toggle EN -> RU live while comic overlay is open
-      await page.click('#comic-locale-btn');
+      await toggleEnRu(page, '#comic-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const comicRu = await page.evaluate(() => ({
         lang: document.documentElement.lang,
@@ -1492,7 +1492,7 @@ export async function run(options = parseE2eOptions()) {
       assert.deepEqual(comicRu.artSrcs, comicEnBefore.artSrcs, 'Comic panel artwork must stay intact across locale switches');
 
       // Toggle RU -> EN live while comic overlay is open
-      await page.click('#comic-locale-btn');
+      await toggleEnRu(page, '#comic-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const comicEnAfter = await page.evaluate(() => ({
         counter: document.getElementById('comic-counter')?.textContent?.trim(),
@@ -1541,7 +1541,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForTimeout(60);
 
       // Toggle EN -> RU -> EN on active Stage 4 and assert state invariance
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const stage4Ru = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1549,7 +1549,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(stage4Ru.state, stateStage4Before, 'Live EN->RU on Stage 4 must preserve exact state');
       assert.ok(cyrillicRe.test(stage4Ru.title), `Expected Russian mission title after EN->RU: ${stage4Ru.title}`);
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Part C: Campaign Victory Epilogue screen -> live EN -> RU -> EN switching!
@@ -1599,7 +1599,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(epilogueEn.endText), false, `EN epilogue screen leaked Cyrillic: ${epilogueEn.endText}`);
 
       // Toggle EN -> RU live right on the epilogue screen
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const epilogueRu = await page.evaluate(() => ({
         lang: document.documentElement.lang,
@@ -1611,7 +1611,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(/судьбы команды/i.test(epilogueRu.fatesText), `Expected Russian team fates heading after EN->RU: ${epilogueRu.fatesText}`);
 
       // Toggle RU -> EN live right back on the epilogue screen
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const epilogueEnAgain = await page.evaluate(() => document.getElementById('end')?.innerText || '');
       assert.equal(cyrillicRe.test(epilogueEnAgain), false, `EN epilogue leaked Cyrillic after RU->EN: ${epilogueEnAgain}`);
@@ -1659,7 +1659,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(modesEn.text), false, `EN Modes modal leaked Cyrillic: ${modesEn.text}`);
       assert.ok(modesEn.text.includes('Ship Week') && modesEn.text.includes('Free Run') && modesEn.text.includes('Daily Grill'));
 
-      await page.click('#modes-locale-btn');
+      await toggleEnRu(page, '#modes-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const modesRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1667,7 +1667,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(modesRu.state, modesEn.state, 'Live EN->RU in Modes modal must preserve exact state');
       assert.ok(cyrillicRe.test(modesRu.text), 'RU Modes modal must render Russian');
-      await page.click('#modes-locale-btn');
+      await toggleEnRu(page, '#modes-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const modesEnBack = await page.evaluate(() => document.getElementById('modes-modal')?.innerText || '');
       assert.equal(cyrillicRe.test(modesEnBack), false, `EN Modes modal leaked Cyrillic after switch back: ${modesEnBack}`);
@@ -1687,7 +1687,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(trophiesEn.text), false, `EN Trophy board leaked Cyrillic: ${trophiesEn.text}`);
       assert.ok(trophiesEn.text.includes('Golden Bot') && trophiesEn.text.includes('Archive'));
 
-      await page.click('#trophies-locale-btn');
+      await toggleEnRu(page, '#trophies-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const trophiesRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1695,7 +1695,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(trophiesRu.state, trophiesEn.state, 'Live EN->RU in Trophy board must preserve exact state');
       assert.ok(cyrillicRe.test(trophiesRu.text), 'RU Trophy board must render Russian');
-      await page.click('#trophies-locale-btn');
+      await toggleEnRu(page, '#trophies-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const trophiesEnBack = await page.evaluate(() => document.getElementById('trophies-modal')?.innerText || '');
       assert.equal(cyrillicRe.test(trophiesEnBack), false, `EN Trophy board leaked Cyrillic after switch back: ${trophiesEnBack}`);
@@ -1714,7 +1714,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(mapEn.visible, true, 'Free Run map panel must be visible');
       assert.equal(cyrillicRe.test(mapEn.text), false, `EN Free Run map leaked Cyrillic: ${mapEn.text}`);
 
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const mapRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1722,7 +1722,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(mapRu.state, mapEn.state, 'Live EN->RU on Free Run map must preserve exact state');
       assert.ok(cyrillicRe.test(mapRu.title), `Expected Russian map title after EN->RU: ${mapRu.title}`);
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Part D: Mid-stage with active mid-event + Denis's Time Bomb + Lena's Stretch Goal + live EN <-> RU toggle
@@ -1745,9 +1745,9 @@ export async function run(options = parseE2eOptions()) {
       });
       await page.waitForTimeout(80);
       // Trigger a benign UI sync via locale toggle round-trip or check immediately
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       const midEn = await page.evaluate(() => ({
@@ -1786,7 +1786,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(otEn.text), false, `EN Overtime modal leaked Cyrillic: ${otEn.text}`);
       assert.ok(otEn.text.includes('Overtime'));
 
-      await page.click('#overtime-locale-btn');
+      await toggleEnRu(page, '#overtime-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const otRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1794,7 +1794,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(otRu.state, otEn.state, 'Live EN->RU in Overtime modal must preserve exact state');
       assert.ok(cyrillicRe.test(otRu.text), 'RU Overtime modal must render Russian');
-      await page.click('#overtime-locale-btn');
+      await toggleEnRu(page, '#overtime-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Enter Overtime -> Day 6 map -> verify Overtime map EN -> finish_run -> verify Free Run End Screen EN
@@ -1830,7 +1830,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(dailyStageEn.banner.includes('Strict /code-review'), `Expected Strict /code-review on 2026-01-06, got: ${dailyStageEn.banner}`);
 
       // Live toggle EN -> RU -> EN in Daily Grill stage
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const dailyStageRu = await page.evaluate(() => ({
         state: window.__GA__.state(),
@@ -1838,7 +1838,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(dailyStageRu.state, dailyStageEn.state, 'Live EN->RU in Daily Grill must preserve exact state');
       assert.ok(cyrillicRe.test(dailyStageRu.banner), 'RU Daily Grill banner must render Russian');
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Complete Daily Grill and verify spoiler-free share card + hidden Telegram button outside Telegram WebApp
@@ -1866,11 +1866,11 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(dailyEndEn.preview.includes('Skill Grill'), `EN daily share preview must use Skill Grill: ${dailyEndEn.preview}`);
 
       // Toggle EN -> RU -> EN live on Daily end screen
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const dailyEndRuPreview = await page.evaluate(() => document.getElementById('daily-share-preview')?.textContent || '');
       assert.ok(dailyEndRuPreview.includes('Скилл-Гриль'), `RU daily share preview must use Скилл-Гриль: ${dailyEndRuPreview}`);
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       // Simulate Telegram WebApp WITH initData -> Telegram button becomes visible!
@@ -1882,9 +1882,9 @@ export async function run(options = parseE2eOptions()) {
           },
         };
       });
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const tgInApp = await page.evaluate(() => ({
         hidden: document.getElementById('daily-share-tg-btn')?.hidden,
@@ -1986,11 +1986,11 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(bannerEn.text.includes('Strict /code-review'), `EN duel banner must localize modifier: ${bannerEn.text}`);
 
         // Live toggle EN -> RU -> EN on duel banner
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const bannerRu = await page.evaluate(() => document.getElementById('duel-challenge-banner')?.innerText || '');
         assert.ok(bannerRu.includes('ВЫЗОВ КОЛЛЕГИ:') && bannerRu.includes('Жёсткое /code-review'), `RU duel banner after live toggle: ${bannerRu}`);
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
 
         // Complete Daily Grill and verify EN duel verdict + live toggle
@@ -2011,11 +2011,11 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(verdictEn.visible, true, 'Duel verdict must be visible on matching Daily Grill end screen');
         assert.equal(cyrillicRe.test(verdictEn.text), false, `EN duel verdict leaked Cyrillic: ${verdictEn.text}`);
 
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const verdictRu = await page.evaluate(() => document.getElementById('end-duel-verdict')?.textContent?.trim() || '');
         assert.equal(cyrillicRe.test(verdictRu), true, `RU duel verdict after live toggle: ${verdictRu}`);
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
 
         // Generate Canvas PNG Release Pass in EN and validate PNG header, dimensions (760x440), filename & EN ready status
@@ -2050,7 +2050,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(cyrillicRe.test(runBannerEn), false, `EN Free Run duel banner leaked Cyrillic: ${runBannerEn}`);
         assert.ok(runBannerEn.includes('Lena') && runBannerEn.includes('guest access'), `EN guest persona banner: ${runBannerEn}`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const runBannerRu = await page.evaluate(() => document.getElementById('duel-challenge-banner')?.innerText || '');
         assert.ok(runBannerRu.includes('Лена') && runBannerRu.includes('гостевой доступ'), `RU guest persona banner: ${runBannerRu}`);
@@ -2370,7 +2370,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(await page.evaluate(() => document.documentElement.lang), 'en', 'F3(b): explicit ?lang=en tab must ignore cross-tab storage event');
 
         // F3(a): Explicit in-game switch updates ?lang=ru preserving other query params and hash, and survives reload
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const urlAfterSwitch = await page.evaluate(() => ({
           search: location.search,
@@ -2430,7 +2430,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(await page.evaluate(() => localStorage.getItem('skill-grill-lang-v1')), null, 'F4: auto Telegram sync must NOT write to localStorage');
 
         // Explicit user toggle to EN must NOT be overridden by subsequent Telegram sync
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         await page.evaluate(async () => {
           await window.__GA_SYNC_TG_LOCALE__();
@@ -2454,12 +2454,16 @@ export async function run(options = parseE2eOptions()) {
         await page.waitForTimeout(80);
         await page.focus('#comic-locale-btn');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(() => document.documentElement.lang === 'ru');
+        await page.waitForFunction(() => document.documentElement.lang === 'zh');
         assert.ok((await page.textContent('#comic-counter')).includes('2'), 'F11: Enter on #comic-locale-btn must preserve comic panel 2');
         await page.focus('#comic-locale-btn');
         await page.keyboard.press('Space');
-        await page.waitForFunction(() => document.documentElement.lang === 'en');
+        await page.waitForFunction(() => document.documentElement.lang === 'ru');
         assert.ok((await page.textContent('#comic-counter')).includes('2'), 'F11: Space on #comic-locale-btn must preserve comic panel 2');
+        await page.focus('#comic-locale-btn');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.documentElement.lang === 'en');
+        assert.ok((await page.textContent('#comic-counter')).includes('2'), 'F11: 3-locale cycle on #comic-locale-btn must preserve comic panel 2');
 
         // Close first-run comic -> ADR 0010 suppresses auto-tour; open manual 4-step tour from Rules and test F6 + F11 locale switcher on step 2
         await page.click('#comic-skip');
@@ -2475,19 +2479,20 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(stepBeforeTourSwitch.includes('2'), `Expected tour step 2, got ${stepBeforeTourSwitch}`);
 
         // Pointer click on #tour-locale-btn preserves step 2
-        await page.click('#tour-locale-btn');
+        await toggleEnRu(page, '#tour-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         assert.ok((await page.textContent('#tour-counter')).includes('2'), 'F6: pointer click on #tour-locale-btn must preserve tour step 2');
 
-        // Keyboard Enter & Space on #tour-locale-btn preserve step 2
+        // Keyboard Enter & Space on #tour-locale-btn preserve step 2 (ru -> en -> zh)
         await page.focus('#tour-locale-btn');
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         assert.ok((await page.textContent('#tour-counter')).includes('2'), 'F11: Enter on #tour-locale-btn must preserve tour step 2');
         await page.focus('#tour-locale-btn');
         await page.keyboard.press('Space');
-        await page.waitForFunction(() => document.documentElement.lang === 'ru');
+        await page.waitForFunction(() => document.documentElement.lang === 'zh');
         assert.ok((await page.textContent('#tour-counter')).includes('2'), 'F11: Space on #tour-locale-btn must preserve tour step 2');
+        await toggleEnRu(page, '#tour-locale-btn');
         await page.click('#tour-skip');
         await page.waitForTimeout(60);
 
@@ -2507,7 +2512,7 @@ export async function run(options = parseE2eOptions()) {
           window.__GA__.restore(snap);
         });
         await page.waitForFunction(() => !document.getElementById('review-choice-modal').hidden);
-        await page.click('#review-locale-btn');
+        await toggleEnRu(page, '#review-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         assert.equal(await page.evaluate(() => !document.getElementById('review-choice-modal').hidden), true, 'F6: review modal must stay open after pointer switch');
         assert.equal(/[А-Яа-яЁё]/.test(await page.textContent('#review-choice-modal')), false, 'F6: EN review modal must have 0 Cyrillic');
@@ -2546,7 +2551,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(introRu.imgs.every((i) => i.w === 768 && i.h === 432), 'Both boss intro panels must load at 768x432');
 
       // Live toggle RU -> EN inside boss intro comic: 0 Cyrillic
-      await page.click('#comic-locale-btn');
+      await toggleEnRu(page, '#comic-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(80);
       const introEn = await page.evaluate(() => ({
@@ -2579,7 +2584,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(/[А-Яа-яЁё]/.test(arenaEn.tauntText), false, `EN taunt bubble leaked Cyrillic: ${arenaEn.tauntText}`);
 
       // Toggle EN -> RU in boss arena -> speaker switches to Тёмный Мэтт
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.waitForTimeout(60);
       const tauntRu = await page.evaluate(() => document.getElementById('boss-taunt-line').textContent || '');
@@ -2709,7 +2714,7 @@ export async function run(options = parseE2eOptions()) {
       await page.keyboard.press('Escape');
 
       // Live toggle RU -> EN on Stage 10
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(80);
 
@@ -2728,7 +2733,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(await page.evaluate(() => window.__GA__.state().mission.jargonCleared), true);
 
       // Toggle back EN -> RU after wait-what
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.waitForTimeout(60);
       assert.equal(await page.evaluate(() => document.querySelectorAll('#hand-cards .pill-wait').length), 0);
@@ -2887,7 +2892,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(dmRu.includes('отдельной картой в руке его нет'), `Expected non-playable clarification in RU cascade card-info: ${dmRu}`);
 
       // Live RU -> EN switch while cascade card-info is open!
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const dmEn = await page.evaluate(() => ({
         hidden: document.getElementById('card-info').hidden,
@@ -2900,7 +2905,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(dmEn.text), false, `EN cascade card-info leaked Cyrillic: ${dmEn.text}`);
 
       // Switch back EN -> RU and test grilling badge
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.click('#news-cascade button[data-cascade-id="grilling"]');
       await page.waitForFunction(() => (document.getElementById('card-info')?.innerText || '').includes('/grilling'));
@@ -2955,7 +2960,7 @@ export async function run(options = parseE2eOptions()) {
       assert.deepEqual(codexBadgesRu, ['Агент берёт сам'], `RU Codex model badge must be Агент берёт сам: ${JSON.stringify(codexBadgesRu)}`);
 
       // Live RU -> EN inside Codex, then close Codex and verify hand card + tooltip in EN
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const codexBadgesEn = await page.evaluate(() => [...new Set([...document.querySelectorAll('#codex-grid .codex-badge.model')].map((b) => b.textContent.trim()))]);
       assert.deepEqual(codexBadgesEn, ['Auto-Invoked']);
@@ -3008,7 +3013,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(cascadeCue.seenCues.includes('first_auto_skill_cascade'), 'first_auto_skill_cascade must persist in META_KEY.seenCues');
 
       // Live RU -> EN -> RU while first_auto_skill_cascade is active
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const cascadeCueEn = await page.evaluate(() => ({
         hidden: document.getElementById('jit-cue-banner')?.hidden,
@@ -3016,7 +3021,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.equal(cascadeCueEn.hidden, false);
       assert.equal(cyrillicRe.test(cascadeCueEn.text), false, `EN JIT cue leaked Cyrillic: ${cascadeCueEn.text}`);
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
 
       // Next move clears previous cue; 2) first_night_shift on /to-tickets
@@ -3063,7 +3068,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(retroCueRu.seenCues.includes('first_retro'));
 
       // Live RU -> EN switch inside first /retro window re-renders Matt's 1-line intro in EN with 0 Cyrillic
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const retroCueEn = await page.evaluate(() => document.querySelector('#jit-cue-banner [data-jit-cue="first_retro"]')?.innerText || '');
       assert.ok(retroCueEn.includes('/retro') && /Env Guardrail/i.test(retroCueEn) && /Repo Files/i.test(retroCueEn), `EN first_retro must explain /retro & Repo Files Env Guardrails: ${retroCueEn}`);
@@ -3098,7 +3103,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(riskCue.seenCues.includes('first_risk_zone'));
 
       // Live RU -> EN switch on active first_risk_zone cue
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const riskCueEn = await page.evaluate(() => document.querySelector('#jit-cue-banner [data-jit-cue="first_risk_zone"]')?.innerText || '');
       assert.ok(riskCueEn.includes('145k') && riskCueEn.includes('review') && riskCueEn.includes('hours') && !/Repo Health|5%/.test(riskCueEn), `EN first_risk_zone copy unexpected: ${riskCueEn}`);
@@ -3132,7 +3137,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(act2Mob.seenCues.includes('act2_no_badges'));
 
       // Live RU -> EN on active act2_no_badges cue on mobile 390x844
-      await mobPage.click('[data-ga-locale-switch]');
+      await toggleEnRu(mobPage, '[data-ga-locale-switch]');
       await mobPage.waitForFunction(() => document.documentElement.lang === 'en');
       const act2MobEn = await mobPage.evaluate(() => document.querySelector('#jit-cue-banner [data-jit-cue="act2_no_badges"]')?.innerText || '');
       assert.ok(/Act 2/i.test(act2MobEn) && /board|Repo Files/i.test(act2MobEn), `EN act2_no_badges copy unexpected: ${act2MobEn}`);
@@ -3222,7 +3227,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(falseRuPenalty.test(deskB.conseq + ' ' + deskB.bark), false);
 
         // Live RU -> EN switch on rolled-back feedback
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const deskBEn = await page.evaluate(() => ({
           stamp: document.getElementById('news-stamp')?.textContent?.trim() || '',
@@ -3367,7 +3372,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(stillVisible, true, '#news must remain visible after 4.1s (no auto-hide timer)');
 
         // Live RU -> EN switch on mobile updates #news without mixed language
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const mobEn = await page.evaluate(() => ({
           stamp: document.getElementById('news-stamp')?.textContent?.trim() || '',
@@ -3437,7 +3442,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(mobChipEn.includes('/domain-modeling') && mobChipEn.includes('Cascade Step:'), `Mobile cascade popover EN mismatch: ${mobChipEn}`);
         assert.equal(cyrillicRe.test(mobChipEn), false, `Mobile cascade popover EN leaked Cyrillic: ${mobChipEn}`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const mobChipRu = await page.evaluate(() => ({
           hidden: document.getElementById('card-info').hidden,
@@ -3523,7 +3528,7 @@ export async function run(options = parseE2eOptions()) {
       }));
       assert.deepEqual(after4Ru.stepDone, [true, true, true, true, false]);
 
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.evaluate(() => {
         window.__GA__.step('clear');
@@ -3694,7 +3699,7 @@ export async function run(options = parseE2eOptions()) {
         );
 
         // Live switch RU -> EN: return label & rule popover update to EN with 0 Cyrillic
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const stage4EnReturn = await page.evaluate(() => ({
           handoffSub: document.querySelector('#hand-cards [data-ga-action="handoff"] .c-ru')?.textContent?.trim() || '',
@@ -3782,7 +3787,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(mobilePopover.turn, turnBeforeTap, 'Tapping ? on mobile must NOT advance turn');
 
         // Spec c2 / ADR-0001: Live RU <-> EN switch keeps pinned Phase Boundary ? popover open and re-renders locale
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const boundaryPopEn = await page.evaluate(() => ({
           hidden: document.getElementById('card-info').hidden,
@@ -3792,7 +3797,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(boundaryPopEn.text.includes('/handoff') && boundaryPopEn.text.includes('When:'), `EN Phase Boundary popover mismatch: ${boundaryPopEn.text}`);
         assert.equal(cyrillicRe.test(boundaryPopEn.text), false, `EN Phase Boundary popover leaked Cyrillic: ${boundaryPopEn.text}`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const boundaryPopRu = await page.evaluate(() => ({
           hidden: document.getElementById('card-info').hidden,
@@ -3893,7 +3898,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(afterDocs.adrCount, 1);
 
         // Switch RU -> EN and verify Codex cards for /grill-with-docs & /grill-me have honest EN copy and 0 Cyrillic
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         await page.click('#codex-btn');
         await page.waitForFunction(() => !document.getElementById('codex-modal').hidden);
@@ -3974,7 +3979,7 @@ export async function run(options = parseE2eOptions()) {
         assert.deepEqual(afterOffMe.chips, ['▸ /grilling']);
 
         // Switch locale on #end and verify EN copy has 0 Cyrillic
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enScreenText = await page.evaluate(() => document.getElementById('end')?.innerText || '');
         assert.equal(cyrillicRe.test(enScreenText), false, `EN off-repo screen leaked Cyrillic: ${enScreenText}`);
@@ -4079,13 +4084,13 @@ export async function run(options = parseE2eOptions()) {
         assert.match(freshDesk.introText, /\//);
 
         // Live RU -> EN switch updates #hand-skill-intro with 0 Cyrillic
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const introEn = await page.evaluate(() => document.getElementById('hand-skill-intro')?.textContent?.trim() || '');
         assert.equal(cyrillicRe.test(introEn), false, `EN #hand-skill-intro leaked Cyrillic: ${introEn}`);
         assert.match(introEn, /Skill/i);
         assert.match(introEn, /\//);
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
 
         // 1-click move #1 directly on Stage 1 board without dismissing any modal
@@ -4233,7 +4238,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(mobStart.maxCardBottom <= 844, `All 3 starting cards + #shelf-track must fit within 844px (got bottom=${mobStart.maxCardBottom})`);
 
         // Switch RU -> EN live on mobile 390x844 and verify caption + 844px fit still hold
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const mobEn = await page.evaluate(() => {
           const intro = document.getElementById('hand-skill-intro');
@@ -4587,7 +4592,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'true', 'First click in EN must arm reset-all');
       assert.ok((await page.textContent('#menu-reset-all')).includes('Erase everything?'), 'Armed EN reset-all must show confirmation prompt');
 
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
 
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'false', 'Switching EN -> RU must disarm armed reset-all');
@@ -4611,7 +4616,7 @@ export async function run(options = parseE2eOptions()) {
 
       // 4B. RU -> EN locale switch also disarms armed "Reset all progress" within the 5s window
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'true', 'Reset-all should currently be armed in RU');
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'false', 'Switching RU -> EN must disarm armed reset-all');
@@ -4679,7 +4684,7 @@ export async function run(options = parseE2eOptions()) {
       // Case A: Failed RU catalog fetch must still disarm Reset All and preserve progress
       await page.click('#menu-reset-all');
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'true', 'F1: Reset All must arm on first click');
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForTimeout(80);
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'false', 'F1: failed locale fetch must still disarm Reset All');
       await page.click('#menu-reset-all');
@@ -4687,7 +4692,7 @@ export async function run(options = parseE2eOptions()) {
       assert.notEqual(await page.evaluate(() => localStorage.getItem('skill-grill-run-record-v1')), null, 'F1: Free Run record must survive click after failed locale fetch');
 
       // Case B: Slow in-flight RU catalog fetch must disarm synchronously BEFORE fetch completes
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await slowRuStarted;
       assert.equal(await page.evaluate(() => document.documentElement.lang), 'en', 'F1: locale must still be EN while RU fetch is in flight');
       assert.equal(await page.getAttribute('#menu-reset-all', 'data-armed'), 'false', 'F1: Reset All must be disarmed synchronously during in-flight locale fetch');
@@ -4794,7 +4799,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(msPopRu.left >= 0 && msPopRu.right <= vp.width + 1 && msPopRu.top >= 0 && msPopRu.bottom <= vp.height + 1, `${vp.name}: Milestone popover clipped: ${JSON.stringify(msPopRu)}`);
 
         // Switch RU -> EN while milestone popover is pinned -> stays open and translates
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const msPopEn = await page.evaluate(() => ({
           hidden: document.getElementById('card-info').hidden,
@@ -4875,7 +4880,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(chipPopRu.left >= 0 && chipPopRu.right <= vp.width + 1 && chipPopRu.top >= 0 && chipPopRu.bottom <= vp.height + 1, `${vp.name}: Chip popover clipped: ${JSON.stringify(chipPopRu)}`);
 
         // Live RU -> EN switch updates chip popover & complication badge cleanly
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const afterSwitchEn = await page.evaluate(() => ({
           popoverHidden: document.getElementById('card-info').hidden,
@@ -4922,7 +4927,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(/волшебник|слоп|торнадо/i.test(ruComicText), false, `${vp.label} RU comic leaked insider jargon: ${ruComicText}`);
 
         // Switch live RU -> EN mid-comic to check EN panels 3–4, then back to RU
-        await page.click('#comic-locale-btn');
+        await toggleEnRu(page, '#comic-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enComicText = await page.evaluate(() => [...document.querySelectorAll('#comic-panels .comic-panel .bubble-text')].map((b) => b.textContent.trim()).join(' | '));
         assert.match(enComicText, /cappuccino.*coffee.*checkout/i, `${vp.label} EN comic missing checkout setup: ${enComicText}`);
@@ -4932,7 +4937,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(/wizard|slop|tornado/i.test(enComicText), false, `${vp.label} EN comic leaked insider jargon: ${enComicText}`);
         assert.equal(cyrillicRe.test(enComicText), false, `${vp.label} EN comic leaked Cyrillic: ${enComicText}`);
 
-        await page.click('#comic-locale-btn');
+        await toggleEnRu(page, '#comic-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         await page.click('#comic-skip');
         await page.waitForFunction(() => document.getElementById('comic-overlay').hidden);
@@ -4958,7 +4963,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(adr06Ru.docOverflow, false, `${vp.label} RU must have zero horizontal overflow`);
         assert.equal(adr06Ru.shelfHeaderOverflow, false, `${vp.label} RU shelf-heading must not overflow`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const adr06En = await page.evaluate(() => {
           const sh = document.getElementById('shelf-heading');
@@ -4972,7 +4977,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(adr06En.docOverflow, false, `${vp.label} EN must have zero horizontal overflow`);
         assert.equal(adr06En.shelfHeaderOverflow, false, `${vp.label} EN shelf-heading must not overflow`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         if (vp.label === 'mobile') {
           const toggleExpanded = await page.evaluate(() => {
@@ -5045,7 +5050,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(cascadePopRu.includes('Авто-шаг каскада:'), `${vp.label} RU cascade popover must say Авто-шаг каскада: ${cascadePopRu}`);
 
         // Switch live RU -> EN while popover is open & verify EN HUD + EN popover + 0 Cyrillic
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enState = await page.evaluate(() => ({
           stackTitle: document.getElementById('stack-heading')?.textContent?.trim() || '',
@@ -5133,7 +5138,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(enDuelInvite.includes('Skill Grill') && /AI coding agent/i.test(enDuelInvite) && enDuelInvite.includes('?challenge='), `EN duel invite must explain game and include challenge URL: ${enDuelInvite}`);
 
       // Toggle EN -> RU on Daily end screen and verify RU Telegram share & preview
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const ruDailyPreview = await page.textContent('#daily-share-preview');
       assert.ok(ruDailyPreview.includes('пик контекста') && ruDailyPreview.includes('срывов агента') && ruDailyPreview.includes('Здоровье репо'), `RU daily share preview must decode metrics: ${ruDailyPreview}`);
@@ -5167,7 +5172,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(ruRunFacts.includes('Пройдено узлов:'), false, `RU Free Run facts must not glue узлов with дней: ${ruRunFacts}`);
       assert.ok(ruRunFacts.includes('6\u00A0дней') && ruRunFacts.includes('Овертайм: 1\u00A0день'), `RU Free Run facts must format Overtime with unit: ${ruRunFacts}`);
 
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const enRunFacts = await page.textContent('#end-facts');
       assert.equal(enRunFacts.includes('Nodes cleared:'), false, `EN Free Run facts must not glue Nodes with days: ${enRunFacts}`);
@@ -5263,7 +5268,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(copiedRuExamples[1], codexRuCheck['Subagent'].promptExample, 'RU Subagent copy must copy promptExample');
 
       // Switch Codex live to EN and verify Result: label & Copy example button
-      await page.click('#codex-locale-btn');
+      await toggleEnRu(page, '#codex-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const codexEnCheck = await page.evaluate(() => {
         const cards = [...document.querySelectorAll('#codex-grid .codex-card')];
@@ -5343,7 +5348,7 @@ export async function run(options = parseE2eOptions()) {
       const copiedAgentsRu = await page.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1] || '');
       assert.equal(/(Умн\w+\s+зон|Полк[аеуи]|ревью к пятниц|пятниц|\bСтек[аеу]?\b)/i.test(copiedAgentsRu), false, `RU AGENTS.md leaked lore:\n${copiedAgentsRu}`);
 
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const endFactsEn = await page.textContent('#end-facts');
       assert.ok(/No \/retro Env Guardrails|0 \/retro guardrails/i.test(endFactsEn), `EN 0-guardrail epilogue must report 0 guardrails: ${endFactsEn}`);
@@ -5433,7 +5438,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(/feint|punish|stun/i.test(bossEnCd.hintText), false, `EN CD-trap whisper must not promise feint/punish: ${bossEnCd.hintText}`);
 
       // Toggle EN -> RU live mid-CD-trap and verify RU mechanical labels + RU honest CD-trap whisper
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.waitForTimeout(50);
 
@@ -5493,7 +5498,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(trophiesRu.hasOpenArchiveBtn, true, 'RU Trophy Board must show quick jump button to Daily Archive when unlocked');
 
       // Live toggle RU -> EN inside Trophy Board
-      await page.click('#trophies-locale-btn');
+      await toggleEnRu(page, '#trophies-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(50);
 
@@ -5528,7 +5533,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(enLostBtn && enLostBtn.mod.length > 3 && enLostBtn.status === 'Open', `EN open day: ${JSON.stringify(enLostBtn)}`);
 
       // Live toggle EN -> RU inside Modes modal and verify 7 chips in RU
-      await page.click('#modes-locale-btn');
+      await toggleEnRu(page, '#modes-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.waitForTimeout(50);
 
@@ -5623,7 +5628,7 @@ export async function run(options = parseE2eOptions()) {
       // 4. Live toggle RU -> EN -> verify EN Free Run route copy, Menu reset distinction, Act 2 "What's up, wizards?", and Modes Daily card
       await page.click('#pause');
       await page.waitForFunction(() => !document.getElementById('menu').hidden);
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(50);
 
@@ -5715,7 +5720,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForFunction(() => document.getElementById('codex-modal').hidden);
       await page.click('#pause');
       await page.waitForFunction(() => !document.getElementById('menu').hidden);
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.click('#resume');
       await page.waitForFunction(() => document.getElementById('menu').hidden);
@@ -5738,7 +5743,7 @@ export async function run(options = parseE2eOptions()) {
       // Switch back to EN for F7 & F8 checks
       await page.click('#pause');
       await page.waitForFunction(() => !document.getElementById('menu').hidden);
-      await page.click('#menu-locale-btn');
+      await toggleEnRu(page, '#menu-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.click('#resume');
       await page.waitForFunction(() => document.getElementById('menu').hidden);
@@ -5972,7 +5977,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(step3Ru.expanded, 'true', 'Mobile step 3 must expand #mobile-shelf-toggle');
 
         // Live RU -> EN switch on step 3 preserves step 3, updates copy to EN (0 Cyrillic), keeps card in viewport
-        await page.click('#tour-locale-btn');
+        await toggleEnRu(page, '#tour-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const step3En = await page.evaluate(() => {
           const card = document.getElementById('tour-card')?.getBoundingClientRect();
@@ -6063,7 +6068,7 @@ export async function run(options = parseE2eOptions()) {
         const s4FirstRu = await countBadgeMentions('ярлык');
         assert.equal(s4FirstRu.count, 1, `T31: Stage 4 first RU visit must show badges-off notice once, got ${JSON.stringify(s4FirstRu)}`);
 
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const s4FirstEn = await countBadgeMentions('badges');
         assert.equal(s4FirstEn.count, 1, `T31: Stage 4 first EN visit must show badges-off notice once, got ${JSON.stringify(s4FirstEn)}`);
@@ -6624,7 +6629,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(s4L2Ru.directHintsUsed, 1);
 
       // Live toggle RU -> EN while Level 2 is active must preserve Level 2 without double-counting
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(60);
       const s4L2En = await page.evaluate(() => ({
@@ -6675,7 +6680,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(s9BlockedRu.text.includes('Этапе 9'));
 
       // Live toggle Stage 9 RU -> EN while Check Shift block is shown
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.waitForTimeout(60);
       const s9BlockedEn = await page.evaluate(() => ({
@@ -6828,7 +6833,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(copiedWithTaskRu.split('\n').some((l) => l.trim().startsWith('/')), false, `T08 (${vp.name}): RU copied Tomorrow Plan prompt must be bare-agent ready (no leading /): ${copiedWithTaskRu}`);
         assert.ok(copiedWithTaskRu.length > 40, `T08 (${vp.name}): RU copied Tomorrow Plan prompt too short: ${copiedWithTaskRu}`);
 
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const defeatCheckEn = await page.evaluate(() => {
           const tp = document.getElementById('tomorrow-plan-box');
@@ -7020,10 +7025,10 @@ export async function run(options = parseE2eOptions()) {
         assert.match(await dialog.innerText(), /1000.*100.*200.*800.*\/clear.*1\s*час/s);
         assert.doesNotMatch(await dialog.innerText(), /\*\*|\+10/);
         const beforeChoice = await page.evaluate(() => window.__GA__.state().hoursLeft);
-        await page.click('#glossary-locale-btn');
+        await toggleEnRu(page, '#glossary-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         assert.match(await dialog.innerText(), /\$800.*\/clear.*1\s*hour/s);
-        await page.click('#glossary-locale-btn');
+        await toggleEnRu(page, '#glossary-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         await page.click(`#glossary-choice-actions [data-ga-action="glossary_${branch}"]`);
         await page.waitForFunction(() => document.getElementById('glossary-choice-modal').hidden);
@@ -7364,7 +7369,7 @@ export async function run(options = parseE2eOptions()) {
         const enHighlight = await page.evaluate(() => Boolean(document.querySelector('[data-ga-action="boss_guard"].is-hint')));
         assert.equal(enHighlight, true, 'EN Boss Phase 2 Feint hijack must highlight boss_guard with .is-hint');
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const ruHighlight = await page.evaluate(() => Boolean(document.querySelector('[data-ga-action="boss_guard"].is-hint')));
         assert.equal(ruHighlight, true, 'RU Boss Phase 2 Feint hijack must preserve boss_guard .is-hint after EN -> RU switch');
@@ -7413,7 +7418,7 @@ export async function run(options = parseE2eOptions()) {
         `RU Day 6 preview must list -1h budget + guaranteed Stage Incident: ${otDay6Ru.previewText}`);
 
       // Toggle to EN in #overtime-modal
-      await page.click('#overtime-locale-btn');
+      await toggleEnRu(page, '#overtime-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const otDay6En = await page.evaluate(() => ({
         lockedNote: document.getElementById('overtime-locked-note')?.textContent?.trim() || '',
@@ -7438,7 +7443,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(otDay7En.includes('80k'), `EN Day 7 preview must show 80k Smart Zone cap: ${otDay7En}`);
 
       // Switch back to RU and simulate Day 6 Overtime stop (hours=0, HP=90, 0 tornadoes -> S-rank + run_winner + Lena unlock)
-      await page.click('#overtime-locale-btn');
+      await toggleEnRu(page, '#overtime-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.evaluate(() => {
         const st = window.__GA__.state();
@@ -7479,7 +7484,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok((stopEndRu.runRecord.runsFinished || 0) >= 1, `Overtime stop must increment runsFinished: ${JSON.stringify(stopEndRu.runRecord)}`);
 
       // Live toggle RU -> EN on Overtime stop end screen
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const stopEndEn = await page.evaluate(() => ({
         title: document.getElementById('end-title')?.textContent?.trim() || '',
@@ -7601,7 +7606,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(ruBeat.text.includes(`${actualScore}\u00A0очков`) && ruBeat.text.includes('2500\u00A0очков'), `RU Free Run verdict must include both scores: ${ruBeat.text}`);
         beatBg = ruBeat.bg;
 
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enBeat = await page.evaluate(() => document.getElementById('end-duel-verdict')?.textContent?.trim() || '');
         assert.equal(cyrillicRe.test(enBeat), false, `EN Free Run duel verdict leaked Cyrillic: ${enBeat}`);
@@ -7657,7 +7662,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(ruDraw.text.includes('Ничья — счёт повторен!') && ruDraw.text.includes('5\u00A0дней'), `RU Free Run draw verdict: ${ruDraw.text}`);
         drawBg = ruDraw.bg;
 
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enDraw = await page.evaluate(() => document.getElementById('end-duel-verdict')?.textContent?.trim() || '');
         assert.equal(cyrillicRe.test(enDraw), false, `EN Free Run draw verdict leaked Cyrillic: ${enDraw}`);
@@ -7733,7 +7738,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(ruDailyDraw.className.includes('is-draw'), `Expected is-draw class on Daily Grill tie, got: ${ruDailyDraw.className}`);
         assert.ok(ruDailyDraw.text.includes('Ничья — счёт повторен!'), `RU Daily Grill draw verdict: ${ruDailyDraw.text}`);
 
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enDailyDraw = await page.evaluate(() => document.getElementById('end-duel-verdict')?.textContent?.trim() || '');
         assert.equal(cyrillicRe.test(enDailyDraw), false, `EN Daily Grill draw leaked Cyrillic: ${enDailyDraw}`);
@@ -7758,7 +7763,7 @@ export async function run(options = parseE2eOptions()) {
       const campTitleRu = await page.evaluate(() => document.getElementById('stage-badge')?.title || '');
       assert.equal(campTitleRu, 'Открыть кампанию «Неделя до прода»', `Campaign RU stage-badge title mismatch: ${campTitleRu}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const campTitleEn = await page.evaluate(() => document.getElementById('stage-badge')?.title || '');
       assert.equal(campTitleEn, 'Open Ship Week campaign', `Campaign EN stage-badge title mismatch: ${campTitleEn}`);
@@ -7770,7 +7775,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(dailyTitleRu.includes('режим'), `Daily RU stage-badge title should mention modes: ${dailyTitleRu}`);
       assert.equal(dailyTitleRu.includes('Открыть кампанию'), false, `Daily RU stage-badge title must not say Open campaign: ${dailyTitleRu}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const dailyTitleEn = await page.evaluate(() => document.getElementById('stage-badge')?.title || '');
       assert.ok(dailyTitleEn.toLowerCase().includes('mode'), `Daily EN stage-badge title should mention modes: ${dailyTitleEn}`);
@@ -7819,7 +7824,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(mapRu.notesText.includes('Ярлыки сняты'), false, `noBadgesHint must be hidden on run map phase: ${mapRu.notesText}`);
 
       // Switch to EN and verify map build bar, Overtime strip, and stage-badge title have 0 Cyrillic
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const mapEn = await page.evaluate(() => ({
         buildBar: document.getElementById('run-map-build-bar')?.innerText || '',
@@ -7985,7 +7990,7 @@ export async function run(options = parseE2eOptions()) {
         assert.ok(lockedRu.progress.includes('1/3') && lockedRu.progress.includes('2'), `Locked RU progress must show 1/3 and remaining 2: ${lockedRu.progress}`);
         assert.equal(/Серия:/i.test(lockedRu.meta), false, `Expired 5-day-old win must NOT show active streak in card meta: ${lockedRu.meta}`);
 
-        await page.click('#modes-locale-btn');
+        await toggleEnRu(page, '#modes-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const lockedEn = await page.evaluate(() => ({
           progress: document.querySelector('#modes-modal .mode-daily .daily-archive-progress')?.textContent?.trim() || '',
@@ -8025,7 +8030,7 @@ export async function run(options = parseE2eOptions()) {
 
         for (const lang of ['ru', 'en']) {
           if (lang === 'en') {
-            await page.click('#modes-locale-btn');
+            await toggleEnRu(page, '#modes-locale-btn');
             await page.waitForFunction(() => document.documentElement.lang === 'en');
             await page.waitForTimeout(40);
           }
@@ -9033,7 +9038,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(initClean.pillText.includes('Чистый прогон'), `RU #clean-run-pill mismatch: ${initClean.pillText}`);
 
       // Switch to EN and verify EN pill text (0 Cyrillic)
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const enPill = await page.textContent('#clean-run-pill');
       assert.ok(enPill.includes('Clean Run'), `EN #clean-run-pill mismatch: ${enPill}`);
@@ -9127,7 +9132,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(hackPrev.zone, 'dumb', `Hovering .denis-hack-btn at 140k (+8k) must paint dumb zone, got: ${hackPrev.zone}`);
 
       // Switch to EN and verify EN Tornado warning on .denis-hack-btn
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const hackEnText = await page.textContent('.denis-hack-btn');
       assert.ok(hackEnText.includes('Tornado >145k!'), `EN .denis-hack-btn at 140k (+8k) must warn Tornado >145k!, got: ${hackEnText}`);
@@ -9289,7 +9294,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(lenaPreviewRu.selectedPersona, 'default', 'Clicking locked persona must NOT mutate selectedPersona');
 
       // Switch to EN inside #modes-modal -> verify 0 Cyrillic in locked preview
-      await page.click('#modes-locale-btn');
+      await toggleEnRu(page, '#modes-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.click('#modes-grid .persona-btn[data-persona-id="lena"]');
       const lenaPreviewEn = await page.locator('#persona-details').innerText();
@@ -9320,7 +9325,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(cyrillicRe.test(missionPillEn.text), false, `EN #mission-persona-pill leaked Cyrillic: ${missionPillEn.text}`);
 
       // Switch to RU -> verify localized Denis persona pill
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const missionPillRu = await page.locator('#mission-persona-pill').innerText();
       assert.ok(missionPillRu.includes('Денис'), `RU #mission-persona-pill expected Денис, got: ${missionPillRu}`);
@@ -9376,7 +9381,7 @@ export async function run(options = parseE2eOptions()) {
       assert.match(fatalRu.fixText, /дедлайн/i, `RU fatal review_fix must warn about deadline: ${fatalRu.fixText}`);
       assert.equal(fatalRu.pushPrimary, true, 'Survivable review_push should become primary when review_fix is fatal');
 
-      await page.click('#review-locale-btn');
+      await toggleEnRu(page, '#review-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const fatalEn = await page.evaluate(() => {
         const fix = document.querySelector('#review-choice-actions [data-ga-action="review_fix"]');
@@ -9543,7 +9548,7 @@ export async function run(options = parseE2eOptions()) {
       // 1. #guide header RU/EN & Close + #guide-scroll-hint recalculates on resize
       await page.click('#guide-btn');
       await page.waitForFunction(() => !document.getElementById('guide').hidden);
-      await page.click('#guide-locale-btn');
+      await toggleEnRu(page, '#guide-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const guideEnText = await page.evaluate(() => document.getElementById('guide')?.innerText || '');
       assert.equal(cyrillicRe.test(guideEnText), false, `EN #guide leaked Cyrillic after #guide-locale-btn: ${guideEnText.slice(0, 120)}`);
@@ -9559,7 +9564,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(hintSmall.hintHidden, false, '#guide-scroll-hint must become visible after resize makes #panel-rules scrollable');
 
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.click('#guide-locale-btn');
+      await toggleEnRu(page, '#guide-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       await page.click('#guide-header-close');
       await page.waitForFunction(() => document.getElementById('guide').hidden);
@@ -10413,7 +10418,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(subHotPrev.hidden, false, 'Hovering Subagent at 143k must show #stack-zone-preview');
       assert.equal(subHotPrev.zone, 'dumb', `Hovering Subagent at 143k without >=18k noise must paint dumb zone, got: ${subHotPrev.zone}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const subBtnEn = await page.textContent('#boundary-controls [data-ga-action="subagent"]');
       assert.ok(subBtnEn.includes('Tornado >145k!'), `EN Subagent at 143k without >=18k noise must warn Tornado >145k!, got: ${subBtnEn}`);
@@ -10461,7 +10466,7 @@ export async function run(options = parseE2eOptions()) {
       const hackInfoRu = await page.textContent('#card-info');
       assert.ok(hackInfoRu.includes('+25%') && hackInfoRu.includes('/code-review'), `RU Denis Hack #card-info must explain +25% /code-review risk, got: ${hackInfoRu}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const finalHackEn = await page.textContent('#denis-hack-pocket .denis-hack-btn');
       assert.ok(finalHackEn.includes('+25%') && finalHackEn.includes('/code-review'), `EN final-stage Denis Hack must warn +25% /code-review before click, got: ${finalHackEn}`);
@@ -10534,7 +10539,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(clearStateRu.text.includes('Не хватает часов'), `RU unaffordable /clear must show badge, got: ${clearStateRu.text}`);
       assert.equal(clearStateRu.legalHasClear, false, 'F3G contract: legalActions() must exclude unaffordable 2h /clear');
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const clearTextEn = await page.textContent('#boundary-controls [data-ga-action="clear"]');
       assert.ok(clearTextEn.includes('Not enough hours'), `EN unaffordable /clear must show badge, got: ${clearTextEn}`);
@@ -10570,7 +10575,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(debRu.badItems, 4, 'Roguelite debrief list must render last 4 mistakes');
       assert.ok(debRu.truncated.includes('4') && debRu.truncated.includes('6'), `RU debrief truncation note must show 4 of 6, got: ${debRu.truncated}`);
 
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const debEn = await page.evaluate(() => ({
         summary: document.querySelector('#end-debrief .debrief-summary')?.textContent || '',
@@ -10609,7 +10614,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(debV2Ru.badItems, 3, 'Ship Week v2 campaign end debrief preview must render up to 3 key mistakes');
       assert.equal(debV2Ru.hasFullBtn, true, 'Ship Week v2 campaign end debrief must render #end-full-debrief-btn');
 
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const debV2En = await page.evaluate(() => ({
         summary: document.querySelector('#end-debrief .debrief-summary')?.textContent || '',
@@ -10669,7 +10674,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(rankRu.inViewport, true, 'Desktop rank #card-info must stay in viewport');
       assert.ok(rankRu.text.includes('Эталонный релиз') && rankRu.text.includes('Очки забега') && /340|520/.test(rankRu.text) && rankRu.text.includes('85%'), `RU rank popover missing breakdown/checklist: ${rankRu.text}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const rankEn = await readPopover(page);
       assert.equal(rankEn.hidden, false, 'Pinned rank popover must stay open across RU->EN switch');
@@ -10684,7 +10689,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForFunction(() => !document.getElementById('card-info').hidden);
       const rankCapEn = await readPopover(page);
       assert.ok(/capped at A/i.test(rankCapEn.text), `EN rank popover must explain L2 stage cap at A: ${rankCapEn.text}`);
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const rankCapRu = await readPopover(page);
       assert.ok(/ограничен до A/i.test(rankCapRu.text), `RU rank popover must explain L2 stage cap at A: ${rankCapRu.text}`);
@@ -10694,7 +10699,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForFunction(() => !document.getElementById('card-info').hidden);
       const prepRu = await readPopover(page);
       assert.ok(prepRu.text.includes('SPEC.md') && prepRu.text.includes('TICKETS'), `RU prep popover must note separate SPEC/TICKETS: ${prepRu.text}`);
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const prepEn = await readPopover(page);
       assert.equal(prepEn.hidden, false);
@@ -10812,7 +10817,7 @@ export async function run(options = parseE2eOptions()) {
       const personaGuestRu = await readPopover(page);
       assert.equal(personaGuestRu.hidden, false, '#mission-persona-pill must open #card-info');
       assert.ok(/Гостевая персона/i.test(personaGuestRu.text), `RU guest duel persona popover must mention guest persona: ${personaGuestRu.text}`);
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const personaGuestEn = await readPopover(page);
       assert.ok(/Guest Persona/i.test(personaGuestEn.text), `EN guest duel persona popover must mention Guest Persona: ${personaGuestEn.text}`);
@@ -11031,7 +11036,7 @@ export async function run(options = parseE2eOptions()) {
       assert.deepEqual(glossHotkeys, ['1', '2'], 'Glossary choice modal must show 1/2 hotkey badges');
       const glossTitleRu = await page.textContent('#glossary-choice-title');
       assert.ok(cyrillicRe.test(glossTitleRu), `RU glossary modal title should be RU: ${glossTitleRu}`);
-      await page.click('#glossary-locale-btn');
+      await toggleEnRu(page, '#glossary-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const glossTitleEn = await page.textContent('#glossary-choice-title');
       assert.equal(cyrillicRe.test(glossTitleEn), false, `EN glossary modal title leaked Cyrillic: ${glossTitleEn}`);
@@ -11071,7 +11076,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(wfModalRu.text.includes('Рассеивает Туман войны'), `RU Fog hint must be deterministic: ${wfModalRu.text}`);
       assert.equal(/Может рассеять/i.test(wfModalRu.text), false);
 
-      await page.click('#wayfinder-locale-btn');
+      await toggleEnRu(page, '#wayfinder-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const wfModalEn = await page.evaluate(() => ({
         types: Array.from(document.querySelectorAll('#wayfinder-choice-actions .wf-opt-type')).map((el) => el.textContent.trim()),
@@ -11105,7 +11110,7 @@ export async function run(options = parseE2eOptions()) {
           await page.waitForFunction(() => document.getElementById('card-info').hidden);
         }
       }
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const popGuardEn = await page.textContent('#card-info');
       assert.ok(/Run Env Guardrails/i.test(popGuardEn), `Pinned #run-map-build-bar popover must refresh live to EN: ${popGuardEn}`);
@@ -11125,7 +11130,7 @@ export async function run(options = parseE2eOptions()) {
       await page.waitForFunction(() => !document.getElementById('overtime-modal').hidden);
       const otPreviewEn = await page.textContent('#overtime-preview');
       assert.ok(otPreviewEn.includes('min 5h') && otPreviewEn.includes('+8k'), `EN Matt Overtime preview must show min 5h & +8k: ${otPreviewEn}`);
-      await page.click('#overtime-locale-btn');
+      await toggleEnRu(page, '#overtime-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const otPreviewRu = await page.textContent('#overtime-preview');
       assert.ok(otPreviewRu.includes('минимум\u00A05\u00A0ч') && otPreviewRu.includes('+8k'), `RU Matt Overtime preview must show минимум 5 ч & +8k: ${otPreviewRu}`);
@@ -11176,7 +11181,7 @@ export async function run(options = parseE2eOptions()) {
       const lostVerdictRu = await page.textContent('#end-duel-verdict');
       assert.ok(lostVerdictRu.includes('Гриль дня не пройден') && !lostVerdictRu.includes('Коллега пока впереди'),
         `RU lost Daily duel verdict must be honest: ${lostVerdictRu}`);
-      await page.click('#end-locale-btn');
+      await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const lostVerdictEn = await page.textContent('#end-duel-verdict');
       assert.ok(lostVerdictEn.includes('Daily Grill failed') && !lostVerdictEn.includes('Teammate still leads'),
@@ -11239,7 +11244,7 @@ export async function run(options = parseE2eOptions()) {
       assert.match(bossAfter2Ru.superPct, /^[1-9]\d*%$/, `Super % must rise numerically: ${bossAfter2Ru.superPct}`);
       assert.match(bossAfter2Ru.streak, /СЕРИЯ 2 \(\+2\u00A0урона\)/, `RU streak pill mismatch: ${bossAfter2Ru.streak}`);
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const bossAfter2En = await page.evaluate(() => ({
         streak: document.getElementById('boss-combo-pill').textContent.trim(),
@@ -11268,7 +11273,7 @@ export async function run(options = parseE2eOptions()) {
       const trophyTextEn = await page.textContent('#trophies-modal');
       assert.ok(trophyTextEn.includes('Persona Lena'), 'Trophies sub must name Persona Lena');
       assert.ok(trophyTextEn.includes('(unlocks after Ship Week)'), 'boss_ko trophy must hint unlocks after Ship Week');
-      await page.click('#trophies-locale-btn');
+      await toggleEnRu(page, '#trophies-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const trophyTextRu = await page.textContent('#trophies-modal');
       assert.ok(trophyTextRu.includes('(откроется после «Недели до прода»)'), `RU boss_ko trophy must use GLOSSARY Ship Week term: ${trophyTextRu}`);
@@ -12039,7 +12044,7 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(otCheckRu.otSteps >= 1, 'Overtime must render fiery Overtime day node(s)');
       assert.equal(otCheckRu.otAboveFork, true, '#run-map-overtime-strip must stay strictly above #run-fork-grid');
 
-      await page.click('#locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const otStampEn = await page.textContent('#run-days-track .run-day-step.is-week-done');
       assert.match(otStampEn.trim(), /✓\s*Mon–Fri\s*\(Boss\)/, `EN Overtime stamp mismatch: ${otStampEn}`);
@@ -13335,7 +13340,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(ruNews.portraitSpeaker, 'matt', 'F8: #news portrait must stay Mentor Matt');
         assert.ok(ruNews.bark.startsWith('Бот: «') && ruNews.bark.endsWith('»'), `F8: RU Bot bark beside Matt must be attributed ("Бот: «...»"), got "${ruNews.bark}"`);
 
-        await page.click('[data-ga-locale-switch]');
+        await toggleEnRu(page, '[data-ga-locale-switch]');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const enNews = await page.evaluate(() => ({
           portraitSpeaker: document.getElementById('news-portrait')?.dataset?.speaker || '',
@@ -14689,7 +14694,7 @@ export async function run(options = parseE2eOptions()) {
         await page.click('#hand-cards .playing-card[data-ga-action="setup"]');
         await page.waitForFunction(() => window.__GA__.state().turn === 1);
 
-        await page.click('#locale-btn');
+        await toggleEnRu(page, '#locale-btn');
         await page.waitForFunction(() => document.getElementById('mobile-toast')?.hidden === false);
         const afterFail = await page.evaluate(() => ({
           lang: document.documentElement.lang,
@@ -15517,7 +15522,7 @@ export async function run(options = parseE2eOptions()) {
 
         for (const lang of ['ru', 'en']) {
           if (lang === 'en') {
-            await page.click('#locale-btn');
+            await toggleEnRu(page, '#locale-btn');
             await page.waitForFunction(() => document.documentElement.lang === 'en');
           }
           const check = await page.evaluate(() => {
@@ -18949,7 +18954,7 @@ export async function run(options = parseE2eOptions()) {
       assert.equal(afterPokes.bossUnlocked, false, 'Poking Matt must never persist bossUnlocked');
 
       // Live RU -> EN switch preserves active poke joke in English
-      await page.click('[data-ga-locale-switch]');
+      await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       const enPoke = await page.evaluate(() => ({
         stamp: document.getElementById('news-stamp').textContent.trim(),
@@ -19817,7 +19822,7 @@ export async function run(options = parseE2eOptions()) {
 
         // Switch locale to EN on #end and verify 0 Cyrillic
         if (!vp.isMobile) {
-          await page.click('#end-locale-btn');
+          await toggleEnRu(page, '#end-locale-btn');
           await page.waitForTimeout(80);
           const endEn = await page.evaluate(() => ({
             stampSub: document.querySelector('#end-rank-stamp .end-stamp-sub')?.textContent?.trim(),
@@ -20101,7 +20106,7 @@ export async function run(options = parseE2eOptions()) {
         await page.waitForTimeout(120);
 
         // Switch #end to EN -> 0 Cyrillic leaks
-        await page.click('#end-locale-btn');
+        await toggleEnRu(page, '#end-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const endEnText = await page.evaluate(() => document.getElementById('end')?.innerText || '');
         assert.equal(cyrillicRe.test(endEnText), false, `EN #end after 1->10 playthrough leaked Cyrillic: ${endEnText.slice(0, 300)}`);
@@ -20489,7 +20494,7 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(/Repo Health/i.test(modalEn.fixBtnText), false, `R2-F2: Campaign Fix button must not show Repo Health: ${modalEn.fixBtnText}`);
         assert.equal(/Repo Health|Push/i.test(modalEn.helpText), false, `R2-F2 EN: Campaign review help must not mention Repo Health or Push: ${modalEn.helpText}`);
 
-        await page.click('#review-locale-btn');
+        await toggleEnRu(page, '#review-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         const modalRu = await page.evaluate(() => ({
           fixBtnText: document.querySelector('#review-choice-actions [data-ga-action="review_fix"]')?.innerText || '',
@@ -20507,7 +20512,7 @@ export async function run(options = parseE2eOptions()) {
         await page.waitForFunction(() => !document.querySelector('#review-choice-actions [data-ga-action="review_fix"]')?.classList.contains('is-fatal-fix'));
         const affordableRu = await page.evaluate(() => document.querySelector('#review-choice-actions [data-ga-action="review_fix"]')?.innerText || '');
         assert.equal(/Здоровь\S* репо/i.test(affordableRu), false, `R3-F2 RU: affordable Campaign Fix button must not mention Repo Health: ${affordableRu}`);
-        await page.click('#review-locale-btn');
+        await toggleEnRu(page, '#review-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const affordableEn = await page.evaluate(() => document.querySelector('#review-choice-actions [data-ga-action="review_fix"]')?.innerText || '');
         assert.equal(/Repo Health/i.test(affordableEn), false, `R3-F2 EN: affordable Campaign Fix button must not mention Repo Health: ${affordableEn}`);
@@ -20549,7 +20554,7 @@ export async function run(options = parseE2eOptions()) {
         await modal.locator('summary').click();
         assert.match(await modal.innerText(), /114k.*100k.*Subagent/s);
         assert.doesNotMatch(await modal.innerText(), /GLOSSARY|implement-spec|Спека/);
-        await page.click('#review-locale-btn');
+        await toggleEnRu(page, '#review-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         assert.match(await modal.innerText(), /webhook.*Risk Zone.*Approve rework.*2\s*hours left.*\/retro/s);
         assert.doesNotMatch(await modal.innerText(), /[а-яё]/i);
@@ -20716,7 +20721,7 @@ export async function run(options = parseE2eOptions()) {
           await page.waitForFunction(() => window.__GA_READY__ === true);
           await page.locator('#stack-blocks .stack-block').first().click();
           await page.waitForSelector('#card-info.is-floating .ci-story');
-          await page.click('#locale-btn');
+          await toggleEnRu(page, '#locale-btn');
           await page.waitForFunction(() => document.documentElement.lang === 'en');
           const switched = await page.evaluate(() => ({
             hidden: document.getElementById('card-info').hidden,
@@ -20960,7 +20965,7 @@ export async function run(options = parseE2eOptions()) {
           await page.waitForSelector('#project-journal[open][data-mode="dossier"]');
           await page.click('#project-tab-week');
           await page.waitForSelector('#project-journal .week-grid .week-node');
-          await page.click('#project-locale-btn');
+          await toggleEnRu(page, '#project-locale-btn');
           await page.waitForFunction(() => document.documentElement.lang === 'en');
           const afterLangEn = await page.evaluate(() => ({
             open: document.getElementById('project-journal').open,
@@ -21079,7 +21084,7 @@ export async function run(options = parseE2eOptions()) {
           if (c.num === 8) {
             assert.equal(info.hasInitialsAvatar, true, 'Stage 8 churn-intro must render CSS initials avatar for Irina');
             // Test live RU -> EN -> RU toggle directly inside open #scene-modal
-            await page.click('#scene-locale-btn');
+            await toggleEnRu(page, '#scene-locale-btn');
             await page.waitForFunction(() => document.documentElement.lang === 'en');
             const enInfo = await page.evaluate(() => ({
               open: !document.getElementById('scene-modal')?.hidden,
@@ -21088,7 +21093,7 @@ export async function run(options = parseE2eOptions()) {
             assert.equal(enInfo.open, true, 'Live RU->EN toggle must keep #scene-modal open');
             assert.equal(cyrillicRe.test(enInfo.text), false, `Live RU->EN on #scene-modal leaked Cyrillic: ${enInfo.text}`);
             assert.match(enInfo.text, /password.*Bot|demo password/i);
-            await page.click('#scene-locale-btn');
+            await toggleEnRu(page, '#scene-locale-btn');
             await page.waitForFunction(() => document.documentElement.lang === 'ru');
           }
           assert.deepEqual(await page.evaluate(() => window.__GA__.snapshot()), snapOpen, `Stage ${c.num}: inspecting/toggling #scene-modal must not mutate S`);
@@ -21428,12 +21433,12 @@ export async function run(options = parseE2eOptions()) {
         assert.match(bbRuText, /Пароль я ввожу сам.*Ты отвернись.*затылок.*Прогресс/is);
         // Live RU -> EN -> RU toggle inside open bot-back modal
         const snapAtBotBack = await page.evaluate(() => window.__GA__.snapshot());
-        await page.click('#scene-locale-btn');
+        await toggleEnRu(page, '#scene-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'en');
         const bbEnText = await page.innerText('#scene-modal');
         assert.equal(cyrillicRe.test(bbEnText), false, `EN bot-back leaked Cyrillic: ${bbEnText}`);
         assert.match(bbEnText, /handle passwords.*back of my head.*Progress/is);
-        await page.click('#scene-locale-btn');
+        await toggleEnRu(page, '#scene-locale-btn');
         await page.waitForFunction(() => document.documentElement.lang === 'ru');
         assert.deepEqual(await page.evaluate(() => window.__GA__.snapshot()), snapAtBotBack, 'Live locale switch on bot-back must not mutate S');
         await page.keyboard.press('Escape');

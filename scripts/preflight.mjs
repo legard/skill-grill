@@ -20,6 +20,8 @@ const ROOT = path.resolve(__dirname, '..');
 const REQUIRED_LANDING_FILES = [
   'index.html',
   'landing.js',
+  'favicon.svg',
+  'social-preview.png',
 ];
 
 const REQUIRED_RUNTIME_FILES = [

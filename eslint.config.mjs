@@ -43,6 +43,7 @@ export default [
     },
     rules: {
       ...js.configs.recommended.rules,
+      'no-useless-assignment': 'warn',
       'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
       'no-control-regex': 'off',

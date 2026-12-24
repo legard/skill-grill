@@ -4,16 +4,18 @@
 
 # Skill Grill
 
-**Build with AI. Five days to ship.**
+**Practice [`mattpocock/skills`](https://github.com/mattpocock/skills). Five days to ship.**
 
-A browser card strategy game about AI-assisted software engineering. Ship two-click checkout by Friday while keeping your AI agent's Context Stack out of the Dumb Zone.
+An independent, unofficial browser card strategy game for practicing Matt Pocock's AI engineering workflow. Ship two-click checkout by Friday while keeping your AI agent's **Context Stack** out of the **Dumb Zone**.
 
 [![Play Now](https://img.shields.io/badge/Play_Now-GitHub_Pages-842950?style=for-the-badge)](https://legard.github.io/skill-grill/)
+[![Skills](https://img.shields.io/badge/Practice-mattpocock%2Fskills-2b1c3d?style=for-the-badge)](https://github.com/mattpocock/skills)
+
 [![CI](https://github.com/legard/skill-grill/actions/workflows/ci.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/ci.yml)
 [![Deploy Pages](https://github.com/legard/skill-grill/actions/workflows/deploy.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ffe174.svg)](LICENSE)
 
-<img src="docs/media/cover.png" alt="Skill Grill cover art" width="820">
+<img src="docs/media/cover.png" alt="Skill Grill — Practice mattpocock/skills" width="820">
 
 </div>
 
@@ -31,11 +33,29 @@ No install, no account, no backend — runs 100% locally in your browser with au
 
 Append `?lang=en`, `?lang=zh`, or `?lang=ru` to any URL to launch directly in that language.
 
+<p align="center">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill gameplay preview: landing page, playing /setup-matt-pocock-skills and /grill-with-docs, Skill Codex, and live EN/ZH language switching" width="820">
+</p>
+
 ## What Makes It Tick
 
 A shopper enters a second coupon. Does it replace the first one or stack with it? If Bot forgets your decision because the **Context Stack** overflowed past **145k tokens** into the **Dumb Zone**, a **Tactical Tornado** tears through the build right before Friday release.
 
 Every move spends **Hours to Ship** and adds tokens to Bot's session. Write decisions to **Repo Files**, split work into **vertical slices**, clear or compact context between **Day Shift** (planning) and **Night Shift** (building), and decide when a quick prototype saves two hours of rework.
+
+## Skills You Practice (`mattpocock/skills`)
+
+Every card in the **25-card Skill Codex** maps directly to an agent skill or context-boundary habit from [`mattpocock/skills`](https://github.com/mattpocock/skills):
+
+| Category | Cards in Skill Grill |
+|---|---|
+| **Planning & Shaping (8)** | `/setup-matt-pocock-skills`, `/grill-with-docs`, `/grill-me`, `/prototype`, `/to-spec`, `/to-tickets`, `/wayfinder`, `/to-questionnaire` |
+| **Building & Shipping (6)** | `/implement`, `/implement-spec`, `/tdd`, `/code-review`, `/pr`, `/retro` |
+| **Diagnosis & Deep Work (6)** | `/triage`, `/diagnosing-bugs`, `/improve-codebase-architecture`, `/research`, `/wizard`, `/wait-what` |
+| **Context Boundaries (5)** | `Continue`, `/clear`, `/handoff`, `Subagent`, `/compact` |
+
+> Ready to use the real skills in your own codebase? Install them directly from [`mattpocock/skills`](https://github.com/mattpocock/skills):
+> `npx skills@latest add mattpocock/skills`
 
 ### Game Modes
 
