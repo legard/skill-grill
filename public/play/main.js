@@ -6,7 +6,6 @@ import GAME_RULES, {
   INTRODUCES,
   PERSONAS,
   TROPHIES,
-  CAMPAIGN_RETRO_FILE_BY_ID,
   DIAGNOSE_FIX_HOURS,
   getViewModel,
   getModePolicy,
@@ -18,11 +17,9 @@ import GAME_RULES, {
   buildDeadline,
   preserveMonotonicRunFlags,
   setSettings,
-  buildDailyShareText,
   buildDuelBannerData,
   buildDuelShareText,
   buildDuelUrl as buildDuelChallengeUrl,
-  buildDuelVerdictData,
   buildReleasePassData,
   buildAgentsMdSnippet,
   DUEL_RULESET_VERSION,
@@ -30,7 +27,7 @@ import GAME_RULES, {
   migrateTrophyIds,
   parseDuelFromSearch,
 } from './rules.js';
-import { ACTS, COMIC_STRIPS, SCENARIO_POOL, STAGE_SLOTS, applyDailyOutcome, buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate, parseStrictDailyDate, recomputeDailyStats } from './scenarios.js';
+import { ACTS, COMIC_STRIPS, SCENARIO_POOL, STAGE_SLOTS, applyDailyOutcome, getDailyInfo, normalizeDailyDate, parseStrictDailyDate, recomputeDailyStats } from './scenarios.js';
 import {
   CASCADE_ONLY_SKILL_IDS,
   DEFAULT_CODEX_SEEN,
@@ -44,10 +41,26 @@ import {
   codexEntryForAction,
   getPhaseBoundaryTree,
   getSkillFlavor,
-  buildTomorrowPlan,
   formatPromptWithTask,
   predictActionContextPreview as predictActionContextPreviewWithRules,
+  canShowCodexForecast,
+  buildUnifiedActionForecast,
+  getHandForecastMap,
 } from './codex.js';
+import {
+  renderRunMap as renderRunMapUi,
+  renderOvertimeModal as renderOvertimeModalUi,
+} from './run-map-ui.js';
+import {
+  openDailyArchiveInModes as openDailyArchiveInModesUi,
+  openFreeRunEntry as openFreeRunEntryUi,
+  renderModesModal as renderModesModalUi,
+} from './modes-modal-ui.js';
+import {
+  generateAndShareResultPng as generateAndShareResultPngUi,
+  updateEndScrollHint as updateEndScrollHintUi,
+  renderEndModal as renderEndModalUi,
+} from './end-modal-ui.js';
 import {
   groups, currentRoute, confirmations, mergeMastery, createGuideCopy,
   lessons, lessonForCard, lessonReview, couponAvailable,
@@ -57,7 +70,6 @@ import {
   formatUnit,
 } from './i18n/plural.js';
 import {
-  DEFAULT_LOCALE,
   LANG_STORAGE_KEY,
   SUPPORTED_LOCALES,
   nextLocaleInCycle,
@@ -1335,10 +1347,6 @@ function commitMobileFocusedAction() {
   mobileCommitInFlight = false;
 }
 
-function pickLocaleCopy(table) {
-  return table[currentLocale] || table[DEFAULT_LOCALE] || table.en;
-}
-
 function hasTrophy(id) {
   return Array.isArray(meta.trophies) && meta.trophies.includes(id);
 }
@@ -1364,257 +1372,8 @@ function buildDuelUrl(view) {
   return buildDuelChallengeUrl(view, base, { moves: (kernel.S && kernel.S.turn) || 0 });
 }
 
-function fitCanvasText(ctx, text, maxWidth, { weight = 700, maxSize = 24, minSize = 12, family = 'system-ui, sans-serif' } = {}) {
-  const str = String(text || '');
-  let size = maxSize;
-  while (size > minSize) {
-    ctx.font = `${weight} ${size}px ${family}`;
-    if (ctx.measureText(str).width <= maxWidth) break;
-    size -= 1;
-  }
-  ctx.font = `${weight} ${size}px ${family}`;
-  if (ctx.measureText(str).width <= maxWidth) return str;
-  const ellipsis = '…';
-  let trimmed = str;
-  while (trimmed.length > 1 && ctx.measureText(trimmed + ellipsis).width > maxWidth) {
-    trimmed = trimmed.slice(0, -1);
-  }
-  return `${trimmed.trimEnd()}${ellipsis}`;
-}
-
-function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
-  const str = String(text || '').trim();
-  if (!str) return [''];
-  if (ctx.measureText(str).width <= maxWidth) return [str];
-
-  const words = str.split(/\s+/);
-  const lines = [];
-  let current = '';
-
-  const pushTruncated = (line) => {
-    let out = line;
-    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
-      out = out.slice(0, -1);
-    }
-    lines.push(`${out.trimEnd()}…`);
-  };
-
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-      continue;
-    }
-    if (current) {
-      if (lines.length === maxLines - 1) {
-        pushTruncated(candidate);
-        return lines;
-      }
-      lines.push(current);
-      current = word;
-    } else {
-      // Single long unbroken token (e.g. emoji move strip)
-      if (lines.length === maxLines - 1) {
-        pushTruncated(word);
-        return lines;
-      }
-      let chunk = '';
-      let rest = word;
-      for (const ch of Array.from(word)) {
-        if (ctx.measureText(chunk + ch).width <= maxWidth) {
-          chunk += ch;
-        } else {
-          break;
-        }
-      }
-      if (!chunk) chunk = Array.from(word)[0] || '';
-      lines.push(chunk);
-      rest = word.slice(chunk.length);
-      current = rest;
-    }
-  }
-  if (current) {
-    if (lines.length >= maxLines) {
-      lines[maxLines - 1] = fitCanvasText(ctx, `${lines[maxLines - 1]} ${current}`, maxWidth);
-    } else if (ctx.measureText(current).width > maxWidth) {
-      pushTruncated(current);
-    } else {
-      lines.push(current);
-    }
-  }
-  return lines.slice(0, maxLines);
-}
-
-async function generateAndShareResultPng(view) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 760;
-  canvas.height = 440;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return 'failed';
-
-  const pass = buildReleasePassData(view, currentLocale);
-  const displayFont = '"Oswald", system-ui, sans-serif';
-  const uiFont = '"Onest", system-ui, -apple-system, sans-serif';
-  const monoFont = '"IBM Plex Mono", ui-monospace, monospace';
-
-  // Hybrid F flat Bold Comic Release Pass card (strict 760x440)
-  ctx.fillStyle = '#fffdf4';
-  ctx.fillRect(0, 0, 760, 440);
-
-  // Subtle flat comic halftone dot pattern
-  ctx.fillStyle = 'rgba(36, 31, 58, 0.055)';
-  for (let y = 104; y < 422; y += 16) {
-    for (let x = 24; x < 738; x += 16) {
-      ctx.fillRect(x, y, 2, 2);
-    }
-  }
-
-  // Crisp outer ink frame
-  ctx.strokeStyle = '#241f3a';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(11, 11, 738, 418);
-
-  // Flat header banner
-  ctx.fillStyle = pass.headerColor || '#241f3a';
-  ctx.fillRect(14, 14, 732, 70);
-  ctx.fillStyle = '#241f3a';
-  ctx.fillRect(14, 84, 732, 4);
-
-  ctx.fillStyle = '#ffe174';
-  ctx.textAlign = 'left';
-  const headerText = fitCanvasText(ctx, pass.header, 688, {
-    weight: 700,
-    maxSize: 30,
-    minSize: 18,
-    family: displayFont,
-  });
-  ctx.fillText(headerText, 36, 61);
-
-  // Rank / KO flat stamp (right side, rank-aware Hybrid F palette)
-  const rankKey = String(pass.stampValue || '').toUpperCase();
-  const stampBg = pass.stampHighlight || rankKey === 'S' || rankKey === 'KO' || rankKey === 'K.O.'
-    ? '#ffe174'
-    : (rankKey === 'A' ? '#dff4ec' : (rankKey === 'B' ? '#fff5cc' : '#ffe5e7'));
-  const stampAccent = (rankKey === 'C') ? '#a7353a' : (rankKey === 'A' ? '#20584d' : '#842950');
-
-  ctx.save();
-  ctx.translate(646, 178);
-  ctx.rotate(-0.1);
-  // Flat hard ink shadow
-  ctx.fillStyle = '#241f3a';
-  ctx.fillRect(-58, -48, 124, 106);
-  // Stamp body
-  ctx.fillStyle = stampBg;
-  ctx.strokeStyle = '#241f3a';
-  ctx.lineWidth = 4;
-  ctx.fillRect(-64, -54, 124, 106);
-  ctx.strokeRect(-64, -54, 124, 106);
-  ctx.strokeStyle = stampAccent;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(-58, -48, 112, 94);
-  ctx.fillStyle = stampAccent;
-  ctx.textAlign = 'center';
-  const stampMainText = fitCanvasText(ctx, pass.stampValue, 106, {
-    weight: 700,
-    maxSize: 48,
-    minSize: 26,
-    family: displayFont,
-  });
-  ctx.fillText(stampMainText, -2, 12);
-  ctx.fillStyle = '#241f3a';
-  const stampSub = fitCanvasText(ctx, pass.stampLabel, 106, {
-    weight: 700,
-    maxSize: 12,
-    minSize: 9,
-    family: uiFont,
-  });
-  ctx.fillText(stampSub, -2, 36);
-  ctx.restore();
-
-  // Headline & subtitle (clear of tilted stamp at x≈576)
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#241f3a';
-  const titleText = fitCanvasText(ctx, pass.title, 520, {
-    weight: 700,
-    maxSize: 28,
-    minSize: 18,
-    family: displayFont,
-  });
-  ctx.fillText(titleText, 36, 136);
-
-  ctx.fillStyle = '#4b3d63';
-  const subText = fitCanvasText(ctx, pass.subtitle, 520, {
-    weight: 600,
-    maxSize: 16,
-    minSize: 12,
-    family: uiFont,
-  });
-  ctx.fillText(subText, 36, 172);
-
-  // Framed flat details card with hard comic shadow
-  ctx.fillStyle = '#241f3a';
-  ctx.fillRect(41, 207, 516, 142);
-  ctx.fillStyle = '#fff5cc';
-  ctx.strokeStyle = '#241f3a';
-  ctx.lineWidth = 3;
-  ctx.fillRect(36, 202, 516, 142);
-  ctx.strokeRect(36, 202, 516, 142);
-
-  ctx.font = `600 14.5px ${uiFont}`;
-  const lines1 = wrapCanvasText(ctx, pass.detailsLine1, 484, 2);
-  const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2);
-  const lineH = 22;
-  let cursorY = lines1.length + lines2.length <= 2 ? 250 : 234;
-
-  ctx.fillStyle = '#241f3a';
-  for (const ln of lines1) {
-    ctx.fillText(ln, 52, cursorY);
-    cursorY += lineH;
-  }
-  cursorY += lines1.length + lines2.length <= 2 ? 16 : 12;
-  ctx.fillStyle = '#20584d';
-  ctx.font = `700 14px ${monoFont}`;
-  for (const ln of lines2) {
-    ctx.fillText(ln, 52, cursorY);
-    cursorY += lineH;
-  }
-
-  // Clean bottom footer strip
-  ctx.fillStyle = '#fff5cc';
-  ctx.fillRect(14, 372, 732, 54);
-  ctx.fillStyle = '#241f3a';
-  ctx.fillRect(14, 372, 732, 3);
-  ctx.fillStyle = '#4b3d63';
-  const footerText = fitCanvasText(ctx, pass.footer, 688, {
-    weight: 600,
-    maxSize: 13.5,
-    minSize: 11,
-    family: uiFont,
-  });
-  ctx.fillText(footerText, 36, 405);
-
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) return 'failed';
-  const file = new File([blob], pass.filename, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-    try {
-      await navigator.share({ title: pass.shareTitle, text: pass.shareText, files: [file] });
-      return 'shared';
-    } catch (err) {
-      if (err && err.name === 'AbortError') return 'cancelled';
-      // Technical share error -> fall back to download
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = pass.filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return 'downloaded';
+function generateAndShareResultPng(view) {
+  return generateAndShareResultPngUi(view, currentLocale);
 }
 
 function markStageCleared(stageNum) {
@@ -2261,21 +2020,7 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   try {
     await loadLocale(next);
   } catch {
-    const notice = pickLocaleCopy({
-      en: {
-        stamp: 'LOCALE',
-        text: 'Could not load the selected language pack. Staying on the current language.',
-      },
-      zh: {
-        stamp: '语言',
-        text: '无法加载所选语言包，将继续使用当前语言。',
-      },
-      ru: {
-        stamp: 'ЯЗЫК',
-        text: 'Не удалось загрузить словарь выбранного языка. Остаёмся на текущем языке.',
-      },
-    });
-    showNoticeToast(notice.stamp, notice.text, { tone: 'danger', durationMs: 4200 });
+    showNoticeToast(t('noticeLocaleLoadStamp'), t('noticeLocaleLoadText'), { tone: 'danger', durationMs: 4200 });
     return;
   }
   currentLocale = next;
@@ -2993,61 +2738,21 @@ function clearSavedDaily() {
 }
 
 function showStorageQuotaWarning() {
-  const notice = pickLocaleCopy({
-    en: {
-      stamp: 'STORAGE',
-      text: 'Could not save progress to browser storage (quota full). Play continues in memory and will retry saving on the next move.',
-    },
-    zh: {
-      stamp: '存档',
-      text: '无法将进度写入浏览器存储（空间已满）。当前对局仍在内存中继续，下一步将自动重试保存。',
-    },
-    ru: {
-      stamp: 'СОХРАНЕНИЕ',
-      text: 'Не удалось записать сохранение в браузер (нехватка места). Партия продолжается в памяти — мы повторим сохранение на следующем ходе.',
-    },
-  });
-  showNoticeToast(notice.stamp, notice.text, { tone: 'tradeoff', durationMs: 6000 });
+  showNoticeToast(t('noticeStorageQuotaStamp'), t('noticeStorageQuotaText'), { tone: 'tradeoff', durationMs: 6000 });
 }
 
 function showCorruptSaveNotice(mode) {
-  const notice = pickLocaleCopy({
-    en: {
-      stamp: 'SAVE RESET',
-      text: `Detected a damaged ${mode === 'run' ? 'Free Run' : (mode === 'daily' ? 'Daily Grill' : 'Ship Week')} save snapshot. Started a clean run.`,
-    },
-    zh: {
-      stamp: '存档已重置',
-      text: `检测到损坏的${mode === 'run' ? '自由局' : (mode === 'daily' ? '每日拷问' : '上线周')}存档快照，已为你开启全新对局。`,
-    },
-    ru: {
-      stamp: 'СНИМОК СБРОШЕН',
-      text: `Обнаружено повреждённое сохранение ${mode === 'run' ? 'Свободного забега' : (mode === 'daily' ? 'Гриля дня' : 'кампании')}. Запущена чистая партия.`,
-    },
-  });
-  showNoticeToast(notice.stamp, notice.text, { tone: 'tradeoff', durationMs: 5500 });
+  const textKey = mode === 'run'
+    ? 'noticeCorruptSaveText_run'
+    : (mode === 'daily' ? 'noticeCorruptSaveText_daily' : 'noticeCorruptSaveText_campaign');
+  showNoticeToast(t('noticeCorruptSaveStamp'), t(textKey), { tone: 'tradeoff', durationMs: 5500 });
 }
 
 function showStaleSessionNotice(mode) {
   if (!ui.mobileToast) return;
-  const notice = pickLocaleCopy({
-    en: {
-      stamp: 'ANOTHER TAB',
-      msg: 'Progress was updated in another tab. Saving from this tab is paused to avoid rolling back progress.',
-      btnText: 'Load latest',
-    },
-    zh: {
-      stamp: '其他标签页',
-      msg: '进度已在其他标签页更新。为避免覆盖最新进度，当前标签页已暂停自动保存。',
-      btnText: '加载最新进度',
-    },
-    ru: {
-      stamp: 'ДРУГАЯ ВКЛАДКА',
-      msg: 'Прогресс обновлён в другой вкладке. Запись из этой вкладки остановлена, чтобы не откатить прогресс.',
-      btnText: 'Загрузить актуальное',
-    },
-  });
-  const { stamp, msg, btnText } = notice;
+  const stamp = t('noticeStaleSessionStamp');
+  const msg = t('noticeStaleSessionText');
+  const btnText = t('noticeStaleSessionBtn');
   ui.mobileToast.dataset.tone = 'tradeoff';
   ui.mobileToast.dataset.systemNotice = '1';
   ui.mobileToast.innerHTML =
@@ -5335,194 +5040,13 @@ function renderClearSummary(container, title, detail, summary) {
   detail.innerHTML = rows.join('');
 }
 
-function buildActionForecast(actId,target) {
-  if (!kernel.S || !actId || CASCADE_MODEL_INVOKED_IDS.has(actId)) return null;
-  const preview = predictActionContextPreview(kernel.S, actId);
-  if (!preview) return null;
-  let hoursPart = preview.hourCost > 0
-    ? `−${formatUnit(currentLocale, 'hour', preview.hourCost)}`
-    : t('freeCost');
-
-  const policy = getModePolicy(kernel.S);
-  const f = policy.projectHistory ? GAME_RULES.campaignForecast(kernel.S, actId, target) : null;
-  let clearSummary;
-  if (actId === 'clear' && preview.declarative && !kernel.S.mission.retroWindow) {
-    const {mission,project,shelf,stack,hoursLeft} = kernel.S;
-    const checkout = project && mission.scenarioId === 'pay-checkout-setup' && mission.grilled && !mission.ticketsDone;
-    const next = checkout && shelf.spec ? '/to-tickets' : '';
-    const brief = project?.materials.find(item => item.id === mission.briefId);
-    // Long Stack labels include the full interview or report after the heading.
-    // The player can still open the original block to read its contents.
-    const unsaved = preview.unsavedWorkingBlocks.map(({id,label}) => ({
-      label: stack.some(block=>block.id===id && block.kind==='summary-triage') ? t('inboxSummary')
-        : label.length > 48 ? label.split(' · ',1)[0] : label,
-    }));
-    const noise = stack.reduce((k,b)=>k + (b.noise ? b.tokensK : 0),0);
-    if (noise) unsaved.push({label:t('stackTagNoise')+' '+formatTokens(noise)});
-    const left = f ? formatBudgetForecast(f) : t('workAfter',{left:formatUnit(currentLocale,'hour',hoursLeft-preview.hourCost)});
-    let note = '';
-    if (checkout) note = next ? t('clearNext') : t('payLost');
-    else if (project && mission.tutorial && brief?.tokensK) note = t('clearReadBrief',{k:brief.tokensK});
-    else if (project) note = sessionChange('clear');
-    clearSummary = {curK:preview.curK, nextK:preview.nextK, price:hoursPart, left, unsaved,
-      files:preview.preservedFiles, next, note};
-  }
-  if (f) {
-    hoursPart += ' · ' + formatBudgetForecast(f);
-    if (f.ticket) hoursPart += ' · ' + f.ticket;
-    if (f.inputs.length) hoursPart += ' · ' + t('projectMissing') + ' · ' + f.inputs.map(x => t(x.msgKey) + ' +' + x.tokensK + 'k').join(' · ');
-    if (f.followUp?.build) hoursPart += ' · ' + t('contractLater',{
-      k:f.followUp.nextK,risk:f.followUp.reviewRisk,
-      success:f.hours+f.followUp.hours,
-      failure:f.hours+f.followUp.hours+f.followUp.rework,
-    });
-    else if (f.followUp) hoursPart += ' · ' + t(kernel.S.mission.num===9 ? 'archiveLater':'projectLater',{k:f.followUp.nextK,cost:formatUnit(currentLocale,'hour',f.hours+f.followUp.hours),risk:f.followUp.reviewRisk});
-    if (actId === 'subagent') hoursPart += ' · ' + t(GAME_RULES.canNightSubagentPrecheck(kernel.S) ? 'projectChecked' : 'projectChoice');
-    if (kernel.S.project && ['clear','compact','handoff'].includes(actId)) hoursPart += ' · ' + sessionChange(actId);
-  }
-  // Clean R14 declarative forecast (ship_week_v2): pure arithmetic + factual world warnings, ZERO rolledBack/ok/verdict leaks!
-  if (preview.declarative) {
-    const zoneLabelClean = preview.zone === 'dumb'
-      ? `${t('zoneDumb')} ⚡`
-      : (preview.zone === 'risk' ? `${t('zoneRisk')} ⚠` : t('zoneSmart'));
-    const guardrailNote = Array.isArray(preview.guardrailPreviews)
-      ? preview.guardrailPreviews.map((g) => g && g.text).filter(Boolean).join(' · ')
-      : '';
-
-    if (actId === 'clear') {
-      const unsaved = Array.isArray(preview.unsavedWorkingBlocks) ? preview.unsavedWorkingBlocks : [];
-      const files = preview.preservedFiles || [];
-      const lossWarning = [
-        unsaved.length && t('forecastClearWipesBlocks', { blocks: unsaved.map((b) => b.label).join(', ') }),
-        files.length > 5 ? t('forecastClearRepoStays')
-          : files.length ? t(files.length === 1 ? 'forecastClearSavedOne' : 'forecastClearSaved', { files: files.join(', ') }) : t('forecastClearRepoEmpty'),
-      ].filter(Boolean).join(' ');
-      return {
-        zone: 'neutral',
-        clearSummary,
-        text: `${preview.curK}k → 0k · ${hoursPart}`,
-        lossWarning,
-        guardrailNote,
-      };
-    }
-
-    if (actId === 'compact') {
-      return {
-        zone: 'risk',
-        text: `${preview.curK}k → ~${preview.nextK}k · ${hoursPart} · ${t('forecastCompactNote')}`,
-        lossWarning: '',
-        guardrailNote,
-      };
-    }
-
-    if (actId === 'handoff') {
-      const parts = preview.deltaK < 0
-        ? [`${preview.curK}k → ${preview.nextK}k`, hoursPart, t('forecastHandoffClean', { cap: preview.handoffCap || 32 })]
-        : [`${preview.curK}k → ${preview.nextK}k`, hoursPart, zoneLabelClean];
-      return {
-        zone: preview.zone,
-        text: parts.join(' · '),
-        lossWarning: '',
-        guardrailNote,
-      };
-    }
-
-    if (actId === 'subagent') {
-      const deltaStr = preview.deltaK > 0 ? ` (+${preview.deltaK}k)` : '';
-      const detail = preview.removedBlockLabel
-        ? t('forecastSubagentOffload', { block: preview.removedBlockLabel })
-        : zoneLabelClean;
-      return {
-        zone: preview.zone,
-        text: `${preview.curK}k → ${preview.nextK}k${deltaStr} · ${hoursPart} · ${detail}`,
-        lossWarning: preview.zone === 'dumb' ? t('forecastTornadoWarn') : '',
-        guardrailNote,
-      };
-    }
-
-    const addK = Number.isFinite(preview.nominalAddK) ? preview.nominalAddK : Math.max(0, preview.deltaK);
-    const deltaStr = addK > 0 ? ` (+${addK}k)` : '';
-    const amount = preview.rawNextK > preview.riskMax
-      ? t('overloadCost',{cur:preview.curK,add:addK,raw:preview.rawNextK,limit:preview.riskMax,end:preview.nextK})
-      : `${preview.curK}k → ${preview.nextK}k${deltaStr}`;
-    const parts = [amount, hoursPart, zoneLabelClean];
-    if (preview.reviewRisk > 0) {
-      parts.push(actId === 'diagnose'
-        ? t('diagnoseRiskForecast', { risk: preview.reviewRisk, hours: formatUnit(currentLocale, 'hour', DIAGNOSE_FIX_HOURS) })
-        : t('forecastReviewRisk', { risk: preview.reviewRisk }));
-    }
-    let lossWarning = '';
-    if (preview.zone === 'dumb') {
-      lossWarning = t('forecastTornadoWarn');
-    } else if (preview.zone === 'risk' && ['grill', 'grill-me', 'to-spec', 'to-tickets'].includes(actId)) {
-      lossWarning = t('forecastNoisySpecWarn', { smartMax: preview.smartMax });
-    } else if (actId === 'implement-spec' && Array.isArray(preview.d4Factors) && preview.d4Factors.length > 0) {
-      const factorList = Array.isArray(preview.d4FactorLabels) && preview.d4FactorLabels.length > 0
-        ? preview.d4FactorLabels.join(', ')
-        : preview.d4Factors.join(', ');
-      lossWarning = kernel.S.mission.graph ? factorList : t('forecastD4ConflictWarn', { n: preview.d4Factors.length, factors: factorList });
-    }
-    return {
-      zone: preview.zone,
-      text: parts.join(' · '),
-      lossWarning,
-      guardrailNote,
-    };
-  }
-
-  if (actId === 'clear' && preview.clearStatus) {
-    if (preview.rolledBack) {
-      return { zone: 'risk', text: t('forecastClearShielded', { curK: preview.curK }) };
-    }
-    const hp = preview.clearHpLoss || preview.guaranteedHpLoss || 0;
-    if (preview.clearStatus === 'wipes_grill_me') {
-      return { zone: 'dumb', text: t('forecastClearWipesGrillMe', { hours: hoursPart, hp }) };
-    }
-    if (preview.clearStatus === 'rollback_before_spec') {
-      return { zone: 'dumb', text: t('forecastClearRollbackSpec', { hours: hoursPart, hp }) };
-    }
-    if (preview.clearStatus === 'lost_thread') {
-      return { zone: 'risk', text: t('forecastClearLostThread', { hours: hoursPart, hp }) };
-    }
-    if (preview.clearStatus === 'unneeded') {
-      return { zone: 'risk', text: t('forecastClearUnneeded', { hours: hoursPart, hp }) };
-    }
-    return { zone: 'smart', text: t('forecastClearSafe', { hours: hoursPart }) };
-  }
-
-  if (preview.rolledBack) {
-    return { zone: 'risk', text: t('forecastActionShielded', { curK: preview.curK }) };
-  }
-
-  let effectiveZone = preview.zone;
-  if (preview.guaranteedHpLoss > 0 && effectiveZone === 'smart') {
-    effectiveZone = preview.guaranteedHpLoss >= 10 ? 'dumb' : 'risk';
-  }
-  const zoneLabel = preview.zone === 'dumb'
-    ? `${t('zoneDumb')} ⚡`
-    : (preview.zone === 'risk' ? `${t('zoneRisk')} ⚠` : `${t('zoneSmart')} ✓`);
-  const parts = [`${preview.curK}k → ${preview.nextK}k`, hoursPart, zoneLabel];
-  if (preview.riskZoneHpLoss > 0) {
-    parts.push(t('forecastHpRiskZone', { hp: preview.riskZoneHpLoss }));
-  }
-  if (preview.compactedCloseHpLoss > 0) {
-    parts.push(t('forecastHpCompact', { hp: preview.compactedCloseHpLoss }));
-  }
-  if (preview.debtHpLoss > 0) {
-    parts.push(t('forecastHpDebt', { hp: preview.debtHpLoss }));
-  }
-  if (preview.riskZoneHpLoss === 0 && preview.compactedCloseHpLoss === 0 && (preview.debtHpLoss || 0) === 0 && preview.guaranteedHpLoss > 0) {
-    parts.push(t('forecastHpGeneric', { hp: preview.guaranteedHpLoss }));
-  }
-  if (preview.glossaryMismatchPending) {
-    parts.push(t('forecastReviewGlossaryMismatch'));
-  } else if (preview.reviewRisk > 0) {
-    parts.push(t('forecastReviewRisk', { risk: preview.reviewRisk }));
-  }
-  return {
-    zone: effectiveZone,
-    text: parts.join(' · '),
-  };
+function buildActionForecast(actId, target) {
+  const unified = buildUnifiedActionForecast(GAME_RULES, kernel.S, actId, {
+    locale: currentLocale,
+    target,
+    sessionChange,
+  });
+  return unified ? unified.tooltip : null;
 }
 
 const DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES = new Set(['stack-block', 'stat', 'phase-tree']);
@@ -7974,12 +7498,14 @@ function renderBookPages(codex, standalone, policy) {
     const cmd = codex.cards.find(card => card.id === id).cmd;
     page.innerHTML = `<div class="book-actions">${lesson ? book.lessonLink(lesson, cmd) : ''}
       ${group ? book.link(group, t('bookCompare')) : ''}</div>`;
-    const view = !standalone && policy.declarativeForecast ? getViewModel(S, currentLocale) : null;
-    if (view && currentRoute(view, S) && view.actions.all.some(action => action.id === id)) {
-      const forecast = buildActionForecast(id);
-      if (forecast) {
+    if (!standalone && canShowCodexForecast(GAME_RULES, S, id)) {
+      const unified = buildUnifiedActionForecast(GAME_RULES, S, id, {
+        locale: currentLocale,
+        sessionChange,
+      });
+      if (unified && unified.codex && unified.codex.available && unified.codex.text) {
         page.insertAdjacentHTML('beforeend', `<p class="book-forecast"><b>${escapeHtml(t('bookNow'))}</b>
-          ${escapeHtml(forecast.text)}</p>`);
+          ${escapeHtml(unified.codex.text)}</p>`);
       }
     }
   }
@@ -8251,377 +7777,46 @@ function renderComicsModal(view) {
 }
 
 function openDailyArchiveInModes() {
-  setModal('modes');
-  requestAnimationFrame(() => {
-    const archiveEl = document.getElementById('modes-daily-archive');
-    if (archiveEl) {
-      archiveEl.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      const firstChip = archiveEl.querySelector('.archive-day-btn');
-      if (firstChip && typeof firstChip.focus === 'function') firstChip.focus();
-    }
-  });
+  openDailyArchiveInModesUi({ setModal });
 }
 
-function renderModesModal(view, { focusPersonaId = null } = {}) {
-  refreshDailyStreakForToday();
-  const today = getTodayDateStr();
-  const dailyInfo = getDailyInfo(today, currentLocale);
-  const inDaily = Boolean(view.daily && view.daily.active);
-  const inRun = Boolean(view.run && view.run.active);
-  const inBoss = Boolean(view.boss && view.boss.active);
-  const inCampaign = !inDaily && !inRun && !inBoss;
-  const saved = loadSavedCampaign();
-  const savedRun = loadSavedFreeRun();
-  const savedDaily = loadSavedDaily(today);
-  const isPlaying = G.status() === 'playing';
-  const inPersonalRun = Boolean(inRun && !isolatedSession && isPlaying);
-  const inPersonalDaily = Boolean(
-    inDaily
-    && !isolatedSession
-    && isPlaying
-    && kernel.S
-    && kernel.S.daily
-    && normalizeDailyDate(kernel.S.daily.dateStr) === today
-  );
-
-  const runStateRef = inPersonalRun ? kernel.S : (savedRun ? savedRun.state : null);
-  const hasActiveOrSavedRun = Boolean(runStateRef);
-  const runDayNum = runStateRef && runStateRef.run ? (runStateRef.run.day || 1) : 1;
-  const runHasProgress = Boolean(
-    runStateRef
-    && (
-      runStateRef.turn > 0
-      || runStateRef.stagesCleared > 0
-      || runDayNum > 1
-      || (runStateRef.run && (runStateRef.run.phase !== 'map' || (Array.isArray(runStateRef.run.completedNodes) && runStateRef.run.completedNodes.length > 0)))
-    )
-  );
-
-  const dailyStateRef = inPersonalDaily ? kernel.S : (savedDaily ? savedDaily.state : null);
-  const hasActiveOrSavedDaily = Boolean(dailyStateRef);
-  const dailyStageNum = dailyStateRef ? Math.min((dailyStateRef.stage || 0) + 1, dailyStateRef.totalStages || 2) : 1;
-  const dailyHasProgress = Boolean(dailyStateRef && (dailyStateRef.turn > 0 || dailyStateRef.stagesCleared > 0));
-
-  ui.modesGrid.innerHTML = '';
-
-  const cards = [
-    {
-      cls: 'mode-campaign',
-      headerArt: 'assets/cutscenes/strip_act1_open-p1.webp',
-      active: inCampaign,
-      badge: t('modesCampaignBadge'),
-      title: t('modesCampaignTitle'),
-      desc: t('modesCampaignDesc'),
-      meta: saved
-        ? t('modesCampaignMetaSaved', { n: saved.state.mission.num })
-        : t('modesCampaignMetaCleared', { n: clearedStages.size }),
-      btnText: saved && !inCampaign ? t('resumeCampaignBtn', { n: saved.state.mission.num }) : t('modesPlayCampaign'),
-      onClick: () => {
-        if (inCampaign && !isolatedSession) {
-          setModal(null);
-          return;
-        }
-        guardIsolatedLeave(() => {
-          setModal(null);
-          if (!resumeSavedCampaign()) startFreshCampaign(initialSeed);
-        });
-      },
-    },
-    {
-      cls: 'mode-run',
-      headerArt: 'assets/cutscenes/strip_act3_wayfinder-p1.webp',
-      active: inRun,
-      badge: t('modesRunBadge'),
-      title: t('modesRunTitle'),
-      desc: t('modesRunDesc'),
-      meta: runRecord.bestDays > 0
-        ? t('modesRunMetaRecord', { days: formatUnit(currentLocale, 'day', runRecord.bestDays), seed: runRecord.bestSeed })
-        : t('modesRunMetaDefault'),
-      btnText: hasActiveOrSavedRun ? t('modesContinueRun', { n: runDayNum }) : t('modesPlayRun'),
-      btnAction: hasActiveOrSavedRun ? 'continue-run' : 'start-run',
-      onClick: () => {
-        if (hasActiveOrSavedRun) {
-          if (inPersonalRun) {
-            setModal(null);
-            return;
-          }
-          guardIsolatedLeave(() => {
-            setModal(null);
-            if (!resumeSavedFreeRun()) startFreeRun();
-          });
-          return;
-        }
-        guardIsolatedLeave(() => startFreeRun());
-      },
-      secondaryBtn: hasActiveOrSavedRun ? {
-        text: t('modesStartNewBtn'),
-        action: 'new-run',
-        onClick: () => {
-          if (runHasProgress) {
-            openConfirmModal({
-              titleKey: 'confirmRunTitle',
-              textKey: 'confirmNewRun',
-              textParams: { n: runDayNum },
-              yesKey: 'confirmYes',
-              noKey: 'confirmStay',
-              run: () => startFreeRun(),
-            });
-            return;
-          }
-          guardIsolatedLeave(() => startFreeRun());
-        },
-      } : null,
-    },
-    {
-      cls: 'mode-daily',
-      headerArt: 'assets/cutscenes/strip_friday_boss-p1.webp',
-      active: inDaily,
-      badge: t('modesDailyBadge', { n: dailyInfo.dayNumber, date: today }),
-      title: t('modesDailyTitle'),
-      desc: t('modesDailyDesc', { date: today }),
-      meta: dailyHistory.streak > 0
-        ? `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaStreak', { days: formatUnit(currentLocale, 'day', dailyHistory.streak), wins: dailyHistory.wins })}`
-        : `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaWins', { wins: dailyHistory.wins })}`,
-      modDesc: dailyInfo.modifier.desc || '',
-      streakLegend: t('modesDailyStreakLegend'),
-      btnText: hasActiveOrSavedDaily ? t('modesContinueDaily', { n: dailyStageNum }) : t('modesPlayDaily'),
-      btnAction: hasActiveOrSavedDaily ? 'continue-daily' : 'start-daily',
-      onClick: () => {
-        const liveToday = getTodayDateStr();
-        if (liveToday !== today) {
-          renderModesModal(getViewModel(kernel.S, currentLocale));
-          return;
-        }
-        if (hasActiveOrSavedDaily) {
-          if (inPersonalDaily) {
-            setModal(null);
-            return;
-          }
-          guardIsolatedLeave(() => {
-            const confirmToday = getTodayDateStr();
-            if (confirmToday !== today) {
-              setModal('modes');
-              return;
-            }
-            setModal(null);
-            if (!resumeSavedDaily(confirmToday)) startDailyGrill(confirmToday);
-          });
-          return;
-        }
-        guardIsolatedLeave(() => {
-          const confirmToday = getTodayDateStr();
-          if (confirmToday !== today) {
-            setModal('modes');
-            return;
-          }
-          startDailyGrill(confirmToday);
-        });
-      },
-      secondaryBtn: hasActiveOrSavedDaily ? {
-        text: t('modesStartNewBtn'),
-        action: 'new-daily',
-        onClick: () => {
-          const liveToday = getTodayDateStr();
-          if (liveToday !== today) {
-            renderModesModal(getViewModel(kernel.S, currentLocale));
-            return;
-          }
-          if (dailyHasProgress) {
-            openConfirmModal({
-              titleKey: 'confirmDailyTitle',
-              textKey: 'confirmNewDaily',
-              textParams: { n: dailyStageNum },
-              yesKey: 'confirmYes',
-              noKey: 'confirmStay',
-              run: () => {
-                const confirmToday = getTodayDateStr();
-                if (confirmToday !== today) {
-                  setModal('modes');
-                  return;
-                }
-                startDailyGrill(confirmToday);
-              },
-            });
-            return;
-          }
-          guardIsolatedLeave(() => {
-            const confirmToday = getTodayDateStr();
-            if (confirmToday !== today) {
-              setModal('modes');
-              return;
-            }
-            startDailyGrill(confirmToday);
-          });
-        },
-      } : null,
-    },
-  ];
-
-  if (meta.campaignRunCount > 0 || meta.bossDefeated || inBoss) {
-    cards.push({
-      cls: 'mode-boss',
-      headerArt: 'assets/cutscenes/strip_boss_matt_intro-p1.webp',
-      active: inBoss,
-      badge: t('boss_modes_badge'),
-      title: t('boss_modes_title'),
-      desc: t('modesBossDesc'),
-      meta: t(meta.bossDefeated ? 'boss_modes_meta_defeated' : 'boss_modes_meta_default'),
-      btnText: t('modesPlayBoss'),
-      onClick: () => guardIsolatedLeave(() => startBossFight()),
-    });
-  }
-
-  const PERSONA_AVATARS = {
-    default: 'assets/characters/bot-smart.webp',
-    denis: 'assets/characters/denis-cocky.webp',
-    matt: 'assets/characters/matt-calm.webp',
-    lena: 'assets/characters/lena-pitch.webp',
-  };
-
-  for (const c of cards) {
-    const el = document.createElement('article');
-    el.className = `mode-card ${c.cls}${c.active ? ' is-active' : ''}`;
-    el.innerHTML =
-      `<div class="mode-card-cover">`
-      + `<img class="mode-card-cover-img" src="${escapeHtml(c.headerArt)}" alt="" loading="lazy" decoding="async" width="768" height="432">`
-      + `<span class="mode-card-badge">${escapeHtml(c.badge)}</span>`
-      + `</div>`
-      + `<h3>${escapeHtml(c.title)}</h3>`
-      + `<p>${escapeHtml(c.desc)}</p>`
-      + `<div class="mode-card-meta">${escapeHtml(c.meta)}</div>`
-      + (c.modDesc ? `<div class="mode-card-mod-desc">${escapeHtml(c.modDesc)}</div>` : '')
-      + (c.streakLegend ? `<div class="mode-card-legend">${escapeHtml(c.streakLegend)}</div>` : '');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = c.cls === 'mode-run' ? 'ga-button mode-run-play-btn' : 'ga-button';
-    if (c.cls === 'mode-daily') btn.dataset.primary = '';
-    if (c.btnAction) btn.dataset.modeAction = c.btnAction;
-    btn.textContent = c.btnText;
-    btn.addEventListener('click', () => {
-      soundEngine.playClick();
-      c.onClick();
-    });
-
-    // Round 11 (Q2-A / Q9-A): Persona selector + persistent 2-line Plus/Risk strip inside Free Run mode card!
-    if (c.cls === 'mode-run') {
-      const pWrap = document.createElement('div');
-      pWrap.className = 'persona-picker';
-      const activePersona = PERSONAS.find((p) => p.id === meta.selectedPersona && isPersonaUnlocked(p)) || PERSONAS[0];
-      const previewPersona = (previewPersonaId && PERSONAS.find((p) => p.id === previewPersonaId)) || activePersona;
-      const previewIsLocked = !isPersonaUnlocked(previewPersona);
-      for (const p of PERSONAS) {
-        const unlocked = isPersonaUnlocked(p);
-        const pName = t(`persona_${p.id}_name`);
-        const pRole = t(`persona_${p.id}_role`);
-        const pUnlockHint = t(`persona_${p.id}_unlockHint`);
-        const isSelected = activePersona.id === p.id;
-        const isPreviewing = previewPersona.id === p.id && !isSelected;
-        const avatarSrc = PERSONA_AVATARS[p.id] || `assets/characters/${p.speaker}-${p.emotion}.webp`;
-        const stampText = isSelected ? '✓' : (!unlocked ? '🔒' : '');
-        const pb = document.createElement('button');
-        pb.type = 'button';
-        pb.dataset.personaId = p.id;
-        pb.className = `ga-button persona-btn${isSelected ? ' is-selected' : ''}${unlocked ? '' : ' is-locked'}${isPreviewing ? ' is-previewing' : ''}`;
-        if (!unlocked) pb.dataset.locked = 'true';
-        pb.setAttribute('aria-pressed', String(isSelected));
-        pb.innerHTML =
-          `<img class="pb-avatar" src="${escapeHtml(avatarSrc)}" alt="" loading="lazy" decoding="async" width="32" height="32">`
-          + `<span class="pb-copy"><span class="pb-name">${escapeHtml(pName)}</span><span class="pb-sub">${escapeHtml(unlocked ? pRole : pUnlockHint)}</span></span>`
-          + (stampText ? `<span class="pb-stamp" aria-hidden="true">${stampText}</span>` : '');
-        pb.addEventListener('click', (e) => {
-          e.stopPropagation();
-          soundEngine.playClick();
-          if (!unlocked) {
-            previewPersonaId = p.id;
-            renderModesModal(view, { focusPersonaId: p.id });
-            return;
-          }
-          previewPersonaId = null;
-          saveMeta({ selectedPersona: p.id });
-          renderModesModal(view, { focusPersonaId: p.id });
-        });
-        pWrap.appendChild(pb);
-      }
-      el.appendChild(pWrap);
-
-      const pDetails = document.createElement('div');
-      pDetails.id = 'persona-details';
-      pDetails.className = 'persona-details';
-      pDetails.setAttribute('role', 'region');
-      pDetails.setAttribute('aria-label', t('personaCardAria'));
-      pDetails.innerHTML =
-        `<div class="persona-detail-row is-bonus"><strong>${escapeHtml(t('personaBonusLabel'))}</strong> ${escapeHtml(t(`persona_${previewPersona.id}_bonus`))}</div>`
-        + `<div class="persona-detail-row is-tradeoff"><strong>${escapeHtml(t('personaTradeoffLabel'))}</strong> ${escapeHtml(t(`persona_${previewPersona.id}_tradeoff`))}</div>`
-        + (previewIsLocked
-          ? `<div class="persona-detail-row is-unlock"><strong>${escapeHtml(t('personaUnlockLabel'))}</strong> ${escapeHtml(t(`persona_${previewPersona.id}_unlockHint`))}</div>`
-          : '');
-      el.appendChild(pDetails);
-    }
-
-    if (c.cls === 'mode-daily') {
-      const hasArchive = hasTrophy('daily_streak_3');
-      if (hasArchive) {
-        const archiveEntries = buildDailyArchiveEntries(today, dailyHistory.playedDates, currentLocale, 7);
-        const strip = document.createElement('div');
-        strip.id = 'modes-daily-archive';
-        strip.className = 'daily-archive-strip';
-        strip.innerHTML =
-          `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
-          + `<div class="daily-archive-chips">`
-          + archiveEntries.map((entry) => {
-            const statusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
-            const tip = `${entry.dateStr} · ${entry.modifierTitle} (${statusText})`;
-            return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" title="${escapeHtml(tip)}">`
-              + `<span class="archive-day-date">${entry.cleared ? '✓ ' : '○ '}${escapeHtml(entry.shortDate)}</span>`
-              + `<span class="archive-day-mod">${escapeHtml(entry.modifierTitle)}</span>`
-              + `<span class="archive-day-status">${escapeHtml(statusText)}</span>`
-              + `</button>`;
-          }).join('')
-          + `</div>`;
-        strip.querySelectorAll('.archive-day-btn').forEach((ab) => {
-          ab.addEventListener('click', () => {
-            soundEngine.playClick();
-            guardIsolatedLeave(() => startDailyGrill(ab.dataset.dailyDate));
-          });
-        });
-        el.appendChild(strip);
-      } else {
-        const done = Math.min(3, Math.max(0, typeof dailyHistory.liveWins === 'number' ? dailyHistory.liveWins : dailyHistory.wins));
-        const remaining = Math.max(1, 3 - done);
-        const prog = document.createElement('div');
-        prog.className = 'daily-archive-progress';
-        prog.textContent = t('modesDailyArchiveProgress', {
-          done,
-          left: formatUnit(currentLocale, 'win', remaining),
-        });
-        el.appendChild(prog);
-      }
-    }
-
-    if (c.secondaryBtn) {
-      const actionsWrap = document.createElement('div');
-      actionsWrap.className = 'mode-card-actions';
-      actionsWrap.appendChild(btn);
-      const secBtn = document.createElement('button');
-      secBtn.type = 'button';
-      secBtn.className = 'ga-button tab-btn mode-secondary-btn';
-      secBtn.dataset.modeAction = c.secondaryBtn.action;
-      secBtn.textContent = c.secondaryBtn.text;
-      secBtn.addEventListener('click', () => {
-        soundEngine.playClick();
-        c.secondaryBtn.onClick();
-      });
-      actionsWrap.appendChild(secBtn);
-      el.appendChild(actionsWrap);
-    } else {
-      el.appendChild(btn);
-    }
-    ui.modesGrid.appendChild(el);
-  }
-  if (focusPersonaId) {
-    const nextBtn = ui.modesGrid.querySelector(`.persona-btn[data-persona-id="${CSS.escape(focusPersonaId)}"]`);
-    if (nextBtn) nextBtn.focus({ preventScroll: true });
-  }
+function renderModesModal(view, opts = {}) {
+  renderModesModalUi(view, opts, {
+    ui,
+    t,
+    escapeHtml,
+    currentLocale,
+    meta,
+    runRecord,
+    dailyHistory,
+    clearedStages,
+    isolatedSession,
+    initialSeed,
+    soundEngine,
+    getKernelState: () => kernel.S,
+    getGameStatus: () => G.status(),
+    getCurrentView: () => getViewModel(kernel.S, currentLocale),
+    getPreviewPersonaId: () => previewPersonaId,
+    setPreviewPersonaId: (id) => { previewPersonaId = id; },
+    getTodayDateStr,
+    refreshDailyStreakForToday,
+    loadSavedCampaign,
+    loadSavedFreeRun,
+    loadSavedDaily,
+    hasTrophy,
+    isPersonaUnlocked,
+    saveMeta,
+    setModal,
+    guardIsolatedLeave,
+    openConfirmModal,
+    resumeSavedCampaign,
+    startFreshCampaign,
+    resumeSavedFreeRun,
+    startFreeRun,
+    resumeSavedDaily,
+    startDailyGrill,
+    startBossFight,
+  });
 }
 
 // Stickers are alternate art for four existing accomplishments. The same
@@ -10686,245 +9881,22 @@ function syncDOM(precomputedView = null) {
   resetIdle();
 }
 
-const RUN_MAP_ART_TYPES = new Set(['prod_bug', 'debt_audit', 'wayfinder_epic', 'product_feature', 'friday_boss']);
-const PERSONA_PORTRAIT_MAP = {
-  default: { speaker: 'bot', emotion: 'smart' },
-  denis: { speaker: 'denis', emotion: 'cocky' },
-  matt: { speaker: 'matt', emotion: 'calm' },
-  lena: { speaker: 'lena', emotion: 'pitch' },
-};
-
 function renderRunMap(view) {
-  const { run, shelf, synergies } = view;
-  const isOvertime = Boolean(run.isOvertime || (run.overtimeDay || 0) > 0 || (run.day || 1) > 5);
-  ui.runMapPanel.classList.toggle('is-overtime', isOvertime);
-  ui.runMapTitle.textContent = isOvertime
-    ? t('runMapOvertimeTitle', { n: run.day })
-    : t('runMapTitle');
-  ui.runSeedPill.textContent = t('runMapSeed', { seed: run.seed });
-  if (runRecord.bestDays > 0) {
-    ui.runRecordPill.hidden = false;
-    ui.runRecordPill.textContent = t('runMapRecord', { days: formatUnit(currentLocale, 'day', runRecord.bestDays) });
-  } else {
-    ui.runRecordPill.hidden = true;
-  }
-  if (ui.runPersonaPill) {
-    const pName = view.persona && view.persona.name ? view.persona.name : '';
-    ui.runPersonaPill.hidden = !pName;
-    if (pName) ui.runPersonaPill.textContent = `👤 ${pName}`;
-  }
-
-  // Tier 1: Visual 5-day route graph (collapses to golden stamp + fiery Overtime track on Day 6+)
-  const completedTypeByDay = new Map();
-  for (const cn of (run.completedNodes || [])) {
-    if (cn && typeof cn.day === 'number' && cn.type) {
-      completedTypeByDay.set(cn.day, cn.type);
-    }
-  }
-  ui.runDaysTrack.innerHTML = '';
-  ui.runDaysTrack.classList.toggle('is-overtime-track', isOvertime);
-
-  const makeRouteNode = ({ label, state, nodeType = '', isBossDay = false, isOtDay = false, isWeekStamp = false }) => {
-    const step = document.createElement('div');
-    step.className = 'run-day-step';
-    if (isWeekStamp) step.classList.add('is-week-done');
-    if (state === 'done') step.classList.add('done');
-    else if (state === 'current') step.classList.add('current');
-    else step.classList.add('upcoming');
-    if (isBossDay) step.classList.add('is-boss-day');
-    if (isOtDay) step.classList.add('overtime');
-    if (nodeType && RUN_MAP_ART_TYPES.has(nodeType)) step.classList.add(`type-${nodeType}`);
-    const badgeHtml = isWeekStamp
-      ? ''
-      : state === 'done'
-        ? '<span class="run-day-dot is-done" aria-hidden="true">✓</span>'
-        : state === 'current'
-          ? '<span class="run-day-dot is-current" aria-hidden="true"></span>'
-          : `<span class="run-day-dot" aria-hidden="true">${isBossDay ? '★' : '·'}</span>`;
-    step.innerHTML = `${badgeHtml}<span class="run-day-label">${escapeHtml(label)}</span>`;
-    return step;
-  };
-
-  if (isOvertime) {
-    ui.runDaysTrack.appendChild(makeRouteNode({
-      label: t('runMapWeekDoneStamp'),
-      state: 'done',
-      isWeekStamp: true,
-    }));
-    const otDays = (run.mapDays || []).filter((d) => d && (d.day > 5 || (d.overtimeDay || 0) > 0));
-    const hasCurrentOt = otDays.some((d) => d.day === run.day);
-    const trackDays = hasCurrentOt
-      ? otDays
-      : [...otDays, { day: run.day, completed: false, label: t('runMapDay_overtime', { day: run.day }) }];
-    trackDays.forEach((d) => {
-      const state = d.completed ? 'done' : d.day === run.day ? 'current' : 'upcoming';
-      ui.runDaysTrack.appendChild(makeRouteNode({
-        label: d.label || t('runMapDay_overtime', { day: d.day }),
-        state,
-        nodeType: completedTypeByDay.get(d.day) || '',
-        isOtDay: true,
-      }));
-    });
-  } else {
-    for (const d of (run.mapDays || [])) {
-      const state = d.completed ? 'done' : d.day === run.day ? 'current' : 'upcoming';
-      ui.runDaysTrack.appendChild(makeRouteNode({
-        label: d.label,
-        state,
-        nodeType: completedTypeByDay.get(d.day) || '',
-        isBossDay: Boolean(d.isBoss || d.day === 5),
-        isOtDay: d.day > 5,
-      }));
-    }
-  }
-
-  // Overtime current-day active modifiers strip (strictly above #run-fork-grid)
-  if (ui.runMapOvertimeStrip) {
-    const otMods = Array.isArray(run.overtimeModifiers) ? run.overtimeModifiers : [];
-    if (run.overtimeDay > 0 && otMods.length > 0) {
-      ui.runMapOvertimeStrip.hidden = false;
-      ui.runMapOvertimeStrip.innerHTML =
-        `<span class="run-map-overtime-head">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
-        + `<div class="run-map-overtime-pills">`
-        + otMods.map((mod) => `<span class="run-map-overtime-pill">${escapeHtml(mod.text)}</span>`).join('')
-        + `</div>`;
-    } else {
-      ui.runMapOvertimeStrip.hidden = true;
-      ui.runMapOvertimeStrip.innerHTML = '';
-    }
-  }
-
-  // Tier 2: Two equal-weight fork cards with WebP banners and Class A buttons (NO data-primary on choose_node_0)
-  ui.runForkGrid.innerHTML = '';
-  const choices = run.currentChoices || [];
-  choices.forEach((node, idx) => {
-    const actId = idx === 1 ? 'choose_node_1' : 'choose_node_0';
-    const artType = RUN_MAP_ART_TYPES.has(node.type) ? node.type : 'product_feature';
-    const card = document.createElement('article');
-    card.className = `run-node-card type-${artType}`;
-
-    const banner = document.createElement('div');
-    banner.className = 'run-node-banner';
-    banner.innerHTML =
-      `<img class="run-node-art" src="assets/run-map/${artType}.webp" alt="" loading="lazy" decoding="async">`
-      + `<div class="run-node-banner-pills">`
-      + `<span class="run-type-pill">${escapeHtml(t('runNode_' + node.type))}</span>`
-      + (typeof node.hoursBudget === 'number'
-        ? `<span class="run-hours-pill">⏱ ${escapeHtml(formatUnit(currentLocale, 'hour', node.hoursBudget))}</span>`
-        : '')
-      + `<span class="run-retro-pill ${node.hasRetro ? 'is-yes' : 'is-no'}">${escapeHtml(t(node.hasRetro ? 'runNodeRetroYes' : 'runNodeRetroNo'))}</span>`
-      + `</div>`;
-
-    const body = document.createElement('div');
-    body.className = 'run-node-body';
-
-    const head = document.createElement('div');
-    head.className = 'run-node-head';
-    const port = document.createElement('div');
-    port.className = 'portrait-frame portrait-sm';
-    const nodePortrait = normalizeLegacyScenarioIntro(
-      { speaker: node.speaker || 'lena', emotion: node.emotion || 'pitch' },
-      node.scenarioId,
-    );
-    renderPortraitInto(port, nodePortrait.speaker || 'lena', nodePortrait.emotion || 'pitch');
-
-    const titleWrap = document.createElement('div');
-    titleWrap.className = 'run-node-title-wrap';
-    titleWrap.innerHTML =
-      `<div class="run-node-meta">`
-      + `<span class="mission-domain">${escapeHtml(node.domainLabel || '')}</span>`
-      + `</div>`
-      + `<h3 class="run-node-title">${escapeHtml(node.scenarioTitle || node.title)}</h3>`;
-    head.append(port, titleWrap);
-
-    const sub = document.createElement('p');
-    sub.className = 'run-node-sub';
-    sub.textContent = node.subtitle || '';
-
-    const trade = document.createElement('div');
-    trade.className = 'run-trade-rows';
-    trade.innerHTML =
-      `<div class="run-trade-pill risk"><strong>${escapeHtml(t('runRiskLabel'))}</strong> <span>${escapeHtml(node.riskLabel)}</span></div>`
-      + `<div class="run-trade-pill reward"><strong>${escapeHtml(t('runRewardLabel'))}</strong> <span>${escapeHtml(node.rewardLabel)}</span></div>`;
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `ga-button run-node-btn type-${artType}`;
-    btn.dataset.gaAction = actId;
-    btn.textContent = `${t('runChooseNode')} (${idx + 1})`;
-    btn.addEventListener('click', () => stepAction(actId));
-
-    body.append(head, sub, trade, btn);
-    card.append(banner, body);
-    ui.runForkGrid.appendChild(card);
+  renderRunMapUi(view, {
+    ui,
+    t,
+    escapeHtml,
+    currentLocale,
+    runRecord,
+    renderPortraitInto,
+    normalizeLegacyScenarioIntro,
+    bindDisclosureTrigger,
+    stepAction,
+    getCurrentView: () => getViewModel(kernel.S, currentLocale),
+    buildPersonaDisclosurePayload,
+    buildRunMapFilesDisclosurePayload,
+    buildRunMapGuardrailsDisclosurePayload,
   });
-
-  // Tier 3: Bottom build card tray (#run-map-build-bar) with Class B inspectors (NO .ga-button)
-  const repoFiles = shelf.filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
-  const synList = synergies || [];
-  const synNames = synList.map((s) => s.name);
-  const maxSlots = view.maxRetroSlots || 4;
-  ui.runMapBuildBar.innerHTML = '';
-
-  const makeBuildBtn = (kind, labelText, valueText, getPayload, metaType, { portrait = null, countBadge = '' } = {}) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'run-build-chip info-disclosure-btn';
-    b.dataset.runBuild = kind;
-    b.setAttribute('aria-expanded', 'false');
-    b.setAttribute('aria-controls', 'card-info');
-    if (portrait) {
-      const pWrap = document.createElement('span');
-      pWrap.className = 'run-build-avatar';
-      pWrap.setAttribute('aria-hidden', 'true');
-      renderPortraitInto(pWrap, portrait.speaker, portrait.emotion);
-      b.appendChild(pWrap);
-    }
-    const copy = document.createElement('span');
-    copy.className = 'run-build-copy';
-    copy.innerHTML =
-      `<span class="run-build-label">${escapeHtml(labelText.replace(/^·\s*/, ''))}`
-      + (countBadge ? ` <span class="run-build-count">${escapeHtml(countBadge)}</span>` : '')
-      + `</span>`
-      + `<b class="run-build-value">${escapeHtml(valueText)}</b>`;
-    b.appendChild(copy);
-    bindDisclosureTrigger(b, getPayload, { type: metaType });
-    return b;
-  };
-
-  if (view.persona) {
-    const pArt = PERSONA_PORTRAIT_MAP[view.persona.id] || PERSONA_PORTRAIT_MAP.default;
-    ui.runMapBuildBar.appendChild(makeBuildBtn(
-      'persona',
-      t('runMapBuildPersona'),
-      view.persona.name,
-      () => buildPersonaDisclosurePayload(getViewModel(kernel.S, currentLocale)),
-      'run-map-persona',
-      { portrait: pArt },
-    ));
-  }
-  ui.runMapBuildBar.appendChild(makeBuildBtn(
-    'files',
-    t('runMapBuildShelf'),
-    repoFiles.join(', ') || 'docs/agents',
-    () => buildRunMapFilesDisclosurePayload(getViewModel(kernel.S, currentLocale)),
-    'run-map-files',
-    { countBadge: String(repoFiles.length || 1) },
-  ));
-  ui.runMapBuildBar.appendChild(makeBuildBtn(
-    'guardrails',
-    t('runMapBuildSynergies'),
-    synNames.length ? synNames.join(', ') : t('runMapBuildNone'),
-    () => buildRunMapGuardrailsDisclosurePayload(getViewModel(kernel.S, currentLocale)),
-    'run-map-guardrails',
-    { countBadge: `${synList.length}/${maxSlots}` },
-  ));
-  if ((run.bonusHoursCarry || 0) > 0) {
-    const bonusEl = document.createElement('span');
-    bonusEl.className = 'run-map-bonus-pill';
-    bonusEl.textContent = `⏱ ${t('runMapBuildBonusHours', { n: run.bonusHoursCarry })}`;
-    ui.runMapBuildBar.appendChild(bonusEl);
-  }
 }
 
 function formatReviewHpReasons(pc) {
@@ -11130,48 +10102,16 @@ function renderWayfinderChoiceModal(view) {
 }
 
 function renderOvertimeModal(view) {
-  const { run, resources, synergies, status } = view;
-  const shouldShow = Boolean(
-    status === 'playing'
-    && run.active
-    && run.phase === 'overtime_choice'
-    && activeModal === null
-    && !activeComic
-    && !activeTour
-  );
-  ui.overtimeModal.hidden = !shouldShow;
-  if (!shouldShow) return;
-
-  renderPortraitInto(ui.overtimePortrait, 'lena', 'happy');
-  ui.overtimeSeal.textContent = run.isOvertime
-    ? t('overtimeSealContinue', { n: run.day })
-    : t('overtimeSealBoss');
-  ui.overtimeTitle.textContent = run.isOvertime
-    ? t('overtimeContinueTitle', { n: run.day })
-    : t('overtimeTitle');
-  ui.overtimeDesc.textContent = t('overtimeDesc');
-  if (ui.overtimeLockedNote) {
-    ui.overtimeLockedNote.textContent = t('overtimeVictoryLockedNote');
-  }
-  if (ui.overtimePreview) {
-    const preview = run.nextOvertimePreview;
-    if (preview && Array.isArray(preview.modifiers) && preview.modifiers.length > 0) {
-      ui.overtimePreview.hidden = false;
-      ui.overtimePreview.innerHTML =
-        `<div class="overtime-preview-head">${escapeHtml(t('overtimePreviewHead', { n: preview.day }))}</div>`
-        + `<ul class="overtime-preview-list">${preview.modifiers.map((m) => `<li>${escapeHtml(m.text)}</li>`).join('')}</ul>`;
-    } else {
-      ui.overtimePreview.hidden = true;
-      ui.overtimePreview.innerHTML = '';
-    }
-  }
-  ui.overtimeTally.innerHTML =
-    `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(currentLocale, 'day', (run.completedNodes || []).length))}</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${resources.repoHealth}%</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`;
-  ui.overtimeFinishBtn.textContent = t('overtimeFinishBtn');
-  ui.overtimeEnterBtn.textContent = t('overtimeEnterBtn', { n: run.day + 1 });
+  renderOvertimeModalUi(view, {
+    ui,
+    t,
+    escapeHtml,
+    currentLocale,
+    activeModal,
+    activeComic,
+    activeTour,
+    renderPortraitInto,
+  });
 }
 
 const INTRO_EFFECTS = { grill: 'cardIntro_grill', setup: 'cardIntro_setup', 'to-spec': 'cardIntro_to-spec' };
@@ -11280,6 +10220,18 @@ function renderDeck(view) {
   const shouldDealAnimate = Boolean(pendingHandDeal && !isMotionReduced());
   pendingHandDeal = false;
 
+  const deckForecastIds = (!mission.retroWindow && kernel.S)
+    ? [
+      ...handList.filter((a) => a && !a.empty && !a.unaffordable).map((a) => a.id),
+      ...(isFocusedTable ? (actions.moreSkills || []).filter((a) => a && !a.unaffordable).map((a) => a.id) : []),
+      ...(isFocusedTable ? (actions.moreBoundaries || []).filter((a) => a && !a.unaffordable).map((a) => a.id) : []),
+      ...(actions.boundaries || []).filter((b) => b && b.affordable !== false && !b.unaffordable).map((b) => b.id),
+    ]
+    : [];
+  const deckForecasts = deckForecastIds.length
+    ? getHandForecastMap(GAME_RULES, kernel.S, deckForecastIds, { locale: currentLocale, sessionChange })
+    : {};
+
   handList.forEach((act, idx) => {
     const slotNum = Number.isInteger(act.slotIndex) ? act.slotIndex + 1 : idx + 1;
     const isFifthSlot = idx === 4 || slotNum === 5;
@@ -11335,24 +10287,16 @@ function renderDeck(view) {
       }
     }
 
-    const preview = (!mission.retroWindow && !isUnaffordable && kernel.S)
-      ? predictActionContextPreview(kernel.S, act.id)
-      : null;
+    const unifiedFc = (!mission.retroWindow && !isUnaffordable) ? deckForecasts[act.id] : null;
+    const fcBadge = unifiedFc && unifiedFc.badge;
     const rawAfterK = Math.max(0, resources.contextK + act.tokenCost);
-    const hasExactPreview = Boolean(
-      preview
-      && typeof preview.nextK === 'number'
-      && (!preview.stageChanged || preview.sameBoard),
-    );
-    const afterK = hasExactPreview ? preview.nextK : rawAfterK;
-    const afterZoneId = (hasExactPreview && preview.zone)
-      ? preview.zone
+    const afterK = fcBadge ? fcBadge.afterK : rawAfterK;
+    const afterZoneId = fcBadge
+      ? fcBadge.afterZone
       : (afterK > resources.riskMax ? 'dumb' : afterK > resources.smartMax ? 'risk' : 'smart');
-    const willTornado = !mission.retroWindow && !isUnaffordable && afterK > resources.riskMax;
+    const willTornado = !mission.retroWindow && !isUnaffordable && (fcBadge ? fcBadge.willTornado : afterK > resources.riskMax);
     const isReliefToken = !mission.retroWindow && !isUnaffordable && (
-      act.tokenCost < 0
-      || (hasExactPreview && preview.deltaK < 0)
-      || (resources.zone.id !== 'smart' && afterZoneId === 'smart')
+      fcBadge ? fcBadge.isRelief : (act.tokenCost < 0 || (resources.zone.id !== 'smart' && afterZoneId === 'smart'))
     );
     const isDilemma = !mission.retroWindow && dilemmaActionIds.has(act.id);
     const isHinted = !isUnaffordable && recHintId === act.id;
@@ -11370,8 +10314,8 @@ function renderDeck(view) {
       : formatUnit(currentLocale, 'hour', act.hourCost);
     const tokLabel = mission.retroWindow
       ? '0k'
-      : (isBoundaryCard && hasExactPreview
-        ? (act.id === 'clear' ? '→ 0k' : `→ ${afterK}k`)
+      : (fcBadge
+        ? fcBadge.tokLabel
         : (act.tokenCost < 0 ? `−${Math.abs(act.tokenCost)}k` : `+${act.tokenCost}k`));
     const tokCls = willTornado ? 'cost-hot' : (isReliefToken ? 'cost-relief' : '');
     const medalHtml =
@@ -11583,10 +10527,10 @@ function renderDeck(view) {
             if (isBoundaryGroup) itemBtn.dataset.boundary = item.id;
             const mobileInspectable = Boolean(item.unaffordable && usesCardConfirmation());
             itemBtn.disabled = !isPlaying || (Boolean(item.unaffordable) && !mobileInspectable);
-            const itemPreview = (!item.unaffordable && kernel.S) ? predictActionContextPreview(kernel.S, item.id) : null;
+            const itemFc = !item.unaffordable ? deckForecasts[item.id] : null;
             const hrText = formatUnit(currentLocale, 'hour', item.hourCost);
-            const tokText = isBoundaryGroup && itemPreview
-              ? (item.id === 'clear' ? '→ 0k' : `→ ${itemPreview.nextK}k`)
+            const tokText = isBoundaryGroup && itemFc && itemFc.badge
+              ? itemFc.badge.tokLabel
               : `+${item.tokenCost}k`;
             const hkBadge = isBoundaryGroup && BOUNDARY_HOTKEY[item.id]
               ? `<span class="hk-pill is-boundary-hk">${BOUNDARY_HOTKEY[item.id]}</span>`
@@ -11925,22 +10869,10 @@ function renderDeck(view) {
       const isDilemma = !mission.retroWindow && !isUnaffordable && dilemmaActionIds.has(b.id);
       const isNew = !mission.retroWindow && Boolean(b.isNew);
       const willTornado = Boolean(!mission.retroWindow && !isUnaffordable && b.willTornado);
-      const bPreview = (!mission.retroWindow && !isUnaffordable && kernel.S)
-        ? predictActionContextPreview(kernel.S, b.id)
-        : null;
-      const bHasExact = Boolean(
-        bPreview
-        && typeof bPreview.nextK === 'number'
-        && (!bPreview.stageChanged || bPreview.sameBoard),
-      );
-      const bAfterK = bHasExact ? bPreview.nextK : Math.max(0, resources.contextK + (b.tokenCost || 0));
-      const bAfterZone = (bHasExact && bPreview.zone)
-        ? bPreview.zone
-        : (bAfterK > resources.riskMax ? 'dumb' : bAfterK > resources.smartMax ? 'risk' : 'smart');
-      const isBoundaryRelief = !mission.retroWindow && !isUnaffordable && !willTornado && (
-        (bHasExact && bPreview.deltaK < 0)
-        || (resources.zone.id !== 'smart' && bAfterZone === 'smart')
-      );
+      const bFc = (!mission.retroWindow && !isUnaffordable) ? deckForecasts[b.id] : null;
+      const bBadge = bFc && bFc.badge;
+      const bAfterK = bBadge ? bBadge.afterK : Math.max(0, resources.contextK + (b.tokenCost || 0));
+      const isBoundaryRelief = Boolean(!mission.retroWindow && !isUnaffordable && !willTornado && bBadge && bBadge.isRelief);
       if (isUnaffordable) btn.classList.add('is-unaffordable');
       if (isHinted) btn.classList.add('hinted');
       if (isDilemma) btn.classList.add('is-dilemma');
@@ -11978,7 +10910,7 @@ function renderDeck(view) {
         : '';
 
       const boundaryForecast = !mission.retroWindow
-        ? buildActionForecast(b.id)
+        ? (bFc ? bFc.tooltip : buildActionForecast(b.id))
         : (b.id === 'clear'
           ? {
             zone: (mission.retroCleared || !(mission.retroChoices && mission.retroChoices.length)) ? 'dumb' : 'risk',
@@ -12018,574 +10950,40 @@ function renderDeck(view) {
 }
 
 function updateEndScrollHint() {
-  if (!ui.endScrollHint || !ui.endBodyScroll || ui.end.hidden) return;
-  const hasMore = ui.endBodyScroll.scrollHeight - ui.endBodyScroll.clientHeight - ui.endBodyScroll.scrollTop > 18;
-  ui.endScrollHint.hidden = !hasMore;
+  updateEndScrollHintUi(ui);
 }
 
 function renderEndModal(view) {
-  const S = kernel.S;
-  const { status, resources, campaign, run, daily, boss, synergies, tomorrowPlan, feedback, trail, rank, epilogueTeamFates } = view;
-  const shouldShow = status !== 'playing' && !activeComic && activeModal === null;
-  ui.end.hidden = !shouldShow;
-
-  if (!shouldShow) {
-    endWasVisible = false;
-    return;
-  }
-
-  const won = status === 'won';
-  const isDaily = Boolean(daily && daily.active);
-  const isBoss = Boolean(boss && boss.active);
-  const isRun = Boolean(run && run.active);
-  const overtimeStopped = Boolean(isRun && !won && (run.overtimeStopped || run.victoryLocked));
-  const effectiveWin = won || overtimeStopped;
-  const isShipWeekEnd = !isBoss && !isDaily && !isRun;
-  const fold = $('#plan-fold');
-  fold.hidden = isBoss;
-  fold.classList.toggle('can-fold', isShipWeekEnd && !won);
-  if (!endWasVisible || effectiveWin) fold.open = !(isShipWeekEnd && !won);
-  $('#next-modes').hidden = true;
-  ui.endDailyBtn.removeAttribute('data-primary');
-  ui.end.classList.toggle('lost', !effectiveWin);
-  ui.end.classList.toggle('is-boss-win', Boolean(isBoss && won));
-  ui.end.classList.toggle('is-boss-defeat', Boolean(isBoss && !won));
-  ui.end.classList.toggle('is-ship-week-v2', isShipWeekEnd);
-
-  const setEndHeadSummary = (rankGlyph, metrics, { factual = false, stampSub = '', stampCode = '' } = {}) => {
-    if (ui.endRankStamp) {
-      ui.endRankStamp.classList.toggle('is-factual', Boolean(factual));
-      if (factual) {
-        ui.endRankStamp.dataset.rank = String(stampCode || 'SHIPPED').toUpperCase();
-        ui.endRankStamp.innerHTML =
-          `<span class="end-stamp-main">${escapeHtml(String(rankGlyph || ''))}</span>`
-          + (stampSub ? `<span class="end-stamp-sub">${escapeHtml(String(stampSub))}</span>` : '');
-      } else {
-        const normalized = String(rankGlyph || 'C').toUpperCase();
-        ui.endRankStamp.textContent = normalized;
-        ui.endRankStamp.dataset.rank = normalized;
-      }
-    }
-    if (ui.endHeadMetrics) {
-      ui.endHeadMetrics.innerHTML = (metrics || [])
-        .map((m) => `<span class="end-head-metric"><span>${escapeHtml(m.label)}</span><strong>${escapeHtml(m.value)}</strong></span>`)
-        .join('');
-    }
-  };
-
-  // Reset Round 11 optional end blocks before filling per mode
-  if (ui.restartBtn) ui.restartBtn.hidden = false;
-  if (ui.endTeamFates) { ui.endTeamFates.hidden = true; ui.endTeamFates.innerHTML = ''; }
-  if (ui.bossCertBox) { ui.bossCertBox.hidden = true; ui.bossCertBox.innerHTML = ''; }
-  if (ui.endDuelVerdict) { ui.endDuelVerdict.hidden = true; ui.endDuelVerdict.innerHTML = ''; }
-  if (ui.endViralBar) {
-    const showViral = effectiveWin && !(isShipWeekEnd && campaign && campaign.startStage > 1);
-    ui.endViralBar.hidden = !showViral;
-    if (ui.endSharePngBtn) ui.endSharePngBtn.hidden = !showViral;
-    if (ui.endDuelBtn) ui.endDuelBtn.hidden = !(effectiveWin && (isDaily || isRun));
-  }
-
-  // Duel verdict comparison when playing a colleague's ?challenge=<base64> or ?duel=<base64>
-  if (ui.endDuelVerdict && activeDuelChallenge) {
-    const verdict = buildDuelVerdictData(activeDuelChallenge, view, currentLocale);
-    if (verdict.visible) {
-      ui.endDuelVerdict.hidden = false;
-      const verdictClass = verdict.outcome === 'beat'
-        ? 'is-beat'
-        : verdict.outcome === 'draw'
-          ? 'is-draw'
-          : 'is-behind';
-      ui.endDuelVerdict.className = `end-duel-verdict ${verdictClass}`;
-      ui.endDuelVerdict.dataset.outcome = verdict.outcome || 'behind';
-      ui.endDuelVerdict.textContent = verdict.text;
-      if (verdict.validFinish && unlockTrophy('duel_challenger')) {
-        if (!lastRunEarnedTrophies.includes('duel_challenger')) {
-          lastRunEarnedTrophies.push('duel_challenger');
-        }
-        syncUnseenTrophiesUI();
-      }
-    }
-  }
-
-  // Newly unlocked trophies banner on end screen (visible across all modes)
-  if (ui.endTrophiesBox) {
-    if (lastRunEarnedTrophies.length > 0) {
-      ui.endTrophiesBox.hidden = false;
-      const itemsHtml = lastRunEarnedTrophies.map((id) => {
-        return `<li class="end-trophy-item"><span class="end-trophy-lead"><img class="end-trophy-art" src="assets/trophies/${escapeHtml(id)}.webp" alt="" loading="lazy" decoding="async" width="24" height="24"><strong>${escapeHtml(t(`trophy_${id}_title`))}</strong></span><span class="end-trophy-reward">— ${escapeHtml(t(`trophy_${id}_reward`))}</span></li>`;
-      }).join('');
-      ui.endTrophiesBox.innerHTML =
-        `<div class="end-trophies-head">`
-        + `<span class="end-trophies-title">🏆 ${escapeHtml(t('endTrophiesTitle'))}</span>`
-        + `</div>`
-        + `<ul class="end-trophies-list">${itemsHtml}</ul>`
-        + `<button type="button" class="ga-button tab-btn" id="end-trophies-btn">${escapeHtml(t('endTrophiesBtn'))}</button>`;
-      const openBtn = ui.endTrophiesBox.querySelector('#end-trophies-btn');
-      if (openBtn) {
-        openBtn.addEventListener('click', () => {
-          soundEngine.playClick();
-          setModal('trophies');
-        });
-      }
-    } else {
-      ui.endTrophiesBox.hidden = true;
-      ui.endTrophiesBox.innerHTML = '';
-    }
-  }
-
-  // Secret Boss Fighting Arena End Screen (Round 08 + Round 11 JSON Certificate)
-  if (isBoss) {
-    renderTomorrowPlanInto(ui.tomorrowPlanBox, null);
-    ui.dailyShareBox.hidden = true;
-    renderPortraitInto(ui.endPortrait, 'matt', won ? 'approve' : 'boss');
-    ui.endSeal.textContent = t(won ? 'boss_end_seal_win' : 'boss_end_seal_lose');
-    ui.endTitle.textContent = won ? t('bossEndWinTitle') : t('bossEndLoseTitle');
-    ui.endArchetype.hidden = false;
-    ui.endArchetype.textContent = won
-      ? t('boss_end_sub_win')
-      : t('boss_end_sub_lose', { round: boss.round, hp: boss.bossHp });
-    ui.endCause.textContent = won ? t('bossEndWinCause') : t('bossEndLoseCause');
-    ui.endFacts.hidden = false;
-    ui.endFacts.innerHTML = [
-      t('boss_end_fact_rounds', { rounds: boss.round, maxCombo: boss.maxCombo }),
-      t(won ? 'boss_end_fact_win' : 'boss_end_fact_lose'),
-    ].map((f) => `<li>${escapeHtml(f)}</li>`).join('');
-    if (won && boss.certificateJson && ui.bossCertBox) {
-      ui.bossCertBox.hidden = false;
-      ui.bossCertBox.innerHTML =
-        `<div class="boss-cert-head"><span>${escapeHtml(t('boss_cert_box_head'))}</span></div>`
-        + `<pre class="boss-cert-pre">${escapeHtml(boss.certificateJson)}</pre>`
-        + `<button type="button" class="ga-button codex-copy-btn" id="boss-cert-copy-btn">${escapeHtml(t('bossCertCopyBtn'))}</button>`;
-      const cb = ui.bossCertBox.querySelector('#boss-cert-copy-btn');
-      if (cb) {
-        cb.addEventListener('click', async () => {
-          soundEngine.playClick();
-          const ok = await copyToClipboard(boss.certificateJson);
-          cb.textContent = ok ? t('bossCertCopied') : t('copyFailedBtn');
-          setTimeout(() => { cb.textContent = t('bossCertCopyBtn'); }, 2200);
-        });
-      }
-    }
-    const bossRank = (view.rank && view.rank.rank) || (won ? 'S' : 'C');
-    const bossScore = Math.round((view.rank && view.rank.score) ?? campaign.score ?? 0);
-    setEndHeadSummary(bossRank, [
-      { label: t('boss_tally_score'), value: String(bossScore) },
-      { label: t('boss_tally_max_combo'), value: `×${boss.maxCombo}` },
-    ]);
-    ui.tally.innerHTML =
-      `<div class="tally-item">${escapeHtml(t('boss_tally_rank'))}<strong>${escapeHtml(bossRank)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('boss_tally_score'))}<strong>${escapeHtml(String(bossScore))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('boss_tally_bot_hp'))}<strong>${escapeHtml(String(boss.playerHp))}/${escapeHtml(String(boss.playerMaxHp))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('boss_tally_matt_hp'))}<strong>${escapeHtml(String(boss.bossHp))}/${escapeHtml(String(boss.bossMaxHp))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('boss_tally_max_combo'))}<strong>×${escapeHtml(String(boss.maxCombo))}</strong></div>`;
-    ui.endDebrief.innerHTML = '';
-
-    ui.endBossBtn.hidden = true;
-    ui.endDailyBtn.hidden = false;
-    ui.endArchiveBtn.hidden = true;
-    ui.endFreeRunBtn.hidden = false;
-    ui.endFreeRunBtn.textContent = t('toFreeRunCta');
-    ui.endCodexBtn.hidden = false;
-    ui.endSameSeedBtn.hidden = true;
-    ui.watchEpilogueBtn.hidden = !won;
-    ui.watchEpilogueBtn.textContent = t('bossWatchTwistBtn');
-    ui.retryLevelBtn.hidden = true;
-    ui.endResumeCampaignBtn.hidden = false;
-    ui.endResumeCampaignBtn.textContent = t('runToCampaignBtn');
-    ui.restartBtn.textContent = t('bossEndReplayBtn');
-
-    if (!endWasVisible) {
-      endWasVisible = true;
-      if (ui.endBodyScroll) ui.endBodyScroll.scrollTop = 0;
-      ui.end.scrollTop = 0;
-      const primary = ui.end.querySelector('button[data-primary]:not([hidden])') || ui.end.querySelector('button:not([hidden])');
-      if (primary) primary.focus({ preventScroll: true });
-    }
-    requestAnimationFrame(updateEndScrollHint);
-    return;
-  }
-
-  // Personal «План на завтра» / Tomorrow's Plan on BOTH victory (incl. locked Overtime stop) and defeat in ALL 3 modes!
-  const activePlanPolicy = kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v2;
-  const localizedPlan = buildTomorrowPlan(kernel.S, currentLocale, activePlanPolicy);
-  renderTomorrowPlanInto(ui.tomorrowPlanBox, localizedPlan);
-  ui.endBossBtn.hidden = true;
-  ui.endBossBtn.removeAttribute('data-primary');
-  ui.restartBtn.setAttribute('data-primary', '');
-  ui.watchEpilogueBtn.textContent = t('watchEpilogueBtn');
-
-  // Daily Grill End Screen (with 3-line spoiler-free Share Card!)
-  if (isDaily) {
-    renderPortraitInto(ui.endPortrait, won ? 'matt' : (feedback.cause === 'tornado' ? 'bot' : 'matt'), won ? 'approve' : (feedback.cause === 'tornado' ? 'tornado' : 'skeptic'));
-    ui.endSeal.textContent = won ? t('dailyEndSealWon', { n: daily.dayNumber }) : t('dailyEndSealLost', { n: daily.dayNumber });
-    ui.endTitle.textContent = won ? t('dailyWonTitle', { n: daily.dayNumber }) : t('dailyLostTitle', { n: daily.dayNumber });
-    ui.endArchetype.hidden = false;
-    ui.endArchetype.textContent = t('dailyEndArchetype', { date: daily.dateStr, mod: daily.modifier.title });
-    ui.endCause.textContent = won
-      ? t('dailyEndCauseWon')
-      : (feedback.cause === 'tornado' ? t('causeTornado') : feedback.cause === 'deadline' ? t('dailyEndCauseDeadline', { cur: daily.stagesCleared + 1, total: daily.totalStages }) : t('causeRepoHealth'));
-    ui.endFacts.hidden = true;
-    ui.endFacts.innerHTML = '';
-
-    const dailyRank = (rank && rank.rank) || (won ? 'A' : 'C');
-    setEndHeadSummary(dailyRank, [
-      { label: t('tallyStages'), value: `${daily.stagesCleared}/${daily.totalStages}` },
-      { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
-    ]);
-    const safeDailyStages = toSafeNonNegInt(daily.stagesCleared);
-    const safeDailyTotal = toSafeNonNegInt(daily.totalStages);
-    const safeDailyPeak = toSafeNonNegInt(daily.peakContextK);
-    const safeDailyTornado = toSafeNonNegInt(daily.tornadoCount);
-    const safeDailyHealth = toSafeNonNegInt(resources.repoHealth);
-    ui.tally.innerHTML =
-      `<div class="tally-item">${escapeHtml(t('tallyStages'))}<strong>${escapeHtml(`${safeDailyStages}/${safeDailyTotal}`)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyPeakContext'))}<strong>${escapeHtml(`${safeDailyPeak}k`)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyTornado'))}<strong>${escapeHtml(String(safeDailyTornado))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${escapeHtml(`${safeDailyHealth}%`)}</strong></div>`;
-
-    const shareUrl = `${location.origin}${location.pathname}?mode=daily&date=${daily.dateStr}`;
-    const shareText = buildDailyShareText(S, shareUrl, currentLocale);
-    refreshDailyStreakForToday();
-    ui.dailyShareBox.hidden = false;
-    ui.dailyEndStreak.textContent = t('dailyEndStreak', {
-      days: formatUnit(currentLocale, 'day', dailyHistory.streak),
-      wins: dailyHistory.wins,
-    });
-    ui.dailySharePreview.textContent = shareText;
-    ui.dailyShareCopyBtn.dataset.shareText = shareText;
-    ui.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
-
-    renderDebriefInto(ui.endDebrief, S, { useFullRunLog: true });
-
-    ui.endDailyBtn.hidden = true;
-    ui.endArchiveBtn.hidden = !hasTrophy('daily_streak_3');
-    ui.endArchiveBtn.textContent = t('openDailyArchiveBtn');
-    ui.endFreeRunBtn.hidden = false;
-    ui.endFreeRunBtn.textContent = t('toFreeRunCta');
-    ui.endCodexBtn.hidden = false;
-    ui.endSameSeedBtn.hidden = true;
-    ui.watchEpilogueBtn.hidden = true;
-    ui.retryLevelBtn.hidden = true;
-    ui.endResumeCampaignBtn.hidden = false;
-    ui.endResumeCampaignBtn.textContent = t('runToCampaignBtn');
-    ui.restartBtn.textContent = t('dailyReplayBtn');
-
-    if (!endWasVisible) {
-      endWasVisible = true;
-      if (ui.endBodyScroll) ui.endBodyScroll.scrollTop = 0;
-      ui.end.scrollTop = 0;
-      const primary = ui.end.querySelector('button[data-primary]:not([hidden])') || ui.end.querySelector('button:not([hidden])');
-      if (primary) primary.focus({ preventScroll: true });
-    }
-    requestAnimationFrame(updateEndScrollHint);
-    return;
-  }
-
-  ui.dailyShareBox.hidden = true;
-
-  if (run.active) {
-    const daysDone = (run.completedNodes || []).length;
-    const otCleared = typeof run.overtimeCleared === 'number'
-      ? run.overtimeCleared
-      : ((run.mapDays || []).some((d) => d && (d.overtimeDay || 0) > 0)
-        ? (run.mapDays || []).filter((d) => d && d.completed && (d.overtimeDay || 0) > 0).length
-        : Math.max(0, daysDone - 5));
-    const daysDoneFmt = formatUnit(currentLocale, 'day', daysDone);
-    const bestDaysFmt = formatUnit(currentLocale, 'day', Math.max(daysDone, runRecord.bestDays));
-    renderPortraitInto(
-      ui.endPortrait,
-      effectiveWin ? 'matt' : (feedback.cause === 'tornado' ? 'bot' : 'matt'),
-      effectiveWin ? 'approve' : (feedback.cause === 'tornado' ? 'tornado' : 'skeptic'),
-    );
-    ui.endSeal.textContent = won
-      ? (otCleared > 0 ? t('runEndSealOvertime', { days: daysDoneFmt.toUpperCase() }) : t('runEndSealWon'))
-      : (overtimeStopped ? t('runEndSealOvertimeStop', { n: run.day }) : t('runEndSealLost', { n: run.day }));
-    ui.endTitle.textContent = won
-      ? t('runWonTitle')
-      : (overtimeStopped ? t('runOvertimeStopTitle', { n: run.day }) : t('runLostTitle'));
-    ui.endArchetype.hidden = false;
-    ui.endArchetype.textContent = t('runEndArchetype', { seed: run.seed, days: bestDaysFmt });
-
-    if (won) {
-      ui.endCause.textContent = otCleared > 0
-        ? t('runEndCauseOvertime', { days: formatUnit(currentLocale, 'day', otCleared) })
-        : t('runEndCauseWon');
-    } else {
-      const causeMap = {
-        tornado: t('causeTornado'),
-        misalignment: t('causeMisalignment'),
-        deadline: t('runEndCauseDeadline', { n: run.day }),
-        repoHealth: t('causeRepoHealth'),
-      };
-      const rawCause = causeMap[feedback.cause] || t('causeRepoHealth');
-      ui.endCause.textContent = overtimeStopped
-        ? t('runEndCauseOvertimeStop', { reason: rawCause })
-        : rawCause;
-    }
-
-    const synNames = (synergies || []).map((s) => s.name);
-    ui.endFacts.hidden = false;
-    ui.endFacts.innerHTML = [
-      otCleared > 0
-        ? t('runEndFactNodesOt', { days: daysDoneFmt, ot: formatUnit(currentLocale, 'day', otCleared) })
-        : t('runEndFactNodes', { days: daysDoneFmt }),
-      synNames.length ? t('runEndFactSynergies', { list: synNames.join(', ') }) : t('runEndFactNoSynergies'),
-      t('runEndFactRecord', { days: bestDaysFmt, seed: runRecord.bestSeed || run.seed }),
-    ].map((f) => `<li>${escapeHtml(f)}</li>`).join('');
-
-    const runRank = (rank && rank.rank) || (effectiveWin ? 'A' : 'C');
-    setEndHeadSummary(runRank, [
-      { label: t('tallyDaysCleared'), value: daysDoneFmt },
-      { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
-    ]);
-    ui.tally.innerHTML =
-      `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(daysDoneFmt)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${escapeHtml(`${toSafeNonNegInt(resources.repoHealth)}%`)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${escapeHtml(String((synergies || []).length))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${escapeHtml(String(run.seed))}</strong></div>`;
-
-    renderDebriefInto(ui.endDebrief, S, { useFullRunLog: true });
-
-    ui.endDailyBtn.hidden = false;
-    ui.endArchiveBtn.hidden = true;
-    ui.endFreeRunBtn.hidden = true;
-    ui.endCodexBtn.hidden = false;
-    ui.endSameSeedBtn.hidden = false;
-    ui.endSameSeedBtn.textContent = t('runSameSeedBtn', { seed: run.seed });
-    ui.watchEpilogueBtn.hidden = true;
-    ui.retryLevelBtn.hidden = true;
-    ui.endResumeCampaignBtn.hidden = false;
-    ui.endResumeCampaignBtn.textContent = t('runToCampaignBtn');
-    ui.restartBtn.textContent = t('runNewSeedBtn');
-
-    if (!endWasVisible) {
-      endWasVisible = true;
-      if (ui.endBodyScroll) ui.endBodyScroll.scrollTop = 0;
-      ui.end.scrollTop = 0;
-      const primary = ui.end.querySelector('button[data-primary]:not([hidden])') || ui.end.querySelector('button:not([hidden])');
-      if (primary) primary.focus({ preventScroll: true });
-    }
-    requestAnimationFrame(updateEndScrollHint);
-    return;
-  }
-
-  ui.endSameSeedBtn.hidden = true;
-  ui.restartBtn.hidden = false;
-  const partialWeek = campaign.startStage > 1;
-  const stageRetries = toSafeNonNegInt(campaign.stageRetries);
-  const weekL1 = toSafeNonNegInt(campaign.symptomHintsUsed);
-  const weekL2 = toSafeNonNegInt(campaign.directHintsUsed);
-  const stageL1 = toSafeNonNegInt(view.mission && view.mission.symptomHintsUsed);
-  const stageL2 = toSafeNonNegInt(view.mission && view.mission.directHintsUsed);
-  const autonomyFor = (l1, l2) => (l2 > 0
-    ? t('autonomy_l2_used', { n: l2 })
-    : (l1 > 0 ? t('autonomy_l1_only', { k: l1 }) : t('autonomy_no_hints')));
-
-  const peakK = toSafeNonNegInt(campaign.peakContextK ?? S.peakTokens ?? resources.contextK);
-  const peakStage = campaign.peakContextStage;
-  const stagePeakK = toSafeNonNegInt((view.mission && view.mission.stagePeakTokens) ?? resources.contextK);
-  const stageHoursLost = toSafeNonNegInt(view.mission && view.mission.stageHoursLostOnMistakes);
-  const stageBounces = toSafeNonNegInt(view.mission && view.mission.stageReviewBounces);
-  const riskEntries = toSafeNonNegInt(trail && trail.riskZoneEntries);
-  const riskBuilds = toSafeNonNegInt(trail && trail.riskBuilds);
-  const tornadoHits = toSafeNonNegInt(trail && trail.tornadoHits);
-  const reviewBounces = toSafeNonNegInt(trail && trail.reviewBounces);
-  const intercepts = toSafeNonNegInt(trail && trail.guardrailIntercepts);
-  const installedCount = (synergies || []).length;
-
-  if (won) {
-    const ep = campaign.epilogue;
-    renderPortraitInto(ui.endPortrait, ep ? ep.speaker : 'lena', ep ? ep.emotion : 'happy');
-    ui.endSeal.textContent = t('endSealCampaignWon');
-    ui.endTitle.textContent = t('wonTitle');
-
-    if (ep && !partialWeek) {
-      ui.endArchetype.hidden = false;
-      ui.endArchetype.textContent = t('endArchetypeLine', { title: ep.title, badge: ep.badge });
-      ui.endCause.textContent = ep.summary;
-    } else {
-      ui.endArchetype.hidden = true;
-      ui.endCause.textContent = partialWeek ? t('lateStartFinish', {n:campaign.startStage}) : t('causeWin');
-    }
-
-    if (!partialWeek) {
-      // 3 concrete factual takeaways (#end-facts) without duplicating raw #tally numbers
-      const contextFact = riskEntries === 0
-        ? t('endFactContextClean')
-        : (riskBuilds === 0
-          ? t('endFactContextClearedBeforeCode', { e: riskEntries })
-          : t('endFactContextRiskBuilds', { b: riskBuilds, r: reviewBounces }));
-
-      const interceptCounts = (trail && trail.guardrailInterceptCounts && typeof trail.guardrailInterceptCounts === 'object')
-        ? trail.guardrailInterceptCounts
-        : {};
-      const interceptedFiles = Object.entries(interceptCounts)
-        .filter(([, cnt]) => Number(cnt) > 0)
-        .map(([id]) => CAMPAIGN_RETRO_FILE_BY_ID[id] || id);
-      const installedFiles = (synergies || [])
-        .map((s) => s.envFile || CAMPAIGN_RETRO_FILE_BY_ID[s.id] || s.name)
-        .filter(Boolean);
-      const guardrailFact = interceptedFiles.length > 0
-        ? t('endFactGuardrailsIntercepted', { files: interceptedFiles.join(', ') })
-        : (installedFiles.length > 0
-          ? t('endFactGuardrailsInstalled', { files: installedFiles.join(', ') })
-          : t('endFactGuardrailsNone'));
-
-      const hygieneFact = t(GAME_RULES.getEndHygieneFactKey(S));
-
-      ui.endFacts.hidden = false;
-      const saving = trail?.bestSaving;
-      const highlight = saving?.origin
-        ? t('bestSaving', { ...saving, file: CAMPAIGN_RETRO_FILE_BY_ID[saving.chipId] })
-        : S.runLog?.some(e => e.action === 'glossary_precise' && e.ok) && S.runLog.some(e => e.consequence?.key === 'notice_glossary_proof_clean_v2')
-          ? t('bestGlossary') : guardrailFact;
-      const { title, desc } = getDailyInfo(getTodayDateStr(), currentLocale).modifier;
-      $('#next-modes').hidden = false;
-      $('#next-modes').innerHTML = illustratedNotes([
-        { art: getCodexCardArtPath('grill'), title: t('nextDaily', { title }), text: desc },
-        { art: 'assets/run-map/wayfinder_epic.webp', title: t('nextFree'), text: t('nextFreeDesc') },
-        { art: 'assets/run-map/product_feature.webp', title: t('nextReplay'), text: t('nextReplayDesc') },
-      ]);
-      ui.endFacts.innerHTML = [highlight, contextFact, hygieneFact]
-        .map((f) => `<li>${escapeHtml(f)}</li>`)
-        .join('');
-
-      // 4-line Fallout team fates + diegetic [eval] Dark Matt teaser + inline epilogue comic link
-      if (ui.endTeamFates && Array.isArray(epilogueTeamFates)) {
-        ui.endTeamFates.hidden = false;
-        ui.endTeamFates.innerHTML =
-          `<div class="fates-title">${escapeHtml(t('epilogueTeamFatesTitle'))}</div>`
-          + `<div class="fates-grid">`
-          + epilogueTeamFates.map((f) => `<div class="fate-item">`
-            + `<img src="assets/characters/${f.speaker}-${PORTRAIT_FALLBACK_EMOTIONS[f.speaker][0]}.webp" alt="">`
-            + `<div><strong>${escapeHtml(t(`speaker_${f.speaker}`))}:</strong> ${escapeHtml(f.text)}</div></div>`).join('')
-          + `</div>`
-          + `<div class="eval-glitch-line">${escapeHtml(t('epilogueEvalGlitchLine'))}</div>`
-          + `<button type="button" class="end-inline-link" id="end-epilogue-comic-btn">${escapeHtml(t('watchEpilogueBtn'))}</button>`;
-        const comicLink = ui.endTeamFates.querySelector('#end-epilogue-comic-btn');
-        if (comicLink) {
-          comicLink.addEventListener('click', () => {
-            soundEngine.playClick();
-            const arch = ep ? ep.id : 'architect';
-            openComicStrip('strip_victory_epilogue', { archetypeId: arch, isRewatch: true });
-          });
-        }
-      }
-    } else {
-      ui.endFacts.hidden = false;
-      ui.endFacts.textContent = t('fullWeekRewards');
-    }
-  } else {
-    renderPortraitInto(ui.endPortrait, feedback.cause === 'tornado' ? 'bot' : 'matt', feedback.cause === 'tornado' ? 'tornado' : 'skeptic');
-    ui.endSeal.textContent = t('endSealStageLost', { n: campaign.stageNum });
-    ui.endTitle.textContent = t('lostTitle');
-    ui.endArchetype.hidden = true;
-    ui.endFacts.hidden = true;
-    ui.endFacts.innerHTML = '';
-    const causeMap = {
-      tornado: t('causeTornado'),
-      misalignment: t('causeMisalignment'),
-      deadline: t('causeDeadline', { n: campaign.stageNum }),
-      repoHealth: t('causeRepoHealth'),
-    };
-    ui.endCause.textContent = causeMap[feedback.cause] || t('causeDeadline', { n: campaign.stageNum });
-    const errors = (view.debrief?.entries || []).filter(e => e.hoursLost && !e.rolledBack);
-    const decision = errors.find(e => ['specUnneeded', 'ticketsRepeated', 'needSpecFirst'].includes(e.notice)) || errors[0];
-    if (decision) {
-      const reason = decision.notice === 'needSpecFirst' ? t('earlySlices') : decision.consequence;
-      ui.endCause.textContent += ' ' + t('retryDecision', { cmd: decision.actionCmd, hours: decision.hoursLost, reason });
-    }
-  }
-
-  // Factual header stamp + 2 non-duplicating head metrics + 4 compact #tally tiles (no Rank/Score/Repo Health)
-  if (won) {
-    setEndHeadSummary(
-      `${campaign.stagesCleared}/${campaign.totalStages}`,
-      [
-        {
-          label: t('endHeadAttemptsLabel'),
-          value: stageRetries === 0 ? t('endHeadFirstTry') : t('endHeadRetries', { n: stageRetries }),
-        },
-        { label: t('endHeadAutonomyLabel'), value: autonomyFor(weekL1, weekL2) },
-      ],
-      {
-        factual: true,
-        stampSub: t(campaign.ending?.stampKey || 'endStampShippedSub'),
-        stampCode: campaign.ending?.outcome==='stopped'?'HOLD':'SHIPPED',
-      },
-    );
-    const peakTileVal = peakStage ? t('tallyPeakStageVal', { peak: peakK, s: peakStage }) : `${peakK}k`;
-    ui.tally.innerHTML =
-      `<div class="tally-item">${escapeHtml(t('tallyPeakStack'))}<strong>${escapeHtml(peakTileVal)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyRiskAndTornado'))}<strong>${escapeHtml(`${riskBuilds} · ${tornadoHits}`)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyGuardrails'))}<strong>${escapeHtml(t('tallyGuardrailsVal', { installed: installedCount, n: intercepts }))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyMattHints'))}<strong>${escapeHtml(t('tallyMattUsage', { hints: weekL1, direct: weekL2 }))}</strong></div>`;
-    renderDebriefInto(ui.endDebrief, S, { source: 'end-campaign-win' });
-  } else {
-    setEndHeadSummary(
-      t('endStampStageMain', { n: campaign.stageNum }),
-      [
-        { label: t('endHeadDeadlineLabel'), value: t('endHeadDeadlineMissed') },
-        { label: t('endHeadAutonomyLabel'), value: autonomyFor(weekL1, weekL2) },
-      ],
-      {
-        factual: true,
-        stampSub: t('endStampDeadlineSub'),
-        stampCode: 'DEADLINE',
-      },
-    );
-    ui.tally.innerHTML =
-      `<div class="tally-item">${escapeHtml(t('tallyPeakStackStage'))}<strong>${escapeHtml(`${stagePeakK}k`)}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyMistakeHours'))}<strong>${escapeHtml(formatUnit(currentLocale, 'hour', stageHoursLost))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyReviewBounces'))}<strong>${escapeHtml(String(stageBounces))}</strong></div>`
-      + `<div class="tally-item">${escapeHtml(t('tallyGuardrails'))}<strong>${escapeHtml(`${installedCount}/5`)}</strong></div>`;
-    renderDebriefInto(ui.endDebrief, S, { source: 'end-stage-defeat' });
-  }
-
-  if (campaign.ending) {
-    const end=campaign.ending;
-    ui.endTitle.textContent=end.title;
-    ui.endSeal.textContent=t(end.stampKey);
-    ui.endCause.textContent=end.next+(won?'':' '+ui.endCause.textContent);
-  }
-
-  // Footer .end-actions (zero inner scroll):
-  // - Campaign Victory: 4 buttons (Dark Matt, Free Run, Daily Grill [data-primary], New week)
-  // - Campaign Defeat: 2 buttons (Retry stage N [data-primary], Restart week (Stage 1) with confirm at stageNum > 1)
-  const showSecretBoss = won && !partialWeek;
-  ui.endBossBtn.hidden = !showSecretBoss;
-  ui.endBossBtn.textContent = t('bossModeBtn');
-  ui.endFreeRunBtn.hidden = !showSecretBoss;
-  ui.endFreeRunBtn.textContent = t('toFreeRunCta');
-  ui.endDailyBtn.hidden = !showSecretBoss;
-  ui.endArchiveBtn.hidden = true;
-  ui.endCodexBtn.hidden = true;
-  ui.watchEpilogueBtn.hidden = true;
-
-  ui.retryLevelBtn.hidden = won;
-  if (!won) ui.retryLevelBtn.textContent = t('retryStageBtn', { n: campaign.stageNum });
-  ui.endResumeCampaignBtn.hidden = true;
-  ui.restartBtn.hidden = false;
-  ui.restartBtn.textContent = won ? t('endNewWeekShortBtn') : t('endRestartStage1Btn');
-
-  ui.endBossBtn.removeAttribute('data-primary');
-  ui.retryLevelBtn.removeAttribute('data-primary');
-  ui.endResumeCampaignBtn.removeAttribute('data-primary');
-  ui.restartBtn.removeAttribute('data-primary');
-  if (showSecretBoss) {
-    ui.endDailyBtn.setAttribute('data-primary', '');
-  } else {
-    (won ? ui.restartBtn : ui.retryLevelBtn).setAttribute('data-primary', '');
-  }
-
-  if (!endWasVisible) {
-    endWasVisible = true;
-    if (ui.endBodyScroll) ui.endBodyScroll.scrollTop = 0;
-    ui.end.scrollTop = 0;
-    const primary = ui.end.querySelector('button[data-primary]:not([hidden])') || ui.end.querySelector('button:not([hidden])');
-    if (primary) primary.focus({ preventScroll: true });
-  }
-  requestAnimationFrame(updateEndScrollHint);
+  renderEndModalUi(view, {
+    ui,
+    t,
+    escapeHtml,
+    currentLocale,
+    activeComic,
+    activeModal,
+    activeDuelChallenge,
+    lastRunEarnedTrophies,
+    runRecord,
+    dailyHistory,
+    toSafeNonNegInt,
+    getTodayDateStr,
+    refreshDailyStreakForToday,
+    hasTrophy,
+    unlockTrophy,
+    syncUnseenTrophiesUI,
+    soundEngine,
+    copyToClipboard,
+    setModal,
+    renderPortraitInto,
+    renderTomorrowPlanInto,
+    renderDebriefInto,
+    illustratedNotes,
+    PORTRAIT_FALLBACK_EMOTIONS,
+    openComicStrip,
+    getEndWasVisible: () => endWasVisible,
+    setEndWasVisible: (val) => { endWasVisible = val; },
+    S: kernel.S,
+  });
 }
 
 // =========================================================
@@ -12863,20 +11261,13 @@ ui.comicSkip.addEventListener('click', () => { soundEngine.playClick(); closeCom
 ui.menuClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
 ui.resumeBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
 function openFreeRunEntry() {
-  const unlockedCount = PERSONAS.filter((p) => isPersonaUnlocked(p)).length;
-  if (unlockedCount >= 2) {
-    previewPersonaId = null;
-    setModal('modes');
-    const runCard = ui.modesGrid && ui.modesGrid.querySelector('.mode-run');
-    if (runCard) {
-      runCard.classList.add('is-focused');
-      runCard.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      const playBtn = runCard.querySelector('.mode-run-play-btn');
-      if (playBtn) playBtn.focus({ preventScroll: true });
-    }
-    return;
-  }
-  startFreeRun();
+  openFreeRunEntryUi({
+    ui,
+    isPersonaUnlocked,
+    setPreviewPersonaId: (id) => { previewPersonaId = id; },
+    setModal,
+    startFreeRun,
+  });
 }
 
 if (ui.menuModesBtn) ui.menuModesBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('modes'); });
@@ -14704,20 +13095,10 @@ async function boot() {
       && Number(parsedChallenge.ruleset) !== DUEL_RULESET_VERSION;
     activeDuelChallenge = hasRulesetMismatch ? null : parsedChallenge;
     if (hasRulesetMismatch) {
-      pendingBootNotice = pickLocaleCopy({
-        en: {
-          stamp: 'DUEL · RULESET MISMATCH',
-          text: `This duel link was created for another ruleset version (ruleset v${parsedChallenge.ruleset}, current v${DUEL_RULESET_VERSION}). Target comparison is disabled — you can still play without comparison.`,
-        },
-        zh: {
-          stamp: '对决 · 规则版本不匹配',
-          text: `此对决链接来自其他规则版本（ruleset v${parsedChallenge.ruleset}，当前为 v${DUEL_RULESET_VERSION}）。目标对比已关闭，但你仍可正常游玩。`,
-        },
-        ru: {
-          stamp: 'ДУЭЛЬ · ВЕРСИЯ ПРАВИЛ',
-          text: `Ссылка дуэли создана для другой версии правил (ruleset v${parsedChallenge.ruleset}, сейчас v${DUEL_RULESET_VERSION}). Сравнение цели отключено — можно сыграть партию без сравнения.`,
-        },
-      });
+      pendingBootNotice = {
+        stamp: t('noticeDuelRulesetStamp'),
+        text: t('noticeDuelRulesetText', { got: parsedChallenge.ruleset, cur: DUEL_RULESET_VERSION }),
+      };
     }
     if (parsedChallenge.mode === 'daily') {
       startDailyGrill(parsedChallenge.date || getTodayDateStr(), { keepDuel: !hasRulesetMismatch, isolated: true });
@@ -14730,20 +13111,10 @@ async function boot() {
     }
   } else {
     if (rawDuelParam) {
-      pendingBootNotice = pickLocaleCopy({
-        en: {
-          stamp: 'DUEL LINK',
-          text: 'The duel link is malformed or has an invalid date. Opened standard mode instead.',
-        },
-        zh: {
-          stamp: '对决链接',
-          text: '对决链接格式有误或日期无效，已改为打开标准模式。',
-        },
-        ru: {
-          stamp: 'ДУЭЛЬ',
-          text: 'Код дуэли повреждён или содержит неверную дату. Запущен обычный режим.',
-        },
-      });
+      pendingBootNotice = {
+        stamp: t('noticeDuelInvalidStamp'),
+        text: t('noticeDuelInvalidText'),
+      };
     }
     if (query.get('mode') === 'boss') {
       startBossFight(hasSeedParam ? initialSeed : generateFreshRunSeed());

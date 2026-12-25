@@ -3092,6 +3092,27 @@
         "zh"
       ],
       "reason": "Numeric comparison 4% vs 9%"
+    },
+    "/landing/brand": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name Skill Grill"
+    },
+    "/landing/titleLead": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name prefix Skill "
+    },
+    "/landing/titleAccent": {
+      "locales": [
+        "en",
+        "zh"
+      ],
+      "reason": "Global brand name accent Grill"
     }
   }
 }

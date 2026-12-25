@@ -5510,5 +5510,42 @@
   "authOpenCta": "Test access →",
   "couponCompareInit": "Step 1: apply WELCOME100, then compare Combine (₽700) vs Replace (₽800).",
   "couponCompareNow": "Compare both SAVE200 options: try Combine (₽700) first, then Replace (₽800).",
-  "couponCompareFinish": "Combining checked (₽700) — now click Replace (₽800) to compare."
+  "couponCompareFinish": "Combining checked (₽700) — now click Replace (₽800) to compare.",
+  "noticeLocaleLoadStamp": "LOCALE",
+  "noticeLocaleLoadText": "Could not load the selected language pack. Staying on the current language.",
+  "noticeStorageQuotaStamp": "STORAGE",
+  "noticeStorageQuotaText": "Could not save progress to browser storage (quota full). Play continues in memory and will retry saving on the next move.",
+  "noticeCorruptSaveStamp": "SAVE RESET",
+  "noticeCorruptSaveText_run": "Detected a damaged Free Run save snapshot. Started a clean run.",
+  "noticeCorruptSaveText_daily": "Detected a damaged Daily Grill save snapshot. Started a clean run.",
+  "noticeCorruptSaveText_campaign": "Detected a damaged Ship Week save snapshot. Started a clean run.",
+  "noticeStaleSessionStamp": "ANOTHER TAB",
+  "noticeStaleSessionText": "Progress was updated in another tab. Saving from this tab is paused to avoid rolling back progress.",
+  "noticeStaleSessionBtn": "Load latest",
+  "noticeDuelRulesetStamp": "DUEL · RULESET MISMATCH",
+  "noticeDuelRulesetText": "This duel link was created for another ruleset version (ruleset v{got}, current v{cur}). Target comparison is disabled — you can still play without comparison.",
+  "noticeDuelInvalidStamp": "DUEL LINK",
+  "noticeDuelInvalidText": "The duel link is malformed or has an invalid date. Opened standard mode instead.",
+  "landing": {
+    "pageTitle": "Skill Grill — Practice mattpocock/skills. Five days to ship.",
+    "brand": "Skill Grill",
+    "switchAria": "Language switcher",
+    "genre": "Practice mattpocock/skills · Card strategy",
+    "titleLead": "Skill ",
+    "titleAccent": "Grill",
+    "sub": "Build with AI. Five days to ship.",
+    "desc": "Ship two-click checkout by Friday. Bot forgets details, the team is rushing you, and every move costs time. Can you get it live?",
+    "campaign": "Ship Week",
+    "run": "Free Run",
+    "daily": "Daily Grill",
+    "codex": "Skill Codex",
+    "about": [
+      "10 stages · Progress saved in this browser. No AI experience needed.",
+      "Learn to clarify requirements, save decisions to Repo Files, and clear Bot's memory.",
+      "Choose a five-day route in Free Run. Daily Grill gives everyone the same challenge with a twist."
+    ],
+    "sourcePrefix": "Inspired by: ",
+    "footerPrefix": "Source code: "
+  }
+
 }

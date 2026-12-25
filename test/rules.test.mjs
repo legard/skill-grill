@@ -8822,8 +8822,12 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
 
   // 2. Automated zero-dead-key gate (F14): derive dynamic keys strictly from exported runtime IDs (no broad wildcards!)
   const codeSources = [
+    readFileSync(new URL('../landing.js', gameDir), 'utf8'),
     readFileSync(new URL('index.html', gameDir), 'utf8'),
     readFileSync(new URL('main.js', gameDir), 'utf8'),
+    readFileSync(new URL('run-map-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('end-modal-ui.js', gameDir), 'utf8'),
     readFileSync(new URL('domain-core.js', gameDir), 'utf8'),
     readFileSync(new URL('run.js', gameDir), 'utf8'),
     readFileSync(new URL('daily.js', gameDir), 'utf8'),
@@ -13720,7 +13724,7 @@ test('UI Clarity T03 (Slice 4): Daily Grill card copy & wins display, honest Dai
   const gameDir = new URL('../public/play/', import.meta.url);
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const modesUiSrc = readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8');
 
   // 1. Archive progress clarifies different dates + streak vs wins legend exists in RU & EN
   assert.match(ru.modesDailyArchiveProgress, /разные даты/i, `RU archive progress must mention different dates: ${ru.modesDailyArchiveProgress}`);
@@ -13729,7 +13733,7 @@ test('UI Clarity T03 (Slice 4): Daily Grill card copy & wins display, honest Dai
   assert.ok(typeof en.modesDailyStreakLegend === 'string' && en.modesDailyStreakLegend.length > 0, 'EN modesDailyStreakLegend must exist');
   assert.match(ru.modesDailyStreakLegend, /Серия.*Архив|Архив.*Серия/i, `RU legend must contrast Streak vs Archive Wins: ${ru.modesDailyStreakLegend}`);
   assert.match(en.modesDailyStreakLegend, /Streak.*Archive|Archive.*Streak/i, `EN legend must contrast Streak vs Archive Wins: ${en.modesDailyStreakLegend}`);
-  assert.ok(mainSrc.includes('dailyInfo.modifier.desc'), 'renderModesModal must render dailyInfo.modifier.desc');
+  assert.ok(modesUiSrc.includes('dailyInfo.modifier.desc'), 'renderModesModal must render dailyInfo.modifier.desc');
 
   // 2. Daily Duel loss verdict is honest even when player score > colleague target
   const { api } = loadKernel();
@@ -15256,9 +15260,10 @@ test('Balance T02 (Slice 5): Dark Matt 7-point CI gate (>=50 seeds × Normal & C
     assert.equal(r.cappedByHint, useL2);
   }
 
-  // Verify main.js UI wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
+  // Verify main.js & end-modal-ui.js UI wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
   const mainSrc = readFileSync(new URL('../public/play/main.js', import.meta.url), 'utf8');
-  assert.ok(mainSrc.includes("t('boss_tally_rank')"), 'main.js must render boss_tally_rank on boss end screen');
+  const endModalUiSrc = readFileSync(new URL('../public/play/end-modal-ui.js', import.meta.url), 'utf8');
+  assert.ok(endModalUiSrc.includes("t('boss_tally_rank')"), 'end-modal-ui.js must render boss_tally_rank on boss end screen');
   assert.ok(mainSrc.includes("t('discRankBossFormulaText'"), 'main.js must render boss rank formula in disclosure popover');
   assert.ok(mainSrc.includes("t('bossAskBotRevealBtn')"), 'main.js must render L1->L2 reveal label on boss hint button');
   assert.ok(mainSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'main.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');
@@ -18092,7 +18097,8 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   const wonBehindVerdict = buildDuelVerdictData(duelTarget, wonBehindDailyView, 'ru');
   assert.equal(wonBehindVerdict.visible, true);
   assert.equal(wonBehindVerdict.validFinish, true, 'Honest Daily Grill finish behind on score must still set validFinish=true');
-  assert.match(mainSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'main.js must gate duel_challenger on verdict.validFinish');
+  const endModalUiSrc = readFileSync(new URL('../public/play/end-modal-ui.js', import.meta.url), 'utf8');
+  assert.match(endModalUiSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'end-modal-ui.js must gate duel_challenger on verdict.validFinish');
 
   // 3. overtime_8: mid-run unlock in syncMilestoneRecords on completedNodes.length >= 8
   assert.match(mainSrc, /overtime8MilestoneRecorded/, 'main.js must track overtime8MilestoneRecorded independently of fridayMilestoneRecorded');
@@ -19547,7 +19553,7 @@ test('Visual Redesign Ticket 06 (Slice 2): two-world desktop DOM, data-ga-goal i
 test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes data-primary from choose_node_0, binds 5 run-map WebPs, collapses week in Overtime, and keeps Class B build tray', () => {
   const gameDir = path.resolve(new URL('../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const runMapUiSrc = readFileSync(path.join(gameDir, 'run-map-ui.js'), 'utf8');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -19558,10 +19564,10 @@ test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes dat
   assert.ok(otIdx > 0 && forkIdx > otIdx && buildIdx > forkIdx, 'index.html must order #run-map-overtime-strip < #run-fork-grid < #run-map-build-bar');
 
   // 2. renderRunMap must NOT set data-primary on choose_node_0 (equal-weight tactical fork)
-  const fnStart = mainSrc.indexOf('function renderRunMap(');
-  const fnEnd = mainSrc.indexOf('function renderReviewChoiceModal(');
-  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderRunMap must exist in main.js');
-  const fnBody = mainSrc.slice(fnStart, fnEnd);
+  const fnStart = runMapUiSrc.indexOf('export function renderRunMap(');
+  const fnEnd = runMapUiSrc.indexOf('export function renderOvertimeModal(');
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderRunMap must exist in run-map-ui.js');
+  const fnBody = runMapUiSrc.slice(fnStart, fnEnd);
   assert.equal(/dataset\.primary\s*=/.test(fnBody), false, 'renderRunMap must NOT assign data-primary to choose_node_0');
   assert.equal(/setAttribute\(\s*['"]data-primary['"]/.test(fnBody), false, 'renderRunMap must NOT setAttribute data-primary');
 
@@ -19675,10 +19681,10 @@ test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trop
   assert.ok(codexFnBody.includes('loading="lazy"'), 'renderCodexModal mini-art must set loading="lazy"');
 
   // 4. renderModesModal uses 4 existing 768x432 cutscene panels (loading="lazy") and 4 Persona mini-portraits
-  const modesFnStart = mainSrc.indexOf('function renderModesModal(');
-  const modesFnEnd = mainSrc.indexOf('function renderTrophiesModal(', modesFnStart);
-  assert.ok(modesFnStart > 0 && modesFnEnd > modesFnStart);
-  const modesFnBody = mainSrc.slice(modesFnStart, modesFnEnd);
+  const modesUiSrc = readFileSync(path.join(gameDir, 'modes-modal-ui.js'), 'utf8');
+  const modesFnStart = modesUiSrc.indexOf('export function renderModesModal(');
+  assert.ok(modesFnStart > 0, 'renderModesModal must exist in modes-modal-ui.js');
+  const modesFnBody = modesUiSrc.slice(modesFnStart);
   for (const panel of [
     'assets/cutscenes/strip_act1_open-p1.webp',
     'assets/cutscenes/strip_act3_wayfinder-p1.webp',
@@ -19689,7 +19695,7 @@ test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trop
     assert.ok(existsSync(path.join(gameDir, panel)), `Cutscene panel must exist on disk: ${panel}`);
   }
   assert.ok(modesFnBody.includes('loading="lazy"'), 'renderModesModal cutscene panels must set loading="lazy"');
-  assert.ok(modesFnBody.includes('assets/characters/'), 'renderModesModal must render Persona mini-portraits from assets/characters/');
+  assert.ok(modesUiSrc.includes('assets/characters/'), 'modes-modal-ui.js must render Persona mini-portraits from assets/characters/');
 });
 
 test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single portrait (zero duplicate Matt), Rank stamp in header, single-row .end-actions, and Hybrid F 760x440 Release Pass PNG', () => {
@@ -19729,20 +19735,20 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   assert.equal(tpBody.includes('portrait-frame'), false, 'renderTomorrowPlanInto must NOT create a duplicate .portrait-frame');
 
   // 3. renderEndModal updates #end-rank-stamp, #end-head-metrics, and toggles .is-boss-defeat / .is-boss-win
-  const remStart = mainSrc.indexOf('function renderEndModal(');
-  const remEnd = mainSrc.indexOf('function hasBlockingModalOpen(', remStart);
-  assert.ok(remStart > 0 && remEnd > remStart);
-  const remBody = mainSrc.slice(remStart, remEnd);
+  const endUiSrc = readFileSync(path.join(gameDir, 'end-modal-ui.js'), 'utf8');
+  const remStart = endUiSrc.indexOf('function setEndHeadSummary(');
+  assert.ok(remStart > 0, 'end-modal-ui.js must define setEndHeadSummary & renderEndModal');
+  const remBody = endUiSrc.slice(remStart);
   assert.ok(remBody.includes('endRankStamp'), 'renderEndModal must update ui.endRankStamp');
   assert.ok(remBody.includes('endHeadMetrics'), 'renderEndModal must update ui.endHeadMetrics');
   assert.ok(remBody.includes('is-boss-defeat'), 'renderEndModal must toggle .is-boss-defeat for Dark Matt defeat single-column collapse');
   assert.ok(remBody.includes('is-boss-win'), 'renderEndModal must toggle .is-boss-win for Dark Matt victory');
 
   // 4. Release Pass PNG keeps exact 760x440 dimensions and uses Hybrid F fonts (Oswald + Onest)
-  const pngStart = mainSrc.indexOf('async function generateAndShareResultPng(');
-  const pngEnd = mainSrc.indexOf('function markStageCleared(', pngStart);
+  const pngStart = endUiSrc.indexOf('export async function generateAndShareResultPng(');
+  const pngEnd = endUiSrc.indexOf('export function updateEndScrollHint(', pngStart);
   assert.ok(pngStart > 0 && pngEnd > pngStart);
-  const pngBody = mainSrc.slice(pngStart, pngEnd);
+  const pngBody = endUiSrc.slice(pngStart, pngEnd);
   assert.match(pngBody, /canvas\.width\s*=\s*760\s*;/, 'Release Pass PNG must keep canvas.width = 760');
   assert.match(pngBody, /canvas\.height\s*=\s*440\s*;/, 'Release Pass PNG must keep canvas.height = 440');
   assert.ok(pngBody.includes('Oswald'), 'Release Pass PNG must use Oswald display font');
@@ -20252,7 +20258,7 @@ test('Visual Redesign Ticket 08 (Slice 2): main.js replaces always-spinning rend
   // 3. __GA_ART_STAGE__ synced via syncArtStageSnapshot in syncDOM and resize listener (not inside rAF)
   assert.ok(mainSrc.includes('function syncArtStageSnapshot('), 'main.js must define syncArtStageSnapshot()');
   const syncDomStart = mainSrc.indexOf('function syncDOM(');
-  const syncDomEnd = mainSrc.indexOf('const RUN_MAP_ART_TYPES', syncDomStart);
+  const syncDomEnd = mainSrc.indexOf('function renderRunMap(', syncDomStart);
   assert.ok(syncDomStart > 0 && syncDomEnd > syncDomStart);
   assert.ok(mainSrc.slice(syncDomStart, syncDomEnd).includes('syncArtStageSnapshot('), 'syncDOM() must call syncArtStageSnapshot()');
 

@@ -6,14 +6,13 @@
 // - Runtime file & style-pack @import integrity
 // - Asset manifest SHA-256 verification
 // - i18n structural, placeholder, untranslated, and glossary parity across en / zh / ru
-// - Landing page (public/landing.js) i18n, verbatim token, and glossary validation
+// - Landing page (public/landing.js + unified i18n `landing` namespace) i18n, verbatim token, and glossary validation
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { localizationDiagnostics, tableProblems } from '../test/lib/i18n-check.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +31,9 @@ const REQUIRED_RUNTIME_FILES = [
   'index.html',
   'scene.css',
   'main.js',
+  'run-map-ui.js',
+  'modes-modal-ui.js',
+  'end-modal-ui.js',
   'domain-core.js',
   'run.js',
   'daily.js',
@@ -134,96 +136,48 @@ function sortedMatches(text, regex) {
   return [...String(text).matchAll(regex)].map((m) => m[0]).sort().join('|');
 }
 
-export function extractLandingCopy(source) {
-  const match = /\b(?:export\s+)?const\s+COPY\s*=\s*\{/u.exec(source);
-  if (!match) {
-    return { copy: null, error: 'Could not find `const COPY = { ... }` in public/landing.js' };
-  }
-  const openIdx = match.index + match[0].length - 1;
-  let depth = 0;
-  let quote = null;
-  let inLineComment = false;
-  let inBlockComment = false;
-  let escaped = false;
-  let endIdx = -1;
-
-  for (let i = openIdx; i < source.length; i += 1) {
-    const ch = source[i];
-    const next = source[i + 1];
-
-    if (inLineComment) {
-      if (ch === '\n') inLineComment = false;
+export function loadUnifiedLandingCopy(i18nDir) {
+  const copy = {};
+  const errors = [];
+  for (const loc of SUPPORTED_LOCALES) {
+    const file = path.join(i18nDir, `${loc}.json`);
+    if (!fs.existsSync(file)) {
+      errors.push(`landing i18n: missing locale catalog ${file}`);
       continue;
     }
-    if (inBlockComment) {
-      if (ch === '*' && next === '/') {
-        inBlockComment = false;
-        i += 1;
+    try {
+      const pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!isPlainObject(pack?.landing)) {
+        errors.push(`landing i18n: missing "landing" namespace in ${loc}.json`);
+      } else {
+        copy[loc] = pack.landing;
       }
-      continue;
-    }
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === quote) {
-        quote = null;
-      }
-      continue;
-    }
-
-    if (ch === '/' && next === '/') {
-      inLineComment = true;
-      i += 1;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      inBlockComment = true;
-      i += 1;
-      continue;
-    }
-    if (ch === '\'' || ch === '"' || ch === '`') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '{') {
-      depth += 1;
-    } else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        endIdx = i + 1;
-        break;
-      }
+    } catch (err) {
+      errors.push(`landing i18n: invalid JSON in ${loc}.json: ${err?.message || err}`);
     }
   }
-
-  if (endIdx < 0) {
-    return { copy: null, error: 'Unterminated COPY object literal in public/landing.js' };
-  }
-
-  const literal = source.slice(openIdx, endIdx);
-  try {
-    const copy = vm.runInNewContext(`(${literal})`, Object.create(null), { timeout: 500 });
-    if (!isPlainObject(copy)) {
-      return { copy: null, error: 'COPY in public/landing.js must evaluate to an object' };
-    }
-    return { copy, error: null };
-  } catch (err) {
-    return { copy: null, error: `Failed to evaluate COPY in public/landing.js: ${err?.message || err}` };
-  }
+  return { copy, errors };
 }
 
-export function validateLandingCopy({ landingPath, glossaryPath }) {
+export function validateLandingCopy({ landingPath, i18nDir, glossaryPath }) {
   const errors = [];
   if (!fs.existsSync(landingPath)) {
     return { errors: [`Missing landing script: ${landingPath}`], stringCount: 0 };
   }
 
   const source = fs.readFileSync(landingPath, 'utf8');
-  const { copy, error } = extractLandingCopy(source);
-  if (error || !copy) {
-    return { errors: [`landing i18n: ${error || 'invalid COPY object'}`], stringCount: 0 };
+  if (/\bconst\s+COPY\s*=\s*\{/u.test(source)) {
+    errors.push('landing i18n: public/landing.js must use unified i18n JSON catalogs instead of a hardcoded `const COPY = { ... }` table');
+  }
+  if (!source.includes('loadLocale') || !source.includes('getLocaleEntry') || !/['"]landing['"]/.test(source)) {
+    errors.push('landing i18n: public/landing.js must load the unified `landing` namespace via loadLocale/getLocaleEntry');
+  }
+
+  const resolvedI18nDir = i18nDir || path.join(path.dirname(landingPath), 'play', 'i18n');
+  const { copy, errors: loadErrors } = loadUnifiedLandingCopy(resolvedI18nDir);
+  errors.push(...loadErrors);
+  if (loadErrors.length) {
+    return { errors, stringCount: 0 };
   }
 
   const declaredLocales = Object.keys(copy);
@@ -631,9 +585,10 @@ export async function runPreflight({
     log(`[preflight] i18n parity, placeholders & glossary OK (en / zh / ru, ${enStringCount} strings)`);
   }
 
-  // 7. Landing page (public/landing.js) i18n, verbatim token & glossary validation
+  // 7. Landing page (public/landing.js + unified i18n `landing` namespace) i18n, verbatim token & glossary validation
   const landingCheck = validateLandingCopy({
     landingPath: path.join(publicDir, 'landing.js'),
+    i18nDir: path.join(gameDir, 'i18n'),
     glossaryPath: path.join(rootDir, GLOSSARY_REL_PATH),
   });
   for (const problem of landingCheck.errors) {

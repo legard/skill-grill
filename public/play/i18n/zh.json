@@ -5523,5 +5523,42 @@
   "authOpenCta": "测试权限 →",
   "couponCompareInit": "第 1 步：先用 WELCOME100，再对比叠加（₽700）与替换（₽800）。",
   "couponCompareNow": "对比 SAVE200 的两种选项：先试叠加（₽700），再试替换（₽800）。",
-  "couponCompareFinish": "叠加已试过（₽700）——现在点击替换（₽800）做对比。"
+  "couponCompareFinish": "叠加已试过（₽700）——现在点击替换（₽800）做对比。",
+  "noticeLocaleLoadStamp": "语言",
+  "noticeLocaleLoadText": "无法加载所选语言包，将继续使用当前语言。",
+  "noticeStorageQuotaStamp": "存档",
+  "noticeStorageQuotaText": "无法将进度写入浏览器存储（空间已满）。当前对局仍在内存中继续，下一步将自动重试保存。",
+  "noticeCorruptSaveStamp": "存档已重置",
+  "noticeCorruptSaveText_run": "检测到损坏的自由局存档快照，已为你开启全新对局。",
+  "noticeCorruptSaveText_daily": "检测到损坏的每日拷问存档快照，已为你开启全新对局。",
+  "noticeCorruptSaveText_campaign": "检测到损坏的上线周存档快照，已为你开启全新对局。",
+  "noticeStaleSessionStamp": "其他标签页",
+  "noticeStaleSessionText": "进度已在其他标签页更新。为避免覆盖最新进度，当前标签页已暂停自动保存。",
+  "noticeStaleSessionBtn": "加载最新进度",
+  "noticeDuelRulesetStamp": "对决 · 规则版本不匹配",
+  "noticeDuelRulesetText": "此对决链接来自其他规则版本（ruleset v{got}，当前为 v{cur}）。目标对比已关闭，但你仍可正常游玩。",
+  "noticeDuelInvalidStamp": "对决链接",
+  "noticeDuelInvalidText": "对决链接格式有误或日期无效，已改为打开标准模式。",
+  "landing": {
+    "pageTitle": "Skill Grill — 实战演练 mattpocock/skills，五天冲上线。",
+    "brand": "Skill Grill",
+    "switchAria": "语言切换",
+    "genre": "实战演练 mattpocock/skills · 卡牌策略",
+    "titleLead": "Skill ",
+    "titleAccent": "Grill",
+    "sub": "用 AI 做开发，五天冲上线。",
+    "desc": "周五前必须上线两步结账。Bot 总忘细节，同事在催进度，每一步都在消耗工时。你能稳住并顺利发布吗？",
+    "campaign": "上线周",
+    "run": "自由局",
+    "daily": "每日拷问",
+    "codex": "技能图鉴",
+    "about": [
+      "10 关战役 · 进度自动保存在本地浏览器，无需 AI 开发经验。",
+      "学会厘清需求、把关键决策写入仓库文件，并及时为 Bot 清空上下文。",
+      "在自由局选择五天分支路线；每日拷问让所有人在同一词条下挑战同一局。"
+    ],
+    "sourcePrefix": "规则灵感：",
+    "footerPrefix": "开源仓库："
+  }
+
 }
