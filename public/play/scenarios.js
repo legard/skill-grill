@@ -2,7 +2,59 @@
 // Synchronized with design/levels.json, design/narrative.md, and design/art.md.
 // Pure deterministic ES module (no DOM). Works in both browser and Node.
 
-import { DEFAULT_LOCALE, ensureLocale, t as i18nT, getLocaleEntry } from './i18n/index.js';
+
+import { clamp, cloneData as clone } from './domain-core.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
+  buildRunBossNode,
+  buildRunDayFork,
+  buildRunNodeMission,
+  getOvertimeDayLabel,
+  getOvertimeEscalation,
+  getOvertimeModifiers,
+  getOvertimeSmartMax,
+  getRunDayDescriptor,
+} from './run.js';
+import {
+  DAILY_MODIFIERS,
+  applyDailyOutcome,
+  buildDailyArchiveEntries,
+  buildDailyQueue,
+  dateToDailySeed,
+  getDailyDayNumber,
+  getDailyInfo,
+  normalizeDailyDate,
+  parseStrictDailyDate,
+  recomputeDailyStats,
+} from './daily.js';
+
+export {
+  DAILY_MODIFIERS,
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
+  applyDailyOutcome,
+  buildDailyArchiveEntries,
+  buildDailyQueue,
+  buildRunBossNode,
+  buildRunDayFork,
+  buildRunNodeMission,
+  dateToDailySeed,
+  getDailyDayNumber,
+  getDailyInfo,
+  getOvertimeDayLabel,
+  getOvertimeEscalation,
+  getOvertimeModifiers,
+  getOvertimeSmartMax,
+  getRunDayDescriptor,
+  normalizeDailyDate,
+  parseStrictDailyDate,
+  recomputeDailyStats,
+};
 
 export const DOMAINS = {
   payments: { id: 'payments', label: 'Платежи' },
@@ -279,63 +331,6 @@ export const PERSONAS = [
     startChips: [],
     startScopeBloatedK: 12,
     curseMult: 1,
-  },
-];
-
-export const DENIS_HACKS = [
-  {
-    id: 'hack_ts_ignore',
-    cmd: '// @ts-ignore',
-    title: 'Заткнуть баг или блок шума',
-    costText: '0 ч · 0k сейчас',
-    bombLabel: 'Бомба Дениса: @ts-ignore (+15% ревью)',
-    bombDesc: 'Мгновенно закрывает баг или снимает блок шума, но вешает +15% риска ревью на весь забег.',
-    bark: 'Типы подождут до понедельника!',
-  },
-  {
-    id: 'hack_copypaste',
-    cmd: 'Скопипастить ответ',
-    title: 'Обход разведки и стен',
-    costText: '0 ч · 0k сейчас',
-    bombLabel: 'Бомба Дениса: копипаст (+18k старта)',
-    bombDesc: 'Мгновенно закрывает чужой API / анкету / OAuth (−10% репо, без ранга S), но добавит +18k шума в старт следующих этапов.',
-    bark: 'Работает на моём ноуте!',
-  },
-  {
-    id: 'hack_make_pretty',
-    cmd: '«Сделай красиво»',
-    title: 'Скип прожарки и спеки',
-    costText: '1 ч · +8k сейчас',
-    bombLabel: 'Бомба Дениса: мутный промпт (жаргон)',
-    bombDesc: 'Мгновенно заменяет прожарку и спеку, но Бот сорвётся в жаргон на следующих этапах.',
-    bark: 'Зачем гриль? И так ясно!',
-  },
-];
-
-export const LENA_CAPRICES = [
-  {
-    id: 'no_compact',
-    title: 'Без сжатия и шума',
-    desc: 'Закрой этап без /compact и Шумной спеки: +65 очков и расширение выбора /retro до 3 защит (если было 2).',
-    bonusScore: 65,
-  },
-  {
-    id: 'spare_4h',
-    title: 'Запас ≥ 4 ч',
-    desc: 'Финишируй с запасом от 4 часов: +65 очков и расширение выбора /retro до 3 защит (если было 2).',
-    bonusScore: 65,
-  },
-  {
-    id: 'clean_smart',
-    title: 'Чистая Умная зона',
-    desc: 'Не выходи из Умной зоны весь этап: +75 очков и расширение выбора /retro до 3 защит (если было 2).',
-    bonusScore: 75,
-  },
-  {
-    id: 'zero_mistakes',
-    title: 'Ни одной осечки',
-    desc: 'Пройди этап с 0 ошибок и 0 торнадо: +60 очков и расширение выбора /retro до 3 защит (если было 2).',
-    bonusScore: 60,
   },
 ];
 
@@ -1521,477 +1516,7 @@ export const SCENARIO_POOL = [
   },
 ];
 
-// =========================================================================
-// Round 06: «Свободный забег» (5-Day Branching Map + Overtime) & Mid-Events
-// =========================================================================
 
-export const RUN_NODE_TYPES = {
-  prod_bug: {
-    id: 'prod_bug',
-    title: 'Срочный прод-баг',
-    subtitle: 'Быстрый фикс в одном окне',
-    riskLabel: 'Риск для репо',
-    rewardLabel: '+2 часа на следующий день',
-    archetypes: ['bug_full_cycle'],
-    bonusHoursNext: 2,
-    rareRetro: false,
-    grantsChip: false,
-    slotTemplate: {
-      beat: 'onramps',
-      difficulty: 3,
-      multiTicket: false,
-      needsGrill: false,
-      bugOnly: true,
-      publishPr: false,
-      hoursBudget: 5,
-      flags: { bugActive: true },
-    },
-  },
-  debt_audit: {
-    id: 'debt_audit',
-    title: 'Аудит техдолга',
-    subtitle: '/improve-codebase-architecture + поток',
-    riskLabel: 'Тратит время сейчас',
-    rewardLabel: 'Снимает налог долга + 15% репо',
-    archetypes: ['arch_debt_dilemma'],
-    bonusHoursNext: 0,
-    rareRetro: false,
-    grantsChip: false,
-    slotTemplate: {
-      beat: 'debt',
-      difficulty: 3,
-      multiTicket: false,
-      needsGrill: false,
-      bugOnly: false,
-      publishPr: false,
-      hoursBudget: 8,
-      flags: { mudDebt: true },
-    },
-  },
-  wayfinder_epic: {
-    id: 'wayfinder_epic',
-    title: 'Мега-эпик /wayfinder',
-    subtitle: 'Многосессионная карта развилок',
-    riskLabel: 'Повышенная сложность',
-    rewardLabel: 'Редкая защита /retro',
-    archetypes: ['wayfinder_epic'],
-    bonusHoursNext: 0,
-    rareRetro: true,
-    grantsChip: true,
-    slotTemplate: {
-      beat: 'climax',
-      difficulty: 4,
-      multiTicket: true,
-      needsGrill: false,
-      bugOnly: false,
-      publishPr: true,
-      hoursBudget: 13,
-      wayfinderDestination: 'spec',
-      flags: { epicScale: true },
-    },
-  },
-  product_feature: {
-    id: 'product_feature',
-    title: 'Продуктовая фича',
-    subtitle: 'Туман UI/API и дилеммы смены',
-    riskLabel: 'Зона риска и туман UI/API',
-    rewardLabel: 'Сбалансированный PR + защита',
-    archetypes: ['prototype_and_risk_zone', 'research_and_jargon'],
-    bonusHoursNext: 0,
-    rareRetro: false,
-    grantsChip: true,
-    slotTemplate: {
-      beat: 'detours',
-      difficulty: 3,
-      multiTicket: true,
-      needsGrill: true,
-      bugOnly: false,
-      publishPr: true,
-      hoursBudget: 11,
-      flags: { uiFog: true },
-    },
-  },
-  friday_boss: {
-    id: 'friday_boss',
-    title: 'Пятница-босс: релиз',
-    subtitle: 'Финальный PR под давлением',
-    riskLabel: 'Все угрозы недели сразу',
-    rewardLabel: 'Победа и выход в Овертайм',
-    archetypes: ['friday_boss_climax'],
-    bonusHoursNext: 0,
-    rareRetro: true,
-    grantsChip: true,
-    slotTemplate: {
-      beat: 'climax',
-      difficulty: 5,
-      multiTicket: true,
-      needsGrill: false,
-      bugOnly: false,
-      publishPr: true,
-      hoursBudget: 18,
-      flags: {
-        jargonFog: true,
-        externalUnknown: true,
-        stakeholderBlocked: true,
-        epicScale: true,
-        uiFog: true,
-        humanWall: true,
-      },
-    },
-  },
-};
-
-export const MID_STAGE_EVENTS = {
-  oauth_wall: {
-    id: 'oauth_wall',
-    title: 'ЧП на этапе! Провайдер сбросил OAuth',
-    speaker: 'bot',
-    emotion: 'strained',
-    text: 'OAuth-консоль не пускает роботов — нужна рука человека с капчей и ключом в браузере.',
-    bark: 'ЧП с OAuth — роботов не пускают!',
-  },
-  jargon_burst: {
-    id: 'jargon_burst',
-    title: 'ЧП на этапе! Жаргонная буря',
-    speaker: 'bot',
-    emotion: 'strained',
-    text: 'Вы абсолютно правы! Уже поднял «адаптер-синглтон»… Стой — останови меня и переведи на человеческий!',
-    bark: 'Срываюсь в жаргон — тормози!',
-  },
-  debt_spike: {
-    id: 'debt_spike',
-    title: 'ЧП на этапе! Всплеск техдолга',
-    speaker: 'matt',
-    emotion: 'skeptic',
-    text: 'В модуле всплыл скрытый ком грязи — обзор /improve-codebase-architecture или удар по репо и налог токенов.',
-    bark: 'Всплыл техдолг — чиним или терпим?',
-  },
-  review_defect_standards: {
-    id: 'review_defect',
-    vector: 'Standards',
-    title: 'Замечание /code-review [Стандарты]',
-    speaker: 'matt',
-    emotion: 'skeptic',
-    text: 'Ревью [Стандарты] нашло разнобой имён и контрактов. Потратишь час на фикс или пушишь с уроном репо?',
-    bark: 'На ревью всплыл разнобой — чиним?',
-  },
-  review_defect_spec: {
-    id: 'review_defect',
-    vector: 'Spec',
-    title: 'Замечание /code-review [Спека]',
-    speaker: 'matt',
-    emotion: 'skeptic',
-    text: 'Ревью [Спека] поймало забытый крайний случай в PR. Фикс за час или пуш с уроном репо?',
-    bark: 'На ревью нашли дыру в спеке — чиним?',
-  },
-};
-
-const RUN_DAY_NAMES = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'];
-const FORK_NODE_POOL = ['prod_bug', 'debt_audit', 'wayfinder_epic', 'product_feature'];
-
-function makeDeterministicRand(seed, salt = 0) {
-  let state = ((seed >>> 0) ^ Math.imul((salt + 1) >>> 0, 2654435761)) >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), state | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function getRunDayDescriptor(day, overtimeDay = 0, { isBoss = false } = {}) {
-  if (overtimeDay === 1) return { key: 'overtimeDay_1', params: { day } };
-  if (overtimeDay === 2) return { key: 'overtimeDay_2', params: { day } };
-  if (overtimeDay >= 3) return { key: 'overtimeDay_loop', params: { loop: overtimeDay - 1, day } };
-  if (isBoss && day === 5) return { key: 'runDay_5_boss', params: {} };
-  if (day >= 1 && day <= 5) return { key: `runDay_${day}`, params: {} };
-  return { key: 'runDay_generic', params: { day } };
-}
-
-export function getOvertimeDayLabel(day, overtimeDay, locale = DEFAULT_LOCALE) {
-  const loc = ensureLocale(locale);
-  const desc = getRunDayDescriptor(day, overtimeDay);
-  const entry = getLocaleEntry(loc, desc.key);
-  if (typeof entry === 'string') return i18nT(loc, desc.key, desc.params);
-  if (overtimeDay === 1) return `Суббота (День ${day}) · Хотфикс из кофейни`;
-  if (overtimeDay === 2) return `Воскресенье (День ${day}) · Пароль от прода`;
-  if (overtimeDay >= 3) return `Понедельник №${overtimeDay - 1} (День ${day}) · Петля времени?`;
-  return RUN_DAY_NAMES[day - 1] || `День ${day}`;
-}
-
-export function getOvertimeSmartMax(overtimeDay = 0) {
-  const ot = Math.max(0, Math.floor(Number(overtimeDay) || 0));
-  if (ot <= 0) return 100;
-  if (ot === 1) return 90;
-  if (ot === 2) return 80;
-  if (ot === 3) return 75;
-  if (ot === 4) return 70;
-  if (ot === 5) return 65;
-  if (ot === 6) return 60;
-  return Math.max(50, 60 - 5 * (ot - 6));
-}
-
-export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 } = {}) {
-  const ot = Math.max(0, Math.floor(Number(overtimeDay) || 0));
-  const smartCap = getOvertimeSmartMax(ot);
-  if (ot <= 0) {
-    return {
-      penalty: 0,
-      minHours: 5,
-      jitterK: 0,
-      smartCap,
-      riskMult: 1,
-      dmgMult: 1,
-      freeActionsCap: Infinity,
-      healMult: 1,
-      maxEvents: 1,
-      guaranteedEvent: false,
-      modifiers: [],
-    };
-  }
-  const penaltyTable = [0, 1, 2, 2, 3, 3, 4];
-  const penalty = ot <= 6 ? penaltyTable[ot] : (4 + (ot - 6));
-  const minHours = ot >= 6 ? 4 : 5;
-  const jitterTable = [0, 8, 14, 20, 26, 30, 34];
-  const jitterK = ot <= 6 ? jitterTable[ot] : Math.min(46, 34 + 4 * (ot - 6));
-  const riskTable = [1, 1.15, 1.3, 1.5, 1.75, 2.0, 2.25];
-  const riskMult = ot <= 6 ? riskTable[ot] : Number((2.25 + (ot - 6) * 0.25).toFixed(2));
-  const dmgTable = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.65];
-  const dmgMult = ot <= 6 ? dmgTable[ot] : Number((1.65 + (ot - 6) * 0.15).toFixed(2));
-  const freeActionsCap = ot >= 6 ? 0 : (ot >= 3 ? 1 : Infinity);
-  const healMult = ot >= 4 ? 0.5 : 1;
-  const maxEvents = ot >= 5 ? 2 : 1;
-  const guaranteedEvent = true;
-  const modifiers = [
-    { key: 'ot_mod_budget', params: { h: penalty, minH: minHours } },
-    { key: 'ot_mod_jitter', params: { k: jitterK } },
-  ];
-  if (smartCap < 100) {
-    modifiers.push({ key: 'ot_mod_smart_cap', params: { k: smartCap } });
-  }
-  if (riskMult > 1) {
-    modifiers.push({ key: 'ot_mod_risk', params: { mult: riskMult, dmgPct: Math.round((dmgMult - 1) * 100) } });
-  }
-  if (freeActionsCap === 1) {
-    modifiers.push({ key: 'ot_mod_free_cap_1' });
-  } else if (freeActionsCap === 0) {
-    modifiers.push({ key: 'ot_mod_free_cap_0' });
-  }
-  if (healMult < 1) {
-    modifiers.push({ key: 'ot_mod_heal_half' });
-  }
-  if (maxEvents >= 2) {
-    modifiers.push({ key: 'ot_mod_max_events', params: { n: maxEvents } });
-  }
-  return {
-    penalty,
-    minHours,
-    jitterK,
-    smartCap,
-    riskMult,
-    dmgMult,
-    freeActionsCap,
-    healMult,
-    maxEvents,
-    guaranteedEvent,
-    modifiers,
-  };
-}
-
-export function getOvertimeModifiers(overtimeDay = 0, opts = {}) {
-  return getOvertimeEscalation(overtimeDay, opts).modifiers;
-}
-
-/**
- * Generate a 2-node fork for a given Free Run day (1..4 or Overtime day 6+).
- * 100% deterministic by (seed, day, usedScenarioIds).
- */
-export function buildRunDayFork(seed, day, usedScenarioIds = [], overtimeDay = 0, { allChipsOwned = false, debtLockedPool = false, locale = DEFAULT_LOCALE } = {}) {
-  const loc = ensureLocale(locale);
-  const rand = makeDeterministicRand(seed, day * 131 + overtimeDay * 977);
-  const pool = FORK_NODE_POOL.slice();
-  // Shuffle deterministically and pick 2 distinct node types
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const chosenTypes = [pool[0], pool[1]];
-  const used = new Set(usedScenarioIds || []);
-
-  return chosenTypes.map((typeId, choiceIdx) => {
-    const def = RUN_NODE_TYPES[typeId];
-    const candidates = SCENARIO_POOL.filter((sc) => def.archetypes.includes(sc.archetype) && !sc.offRepo);
-    let fresh = candidates.filter((sc) => !used.has(sc.id));
-    if (fresh.length === 0) fresh = candidates;
-    const scenario = fresh[Math.floor(rand() * fresh.length)] || candidates[0];
-    used.add(scenario.id);
-    const dayDesc = getRunDayDescriptor(day, overtimeDay);
-    const dayLabel = getOvertimeDayLabel(day, overtimeDay, loc);
-    const grantsChip = Boolean(def.grantsChip || def.rareRetro);
-    const useAllChipsReward = Boolean(allChipsOwned && grantsChip);
-    const useDebtLockedReward = Boolean(!useAllChipsReward && debtLockedPool && grantsChip);
-    const rewardLabel = useAllChipsReward
-      ? i18nT(loc, 'runNode_allChipsReward')
-      : (useDebtLockedReward
-        ? i18nT(loc, 'runNode_reward_debt_locked')
-        : i18nT(loc, `runNode_${typeId}_rewardLabel`));
-
-    return {
-      nodeId: `run-d${day}-c${choiceIdx}-${typeId}`,
-      choiceIndex: choiceIdx,
-      day,
-      dayKey: dayDesc.key,
-      dayParams: dayDesc.params,
-      dayLabel,
-      overtimeDay,
-      type: typeId,
-      allChipsOwned: Boolean(allChipsOwned),
-      debtLockedPool: Boolean(debtLockedPool),
-      title: i18nT(loc, `runNode_${typeId}_title`),
-      subtitle: i18nT(loc, `runNode_${typeId}_subtitle`),
-      riskLabel: i18nT(loc, `runNode_${typeId}_riskLabel`),
-      rewardLabel,
-      bonusHoursNext: def.bonusHoursNext,
-      rareRetro: def.rareRetro,
-      scenarioId: scenario.id,
-      scenarioTitle: i18nT(loc, `sc_${scenario.id}_title`),
-      domain: scenario.domain,
-      domainLabel: i18nT(loc, `domain_${scenario.domain}`),
-      speaker: scenario.speaker,
-      emotion: scenario.emotion,
-    };
-  });
-}
-
-/**
- * Generate the deterministic Friday Boss node for Day 5 of a Free Run.
- */
-export function buildRunBossNode(seed, usedScenarioIds = [], { locale = DEFAULT_LOCALE } = {}) {
-  const loc = ensureLocale(locale);
-  const rand = makeDeterministicRand(seed, 5 * 131 + 503);
-  const def = RUN_NODE_TYPES.friday_boss;
-  const candidates = SCENARIO_POOL.filter((sc) => sc.archetype === 'friday_boss_climax' && !sc.offRepo);
-  const used = new Set(usedScenarioIds || []);
-  let fresh = candidates.filter((sc) => !used.has(sc.id));
-  if (fresh.length === 0) fresh = candidates;
-  const scenario = fresh[Math.floor(rand() * fresh.length)] || candidates[0];
-  const dayDesc = getRunDayDescriptor(5, 0, { isBoss: true });
-
-  return {
-    nodeId: `run-d5-boss-${scenario.id}`,
-    choiceIndex: 0,
-    day: 5,
-    dayKey: dayDesc.key,
-    dayParams: dayDesc.params,
-    dayLabel: i18nT(loc, dayDesc.key, dayDesc.params),
-    overtimeDay: 0,
-    type: 'friday_boss',
-    allChipsOwned: false,
-    title: i18nT(loc, 'runNode_friday_boss_title'),
-    subtitle: i18nT(loc, 'runNode_friday_boss_subtitle'),
-    riskLabel: i18nT(loc, 'runNode_friday_boss_riskLabel'),
-    rewardLabel: i18nT(loc, 'runNode_friday_boss_rewardLabel'),
-    bonusHoursNext: 0,
-    rareRetro: true,
-    scenarioId: scenario.id,
-    scenarioTitle: i18nT(loc, `sc_${scenario.id}_title`),
-    domain: scenario.domain,
-    domainLabel: i18nT(loc, `domain_${scenario.domain}`),
-    speaker: scenario.speaker,
-    emotion: scenario.emotion,
-  };
-}
-
-/**
- * Build a complete Mission object for a selected Free Run / Overtime map node.
- */
-export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, overtimeDay = 0, personaHoursDelta = 0 } = {}) {
-  const def = RUN_NODE_TYPES[node.type] || RUN_NODE_TYPES.product_feature;
-  const scenario = SCENARIO_POOL.find((sc) => sc.id === node.scenarioId) || SCENARIO_POOL[0];
-  const rand = makeDeterministicRand(seed, node.day * 257 + node.choiceIndex * 37 + overtimeDay * 71);
-
-  // Derive accurate flags from scenario archetype for product_feature (UI fog vs Research+Jargon)
-  let flags = clone(def.slotTemplate.flags);
-  if (node.type === 'product_feature') {
-    if (scenario.archetype === 'research_and_jargon') {
-      flags = { externalUnknown: true, jargonFog: true };
-    } else {
-      flags = { uiFog: true };
-    }
-  }
-
-  const dayDesc = getRunDayDescriptor(node.day, overtimeDay, { isBoss: node.type === 'friday_boss' });
-  const escalation = getOvertimeEscalation(overtimeDay, { personaHoursDelta });
-  const overtimePenalty = escalation.penalty;
-  const slot = {
-    num: 10, // All skills unlocked in Free Run
-    id: `run_d${node.day}_${node.type}`,
-    legacyId: `run-d${node.day}`,
-    archetype: scenario.archetype,
-    curatedScenarioId: scenario.id,
-    act: node.day <= 2 ? 2 : 3,
-    dayKey: dayDesc.key,
-    dayParams: dayDesc.params,
-    beat: def.slotTemplate.beat,
-    difficulty: Math.min(5, def.slotTemplate.difficulty + (overtimeDay > 0 ? 1 : 0)),
-    tutorial: false,
-    multiTicket: def.slotTemplate.multiTicket,
-    needsGrill: def.slotTemplate.needsGrill,
-    bugOnly: def.slotTemplate.bugOnly,
-    publishPr: def.slotTemplate.publishPr,
-    wayfinderDestination: def.slotTemplate.wayfinderDestination || null,
-    stripBefore: null,
-    hoursBudget: Math.max(escalation.minHours, def.slotTemplate.hoursBudget - overtimePenalty) + bonusHoursCarry,
-    flags,
-  };
-
-  // Escalate starting Stack load in Overtime (capped at 138k below Dumb Zone 145k)
-  const overtimeJitter = escalation.jitterK;
-  const mission = buildScenarioStage(slot, scenario, tierCfg, rand, {
-    campaignRunCount: 1,
-    variedEnv: true,
-    jitter: overtimeJitter,
-    maxStackCap: overtimeDay > 0 ? 138 : 124,
-    maxComplications: (overtimeDay > 0 || node.day >= 5) ? 2 : 1,
-  });
-
-  // Round 11 (Q1-A): Continued Overtime Escalation Modifiers (Day 6 / 7 / 8 / 9 / 10+)
-  if (escalation.guaranteedEvent) {
-    mission.overtimeGuaranteedEvent = true;
-  }
-  if (escalation.smartCap < 100) {
-    mission.smartZoneOverride = escalation.smartCap;
-  }
-  if (escalation.riskMult > 1) {
-    mission.overtimeRiskMult = escalation.riskMult;
-  }
-  if (escalation.dmgMult > 1) {
-    mission.overtimeDmgMult = escalation.dmgMult;
-  }
-  mission.overtimeMinHours = escalation.minHours;
-  mission.overtimeFloored = Boolean(overtimeDay >= 6 && (def.slotTemplate.hoursBudget - overtimePenalty) <= escalation.minHours);
-  mission.freeActionsCap = escalation.freeActionsCap;
-  mission.healMult = escalation.healMult;
-  mission.overtimeMaxEvents = escalation.maxEvents;
-  mission.overtimeModifiers = escalation.modifiers;
-
-  mission.runNodeType = node.type;
-  mission.runNodeId = node.nodeId;
-  mission.runDay = node.day;
-  mission.overtimeDay = overtimeDay;
-  mission.rareRetroReward = Boolean(node.rareRetro);
-  mission.grantsChip = Boolean(def.grantsChip || def.rareRetro);
-  mission.bonusHoursCarry = bonusHoursCarry;
-  mission.bonusHoursOnClear = (node.type === 'prod_bug' && overtimeDay > 0) ? 1 : (def.bonusHoursNext || 0);
-  mission.midEventsFired = [];
-  mission.pendingReviewChoice = null;
-  mission.activeMidEvent = null;
-
-  return mission;
-}
-
-// Layer 2: Combinatorial complications applied on repeat runs / varied env runs.
-// Guarded by minStage so an obstacle NEVER appears before its solving skill is unlocked!
 export const COMPLICATIONS = [
   {
     id: 'stale-logs',
@@ -2104,13 +1629,6 @@ export const COMPLICATIONS = [
   },
 ];
 
-function clone(v) {
-  return JSON.parse(JSON.stringify(v));
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
 
 function makeStackFromScenario(scenario, stageNum, tokenJitter = 0) {
   const blocks = (scenario.stackBlocks || []).map((b, i) => ({
@@ -2384,451 +1902,6 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
   return mission;
 }
 
-// =========================================================================
-// Round 07: «Гриль дня» (Daily Grill — 100% static, deterministic by YYYY-MM-DD)
-// =========================================================================
-
-export const DAILY_MODIFIERS = [
-  {
-    id: 'friday_95k',
-    title: 'Пятница 18:00: старт 104k',
-    desc: 'Оба этапа стартуют минимум со 104k рабочих данных в Контексте Бота — сразу в Зоне риска.',
-    culprit: 'Лена: «Скинула в чат рабочие заметки за три недели, чтобы был контекст!»',
-  },
-  {
-    id: 'denis_mud',
-    title: 'Наследие Дениса: ком грязи',
-    desc: 'Техдолг активен на оба этапа: сними налог через /improve-codebase-architecture или терпи +6k.',
-    culprit: 'Денис: «Я поправил одну строчку в пятницу ночью и выключил телефон».',
-  },
-  {
-    id: 'no_compact',
-    title: 'Без /compact',
-    desc: 'Команда /compact отключена, лёгкие старты (<85k) +12k — держи Умную зону /clear и Subagent.',
-    culprit: 'Мэтт: «Выдернул рубильник /compact ради чистоты бенчмарка — выкручивайся».',
-  },
-  {
-    id: 'single_implement',
-    title: 'Только одиночный /implement',
-    desc: 'Веер /implement-spec отключён — закрывай тикеты поштучно с /clear между тикетами.',
-    culprit: 'Бот: «Субагенты ушли на профилактику — собираем руками по одному!»',
-  },
-  {
-    id: 'jargon_storm',
-    title: 'Жаргонный шторм',
-    desc: 'Стартовый жаргон (+12k) и 90% риск срыва в Зоне риска или Дневной смене выше 85k.',
-    culprit: 'Бот: «Ночью я прочёл три книги про энтерпрайз и не могу остановиться!»',
-  },
-  {
-    id: 'tight_clock',
-    title: 'Короткий день: −1/−2 ч',
-    desc: 'На этапах от 9 ч — минус 2 ч, на коротких 6–8 ч — минус 1 ч (пол 5 ч).',
-    culprit: 'Лена: «Демо перенесли раньше — инвесторы улетают!»',
-  },
-  {
-    id: 'narrow_smart',
-    title: 'Узкая Умная зона: 80k',
-    desc: 'Умная зона сжата до 80k на оба этапа (порог /compact — 55k).',
-    culprit: 'Мэтт: «Сегодня жёсткий контекстный бюджет — 80k и точка!»',
-  },
-  {
-    id: 'strict_review',
-    title: 'Жёсткое /code-review',
-    desc: 'Ненулевой риск ревью ×1.5 (кап 90%), правка +1 ч, пуш ×1.5 урона Здоровью репо.',
-    culprit: 'Мэтт: «Сегодня ревью без поблажек — либо 0% риска, либо чини по полной!»',
-  },
-];
-
-const DAILY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DAILY_EPOCH_UTC_MS = Date.UTC(2026, 0, 1);
-
-export function parseStrictDailyDate(dateStr) {
-  if (typeof dateStr !== 'string') return null;
-  const trimmed = dateStr.trim();
-  const m = trimmed.match(DAILY_DATE_RE);
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  if (
-    dt.getUTCFullYear() === y
-    && dt.getUTCMonth() === mo - 1
-    && dt.getUTCDate() === d
-  ) {
-    return trimmed;
-  }
-  return null;
-}
-
-export function normalizeDailyDate(dateStr) {
-  return parseStrictDailyDate(dateStr) || '2026-12-08';
-}
-
-export function getDailyDayNumber(dateStr) {
-  const norm = normalizeDailyDate(dateStr);
-  const m = norm.match(DAILY_DATE_RE);
-  const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const diffDays = Math.floor((utc - DAILY_EPOCH_UTC_MS) / 86400000);
-  return Math.max(1, diffDays + 1);
-}
-
-/**
- * Deterministic 32-bit seed from calendar date string YYYY-MM-DD (identical on every timezone/device).
- */
-export function dateToDailySeed(dateStr) {
-  const norm = normalizeDailyDate(dateStr);
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < norm.length; i++) {
-    h ^= norm.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  // Avalanche mix
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x7feb352d) >>> 0;
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x846ca68b) >>> 0;
-  h ^= h >>> 16;
-  return (h >>> 0) || 1;
-}
-
-const DAILY_STAGE1_ARCHETYPES = [
-  'prototype_and_risk_zone',
-  'research_and_jargon',
-  'arch_debt_dilemma',
-  'human_blockers',
-  'night_shift_choice',
-];
-
-const DAILY_STAGE2_ARCHETYPES = [
-  'wayfinder_epic',
-  'friday_boss_climax',
-  'research_and_jargon',
-  'night_shift_choice',
-];
-
-function archetypeToDailySlot(archetype, stageIndex) {
-  const baseSlot = STAGE_SLOTS.find((s) => s.archetype === archetype) || STAGE_SLOTS[3];
-  return {
-    ...clone(baseSlot),
-    num: 10, // All skills unlocked in Daily Grill
-    id: `daily_s${stageIndex + 1}_${archetype}`,
-    act: stageIndex === 0 ? 2 : 3,
-    dayKey: stageIndex === 0 ? 'daily_slot_stage_1' : 'daily_slot_stage_2',
-    tutorial: false,
-    checkShift: false,
-    dailyRoundIndex: stageIndex,
-    stripBefore: null,
-  };
-}
-
-/**
- * Deterministic Daily Grill descriptor for any YYYY-MM-DD date.
- */
-export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
-  const loc = ensureLocale(locale);
-  const norm = normalizeDailyDate(dateStr);
-  const seed = dateToDailySeed(norm);
-  const dayNumber = getDailyDayNumber(norm);
-  const rand = makeDeterministicRand(seed, 707);
-
-  // Rotate modifiers evenly across an 8-day fixed interleaved cycle so every rolling 7-day Archive has 7 distinct modifiers
-  const DAILY_ROTATION = [
-    'friday_95k',
-    'denis_mud',
-    'narrow_smart',
-    'single_implement',
-    'jargon_storm',
-    'strict_review',
-    'no_compact',
-    'tight_clock',
-  ];
-  const modId = DAILY_ROTATION[(dayNumber - 1) % DAILY_ROTATION.length];
-  const modifier = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
-  const localizedMod = {
-    id: modifier.id,
-    title: i18nT(loc, `dailyMod_${modifier.id}_title`),
-    desc: i18nT(loc, `dailyMod_${modifier.id}_desc`),
-    culprit: i18nT(loc, `dailyMod_${modifier.id}_culprit`),
-  };
-
-  const isScenarioEligibleForDailyMod = (sc, arch, activeModId) => {
-    if (sc.offRepo) return false;
-    if (activeModId === 'single_implement') {
-      if (arch === 'arch_debt_dilemma' || arch === 'human_blockers') return false;
-      if (sc.wayfinder && sc.wayfinder.destination === 'inplace') return false;
-    }
-    if (activeModId === 'no_compact') {
-      const blocks = sc.stackBlocks || [];
-      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
-      const noiseK = blocks.filter((b) => b.noise && !b.jargon).reduce((s, b) => s + b.tokensK, 0);
-      if (totalK - noiseK > 95) return false;
-    }
-    return true;
-  };
-
-  const validArch1 = DAILY_STAGE1_ARCHETYPES.filter((a) =>
-    SCENARIO_POOL.some((sc) => sc.archetype === a && isScenarioEligibleForDailyMod(sc, a, modifier.id)),
-  );
-  const arch1 = validArch1[Math.floor(rand() * validArch1.length)] || DAILY_STAGE1_ARCHETYPES[0];
-  const pool1 = SCENARIO_POOL.filter((sc) => sc.archetype === arch1 && isScenarioEligibleForDailyMod(sc, arch1, modifier.id));
-  const sc1 = pool1[Math.floor(rand() * pool1.length)] || SCENARIO_POOL[0];
-
-  const validArch2 = DAILY_STAGE2_ARCHETYPES.filter((a) => {
-    if (modifier.id === 'denis_mud' && arch1 === 'arch_debt_dilemma' && a === 'arch_debt_dilemma') return false;
-    return SCENARIO_POOL.some((sc) => sc.archetype === a && sc.id !== sc1.id && isScenarioEligibleForDailyMod(sc, a, modifier.id));
-  });
-  const arch2 = validArch2[Math.floor(rand() * validArch2.length)] || DAILY_STAGE2_ARCHETYPES[0];
-  const pool2All = SCENARIO_POOL.filter((sc) => sc.archetype === arch2 && sc.id !== sc1.id && isScenarioEligibleForDailyMod(sc, arch2, modifier.id));
-  const pool2DiffDomain = pool2All.filter((sc) => sc.domain !== sc1.domain);
-  const pool2 = pool2DiffDomain.length > 0 ? pool2DiffDomain : pool2All;
-  const sc2 = pool2[Math.floor(rand() * pool2.length)] || SCENARIO_POOL[SCENARIO_POOL.length - 1];
-
-  return {
-    dateStr: norm,
-    dayNumber,
-    seed,
-    modifier: localizedMod,
-    stagePreview: [
-      { stageNum: 1, scenarioId: sc1.id, archetype: arch1, title: i18nT(loc, `sc_${sc1.id}_title`), domain: sc1.domain, domainLabel: i18nT(loc, `domain_${sc1.domain}`) },
-      { stageNum: 2, scenarioId: sc2.id, archetype: arch2, title: i18nT(loc, `sc_${sc2.id}_title`), domain: sc2.domain, domainLabel: i18nT(loc, `domain_${sc2.domain}`) },
-    ],
-  };
-}
-
-/**
- * Build deterministic past-N-days Daily Grill Archive entries with localized modifier titles and cleared status.
- */
-export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DEFAULT_LOCALE, days = 7) {
-  const loc = ensureLocale(locale);
-  const normToday = normalizeDailyDate(todayIso);
-  const baseMs = Date.parse(`${normToday}T00:00:00Z`) || Date.now();
-  const count = Math.max(1, Math.min(30, Number(days) || 7));
-  const map = playedDates && typeof playedDates === 'object' ? playedDates : {};
-  const entries = [];
-  for (let i = 1; i <= count; i++) {
-    const dt = new Date(baseMs - i * 86400000);
-    const dateStr = dt.toISOString().slice(0, 10);
-    const info = getDailyInfo(dateStr, loc);
-    const rec = map[dateStr];
-    entries.push({
-      dateStr,
-      shortDate: dateStr.slice(5),
-      dayNumber: info.dayNumber,
-      modifierId: info.modifier.id,
-      modifierTitle: info.modifier.title,
-      cleared: Boolean(rec && rec.won),
-      attempted: Boolean(rec),
-    });
-  }
-  return entries;
-}
-
-function dayDiffYmd(prevStr, curStr) {
-  if (!prevStr || !curStr) return 999;
-  const a = Date.parse(`${prevStr}T00:00:00Z`);
-  const b = Date.parse(`${curStr}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
-  return Math.round((b - a) / 86400000);
-}
-
-function defaultTodayIso() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * Pure computation of Daily Grill stats relative to todayIso.
- * Current streak only counts consecutive dates with won && liveWin ending on todayIso or yesterday;
- * gaps >= 2 calendar days reset streak to 0 while preserving historical bestStreak.
- * Legacy entries without liveWin default to liveWin: true.
- */
-export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
-  const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
-  const cleanDates = {};
-  if (playedDatesRaw && typeof playedDatesRaw === 'object' && !Array.isArray(playedDatesRaw)) {
-    for (const [k, v] of Object.entries(playedDatesRaw)) {
-      if (typeof k !== 'string' || parseStrictDailyDate(k) !== k || !v || typeof v !== 'object' || Array.isArray(v)) continue;
-      const won = Boolean(v.won);
-      cleanDates[k] = {
-        won,
-        liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
-        moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
-        peakContextK: Number.isFinite(Number(v.peakContextK)) ? Number(v.peakContextK) : 0,
-        tornadoCount: Number.isFinite(Number(v.tornadoCount)) ? Number(v.tornadoCount) : 0,
-        repoHealth: Number.isFinite(Number(v.repoHealth)) ? Number(v.repoHealth) : 0,
-      };
-    }
-  }
-
-  // Isolate future dates (> local todayIso) from aggregate wins, streaks, and lastWonDate
-  const wonDates = Object.keys(cleanDates)
-    .filter((d) => cleanDates[d].won && d <= normToday)
-    .sort();
-  const liveWonDates = wonDates.filter((d) => cleanDates[d].liveWin);
-
-  let bestStreak = 0;
-  let currentRun = 0;
-  let prev = null;
-  for (const d of liveWonDates) {
-    if (prev && dayDiffYmd(prev, d) === 1) currentRun += 1;
-    else currentRun = 1;
-    if (currentRun > bestStreak) bestStreak = currentRun;
-    prev = d;
-  }
-
-  const lastLiveWon = liveWonDates.length ? liveWonDates[liveWonDates.length - 1] : null;
-  const gapFromToday = lastLiveWon ? dayDiffYmd(lastLiveWon, normToday) : 999;
-  const streak = lastLiveWon && gapFromToday >= 0 && gapFromToday <= 1 ? currentRun : 0;
-
-  return {
-    playedDates: cleanDates,
-    wins: wonDates.length,
-    liveWins: liveWonDates.length,
-    streak,
-    bestStreak,
-    lastWonDate: wonDates.length ? wonDates[wonDates.length - 1] : null,
-  };
-}
-
-/**
- * Record a Daily Grill outcome into playedDates and recompute stats relative to todayIso.
- * Same-day wins record liveWin: true; past-date (Archive / URL param) wins record liveWin: false
- * unless the date already had a live win.
- */
-export function applyDailyOutcome(playedDatesRaw, {
-  dateStr,
-  todayIso = defaultTodayIso(),
-  won = false,
-  moveStrip = '',
-  peakContextK = 0,
-  tornadoCount = 0,
-  repoHealth = 0,
-} = {}) {
-  const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
-  const base = recomputeDailyStats(playedDatesRaw, normToday);
-  const canonicalDate = parseStrictDailyDate(dateStr);
-  if (!canonicalDate) return base;
-  const prev = base.playedDates[canonicalDate];
-  const prevWon = Boolean(prev && prev.won);
-  const prevLiveWin = prevWon && prev.liveWin !== false;
-  const nextWon = Boolean(won || prevWon);
-  const isLiveTodayWin = Boolean(won) && canonicalDate === normToday;
-  const nextLiveWin = nextWon ? Boolean(prevLiveWin || isLiveTodayWin) : false;
-
-  const mergedDates = {
-    ...base.playedDates,
-    [canonicalDate]: {
-      won: nextWon,
-      liveWin: nextLiveWin,
-      moveStrip: typeof moveStrip === 'string' ? moveStrip : '',
-      peakContextK: Number.isFinite(Number(peakContextK)) ? Number(peakContextK) : 0,
-      tornadoCount: Number.isFinite(Number(tornadoCount)) ? Number(tornadoCount) : 0,
-      repoHealth: Number.isFinite(Number(repoHealth)) ? Number(repoHealth) : 0,
-    },
-  };
-  return recomputeDailyStats(mergedDates, normToday);
-}
-
-/**
- * Build the deterministic 2-stage mission queue for a Daily Grill date.
- */
-export function buildDailyQueue(dateStr, tierCfg) {
-  const info = getDailyInfo(dateStr);
-  const mod = info.modifier;
-  const rand = makeDeterministicRand(info.seed, 809);
-
-  const queue = info.stagePreview.map((preview, idx) => {
-    const slot = archetypeToDailySlot(preview.archetype, idx);
-    const scenario = SCENARIO_POOL.find((sc) => sc.id === preview.scenarioId) || SCENARIO_POOL[0];
-    const mission = buildScenarioStage(slot, scenario, tierCfg, rand, {
-      campaignRunCount: 0, // Clean deterministic base without random extra complications on top of daily modifier
-      variedEnv: false,
-      jitter: 0,
-    });
-
-    mission.dailyModifierId = mod.id;
-    mission.dailyStageIndex = idx;
-
-    // Apply Daily Modifier cleanly (zero hidden +h gifts or start trims)
-    if (mod.id === 'friday_95k') {
-      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-      if (currentK < 104) {
-        const diff = 104 - currentK;
-        mission.startStack.push({
-          id: `daily-104k-${idx + 1}`,
-          kind: 'task',
-          msgKey: 'stack_daily_friday_95k',
-          tokensK: diff,
-          noise: false,
-          jargon: false,
-          ephemeral: true,
-          compacted: false,
-          clarified: false,
-        });
-      }
-      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-    } else if (mod.id === 'denis_mud') {
-      if (!mission.mudDebt && !mission.offRepo) {
-        mission.mudDebt = true;
-        mission.archRefactored = false;
-        mission.archCleaned = false;
-      }
-    } else if (mod.id === 'no_compact') {
-      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-      if (currentK < 85) {
-        mission.startStack.push({
-          id: `daily-nocompact-${idx + 1}`,
-          kind: 'task',
-          msgKey: 'stack_daily_no_compact',
-          tokensK: 12,
-          noise: false,
-          jargon: false,
-          ephemeral: true,
-          compacted: false,
-          clarified: false,
-        });
-      }
-      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-    } else if (mod.id === 'single_implement') {
-      // Disables /implement-spec with zero gift hours
-    } else if (mod.id === 'jargon_storm') {
-      if (!mission.jargonFog && !mission.offRepo) {
-        const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-        const addK = Math.min(12, Math.max(6, 128 - currentK));
-        mission.jargonFog = true;
-        mission.jargonCleared = false;
-        mission.startStack.push({
-          id: `daily-jargon-${idx + 1}`,
-          kind: 'jargon',
-          msgKey: 'stack_daily_jargon_storm',
-          tokensK: addK,
-          noise: true,
-          jargon: true,
-          ephemeral: true,
-          compacted: false,
-          clarified: false,
-        });
-        mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
-      }
-    } else if (mod.id === 'tight_clock') {
-      const cut = mission.hoursBudget >= 9 ? 2 : 1;
-      mission.hoursBudget = Math.max(5, mission.hoursBudget - cut);
-    } else if (mod.id === 'narrow_smart') {
-      mission.smartZoneOverride = 80;
-    } else if (mod.id === 'strict_review') {
-      mission.strictReview = true;
-    }
-
-    mission.turnBudget = mission.hoursBudget;
-    return mission;
-  });
-
-  return { info, queue };
-}
 
 export function buildCampaignQueue(tierCfg, random, {
   campaignRunCount = 0,
@@ -3449,6 +2522,7 @@ export function buildCampaignStage(slot, scenario, tierCfg, random, {
   return base;
 }
 
+
 export default {
   DOMAINS,
   CAST_EMOTIONS,
@@ -3457,35 +2531,35 @@ export default {
   EPILOGUE_ARCHETYPES,
   EPILOGUE_TEAM_FATES,
   PERSONAS,
-  DENIS_HACKS,
-  LENA_CAPRICES,
+  get DENIS_HACKS() { return DENIS_HACKS; },
+  get LENA_CAPRICES() { return LENA_CAPRICES; },
   TROPHIES,
   STAGE_SLOTS,
   CAMPAIGN_STAGE_SLOTS,
   CAMPAIGN_SCENARIO_TEXT_OVERRIDES,
   SCENARIO_POOL,
   COMPLICATIONS,
-  RUN_NODE_TYPES,
-  MID_STAGE_EVENTS,
-  DAILY_MODIFIERS,
-  getRunDayDescriptor,
-  getOvertimeDayLabel,
-  getOvertimeSmartMax,
-  getOvertimeEscalation,
-  getOvertimeModifiers,
-  normalizeDailyDate,
-  getDailyDayNumber,
-  dateToDailySeed,
-  getDailyInfo,
-  buildDailyQueue,
+  get RUN_NODE_TYPES() { return RUN_NODE_TYPES; },
+  get MID_STAGE_EVENTS() { return MID_STAGE_EVENTS; },
+  get DAILY_MODIFIERS() { return DAILY_MODIFIERS; },
+  get getRunDayDescriptor() { return getRunDayDescriptor; },
+  get getOvertimeDayLabel() { return getOvertimeDayLabel; },
+  get getOvertimeSmartMax() { return getOvertimeSmartMax; },
+  get getOvertimeEscalation() { return getOvertimeEscalation; },
+  get getOvertimeModifiers() { return getOvertimeModifiers; },
+  get normalizeDailyDate() { return normalizeDailyDate; },
+  get getDailyDayNumber() { return getDailyDayNumber; },
+  get dateToDailySeed() { return dateToDailySeed; },
+  get getDailyInfo() { return getDailyInfo; },
+  get buildDailyQueue() { return buildDailyQueue; },
   pickScenarioForSlot,
   pickCampaignScenarioForSlot,
   buildScenarioStage,
   buildCampaignStage,
   buildCampaignQueue,
   buildVariedEnvQueue,
-  buildRunDayFork,
-  buildRunBossNode,
-  buildRunNodeMission,
+  get buildRunDayFork() { return buildRunDayFork; },
+  get buildRunBossNode() { return buildRunBossNode; },
+  get buildRunNodeMission() { return buildRunNodeMission; },
   computeEpilogueArchetype,
 };

@@ -11,46 +11,101 @@ import {prepareSources,sourceJobs,sourceReady,requiredInputs as projectInputs} f
 // Zero DOM dependencies — runs identically in browser (ES module + window.GAME_RULES) and Node.
 
 import {
+  CAMPAIGN_RETRO_FILE_BY_ID,
+  CAMPAIGN_RETRO_GUARDRAIL_IDS,
+  DIAGNOSE_FIX_HOURS,
+  GLOSSARY_FIX_HOURS,
+  MODE_POLICIES,
+  SMART_ZONE_LIMIT,
+  TIER_CONFIG,
+  ZONE_THRESHOLDS,
+  barkDesc,
+  clamp,
+  cloneData as clone,
+  createBaseGameState,
+  deterministicFloat,
+  fnv1a32,
+  getContextZoneCore,
+  getModePolicy,
+  isCampaignRetroMode,
+  msg,
+  resolveMode,
+  shuffleDeterministic,
+} from './domain-core.js';
+import {
   ACTS,
   CAST_EMOTIONS,
   COMIC_STRIPS,
   COMPLICATIONS,
-  DAILY_MODIFIERS,
-  DENIS_HACKS,
   DOMAINS,
   EPILOGUE_ARCHETYPES,
   EPILOGUE_TEAM_FATES,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
   PERSONAS,
-  RUN_NODE_TYPES,
   SCENARIO_POOL,
   STAGE_SLOTS,
   CAMPAIGN_STAGE_SLOTS,
   CAMPAIGN_SCENARIO_TEXT_OVERRIDES,
   TROPHIES,
-  applyDailyOutcome,
   buildCampaignQueue,
   buildCampaignStage,
-  buildDailyQueue,
-  buildRunBossNode,
-  buildRunDayFork,
-  buildRunNodeMission,
   buildScenarioStage,
   buildVariedEnvQueue,
   computeEpilogueArchetype,
+} from './scenarios.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
+  advanceRunStage,
+  applyOvertimeEntryEvent,
+  applyRunMapChoice,
+  applyRunOvertimeChoice,
+  buildRunDayFork,
+  countClearedOvertimeDays,
+  getAvailableDenisHack as getAvailableDenisHackCore,
+  getCapriceExcludeIds,
+  getOvertimeDayLabel,
+  getOvertimeSmartMax,
+  isFreeRunVictoryLocked,
+  localizeCaprice,
+  localizeCompletedNode,
+  localizeDenisHack,
+  localizeOvertimeModifiers,
+  localizeRunMapDay,
+  localizeRunNode,
+  makeRunMapMission,
+  maybeTriggerMidStageEvent as maybeTriggerMidStageEventCore,
+  pickLenaCaprice,
+  stripRunNodeForState,
+} from './run.js';
+import {
+  DAILY_MODIFIERS,
+  applyDailyOutcome,
+  buildDailyQueue,
+  buildDailyShareText as buildDailyShareTextCore,
   dateToDailySeed,
+  formatDailyMoveStrip as formatDailyMoveStripCore,
   getDailyDayNumber,
   getDailyInfo,
-  getOvertimeDayLabel,
-  getOvertimeEscalation,
-  getOvertimeModifiers,
-  getOvertimeSmartMax,
-  getRunDayDescriptor,
-  normalizeDailyDate,
-  parseStrictDailyDate,
+  localizeDailyModifier,
   recomputeDailyStats,
-} from './scenarios.js';
+  stripDailyModifierForState,
+} from './daily.js';
+import {
+  DUEL_PAYLOAD_VERSION,
+  DUEL_RULESET_VERSION,
+  buildDuelBannerData,
+  buildDuelShareText,
+  buildDuelUrl,
+  buildDuelVerdictData,
+  createDuelPayload,
+  decodeDuelPayload,
+  encodeDuelPayload,
+  isDuelMatchingView,
+  parseDuelFromSearch,
+  registerDuelViewResolver,
+} from './duels.js';
 import {
   CODEX_CATEGORIES,
   PHASE_BOUNDARY_TREE,
@@ -71,124 +126,48 @@ import {
 import { chooseOptimalAction } from './solver.js';
 
 export {
-  chooseOptimalAction,
+  CAMPAIGN_RETRO_FILE_BY_ID,
+  CAMPAIGN_RETRO_GUARDRAIL_IDS,
   CODEX_CATEGORIES,
   DAILY_MODIFIERS,
   DENIS_HACKS,
+  DIAGNOSE_FIX_HOURS,
+  DUEL_PAYLOAD_VERSION,
+  DUEL_RULESET_VERSION,
   EPILOGUE_TEAM_FATES,
   LENA_CAPRICES,
+  MODE_POLICIES,
   PERSONAS,
   PHASE_BOUNDARY_TREE,
   SKILL_CODEX,
+  SMART_ZONE_LIMIT,
   TROPHIES,
+  ZONE_THRESHOLDS,
   applyDailyOutcome,
   buildAgentsMdSnippet,
+  buildDuelBannerData,
+  buildDuelShareText,
+  buildDuelUrl,
+  buildDuelVerdictData,
   buildTomorrowPlan,
+  chooseOptimalAction,
+  countClearedOvertimeDays,
+  createDuelPayload,
   dateToDailySeed,
+  decodeDuelPayload,
+  encodeDuelPayload,
   getDailyDayNumber,
   getDailyInfo,
+  getModePolicy,
   getOvertimeDayLabel,
   getOvertimeSmartMax,
+  isCampaignRetroMode,
+  isDuelMatchingView,
+  isFreeRunVictoryLocked,
+  parseDuelFromSearch,
   recomputeDailyStats,
+  resolveMode,
 };
-
-export const ZONE_THRESHOLDS = {
-  SMART_MAX: 100,
-  RISK_MAX: 145,
-  DUMB_START: 146,
-  HARD_CAP: 172,
-};
-
-export const SMART_ZONE_LIMIT = ZONE_THRESHOLDS.RISK_MAX;
-export const DIAGNOSE_FIX_HOURS = 2;
-const GLOSSARY_FIX_HOURS = 1;
-
-const shipWeek = {
-  hasRepoHealth: false,
-  hasRankAndScore: false,
-  hasLenaCaprices: false,
-  hasDenisShortcuts: false,
-  hasStageIncidents: false,
-  allowReviewPush: false,
-  independentGlossaryCheck: true,
-  focusedTable: true,
-  declarativeForecast: true,
-  retroMode: 'campaign_interceptors',
-  twoStepDiagnose: true,
-  directWayfinderBranchCards: true,
-  epilogueMode: 'two_resource_3_archetypes',
-  steppedAct2Badges: true,
-};
-
-export const MODE_POLICIES = Object.freeze({
-  ship_week_v2: Object.freeze({ ...shipWeek, id: 'ship_week_v2' }),
-  ship_week_v3: Object.freeze({ ...shipWeek, id: 'ship_week_v3', projectHistory: true, twoStepDiagnose: false }),
-  roguelite_v1: Object.freeze({
-    id: 'roguelite_v1',
-    hasRepoHealth: true,
-    hasRankAndScore: true,
-    hasLenaCaprices: true,
-    hasDenisShortcuts: true,
-    hasStageIncidents: true,
-    allowReviewPush: true,
-    independentGlossaryCheck: false,
-    focusedTable: false,
-    declarativeForecast: false,
-    retroMode: 'roguelite_slots',
-    twoStepDiagnose: false,
-    directWayfinderBranchCards: false,
-    epilogueMode: 'roguelite_4_archetypes',
-    steppedAct2Badges: false,
-  }),
-});
-
-export function resolveMode(S) {
-  if (typeof S === 'string') {
-    if (S === 'campaign' || S === 'run' || S === 'daily' || S === 'boss') return S;
-    return 'campaign';
-  }
-  if (!S || typeof S !== 'object') return 'campaign';
-  if (S.boss && S.boss.active) return 'boss';
-  if (S.run && S.run.active) return 'run';
-  if (S.daily && S.daily.active) return 'daily';
-  if (S.mode === 'campaign' || S.mode === 'run' || S.mode === 'daily' || S.mode === 'boss') {
-    return S.mode;
-  }
-  return 'campaign';
-}
-
-export function isCampaignRetroMode(S) {
-  if (S && S.policy && typeof S.policy === 'object' && S.policy.retroMode) {
-    return S.policy.retroMode === 'campaign_interceptors';
-  }
-  return getModePolicy(S).retroMode === 'campaign_interceptors';
-}
-
-export const CAMPAIGN_RETRO_GUARDRAIL_IDS = Object.freeze([
-  'tdd_seams',
-  'double_review',
-  'spec_fanout',
-  'smart_compact',
-  'fresh_glossary',
-]);
-
-export const CAMPAIGN_RETRO_FILE_BY_ID = Object.freeze({
-  tdd_seams: 'pre-commit / CI',
-  double_review: 'CODING_STANDARDS.md',
-  spec_fanout: 'tests/contract.spec.ts',
-  smart_compact: 'AGENTS.md',
-  fresh_glossary: 'lint:glossary',
-});
-
-export function getModePolicy(S) {
-  const mode = resolveMode(S);
-  if (mode === 'run' || mode === 'daily' || mode === 'boss') {
-    return MODE_POLICIES.roguelite_v1;
-  }
-  // Absence of a version is a v2 save or replay, never an invitation to upgrade it.
-  if (mode === 'campaign' && S?.campaignVersion === 3) return MODE_POLICIES.ship_week_v3;
-  return MODE_POLICIES.ship_week_v2;
-}
 
 // Tracker skills requiring /setup-matt-pocock-skills (docs/agents + tracker config).
 export const TRACKER_SKILLS = new Set([
@@ -847,29 +826,9 @@ const ONRAMP_IDS = ['triage', 'diagnose', 'arch', 'research', 'questionnaire', '
 const FLOW_IDS = ['grill', 'grill-me', 'to-spec', 'to-tickets', 'implement', 'implement-spec', 'prototype'];
 const ALL_HAND_IDS = ['setup', ...ONRAMP_IDS, ...FLOW_IDS];
 
-// Fix #41: Repo Health always starts at 100%!
-const TIER_CONFIG = [
-  { totalStages: 3, startHealth: 100, extraHours: 2, tokenJitter: 4 },
-  { totalStages: 6, startHealth: 100, extraHours: 1, tokenJitter: 6 },
-  { totalStages: 10, startHealth: 100, extraHours: 0, tokenJitter: 8 },
-];
-
 export const LEVELS = STAGE_SLOTS;
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
-
 // --- Locale-Agnostic Message Descriptors (ADR-0001) ---
-
-function msg(key, params) {
-  return params && Object.keys(params).length > 0 ? { key, params } : { key };
-}
-
-function barkDesc(speaker, emotion, msgKey, msgParams) {
-  return msgParams && Object.keys(msgParams).length > 0
-    ? { speaker, emotion, msgKey, msgParams }
-    : { speaker, emotion, msgKey };
-}
 
 function resolveParamValue(loc, val) {
   if (val == null) return '';
@@ -1238,32 +1197,6 @@ export function knownSkills(levelNum, S) {
   return known;
 }
 
-function deterministicFloat(seed, a, b, c = 0) {
-  let h = ((seed >>> 0) ^ Math.imul((a + 1) >>> 0, 2654435761)) >>> 0;
-  h = (h ^ Math.imul((b + 17) >>> 0, 2246822519)) >>> 0;
-  h = (h ^ Math.imul((c + 31) >>> 0, 3266489917)) >>> 0;
-  h = (h + 0x6d2b79f5) >>> 0;
-  let t = Math.imul(h ^ (h >>> 15), h | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-
-function shuffleDeterministic(list, seed, salt) {
-  const arr = list.slice();
-  let h = ((seed >>> 0) ^ Math.imul((salt + 1) >>> 0, 2654435761)) >>> 0;
-  const next = () => {
-    h = (h + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(h ^ (h >>> 15), h | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(next() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 // --- Context Zone, Stack & Shelf helpers ---
 
 export function getMaxRetroSlots(S) {
@@ -1340,29 +1273,6 @@ function canUseFreeAction(S) {
   if (!m) return true;
   const cap = Number.isFinite(m.freeActionsCap) ? m.freeActionsCap : Infinity;
   return (m.freeActionsUsed || 0) < cap;
-}
-
-function getContextZoneCore(contextK, smartMax = ZONE_THRESHOLDS.SMART_MAX) {
-  const k = Math.max(0, Math.round(Number(contextK) || 0));
-  if (k <= smartMax) {
-    return {
-      id: 'smart',
-      pressure: clamp(k / smartMax, 0, 1),
-      tornado: false,
-    };
-  }
-  if (k <= ZONE_THRESHOLDS.RISK_MAX) {
-    return {
-      id: 'risk',
-      pressure: clamp((k - smartMax) / (ZONE_THRESHOLDS.RISK_MAX - smartMax), 0, 1),
-      tornado: false,
-    };
-  }
-  return {
-    id: 'dumb',
-    pressure: 1,
-    tornado: true,
-  };
 }
 
 export function getContextZone(contextK, smartMax = ZONE_THRESHOLDS.SMART_MAX, locale = DEFAULT_LOCALE) {
@@ -2056,23 +1966,6 @@ function localizePersona(p, loc) {
   };
 }
 
-function stripCapriceForState(cap) {
-  if (!cap) return null;
-  return {
-    id: cap.id,
-    bonusScore: cap.bonusScore,
-  };
-}
-
-function pickLenaCaprice(seed, stageSalt, missionNum, { excludeIds = [] } = {}) {
-  const pool = excludeIds.length
-    ? LENA_CAPRICES.filter((c) => !excludeIds.includes(c.id))
-    : LENA_CAPRICES;
-  const list = pool.length ? pool : LENA_CAPRICES;
-  const capIdx = Math.floor(deterministicFloat(seed, stageSalt, missionNum || 1, 59) * list.length);
-  return stripCapriceForState(list[capIdx] || list[0]);
-}
-
 function getEligibleCampaignRetroUpgrades(S) {
   const collected = getCollectedRetroChipSet(S);
   const m = S && S.mission;
@@ -2237,28 +2130,6 @@ function getEligibleRetroUpgrades(S) {
   });
 }
 
-function getCapriceExcludeIds(mission, { dailyModId = null, startStack = null, effectiveSmartMax = null, hoursLimit = null } = {}) {
-  const excludeIds = [];
-  const stack = Array.isArray(startStack) ? startStack : (mission && mission.startStack) || [];
-  const startK = stack.reduce((sum, b) => sum + b.tokensK, 0);
-  const smartMax = effectiveSmartMax ?? ((mission && mission.smartZoneOverride) || ZONE_THRESHOLDS.SMART_MAX);
-  const hasHeavyNoise = stack.some((b) => b.noise && !b.jargon && b.tokensK >= 18);
-  const hLimit = hoursLimit ?? (mission && mission.hoursBudget) ?? 10;
-
-  if (startK > smartMax - 12) excludeIds.push('clean_smart');
-  if (
-    dailyModId === 'no_compact'
-    || startK < 50
-    || (startK > smartMax - 12 && !hasHeavyNoise)
-  ) {
-    excludeIds.push('no_compact');
-  }
-  if (dailyModId === 'tight_clock' && hLimit <= 6) {
-    excludeIds.push('spare_4h');
-  }
-  return excludeIds;
-}
-
 function capriceGrantsRetroBonus(S) {
   if (!S || !S.mission) return true;
   const m = S.mission;
@@ -2273,61 +2144,6 @@ function capriceGrantsRetroBonus(S) {
   return true;
 }
 
-function localizeCaprice(cap, loc, { grantsRetroBonus = true, hoursLimit = 8 } = {}) {
-  if (!cap) return null;
-  const spareThreshold = Math.max(2, Math.round((hoursLimit || 8) * 0.25));
-  const params = cap.id === 'spare_4h' ? { h: spareThreshold } : undefined;
-  const titleKey = cap.id ? `caprice_${cap.id}_title` : null;
-  const titleEntry = titleKey ? getLocaleEntry(loc, titleKey) : undefined;
-  const descKey = cap.id
-    ? (grantsRetroBonus ? `caprice_${cap.id}_desc` : `caprice_${cap.id}_desc_score_only`)
-    : null;
-  const descEntry = descKey ? getLocaleEntry(loc, descKey) : undefined;
-  const fallbackDescKey = (!descEntry && cap.id) ? `caprice_${cap.id}_desc` : null;
-  const fallbackDescEntry = fallbackDescKey ? getLocaleEntry(loc, fallbackDescKey) : undefined;
-  return {
-    ...cap,
-    grantsRetroBonus: Boolean(grantsRetroBonus),
-    spareThreshold: cap.id === 'spare_4h' ? spareThreshold : undefined,
-    title: typeof titleEntry === 'string' ? i18nT(loc, titleKey, params) : (cap.title || ''),
-    desc: typeof descEntry === 'string'
-      ? i18nT(loc, descKey, params)
-      : (typeof fallbackDescEntry === 'string' ? i18nT(loc, fallbackDescKey, params) : (cap.desc || '')),
-  };
-}
-
-function localizeDenisHack(hack, loc) {
-  if (!hack) return null;
-  const id = hack.id;
-  const entry = (field, fallback) => {
-    const val = getLocaleEntry(loc, `denisHack_${id}_${field}`);
-    return typeof val === 'string' ? val : (fallback || '');
-  };
-  return {
-    ...hack,
-    cmd: entry('cmd', hack.cmd),
-    title: entry('title', hack.title),
-    costText: entry('costText', hack.costText),
-    bombLabel: entry('bombLabel', hack.bombLabel),
-    bombDesc: entry('bombDesc', hack.bombDesc),
-    bark: entry('bark', hack.bark),
-  };
-}
-
-function stripMidEventForState(evKey, ev) {
-  if (!ev) return null;
-  return {
-    id: ev.id,
-    key: evKey,
-    ...(ev.vector ? { vector: ev.vector } : {}),
-    speaker: ev.speaker,
-    emotion: ev.emotion,
-    titleKey: `midEvent_${evKey}_title`,
-    textKey: `midEvent_${evKey}_text`,
-    barkKey: `midEvent_${evKey}_bark`,
-  };
-}
-
 function stripComicForState(strip) {
   if (!strip) return null;
   return {
@@ -2339,169 +2155,6 @@ function stripComicForState(strip) {
     cast: Array.isArray(strip.cast) ? strip.cast.slice() : [],
     ...(strip.reactive ? { reactive: true } : {}),
     ...(strip.secret ? { secret: true } : {}),
-  };
-}
-
-function stripRunNodeForState(node) {
-  if (!node) return null;
-  return {
-    nodeId: node.nodeId,
-    choiceIndex: node.choiceIndex ?? 0,
-    day: node.day,
-    overtimeDay: node.overtimeDay || 0,
-    type: node.type,
-    ...(node.allChipsOwned ? { allChipsOwned: true } : {}),
-    ...(node.debtLockedPool ? { debtLockedPool: true } : {}),
-    bonusHoursNext: node.bonusHoursNext || 0,
-    rareRetro: Boolean(node.rareRetro),
-    scenarioId: node.scenarioId,
-    domain: node.domain,
-    speaker: node.speaker,
-    emotion: node.emotion,
-  };
-}
-
-function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEvent = true } = {}) {
-  const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
-  const gremlinHours = (S && hasChip(S, 'hotfix_gremlin')) ? 1 : 0;
-  const minH = previewMission.overtimeMinHours || 5;
-  const baseBudgetWithoutCarry = previewMission.hoursBudget - (previewMission.bonusHoursCarry || 0);
-  const effectivePersonaHours = (
-    previewMission.overtimeDay >= 6
-    && personaHours > 0
-    && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= minH)
-  )
-    ? 0
-    : personaHours;
-  let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + gremlinHours);
-  if (
-    includeEntryEvent
-    && previewMission.overtimeGuaranteedEvent
-    && previewMission.bugOnly
-    && (!Array.isArray(previewMission.midEventsFired) || previewMission.midEventsFired.length === 0)
-  ) {
-    const lastOtEvent = (S && S.run && S.run.lastOvertimeEvent) || '';
-    if (lastOtEvent === 'jargon_burst' && !previewMission.humanWall) {
-      if (hoursBudget <= 2) hoursBudget += 1;
-    }
-  }
-  return hoursBudget;
-}
-
-function localizeRunNode(node, loc, S = null, { isCurrentChoice = false } = {}) {
-  if (!node) return null;
-  const typeId = node.type || 'product_feature';
-  const def = RUN_NODE_TYPES[typeId] || RUN_NODE_TYPES.product_feature;
-  const dayDesc = getRunDayDescriptor(node.day, node.overtimeDay || 0, { isBoss: typeId === 'friday_boss' });
-  const dayLabel = resolveMsg(loc, dayDesc, node.dayLabel || '');
-  const grantsChip = Boolean(def.grantsChip || def.rareRetro);
-  const isFinalDayBoss = Boolean(node.day === 5 || typeId === 'friday_boss');
-  const allChipsNow = Boolean(
-    node.allChipsOwned
-    || (S && getCollectedRetroChipSet(S).size >= RETRO_UPGRADES.length),
-  );
-  const debtLockedNow = Boolean(
-    !allChipsNow && (
-      node.debtLockedPool
-      || (S && getEligibleRetroUpgrades(S).length === 0)
-    ),
-  );
-  const useAllChips = Boolean(allChipsNow && grantsChip && !isFinalDayBoss);
-  const useDebtLocked = Boolean(!useAllChips && debtLockedNow && grantsChip && !isFinalDayBoss);
-  const hasRetro = Boolean(grantsChip && !isFinalDayBoss && !allChipsNow && !debtLockedNow);
-  const rewardLabel = useAllChips
-    ? i18nT(loc, 'runNode_allChipsReward')
-    : (useDebtLocked
-      ? i18nT(loc, 'runNode_reward_debt_locked')
-      : (typeId === 'prod_bug' && ((isCurrentChoice && S && S.run && S.run.active) ? (S.run.overtimeDay || 0) : (node.overtimeDay || 0)) > 0
-        ? i18nT(loc, 'runNode_prod_bug_rewardLabel_ot')
-        : i18nT(loc, `runNode_${typeId}_rewardLabel`)));
-  const scTitleEntry = node.scenarioId ? getLocaleEntry(loc, `sc_${node.scenarioId}_title`) : undefined;
-  const domainEntry = node.domain ? getLocaleEntry(loc, `domain_${node.domain}`) : undefined;
-  const otDay = (isCurrentChoice && S && S.run && S.run.active) ? (S.run.overtimeDay || 0) : (node.overtimeDay || 0);
-  const carryBonus = (isCurrentChoice && S && S.run && S.run.active)
-    ? Math.max(0, (S.run.bonusHoursCarry || 0) + (S.nextStageBonusHours || 0))
-    : 0;
-  const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
-  const gremlinHours = (S && hasChip(S, 'hotfix_gremlin')) ? 1 : 0;
-  let hoursBudget;
-  if (S && S.run && S.run.active) {
-    const previewMission = buildRunNodeMission(node, S.seed, TIER_CONFIG[S.tier] || TIER_CONFIG[2], {
-      bonusHoursCarry: carryBonus,
-      overtimeDay: otDay,
-      personaHoursDelta: personaHours,
-    });
-    hoursBudget = projectNodeEntryHoursBudget(S, previewMission, { includeEntryEvent: isCurrentChoice });
-  } else {
-    const escalation = getOvertimeEscalation(otDay);
-    const minH = escalation.minHours || 5;
-    const baseMissionHours = Math.max(minH, def.slotTemplate.hoursBudget - escalation.penalty);
-    const effectivePersonaHours = (otDay >= 6 && personaHours > 0 && baseMissionHours <= minH) ? 0 : personaHours;
-    hoursBudget = Math.max(minH, baseMissionHours + carryBonus + effectivePersonaHours + gremlinHours);
-  }
-  return {
-    ...clone(node),
-    dayLabel,
-    title: i18nT(loc, `runNode_${typeId}_title`),
-    subtitle: i18nT(loc, `runNode_${typeId}_subtitle`),
-    riskLabel: i18nT(loc, `runNode_${typeId}_riskLabel`),
-    rewardLabel,
-    hoursBudget,
-    hasRetro,
-    scenarioTitle: typeof scTitleEntry === 'string' ? scTitleEntry : (node.scenarioTitle || i18nT(loc, `runNode_${typeId}_title`)),
-    domainLabel: typeof domainEntry === 'string' ? domainEntry : (node.domainLabel || node.domain || ''),
-  };
-}
-
-function localizeRunMapDay(dayEntry, loc, S = null) {
-  if (!dayEntry) return null;
-  const isOvertimeDay = dayEntry.day > 5 || Boolean(dayEntry.overtimeDay > 0);
-  const isCurrentChoiceDay = Boolean(S && S.run && S.run.active && S.run.phase === 'map' && dayEntry.day === S.run.day);
-  const label = isOvertimeDay
-    ? i18nT(loc, 'runMapDay_overtime', { day: dayEntry.day })
-    : resolveMsg(loc, getRunDayDescriptor(dayEntry.day, 0, { isBoss: dayEntry.day === 5 || Boolean(dayEntry.isBoss) }), dayEntry.label || '');
-  return {
-    ...clone(dayEntry),
-    label,
-    choices: Array.isArray(dayEntry.choices) ? dayEntry.choices.map((n) => localizeRunNode(n, loc, S, { isCurrentChoice: isCurrentChoiceDay })) : dayEntry.choices,
-  };
-}
-
-function localizeCompletedNode(entry, loc) {
-  if (!entry) return null;
-  const scTitleEntry = entry.scenarioId ? getLocaleEntry(loc, `sc_${entry.scenarioId}_title`) : undefined;
-  const typeTitle = entry.type ? i18nT(loc, `runNode_${entry.type}_title`) : '';
-  return {
-    ...clone(entry),
-    title: typeof scTitleEntry === 'string' ? scTitleEntry : (entry.title || typeTitle),
-  };
-}
-
-function stripDailyModifierForState(mod) {
-  if (!mod || !mod.id) return null;
-  return { id: mod.id };
-}
-
-function localizeOvertimeModifiers(otDay, loc, opts = {}) {
-  return getOvertimeModifiers(otDay, opts).map((mod) => ({
-    key: mod.key,
-    params: mod.params || null,
-    text: i18nT(loc, mod.key, mod.params),
-  }));
-}
-
-function localizeDailyModifier(mod, loc) {
-  if (!mod) return null;
-  const id = mod.id;
-  if (!id) return clone(mod);
-  const titleEntry = getLocaleEntry(loc, `dailyMod_${id}_title`);
-  const descEntry = getLocaleEntry(loc, `dailyMod_${id}_desc`);
-  const culpritEntry = getLocaleEntry(loc, `dailyMod_${id}_culprit`);
-  return {
-    id,
-    title: typeof titleEntry === 'string' ? titleEntry : (mod.title || ''),
-    desc: typeof descEntry === 'string' ? descEntry : (mod.desc || ''),
-    culprit: typeof culpritEntry === 'string' ? culpritEntry : (mod.culprit || ''),
   };
 }
 
@@ -3921,15 +3574,6 @@ function getUnlockedBoundaryIds(S) {
   return boundaries;
 }
 
-function hashPhaseKey(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
-}
-
 export function selectFocusedTable(S) {
   const m = S && S.mission;
   if (!m) {
@@ -4120,7 +3764,7 @@ export function selectFocusedTable(S) {
 
   // R13: deterministic shuffle from (seed, stage, phaseKey) so order stays fixed inside the phase
   const phaseKey = layerTag ? `${basePhaseKey}:${layerTag}` : basePhaseKey;
-  const phaseSalt = ((S.stage + 1) * 97 + (hashPhaseKey(phaseKey) % 997)) >>> 0;
+  const phaseSalt = ((S.stage + 1) * 97 + (fnv1a32(phaseKey) % 997)) >>> 0;
   const shuffled = shuffleDeterministic(picked, S.seed, phaseSalt);
   // Keep surviving shortcuts, filling holes in seeded order (including a 4 → 3 shrink).
   const previous = S.handSlots || [];
@@ -5157,33 +4801,7 @@ export function computeRank(S, locale = DEFAULT_LOCALE) {
 }
 
 export function getAvailableDenisHack(S) {
-  if (!getModePolicy(S).hasDenisShortcuts) return null;
-  const m = S && S.mission;
-  if (!m || m.tutorial || m.retroWindow || m.pendingReviewChoice || m.pendingGlossaryChoice || m.pendingWayfinderChoice || m.denisHackUsedThisStage) return null;
-  if (S.boss && S.boss.active) return null;
-  if (S.run && S.run.active && S.run.phase !== 'stage') return null;
-  if (S.run && S.run.active && S.persona && S.persona.noDenisHacks) return null;
-  const inRun = Boolean(S.run && S.run.active);
-  const inDaily = Boolean(S.daily && S.daily.active);
-  if (!inRun && !inDaily && (m.act < 2 || S.stage < 3)) return null;
-  const smartMax = getEffectiveSmartMax(S);
-  const pressured = S.hoursLeft <= 7 || S.contextK > smartMax * 0.85 || S.stage >= 5 || inRun || inDaily;
-  if (!pressured) return null;
-
-  if (m.bugActive && !m.bugFixed) {
-    return DENIS_HACKS.find((h) => h.id === 'hack_ts_ignore');
-  }
-  if ((m.externalUnknown && !m.researched) || (m.stakeholderBlocked && !m.questionnaireDone) || (m.humanWall && !m.wizardDone)) {
-    return DENIS_HACKS.find((h) => h.id === 'hack_copypaste');
-  }
-  if (!m.grilled || (m.multiTicket && !m.specDone)) {
-    return DENIS_HACKS.find((h) => h.id === 'hack_make_pretty');
-  }
-  const hasHeavyNoise = (S.stack || []).some((b) => b.noise && !b.jargon && b.tokensK >= 18);
-  if (S.contextK >= smartMax - 15 && hasHeavyNoise) {
-    return DENIS_HACKS.find((h) => h.id === 'hack_ts_ignore');
-  }
-  return null;
+  return getAvailableDenisHackCore(S, { getEffectiveSmartMax });
 }
 
 function buildCampaignRetroReason(S, loc) {
@@ -5330,66 +4948,7 @@ function enterMissionStage(S, nextMission, tookRetro) {
   }
 
   // Overtime 3-way event rotation on entry: debt_spike (non-debt_audit, non-bugOnly) or bugOnly guaranteed event
-  nextMission.midEventsFired = Array.isArray(nextMission.midEventsFired) ? nextMission.midEventsFired : [];
-  if (getModePolicy(S).hasStageIncidents && nextMission.overtimeGuaranteedEvent && nextMission.midEventsFired.length === 0) {
-    const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
-    const applyOvertimeJargonEntry = () => {
-      nextMission.midEventsFired.push('jargon_burst');
-      if (S.run) S.run.lastOvertimeEvent = 'jargon_burst';
-      if (S.shelf.glossary && hasChip(S, 'fresh_glossary') && consumeSynergyUse(S, 'fresh_glossary')) {
-        nextMission.trailEffects = [
-          ...(nextMission.trailEffects || []),
-          { id: 'fresh-glossary-overtime', msgKey: 'core_trail_fresh_glossary_overtime' },
-        ];
-      } else {
-        S.stack.push({
-          id: `ot-jargon-${S.stage + 1}`,
-          kind: 'jargon',
-          msgKey: 'stack_ot_jargon',
-          tokensK: 10,
-          noise: true,
-          jargon: true,
-          ephemeral: true,
-          compacted: false,
-          clarified: false,
-        });
-        nextMission.jargonFog = true;
-        nextMission.jargonCleared = false;
-        nextMission.activeMidEvent = stripMidEventForState('jargon_burst', MID_STAGE_EVENTS.jargon_burst);
-      }
-    };
-    const applyOvertimeOauthEntry = () => {
-      nextMission.midEventsFired.push('oauth_wall');
-      if (S.run) S.run.lastOvertimeEvent = 'oauth_wall';
-      nextMission.humanWall = true;
-      nextMission.wizardDone = false;
-      if (S.hoursLeft <= 2) {
-        S.hoursLeft += 1;
-        S.hoursLimit = Math.max(S.hoursLimit, S.hoursLeft);
-      }
-      nextMission.activeMidEvent = stripMidEventForState('oauth_wall', MID_STAGE_EVENTS.oauth_wall);
-    };
-    if (nextMission.bugOnly) {
-      if (lastOtEvent === 'jargon_burst' && !nextMission.humanWall) {
-        applyOvertimeOauthEntry();
-      } else {
-        applyOvertimeJargonEntry();
-      }
-    } else if (lastOtEvent === 'oauth_wall') {
-      if (nextMission.runNodeType !== 'debt_audit' && !nextMission.mudDebt && !nextMission.offRepo) {
-        nextMission.midEventsFired.push('debt_spike');
-        if (S.run) S.run.lastOvertimeEvent = 'debt_spike';
-        nextMission.mudDebt = true;
-        nextMission.archRefactored = false;
-        nextMission.archCleaned = false;
-        nextMission.activeMidEvent = stripMidEventForState('debt_spike', MID_STAGE_EVENTS.debt_spike);
-      } else if (!nextMission.jargonFog || nextMission.jargonCleared) {
-        applyOvertimeJargonEntry();
-      } else if (!nextMission.humanWall && !nextMission.offRepo) {
-        applyOvertimeOauthEntry();
-      }
-    }
-  }
+  applyOvertimeEntryEvent(S, nextMission, { hasChip, consumeSynergyUse });
 
   trimStackToCap(S, nextMission.overtimeDay > 0 ? 138 : 124);
   const hasLenaScope = Boolean(S.persona && S.persona.startScopeBloatedK && S.run && S.run.active);
@@ -5475,112 +5034,6 @@ function enterMissionStage(S, nextMission, tookRetro) {
   syncHandSlots(S);
 }
 
-function makeRunMapMission(day, overtimeDay = 0) {
-  const isOt = overtimeDay > 0;
-  const dayDesc = getRunDayDescriptor(day, overtimeDay, { isBoss: day === 5 && !isOt });
-  const titleKey = isOt ? dayDesc.key : 'run_map_title_day';
-  const titleParams = isOt ? dayDesc.params : { day: dayDesc };
-  const textKey = overtimeDay >= 3
-    ? 'run_map_intro_loop'
-    : (isOt ? 'run_map_intro_overtime' : (day === 1 ? 'run_map_intro_day1' : 'run_map_intro_day'));
-  const textParams = (!isOt && day > 1) ? { day: dayDesc } : undefined;
-  const barkKey = overtimeDay >= 3
-    ? 'run_map_bark_loop'
-    : (day === 1 ? 'run_map_bark_day1' : 'run_map_bark_day');
-
-  return {
-    num: 10,
-    kind: `run_map_day_${day}`,
-    archetype: 'run_map',
-    scenarioId: 'run-map',
-    domain: 'payments',
-    domainLabelKey: isOt ? 'run_domain_overtime' : 'run_domain_free_run',
-    titleKey,
-    ...(titleParams && Object.keys(titleParams).length ? { titleParams } : {}),
-    act: day <= 2 ? 2 : 3,
-    dayKey: dayDesc.key,
-    ...(dayDesc.params && Object.keys(dayDesc.params).length ? { dayParams: dayDesc.params } : {}),
-    beat: 'map',
-    difficulty: Math.min(5, 2 + day),
-    smartZoneOverride: isOt ? getOvertimeSmartMax(overtimeDay) : null,
-    tutorial: false,
-    tutorialShieldUsed: false,
-    tutorialShieldedNotices: [],
-    offRepo: false,
-    multiTicket: false,
-    needsGrill: false,
-    bugOnly: false,
-    publishPr: false,
-    stripBefore: null,
-    intro: {
-      speaker: overtimeDay >= 3 ? 'bot' : 'matt',
-      emotion: overtimeDay >= 3 ? 'focus' : (day === 1 ? 'explain' : 'calm'),
-      textKey,
-      ...(textParams ? { textParams } : {}),
-      barkKey,
-    },
-    hoursBudget: 0,
-    turnBudget: 0,
-    startTokens: 0,
-    startStack: [],
-    complications: [],
-    denisDecoy: null,
-    archCandidateTitle: '',
-    wayfinderConfig: null,
-    jargonFog: false,
-    backlogChaos: false,
-    mudDebt: false,
-    bugActive: false,
-    externalUnknown: false,
-    stakeholderBlocked: false,
-    epicScale: false,
-    uiFog: false,
-    humanWall: false,
-    jargonCleared: true,
-    triaged: true,
-    archSurveyed: false,
-    archPlanned: false,
-    archRefactored: true,
-    archCleaned: true,
-    bugFixed: true,
-    redLoopBuilt: true,
-    researched: true,
-    questionnaireDone: true,
-    wayfound: true,
-    wayfinderJustWorkedInWindow: false,
-    grilled: true,
-    grillSource: 'none',
-    handoffReady: false,
-    prototyped: true,
-    prototypeReturned: true,
-    specDone: true,
-    specCompacted: false,
-    ticketsDone: true,
-    ticketsTotal: 1,
-    ticketsRemaining: 1,
-    planningInWindow: false,
-    implementDirtyInWindow: false,
-    windowCompacted: false,
-    subagentReviewed: false,
-    reviewBouncedOnce: false,
-    wizardDone: true,
-    prMerged: false,
-    retroWindow: false,
-    retroCleared: false,
-    retroChoices: [],
-    trailEffects: [],
-    midEventsFired: [],
-    pendingReviewChoice: null,
-    pendingGlossaryChoice: null,
-    pendingWayfinderChoice: null,
-    glossaryWordingAwaitingClear: false,
-    glossaryWordingReadyForProof: false,
-    glossaryProofResult: null,
-    activeMidEvent: null,
-    cascade: [],
-  };
-}
-
 function withOnTheEdgeStamp(_S, baseStamp, _onTheEdge) {
   // ADR 0006 replaced on_the_edge with clean_boundary; keep base stage clear stamp.
   return baseStamp;
@@ -5594,94 +5047,17 @@ function advanceStage(S, tookRetro, { onTheEdge = false } = {}) {
     S.playedScenarios.push(S.mission.scenarioId);
   }
 
-  // --- Free Run branching progression ---
+  // --- Run mode branching progression ---
   if (S.run && S.run.active) {
-    const r = S.run;
-    const m = S.mission;
-    if (m.bonusHoursOnClear > 0) {
-      r.bonusHoursCarry = (r.bonusHoursCarry || 0) + m.bonusHoursOnClear;
-    }
-    const dayEntry = r.mapDays.find((d) => d.day === r.day);
-    if (dayEntry) dayEntry.completed = true;
-    r.completedNodes.push({
-      day: r.day,
-      overtimeDay: r.overtimeDay,
-      nodeId: m.runNodeId,
-      type: m.runNodeType,
-      scenarioId: m.scenarioId,
+    advanceRunStage(S, tookRetro, { onTheEdge }, {
+      withOnTheEdgeStamp,
+      getCollectedRetroChipSet,
+      totalRetroCount: RETRO_UPGRADES.length,
+      pickRetroChoices,
+      resetStageShelf,
+      enterMissionStage,
+      syncMirrors,
     });
-
-    S.mission.retroWindow = false;
-    S.mission.retroCleared = false;
-
-    // Beat Friday Boss (Day 5) or an Overtime day -> enter overtime_choice!
-    if (r.day >= 5) {
-      r.bossDefeated = true;
-      r.phase = 'overtime_choice';
-      S.lastStamp = withOnTheEdgeStamp(
-        S,
-        r.isOvertime
-          ? msg('stamp_overtime_day_cleared', { n: r.day })
-          : msg('stamp_friday_boss_cleared'),
-        onTheEdge,
-      );
-      if (S.lastNotice !== 'retroDebtLocked' && S.lastNotice !== 'runOvertimeCleared') {
-        S.lastConsequence = msg('notice_overtime_choice');
-        S.lastBark = barkDesc('lena', 'happy', 'bark_overtime_choice');
-      }
-      syncMirrors(S);
-      return;
-    }
-
-    // Advance from Day 1..3 -> next day's 2-node fork; Day 4 -> Day 5 Friday Boss
-    r.day += 1;
-    S.stage += 1;
-    if (r.day < 5) {
-      const allChipsOwned = getCollectedRetroChipSet(S).size >= RETRO_UPGRADES.length;
-      const debtLockedPool = !allChipsOwned && pickRetroChoices(S).length === 0;
-      const fork = buildRunDayFork(S.seed, r.day, r.usedScenarioIds, 0, { allChipsOwned, debtLockedPool }).map(stripRunNodeForState);
-      r.currentChoices = fork;
-      const nextEntry = r.mapDays.find((d) => d.day === r.day);
-      if (nextEntry) nextEntry.choices = fork;
-      resetStageShelf(S);
-      S.stack = [];
-      S.hoursLeft = 0;
-      S.hoursLimit = 0;
-      S.mission = makeRunMapMission(r.day, 0);
-      r.phase = 'map';
-      S.lastStamp = msg('stamp_run_choose_branch', { n: r.day });
-      S.lastConsequence = S.mission.intro.textKey ? msg(S.mission.intro.textKey, S.mission.intro.textParams) : S.mission.intro.text;
-      S.lastBark = S.mission.intro.barkKey
-        ? barkDesc('matt', 'calm', S.mission.intro.barkKey, S.mission.intro.barkParams)
-        : { speaker: 'matt', emotion: 'calm', text: S.mission.intro.bark };
-      syncMirrors(S);
-      return;
-    }
-
-    // Day 5: Friday Boss!
-    const bossNode = stripRunNodeForState(buildRunBossNode(S.seed, r.usedScenarioIds));
-    r.usedScenarioIds.push(bossNode.scenarioId);
-    const bossEntry = r.mapDays.find((d) => d.day === 5);
-    if (bossEntry) {
-      bossEntry.choices = [bossNode];
-      bossEntry.chosenNodeId = bossNode.nodeId;
-    }
-    r.currentChoices = [];
-    r.phase = 'stage';
-    const carry = (r.bonusHoursCarry || 0) + (S.nextStageBonusHours || 0);
-    r.bonusHoursCarry = 0;
-    S.nextStageBonusHours = 0;
-    const bossMission = buildRunNodeMission(bossNode, S.seed, TIER_CONFIG[S.tier] || TIER_CONFIG[2], {
-      bonusHoursCarry: carry,
-      overtimeDay: 0,
-    });
-    enterMissionStage(S, bossMission, tookRetro);
-    S.lastStamp = msg('stamp_friday_boss');
-    S.lastConsequence = bossMission.intro.textKey ? msg(bossMission.intro.textKey, bossMission.intro.textParams) : bossMission.intro.text;
-    S.lastBark = bossMission.intro.barkKey
-      ? barkDesc(bossMission.intro.speaker, bossMission.intro.emotion, bossMission.intro.barkKey, bossMission.intro.barkParams)
-      : { speaker: bossMission.intro.speaker, emotion: bossMission.intro.emotion, text: bossMission.intro.bark };
-    syncMirrors(S);
     return;
   }
 
@@ -5809,115 +5185,16 @@ function checkLossCause(S, fallback = 'repoHealth') {
 // --- Deterministic Mid-Stage Events (oauth_wall, jargon_burst) ---
 
 function maybeTriggerMidStageEvent(S, lastActionId) {
-  if (!getModePolicy(S).hasStageIncidents) return;
-  const m = S.mission;
-  if (!m || m.tutorial || m.retroWindow || m.pendingReviewChoice || m.pendingGlossaryChoice || m.pendingWayfinderChoice) return;
-  if (!S.ok) return;
-  if (['clear', 'compact', 'handoff', 'subagent', 'wait', 'wait-what', 'wizard', 'setup'].includes(lastActionId)) return;
-
-  const known = knownSkills(m.num || 1, S);
-  const inRun = Boolean(S.run && S.run.active);
-  const dailyMod = S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null;
-  const smartMax = getEffectiveSmartMax(S);
-  const curseMult = (S.persona && inRun) ? (S.persona.curseMult || 1) : 1;
-  const hasPrettyBomb = Boolean(S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_make_pretty'));
-  const finalPrettyJargon = Boolean(m.finalStagePrettyJargon);
-  const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
-  const maxEvents = m.overtimeMaxEvents || 1;
-  if (m.midEventsFired.length >= maxEvents && !hasPrettyBomb && !finalPrettyJargon) return;
-  const roll = deterministicFloat(S.seed, S.stage * 17 + (m.runDay || m.num), S.turn, S.contextK);
-
-  // Event 1: jargon_burst in Risk Zone (>smartMax), Daily jargon_storm (>85k Day Shift), Overtime 3-slot rotation, or Denis's make-pretty bomb
-  const jargonReady = !m.jargonFog || m.jargonCleared;
-  const overtimeNeedsEvent = Boolean(m.overtimeGuaranteedEvent && m.midEventsFired.length < maxEvents);
-  const overtimeForceJargon = Boolean(
-    overtimeNeedsEvent
-    && (
-      (m.midEventsFired.length === 0 && (m.humanWall || m.bugOnly || m.offRepo || lastOtEvent === '' || lastOtEvent === 'debt_spike' || lastOtEvent === 'oauth_wall'))
-      || (m.midEventsFired.length === 1 && !m.midEventsFired.includes('jargon_burst'))
-    ),
-  );
-  const dailyStormTrigger = Boolean(
-    dailyMod === 'jargon_storm'
-    && ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX)
-      || (S.shift === 'day' && S.contextK > 85 && S.contextK <= ZONE_THRESHOLDS.RISK_MAX))
-  );
-  const jargonChance = (hasPrettyBomb || finalPrettyJargon)
-    ? 0.95
-    : (dailyMod === 'jargon_storm' ? 0.9 : Math.min(0.85, (inRun ? 0.40 : 0.30) * curseMult));
-  if (
-    ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger || overtimeForceJargon || hasPrettyBomb || finalPrettyJargon)
-    && known.has('wait-what')
-    && jargonReady
-    && !m.midEventsFired.includes('jargon_burst')
-    && (overtimeForceJargon || finalPrettyJargon || roll < jargonChance)
-  ) {
-    m.finalStagePrettyJargon = false;
-    m.midEventsFired.push('jargon_burst');
-    if (S.run && m.overtimeGuaranteedEvent) S.run.lastOvertimeEvent = 'jargon_burst';
-    // Synergy: fresh_glossary cancels first jargon burst on stage when GLOSSARY.md is on Shelf!
-    if (S.shelf.glossary && hasChip(S, 'fresh_glossary') && consumeSynergyUse(S, 'fresh_glossary')) {
-      recordGuardrailIntercept(S, 'fresh_glossary');
-      S.lastBark = barkDesc('matt', 'calm', 'synergy_fresh_glossary_bark');
-      S.lastConsequence = guardrailInterceptMsg(S, 'fresh_glossary', 'notice_guardrail_intercept_jargon', msg('notice_fresh_glossary_burst'));
-      syncMirrors(S);
-      return;
-    }
-
-    const room = Math.max(0, ZONE_THRESHOLDS.RISK_MAX - S.contextK);
-    const addK = Math.min(12, Math.min(room, Math.max(6, 138 - S.contextK)));
-    if (addK > 0) {
-      pushStackBlock(S, {
-        kind: 'jargon',
-        msgKey: 'stack_sudden_jargon',
-        tokensK: addK,
-        noise: true,
-        jargon: true,
-      });
-    }
-    m.jargonFog = true;
-    m.jargonCleared = false;
-    // Zero free +1h compensation for jargon_burst
-    m.activeMidEvent = stripMidEventForState('jargon_burst', MID_STAGE_EVENTS.jargon_burst);
-    S.lastBark = m.activeMidEvent.barkKey
-      ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
-      : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
-    syncMirrors(S);
-    return;
-  }
-
-  // Event 2: sudden oauth_wall during mid-stage work (rotated in Overtime: jargon_burst -> oauth_wall -> debt_spike)
-  const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
-  const overtimeForceOauth = Boolean(
-    overtimeNeedsEvent
-    && !m.midEventsFired.includes('oauth_wall')
-    && (
-      (m.midEventsFired.length === 0 && lastOtEvent === 'jargon_burst')
-      || (m.midEventsFired.length === 1 && m.midEventsFired[0] !== 'oauth_wall')
-    ),
-  );
-  const oauthChance = Math.min(0.7, (inRun ? 0.22 : 0.14) * curseMult);
-  if (
-    known.has('wizard')
-    && !m.humanWall
-    && !m.bugOnly
-    && !m.offRepo
-    && (m.grilled || m.specDone || (overtimeForceOauth && S.turn >= 1))
-    && !m.midEventsFired.includes('oauth_wall')
-    && (overtimeForceOauth || roll2 < oauthChance)
-  ) {
-    m.midEventsFired.push('oauth_wall');
-    if (S.run && m.overtimeGuaranteedEvent) S.run.lastOvertimeEvent = 'oauth_wall';
-    m.humanWall = true;
-    m.wizardDone = false;
-    // +1h fairness guard ONLY when hoursLeft <= 2
-    if (S.hoursLeft <= 2) S.hoursLeft += 1;
-    m.activeMidEvent = stripMidEventForState('oauth_wall', MID_STAGE_EVENTS.oauth_wall);
-    S.lastBark = m.activeMidEvent.barkKey
-      ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
-      : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
-    syncMirrors(S);
-  }
+  maybeTriggerMidStageEventCore(S, lastActionId, {
+    knownSkills,
+    getEffectiveSmartMax,
+    hasChip,
+    consumeSynergyUse,
+    recordGuardrailIntercept,
+    guardrailInterceptMsg,
+    pushStackBlock,
+    syncMirrors,
+  });
 }
 
 function maybeCompleteOffRepo(S, actionId, {
@@ -7231,7 +6508,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
         : { speaker: current.intro.speaker, emotion: current.intro.emotion, text: current.intro.bark })
       : null);
 
-  const S = {
+  return createBaseGameState({
     mode: 'campaign',
     campaignVersion: options.campaignVersion === 2 ? 2 : 3,
     seed,
@@ -7240,74 +6517,21 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
     campaignStart: idx + 1,
     campaignRunCount,
     persona: stripPersonaForState(PERSONAS[0]),
-    handSlots: [],
-    playedScenarios: [],
-    playedSkills: [],
-    handSalt: 0,
-    nextStageBonusHours: 0,
     totalStages: queue.length - idx,
     campaignTotal: queue.length,
-    stagesCleared: 0,
-    hoursLeft: current.hoursBudget,
-    hoursLimit: current.hoursBudget,
-    turnsLeft: current.hoursBudget,
-    turnLimit: current.hoursBudget,
-    repoHealth: tierCfg.startHealth, // 100!
-    maxRepoHealth: 100,
-    stability: tierCfg.startHealth,
-    maxStability: 100,
-    contextK: 0,
-    tokens: 0,
-    peakTokens: 0,
-    peakContextStage: null,
-    _wasAboveSmart: false,
-    smartZoneLimit: SMART_ZONE_LIMIT,
-    zone: getContextZoneCore(0),
-    shift: 'day',
-    shiftMeta: { id: 'day' },
-    botEmotion: 'smart',
-    settings: {
-      hideBadgesFromAct1: false,
-    },
-    hardcoreQualified: false,
+    hoursBudget: current.hoursBudget,
+    repoHealth: tierCfg.startHealth,
+    hideBadgesFromAct1: false,
     showSymptomBadges: current.act === 1 && campaignRunCount === 0,
-    score: 0,
-    goodMoves: 0,
-    badMoves: 0,
-    symptomHintsUsed: 0,
-    directHintsUsed: 0,
-    stageRetries: 0,
-    retriedStages: [],
-    failedAttemptPatterns: [],
-    stepSeq: 0,
-    planningContextLost: false,
-    compactedCount: 0,
-    _blockSeq: 0,
     stack: clone(current.startStack || []),
     shelf: {
       docsAgents: idx > 0,
       glossary: idx > 0,
       adrCount: idx > 0 ? 1 : 0,
-      archCandidates: [],
-      archDebtCleared: false,
       retroChips: carriedChips,
-      retroChipMeta: {},
       collectedRetroChips: carriedChips.slice(),
-      denisBombs: [],
-      spec: false,
       tickets: Boolean(current && current.preloadedOwnTicket),
       ticketsTotal: current && current.preloadedOwnTicket ? (current.ticketsTotal || 2) : 0,
-      ticketsDoneCount: 0,
-      prototypeBranch: false,
-      researchDoc: false,
-      questionnaireDoc: false,
-      wizardScript: false,
-      wayfinderMap: null,
-      subagentReport: false,
-    },
-    synergyState: {
-      usesThisStage: {},
-      triggeredThisStep: [],
     },
     repo: {
       configured: idx > 0,
@@ -7315,69 +6539,16 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
       adrCount: idx > 0 ? 1 : 0,
       retroChips: carriedChips,
     },
-    trail: {
-      skippedGlossary: false,
-      grillMeUsed: 0,
-      unresolvedDebt: 0,
-      archRefactors: 0,
-      tornadoHits: 0,
-      reviewBounces: 0,
-      reviewPushes: 0,
-      riskBuilds: 0,
-      riskZoneEntries: 0,
-      guardrailIntercepts: 0,
-      guardrailInterceptCounts: {},
-      parallelBuilds: 0,
-      denisHacksUsed: 0,
-      onTheEdgeCount: 0,
-      cleanBoundaryStreak: 0,
-      maxCleanBoundaryStreak: 0,
-    },
-    run: {
-      active: false,
-      phase: 'stage',
-      day: 0,
-      overtimeDay: 0,
-      isOvertime: false,
-      bossDefeated: false,
-      bonusHoursCarry: 0,
-      usedScenarioIds: [],
-      mapDays: [],
-      currentChoices: [],
-      completedNodes: [],
-      record: null,
-    },
     mission: current,
     future: remaining,
     activeStrip: (idx === 0 && current.stripBefore && COMIC_STRIPS[current.stripBefore])
       ? stripComicForState(COMIC_STRIPS[current.stripBefore])
       : null,
-    epilogue: null,
-    ok: true,
-    lastAction: '',
     lastNotice: idx === 0 ? 'opening' : 'levelJumped',
     lastStamp: msg('stamp_stage_num', { n: current.num }),
     lastConsequence: replayIntroText,
     lastBark: replayIntroBark,
-    lastCause: '',
-    lastCascade: [],
-    lastHandoffDir: 'out',
-    events: [],
-    rolledBack: false,
-    repeatMiss: false,
-    levelLog: [],
-    lastStageDebrief: null,
-    runLog: [],
-    moveHistory: [],
-    daily: {
-      active: false,
-      dateStr: '',
-      dayNumber: 0,
-      modifier: null,
-    },
-  };
-
-  return S;
+  });
 }
 
 function startState(seed, tier, random, startStageIndex = 0, options = {}) {
@@ -7388,9 +6559,6 @@ function startState(seed, tier, random, startStageIndex = 0, options = {}) {
   return S;
 }
 
-/**
- * Round 06: Create a deterministic 5-day branching «Свободный забег» (Free Run) state.
- */
 function startRunState(seed, _tools, options = {}) {
   const s = (seed >>> 0) || 1;
   const tier = clamp(Number(options.tier ?? 2), 0, 2);
@@ -7399,106 +6567,30 @@ function startRunState(seed, _tools, options = {}) {
   const placeholderMission = makeRunMapMission(1, 0);
   const startChips = (persona.startChips || []).map((cid) => (cid === 'fan_out_implement' ? 'spec_fanout' : cid));
 
-  const S = {
+  const S = createBaseGameState({
     mode: 'run',
     seed: s,
     tier,
     stage: 0,
     campaignRunCount: 1,
     persona: stripPersonaForState(persona),
-    handSlots: [],
-    playedScenarios: [],
-    playedSkills: [],
-    handSalt: 0,
-    nextStageBonusHours: 0,
     totalStages: 5,
     campaignTotal: 5,
-    stagesCleared: 0,
-    hoursLeft: 12,
-    hoursLimit: 12,
-    turnsLeft: 12,
-    turnLimit: 12,
+    hoursBudget: 12,
     repoHealth: persona.startHealth || 100,
-    maxRepoHealth: 100,
-    stability: persona.startHealth || 100,
-    maxStability: 100,
-    contextK: 0,
-    tokens: 0,
-    peakTokens: 0,
-    peakContextStage: null,
-    _wasAboveSmart: false,
-    smartZoneLimit: SMART_ZONE_LIMIT,
-    zone: getContextZoneCore(0),
-    shift: 'day',
-    shiftMeta: { id: 'day' },
-    botEmotion: 'smart',
-    settings: {
-      hideBadgesFromAct1: true,
-    },
-    hardcoreQualified: false,
+    hideBadgesFromAct1: true,
     showSymptomBadges: false,
-    score: 0,
-    goodMoves: 0,
-    badMoves: 0,
-    symptomHintsUsed: 0,
-    directHintsUsed: 0,
-    stageRetries: 0,
-    retriedStages: [],
-    failedAttemptPatterns: [],
-    stepSeq: 0,
-    planningContextLost: false,
-    compactedCount: 0,
-    _blockSeq: 0,
     stack: [],
     shelf: {
-      docsAgents: true, // Free Run starts on an initialized repo
+      docsAgents: true,
       glossary: Boolean(persona.startGlossary),
       adrCount: persona.startGlossary ? 1 : 0,
-      archCandidates: [],
-      archDebtCleared: false,
       retroChips: startChips.slice(),
-      retroChipMeta: {},
       collectedRetroChips: startChips.slice(),
       offeredRetroIds: [],
-      denisBombs: [],
-      spec: false,
-      tickets: false,
-      ticketsTotal: 0,
-      ticketsDoneCount: 0,
-      prototypeBranch: false,
-      researchDoc: false,
-      questionnaireDoc: false,
-      wizardScript: false,
-      wayfinderMap: null,
-      subagentReport: false,
-    },
-    synergyState: {
-      usesThisStage: {},
-      triggeredThisStep: [],
-    },
-    repo: {
-      configured: true,
-      glossary: Boolean(persona.startGlossary),
-      adrCount: persona.startGlossary ? 1 : 0,
-      retroChips: startChips.slice(),
     },
     trail: {
-      skippedGlossary: false,
-      grillMeUsed: 0,
       unresolvedDebt: persona.startDebt ? 1 : 0,
-      archRefactors: 0,
-      tornadoHits: 0,
-      reviewBounces: 0,
-      reviewPushes: 0,
-      riskBuilds: 0,
-      riskZoneEntries: 0,
-      guardrailIntercepts: 0,
-      guardrailInterceptCounts: {},
-      parallelBuilds: 0,
-      denisHacksUsed: 0,
-      onTheEdgeCount: 0,
-      cleanBoundaryStreak: 0,
-      maxCleanBoundaryStreak: 0,
     },
     run: {
       active: true,
@@ -7527,41 +6619,19 @@ function startRunState(seed, _tools, options = {}) {
     mission: placeholderMission,
     future: [],
     activeStrip: null,
-    epilogue: null,
-    ok: true,
-    lastAction: '',
     lastNotice: 'runOpened',
     lastStamp: msg('stamp_run_day_1'),
     lastConsequence: placeholderMission.intro.textKey ? msg(placeholderMission.intro.textKey, placeholderMission.intro.textParams) : placeholderMission.intro.text,
     lastBark: placeholderMission.intro.barkKey
       ? barkDesc('matt', 'explain', placeholderMission.intro.barkKey, placeholderMission.intro.barkParams)
       : { speaker: 'matt', emotion: 'explain', text: placeholderMission.intro.bark },
-    lastCause: '',
-    lastCascade: [],
-    lastHandoffDir: 'out',
-    events: [],
-    rolledBack: false,
-    repeatMiss: false,
-    levelLog: [],
-    lastStageDebrief: null,
-    runLog: [],
-    moveHistory: [],
-    daily: {
-      active: false,
-      dateStr: '',
-      dayNumber: 0,
-      modifier: null,
-    },
-  };
+  });
 
   syncMirrors(S);
   syncHandSlots(S);
   return S;
 }
 
-/**
- * Round 07: Create a deterministic 2-stage «Гриль дня» (Daily Grill) state for dateStr (YYYY-MM-DD).
- */
 function startDailyState(dateStr, _tools, options = {}) {
   const tier = clamp(Number(options.tier ?? 2), 0, 2);
   const tierCfg = TIER_CONFIG[tier] || TIER_CONFIG[2];
@@ -7574,119 +6644,24 @@ function startDailyState(dateStr, _tools, options = {}) {
   }
   const remaining = queue.slice(1);
 
-  const S = {
+  const S = createBaseGameState({
     mode: 'daily',
     seed: info.seed,
     tier,
     stage: 0,
     campaignRunCount: 1,
     persona: stripPersonaForState(PERSONAS[0]),
-    handSlots: [],
-    playedScenarios: [],
-    playedSkills: [],
-    handSalt: 0,
-    nextStageBonusHours: 0,
     totalStages: queue.length,
     campaignTotal: queue.length,
-    stagesCleared: 0,
-    hoursLeft: current.hoursBudget,
-    hoursLimit: current.hoursBudget,
-    turnsLeft: current.hoursBudget,
-    turnLimit: current.hoursBudget,
+    hoursBudget: current.hoursBudget,
     repoHealth: 100,
-    maxRepoHealth: 100,
-    stability: 100,
-    maxStability: 100,
-    contextK: 0,
-    tokens: 0,
-    peakTokens: 0,
-    peakContextStage: null,
-    _wasAboveSmart: false,
-    smartZoneLimit: SMART_ZONE_LIMIT,
-    zone: getContextZoneCore(0),
-    shift: 'day',
-    shiftMeta: { id: 'day' },
-    botEmotion: 'smart',
-    settings: {
-      hideBadgesFromAct1: true,
-    },
-    hardcoreQualified: false,
+    hideBadgesFromAct1: true,
     showSymptomBadges: false,
-    score: 0,
-    goodMoves: 0,
-    badMoves: 0,
-    symptomHintsUsed: 0,
-    directHintsUsed: 0,
-    stageRetries: 0,
-    retriedStages: [],
-    failedAttemptPatterns: [],
-    stepSeq: 0,
-    planningContextLost: false,
-    compactedCount: 0,
-    _blockSeq: 0,
     stack: clone(current.startStack || []),
     shelf: {
       docsAgents: true,
       glossary: false,
       adrCount: 0,
-      archCandidates: [],
-      archDebtCleared: false,
-      retroChips: [],
-      retroChipMeta: {},
-      collectedRetroChips: [],
-      denisBombs: [],
-      spec: false,
-      tickets: false,
-      ticketsTotal: 0,
-      ticketsDoneCount: 0,
-      prototypeBranch: false,
-      researchDoc: false,
-      questionnaireDoc: false,
-      wizardScript: false,
-      wayfinderMap: null,
-      subagentReport: false,
-    },
-    synergyState: {
-      usesThisStage: {},
-      triggeredThisStep: [],
-    },
-    repo: {
-      configured: true,
-      glossary: false,
-      adrCount: 0,
-      retroChips: [],
-    },
-    trail: {
-      skippedGlossary: false,
-      grillMeUsed: 0,
-      unresolvedDebt: 0,
-      archRefactors: 0,
-      tornadoHits: 0,
-      reviewBounces: 0,
-      reviewPushes: 0,
-      riskBuilds: 0,
-      riskZoneEntries: 0,
-      guardrailIntercepts: 0,
-      guardrailInterceptCounts: {},
-      parallelBuilds: 0,
-      denisHacksUsed: 0,
-      onTheEdgeCount: 0,
-      cleanBoundaryStreak: 0,
-      maxCleanBoundaryStreak: 0,
-    },
-    run: {
-      active: false,
-      phase: 'stage',
-      day: 0,
-      overtimeDay: 0,
-      isOvertime: false,
-      bossDefeated: false,
-      bonusHoursCarry: 0,
-      usedScenarioIds: [],
-      mapDays: [],
-      currentChoices: [],
-      completedNodes: [],
-      record: null,
     },
     daily: {
       active: true,
@@ -7697,9 +6672,6 @@ function startDailyState(dateStr, _tools, options = {}) {
     mission: current,
     future: remaining,
     activeStrip: null,
-    epilogue: null,
-    ok: true,
-    lastAction: '',
     lastNotice: 'dailyOpened',
     lastStamp: msg('stamp_daily_day', { n: info.dayNumber }),
     lastConsequence: info.modifier && info.modifier.id ? msg(`dailyMod_${info.modifier.id}_desc`) : '',
@@ -7708,17 +6680,7 @@ function startDailyState(dateStr, _tools, options = {}) {
         ? barkDesc(current.intro.speaker, current.intro.emotion, current.intro.barkKey, current.intro.barkParams)
         : { speaker: current.intro.speaker, emotion: current.intro.emotion, text: current.intro.bark })
       : null,
-    lastCause: '',
-    lastCascade: [],
-    lastHandoffDir: 'out',
-    events: [],
-    rolledBack: false,
-    repeatMiss: false,
-    levelLog: [],
-    lastStageDebrief: null,
-    runLog: [],
-    moveHistory: [],
-  };
+  });
 
   S._wasAboveSmart = false;
   syncMirrors(S, { trackSmartExceed: false, trackContextStats: true });
@@ -7727,36 +6689,11 @@ function startDailyState(dateStr, _tools, options = {}) {
 }
 
 export function formatDailyMoveStrip(S) {
-  const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
-  const toEmoji = (c) => (c === 'red' ? '🔴' : (c === 'yellow' ? '🟡' : '🟢'));
-  let items = hist;
-  if (hist.length > 16) {
-    items = [...hist.slice(0, 4), ...hist.slice(hist.length - 12)];
-  }
-  const body = items.map(toEmoji).join('');
-  const st = status(S);
-  const endEmoji = st === 'won' ? '✅' : (st === 'lost' ? '❌' : '⏳');
-  return `${body}${endEmoji}`;
+  return formatDailyMoveStripCore(S, status);
 }
 
-/**
- * Spoiler-free 3-line share card for «Гриль дня» / Daily Grill.
- */
 export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE) {
-  const loc = ensureLocale(locale);
-  const d = (S && S.daily) || { dayNumber: 1, dateStr: '2026-12-08', modifier: null };
-  const localizedMod = d.modifier ? localizeDailyModifier(d.modifier, loc) : null;
-  const modTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
-  const strip = formatDailyMoveStrip(S);
-  const peak = Math.round((S && (S.peakTokens || S.contextK)) || 0);
-  const tornados = (S && S.trail && S.trail.tornadoHits) || 0;
-  const health = Math.round((S && S.repoHealth) ?? 100);
-  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle });
-  const line2 = i18nT(loc, 'daily_share_line2', { strip, peak, tornados, health });
-  const line3 = shareUrl
-    ? i18nT(loc, 'daily_share_line3_url', { shareUrl })
-    : i18nT(loc, 'daily_share_line3_plain');
-  return `${line1}\n${line2}\n${line3}`;
+  return buildDailyShareTextCore(S, shareUrl, locale, status);
 }
 
 function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
@@ -7949,12 +6886,6 @@ export function migrateTrophyIds(ids) {
   return out;
 }
 
-export function isFreeRunVictoryLocked(stateOrView) {
-  const run = stateOrView && stateOrView.run;
-  if (!run || !run.active) return false;
-  return Boolean(run.bossDefeated || (Array.isArray(run.completedNodes) && run.completedNodes.length >= 5));
-}
-
 export function evaluateOutcomeTrophies(view, { dailyWins = 0, dailyLiveWins, dailyStreak = 0 } = {}) {
   if (!view || (view.status !== 'won' && view.status !== 'lost')) return [];
   const earned = [];
@@ -8002,553 +6933,7 @@ export function evaluateOutcomeTrophies(view, { dailyWins = 0, dailyLiveWins, da
   return earned;
 }
 
-// --- Cross-Language Duels (?challenge=<b64> & ?duel=<b64> alias) ---
-
-export const DUEL_PAYLOAD_VERSION = 2;
-export const DUEL_RULESET_VERSION = 2;
-
-function toBase64Url(str) {
-  try {
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(str, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
-    const bytes = new TextEncoder().encode(str);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 1) {
-      bin += String.fromCharCode(bytes[i]);
-    }
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  } catch {
-    return '';
-  }
-}
-
-function fromBase64Url(raw) {
-  if (!raw || typeof raw !== 'string') return '';
-  try {
-    const cleaned = raw.trim().replace(/-/g, '+').replace(/_/g, '/');
-    if (!cleaned || /[^A-Za-z0-9+/=]/.test(cleaned)) return '';
-    const padLen = (4 - (cleaned.length % 4)) % 4;
-    const padded = cleaned + '='.repeat(padLen);
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(padded, 'base64').toString('utf8');
-    }
-    const bin = atob(padded);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) {
-      bytes[i] = bin.charCodeAt(i);
-    }
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return '';
-  }
-}
-
-function sanitizeDuelNickname(val) {
-  if (typeof val !== 'string') return '';
-  return val.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 24);
-}
-
-function sanitizeDuelRank(val) {
-  if (typeof val !== 'string') return 'A';
-  const norm = val.trim().toUpperCase();
-  return /^[A-Z][+-]?$/.test(norm) && norm.length <= 2 ? norm : 'A';
-}
-
-function sanitizeDuelArchetypeId(val) {
-  if (typeof val !== 'string' || !val) return '';
-  if (Array.isArray(EPILOGUE_ARCHETYPES)) {
-    return EPILOGUE_ARCHETYPES.some((a) => a.id === val) ? val : '';
-  }
-  return Object.prototype.hasOwnProperty.call(EPILOGUE_ARCHETYPES, val) ? val : '';
-}
-
-function sanitizeDuelModifierId(val, normDate) {
-  if (typeof val === 'string' && val.trim()) {
-    const trimmed = val.trim();
-    if (DAILY_MODIFIERS.some((m) => m.id === trimmed)) {
-      return trimmed;
-    }
-    return trimmed;
-  }
-  const info = normDate ? getDailyInfo(normDate) : null;
-  return (info && info.modifier && info.modifier.id) || DAILY_MODIFIERS[0].id;
-}
-
-function normalizeDuelObject(obj, { defaultVersion = 1 } = {}) {
-  if (!obj || typeof obj !== 'object') return null;
-  const verNum = Number(obj.v);
-  const v = Number.isInteger(verNum) && verNum >= 1 ? verNum : defaultVersion;
-  let ruleset;
-  if (Object.prototype.hasOwnProperty.call(obj, 'ruleset') && obj.ruleset !== undefined) {
-    if (typeof obj.ruleset !== 'number' || !Number.isInteger(obj.ruleset) || obj.ruleset < 1) {
-      return null;
-    }
-    ruleset = obj.ruleset;
-  }
-  const nickname = sanitizeDuelNickname(obj.nickname);
-  const archetypeId = sanitizeDuelArchetypeId(obj.archetypeId);
-
-  if (obj.mode === 'daily') {
-    const normDate = parseStrictDailyDate(obj.date);
-    if (!normDate) return null;
-    const info = getDailyInfo(normDate);
-    const rawMod = obj.modifierId ?? obj.modId ?? obj.mod;
-    const out = {
-      v,
-      mode: 'daily',
-      date: normDate,
-      dayNumber: Math.max(1, Math.round(Number(obj.dayNumber) || info.dayNumber)),
-      modifierId: sanitizeDuelModifierId(rawMod, normDate),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
-      moves: Math.max(0, Math.round(Number(obj.moves) || 0)),
-    };
-    if (ruleset !== undefined) out.ruleset = ruleset;
-    if (nickname) out.nickname = nickname;
-    if (archetypeId) out.archetypeId = archetypeId;
-    return out;
-  }
-
-  if (obj.mode === 'run') {
-    const seedNum = (Number(obj.seed) >>> 0);
-    if (!Number.isFinite(Number(obj.seed)) || seedNum <= 0) return null;
-    const pid = typeof obj.personaId === 'string' ? obj.personaId : 'default';
-    if (!PERSONAS.some((p) => p.id === pid)) return null;
-    const out = {
-      v,
-      mode: 'run',
-      seed: seedNum,
-      personaId: pid,
-      days: Math.max(0, Math.round(Number(obj.days) || 0)),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
-    };
-    if (ruleset !== undefined) out.ruleset = ruleset;
-    if (nickname) out.nickname = nickname;
-    if (archetypeId) out.archetypeId = archetypeId;
-    return out;
-  }
-
-  return null;
-}
-
-/**
- * Create a language-agnostic v2 duel payload from game state S or ViewModel.
- */
-export function createDuelPayload(stateOrView, opts = {}) {
-  if (!stateOrView || typeof stateOrView !== 'object') return null;
-  const isDaily = Boolean(stateOrView.daily && stateOrView.daily.active);
-  const isRun = Boolean(!isDaily && stateOrView.run && stateOrView.run.active);
-  if (!isDaily && !isRun) return null;
-
-  const isRawState = Boolean(stateOrView.mission && !stateOrView.resources);
-  const rankObj = isRawState ? computeRank(stateOrView, 'en') : stateOrView.rank;
-  const score = Math.round(
-    (rankObj && rankObj.score)
-    ?? (stateOrView.campaign && stateOrView.campaign.score)
-    ?? stateOrView.score
-    ?? 0,
-  );
-  const rank = sanitizeDuelRank((rankObj && rankObj.rank) || 'A');
-  const hp = Math.round(
-    (stateOrView.resources && stateOrView.resources.repoHealth)
-    ?? stateOrView.repoHealth
-    ?? 100,
-  );
-  const epilogueId = (stateOrView.campaign && stateOrView.campaign.epilogue && stateOrView.campaign.epilogue.id)
-    || (stateOrView.epilogue && stateOrView.epilogue.id)
-    || '';
-  const archetypeId = sanitizeDuelArchetypeId(opts.archetypeId !== undefined ? opts.archetypeId : epilogueId);
-  const nickname = sanitizeDuelNickname(opts.nickname);
-
-  if (isDaily) {
-    const rawModId = stateOrView.daily.modifier && stateOrView.daily.modifier.id;
-    const moves = opts.moves !== undefined
-      ? opts.moves
-      : (stateOrView.turn ?? (stateOrView.daily && stateOrView.daily.moves) ?? 0);
-    return normalizeDuelObject({
-      v: DUEL_PAYLOAD_VERSION,
-      ruleset: DUEL_RULESET_VERSION,
-      mode: 'daily',
-      date: stateOrView.daily.dateStr,
-      dayNumber: stateOrView.daily.dayNumber,
-      modifierId: rawModId,
-      score,
-      rank,
-      hp,
-      moves,
-      nickname,
-      archetypeId,
-    }, { defaultVersion: DUEL_PAYLOAD_VERSION });
-  }
-
-  return normalizeDuelObject({
-    v: DUEL_PAYLOAD_VERSION,
-    ruleset: DUEL_RULESET_VERSION,
-    mode: 'run',
-    seed: stateOrView.run.seed ?? stateOrView.seed,
-    personaId: (stateOrView.persona && stateOrView.persona.id) || 'default',
-    days: Array.isArray(stateOrView.run.completedNodes) ? stateOrView.run.completedNodes.length : 0,
-    score,
-    rank,
-    hp,
-    nickname,
-    archetypeId,
-  }, { defaultVersion: DUEL_PAYLOAD_VERSION });
-}
-
-export function encodeDuelPayload(payloadOrState, opts = {}) {
-  if (!payloadOrState || typeof payloadOrState !== 'object') return '';
-  const isStateOrView = Boolean(
-    payloadOrState.mission
-    || payloadOrState.resources
-    || (payloadOrState.run && typeof payloadOrState.run === 'object')
-    || (payloadOrState.daily && typeof payloadOrState.daily === 'object'),
-  );
-  const isPayloadShape = !isStateOrView && (payloadOrState.mode === 'daily' || payloadOrState.mode === 'run');
-  const normalized = isPayloadShape
-    ? normalizeDuelObject(payloadOrState, { defaultVersion: DUEL_PAYLOAD_VERSION })
-    : createDuelPayload(payloadOrState, opts);
-  if (!normalized) return '';
-  return toBase64Url(JSON.stringify(normalized));
-}
-
-export function decodeDuelPayload(raw) {
-  const json = fromBase64Url(raw);
-  if (!json) return null;
-  try {
-    const obj = JSON.parse(json);
-    return normalizeDuelObject(obj, { defaultVersion: 1 });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Parse duel payload from a URL or query string.
- * Supports canonical ?challenge=<b64> and ?duel=<b64> alias.
- */
-export function parseDuelFromSearch(searchOrUrl) {
-  if (!searchOrUrl || typeof searchOrUrl !== 'string') return null;
-  try {
-    let queryStr = searchOrUrl;
-    if (/^https?:\/\//i.test(searchOrUrl)) {
-      queryStr = new URL(searchOrUrl).search;
-    } else {
-      const hashIdx = queryStr.indexOf('#');
-      if (hashIdx >= 0) queryStr = queryStr.slice(0, hashIdx);
-      const qIdx = queryStr.indexOf('?');
-      if (qIdx >= 0) queryStr = queryStr.slice(qIdx + 1);
-    }
-    const params = new URLSearchParams(queryStr);
-    const raw = params.get('challenge') || params.get('duel');
-    return decodeDuelPayload(raw);
-  } catch {
-    return null;
-  }
-}
-
-export function buildDuelUrl(stateOrView, baseUrl = '', opts = {}) {
-  const base = String(baseUrl || '');
-  const payload = createDuelPayload(stateOrView, opts);
-  if (!payload) return `${base}?mode=boss`;
-  const b64 = encodeDuelPayload(payload);
-  const paramName = opts.paramName === 'duel' ? 'duel' : 'challenge';
-  return b64 ? `${base}?${paramName}=${b64}` : base;
-}
-
-export function isDuelMatchingView(duel, stateOrView) {
-  if (!duel || !stateOrView) return false;
-  if (duel.ruleset !== undefined && Number(duel.ruleset) !== DUEL_RULESET_VERSION) return false;
-  if (duel.mode === 'daily') {
-    if (!stateOrView.daily || !stateOrView.daily.active) return false;
-    const normDate = parseStrictDailyDate(duel.date);
-    if (!normDate || stateOrView.daily.dateStr !== normDate) return false;
-    const viewModId = stateOrView.daily.modifier && stateOrView.daily.modifier.id;
-    const duelModId = duel.modifierId || duel.modId || duel.mod || '';
-    if (duelModId && viewModId && duelModId !== viewModId) return false;
-    return true;
-  }
-  if (duel.mode === 'run') {
-    const viewPersonaId = (stateOrView.persona && stateOrView.persona.id) || 'default';
-    const seedVal = stateOrView.run ? (stateOrView.run.seed ?? stateOrView.seed) : stateOrView.seed;
-    return Boolean(
-      stateOrView.run
-      && stateOrView.run.active
-      && Number(seedVal) === Number(duel.seed)
-      && viewPersonaId === (duel.personaId || 'default'),
-    );
-  }
-  return false;
-}
-
-export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
-  const loc = ensureLocale(locale);
-  const view = resolveViewForHelper(stateOrView, loc);
-  if (!duel || !view || !isDuelMatchingView(duel, view)) {
-    return {
-      visible: false,
-      validFinish: false,
-      locale: loc,
-      mode: duel ? duel.mode : null,
-      title: '',
-      targetText: '',
-      fullText: '',
-      personaName: '',
-      modifierTitle: '',
-      archetypeTitle: '',
-      nickname: '',
-    };
-  }
-
-  const nickname = duel.nickname || '';
-  const title = nickname
-    ? i18nT(loc, 'duelBannerTitleFrom', { name: nickname })
-    : i18nT(loc, 'duelBannerTitle');
-  const archetypeTitle = duel.archetypeId
-    ? i18nT(loc, `epilogue_${duel.archetypeId}_title`)
-    : '';
-
-  if (duel.mode === 'daily') {
-    const modId = sanitizeDuelModifierId(duel.modifierId, duel.date);
-    const modObj = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
-    const localizedMod = localizeDailyModifier(modObj, loc);
-    const modifierTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
-    const targetText = i18nT(loc, 'duelBannerDaily', {
-      n: duel.dayNumber || (view.daily && view.daily.dayNumber) || 1,
-      mod: modifierTitle,
-      score: duel.score,
-      rank: duel.rank || 'A',
-      hp: duel.hp,
-    });
-    return {
-      visible: true,
-      locale: loc,
-      mode: 'daily',
-      title,
-      targetText,
-      fullText: `${title} ${targetText}`,
-      personaName: '',
-      modifierTitle,
-      archetypeTitle,
-      nickname,
-    };
-  }
-
-  const pObj = PERSONAS.find((p) => p.id === (duel.personaId || 'default')) || PERSONAS[0];
-  const personaName = i18nT(loc, `persona_${pObj.id}_name`);
-  const personaUnlocked = opts.personaUnlocked !== undefined ? Boolean(opts.personaUnlocked) : true;
-  const guestNote = !personaUnlocked && pObj.id !== 'default'
-    ? i18nT(loc, 'duelGuestAccess', { name: personaName })
-    : (pObj.id !== 'default' ? ` · ${personaName}` : '');
-  const targetText = i18nT(loc, 'duelBannerRun', {
-    seed: duel.seed,
-    guest: guestNote,
-    days: formatUnit(loc, 'day', duel.days),
-    score: duel.score,
-  });
-
-  return {
-    visible: true,
-    locale: loc,
-    mode: 'run',
-    title,
-    targetText,
-    fullText: `${title} ${targetText}`,
-    personaName,
-    modifierTitle: '',
-    archetypeTitle,
-    nickname,
-  };
-}
-
-export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_LOCALE, opts = {}) {
-  const loc = ensureLocale(locale);
-  const view = resolveViewForHelper(stateOrView, loc) || {};
-  const isRun = Boolean(view.run && view.run.active);
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
-  if (isRun) {
-    const myDays = Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0;
-    return i18nT(loc, 'duelShareRun', {
-      seed: view.run.seed,
-      days: formatUnit(loc, 'day', myDays),
-      score: myScore,
-      url: shareUrl || '',
-    }).trim();
-  }
-  const modTitle = (view.daily && view.daily.modifier && view.daily.modifier.title)
-    || i18nT(loc, 'daily_share_fallback_mod');
-  return i18nT(loc, 'duelShareDaily', {
-    n: (view.daily && view.daily.dayNumber) || (opts && opts.dayNumber) || 1,
-    mod: modTitle,
-    score: myScore,
-    rank: (view.rank && view.rank.rank) || 'A',
-    hp: Math.round((view.resources && view.resources.repoHealth) ?? 100),
-    url: shareUrl || '',
-  }).trim();
-}
-
-export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
-  const loc = ensureLocale(locale);
-  const view = resolveViewForHelper(stateOrView, loc);
-  if (!duel || !view || !isDuelMatchingView(duel, view)) {
-    return {
-      visible: false,
-      validFinish: false,
-      locale: loc,
-      outcome: null,
-      beat: false,
-      tieBreaker: null,
-      myScore: 0,
-      targetScore: 0,
-      myDays: 0,
-      targetDays: 0,
-      myRank: 'C',
-      targetRank: 'C',
-      myHp: 0,
-      targetHp: 0,
-      myMoves: 0,
-      targetMoves: 0,
-      text: '',
-      shareMessage: '',
-    };
-  }
-
-  const DUEL_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
-  const won = view.status === 'won';
-  const isRun = Boolean(view.run && view.run.active);
-  const validFinish = won || Boolean(
-    isRun && (view.run.victoryLocked || view.run.overtimeStopped || view.run.bossDefeated),
-  );
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
-  const myDays = isRun
-    ? (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0)
-    : ((view.daily && view.daily.stagesCleared) || 0);
-  const myRank = sanitizeDuelRank((view.rank && view.rank.rank) || 'C');
-  const myHp = Math.round((view.resources && view.resources.repoHealth) ?? 0);
-  const myMoves = Math.max(0, Math.round(Number(
-    (stateOrView && typeof stateOrView.turn === 'number' ? stateOrView.turn : undefined)
-    ?? (view.daily && view.daily.moves)
-    ?? 0,
-  ) || 0));
-
-  const targetScore = Number(duel.score) || 0;
-  const targetDays = Number(duel.days) || 0;
-  const targetRank = sanitizeDuelRank(duel.rank || 'A');
-  const targetHp = Math.max(0, Math.min(100, Math.round(Number(duel.hp) || 0)));
-  const targetMoves = Math.max(0, Math.round(Number(duel.moves) || 0));
-
-  let outcome = 'behind';
-  let tieBreaker = null;
-  if (!validFinish) {
-    outcome = 'behind';
-    tieBreaker = 'validFinish';
-  } else if (isRun) {
-    // Free Run ladder: validFinish -> days (higher) -> score (higher) -> rank (S>A>B>C) -> hp (higher)
-    if (myDays !== targetDays) {
-      outcome = myDays > targetDays ? 'beat' : 'behind';
-      tieBreaker = 'days';
-    } else if (myScore !== targetScore) {
-      outcome = myScore > targetScore ? 'beat' : 'behind';
-      tieBreaker = 'score';
-    } else if ((DUEL_RANK_WEIGHT[myRank] || 0) !== (DUEL_RANK_WEIGHT[targetRank] || 0)) {
-      outcome = (DUEL_RANK_WEIGHT[myRank] || 0) > (DUEL_RANK_WEIGHT[targetRank] || 0) ? 'beat' : 'behind';
-      tieBreaker = 'rank';
-    } else if (myHp !== targetHp) {
-      outcome = myHp > targetHp ? 'beat' : 'behind';
-      tieBreaker = 'hp';
-    } else {
-      outcome = 'draw';
-      tieBreaker = null;
-    }
-  } else {
-    // Daily Grill ladder: validFinish -> score (higher) -> rank (S>A>B>C) -> hp (higher) -> moves (fewer)
-    if (myScore !== targetScore) {
-      outcome = myScore > targetScore ? 'beat' : 'behind';
-      tieBreaker = 'score';
-    } else if ((DUEL_RANK_WEIGHT[myRank] || 0) !== (DUEL_RANK_WEIGHT[targetRank] || 0)) {
-      outcome = (DUEL_RANK_WEIGHT[myRank] || 0) > (DUEL_RANK_WEIGHT[targetRank] || 0) ? 'beat' : 'behind';
-      tieBreaker = 'rank';
-    } else if (myHp !== targetHp) {
-      outcome = myHp > targetHp ? 'beat' : 'behind';
-      tieBreaker = 'hp';
-    } else if (myMoves > 0 && targetMoves > 0 && myMoves !== targetMoves) {
-      outcome = myMoves < targetMoves ? 'beat' : 'behind';
-      tieBreaker = 'moves';
-    } else {
-      outcome = 'draw';
-      tieBreaker = null;
-    }
-  }
-  const beat = outcome === 'beat';
-
-  const tieReason = tieBreaker === 'rank'
-    ? i18nT(loc, 'duelVerdictTieRank', { myRank, targetRank })
-    : tieBreaker === 'hp'
-      ? i18nT(loc, 'duelVerdictTieHp', { myHp, targetHp })
-      : tieBreaker === 'moves'
-        ? i18nT(loc, 'duelVerdictTieMoves', { myMoves, targetMoves })
-        : '';
-
-  const text = isRun
-    ? i18nT(
-      loc,
-      tieReason
-        ? (outcome === 'beat' ? 'duelVerdictRunBeatTie' : 'duelVerdictRunBehindTie')
-        : (outcome === 'beat'
-          ? 'duelVerdictRunBeat'
-          : outcome === 'draw'
-            ? 'duelVerdictRunDraw'
-            : 'duelVerdictRunBehind'),
-      {
-        myDays: formatUnit(loc, 'day', myDays),
-        my: myScore,
-        targetDays: formatUnit(loc, 'day', targetDays),
-        target: targetScore,
-        reason: tieReason,
-      },
-    )
-    : i18nT(
-      loc,
-      !validFinish
-        ? 'duelVerdictDailyLost'
-        : tieReason
-          ? (outcome === 'beat' ? 'duelVerdictBeatTie' : 'duelVerdictBehindTie')
-          : (outcome === 'beat'
-            ? 'duelVerdictBeat'
-            : outcome === 'draw'
-              ? 'duelVerdictDraw'
-              : 'duelVerdictBehind'),
-      { my: myScore, target: targetScore, reason: tieReason },
-    );
-
-  const shareUrl = opts.url || '';
-  const shareMessage = buildDuelShareText(view, shareUrl, loc, { dayNumber: duel.dayNumber });
-
-  return {
-    visible: true,
-    validFinish,
-    locale: loc,
-    outcome,
-    beat,
-    tieBreaker,
-    myScore,
-    targetScore,
-    myDays,
-    targetDays,
-    myRank,
-    targetRank,
-    myHp,
-    targetHp,
-    myMoves,
-    targetMoves,
-    text,
-    shareMessage,
-  };
-}
+registerDuelViewResolver({ resolveView: resolveViewForHelper, computeRank });
 
 // --- Tutorial Wrapper (R19: 1st mistake of each unique type rolled back; repeats penalized) ---
 
@@ -8965,92 +7350,22 @@ function applyAction(S, act) {
     return;
   }
 
-  // --- Free Run Map Choice (`choose_node_0` / `choose_node_1`) ---
+  // --- Run Map Choice (choose_node_0 / choose_node_1) ---
   if (S.run && S.run.active && S.run.phase === 'map') {
-    const idx = id === 'choose_node_1' ? 1 : 0;
-    const node = (S.run.currentChoices || [])[idx] || (S.run.currentChoices || [])[0];
-    if (!node) return;
-
-    S.run.usedScenarioIds.push(node.scenarioId);
-    const dayEntry = S.run.mapDays.find((d) => d.day === S.run.day);
-    if (dayEntry) dayEntry.chosenNodeId = node.nodeId;
-    S.run.currentChoices = [];
-    S.run.phase = 'stage';
-
-    const carry = (S.run.bonusHoursCarry || 0) + (S.nextStageBonusHours || 0);
-    S.run.bonusHoursCarry = 0;
-    S.nextStageBonusHours = 0;
-
-    const mission = buildRunNodeMission(node, S.seed, TIER_CONFIG[S.tier] || TIER_CONFIG[2], {
-      bonusHoursCarry: carry,
-      overtimeDay: S.run.overtimeDay,
-      personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0,
-    });
-    enterMissionStage(S, mission, false);
-    const nodeDayDesc = getRunDayDescriptor(node.day, S.run.overtimeDay, { isBoss: node.type === 'friday_boss' });
-    recordOutcome(S, id, true, 'runNodeChosen', msg('stamp_run_node_day', { day: { ...nodeDayDesc, upper: true } }), {
-      consequence: mission.intro.textKey ? msg(mission.intro.textKey, mission.intro.textParams) : mission.intro.text,
-      speaker: mission.intro.speaker,
-      emotion: mission.intro.emotion,
-      bark: mission.intro.barkKey ? msg(mission.intro.barkKey, mission.intro.barkParams) : mission.intro.bark,
-    });
+    applyRunMapChoice(S, id, { enterMissionStage, recordOutcome });
     return;
   }
 
-  // --- Free Run Overtime Decision (`finish_run` / `enter_overtime`) ---
+  // --- Run Overtime Decision (finish_run / enter_overtime) ---
   if (S.run && S.run.active && S.run.phase === 'overtime_choice') {
-    if (id === 'finish_run') {
-      S.run.phase = 'finished';
-      S.epilogue = computeEpilogueArchetype(S);
-      S.run.record = {
-        seed: S.seed,
-        daysCleared: S.run.completedNodes.length,
-        overtimeDays: S.run.overtimeDay,
-        repoHealth: S.repoHealth,
-        synergies: S.shelf.retroChips.slice(),
-        archetype: S.epilogue.id,
-        score: computeRank(S).score,
-      };
-      recordOutcome(S, id, true, 'runFinished', msg('stamp_run_finished'), {
-        consequence: msg('notice_run_finished', { days: { unit: 'day', n: S.run.record.daysCleared }, hp: S.repoHealth }),
-        speaker: S.epilogue.speaker,
-        emotion: S.epilogue.emotion,
-        bark: S.epilogue.barkKey ? msg(S.epilogue.barkKey) : S.epilogue.bark,
-      });
-      return;
-    }
-
-    if (id === 'enter_overtime') {
-      S.run.overtimeDay += 1;
-      S.run.day += 1;
-      S.run.isOvertime = true;
-      S.stage += 1;
-      S.totalStages = S.run.day;
-      const allChipsOwned = getCollectedRetroChipSet(S).size >= RETRO_UPGRADES.length;
-      const debtLockedPool = !allChipsOwned && pickRetroChoices(S).length === 0;
-      const fork = buildRunDayFork(S.seed, S.run.day, S.run.usedScenarioIds, S.run.overtimeDay, { allChipsOwned, debtLockedPool }).map(stripRunNodeForState);
-      S.run.currentChoices = fork;
-      S.run.mapDays.push({
-        day: S.run.day,
-        overtimeDay: S.run.overtimeDay,
-        choices: fork,
-        chosenNodeId: null,
-        completed: false,
-      });
-      resetStageShelf(S);
-      S.stack = [];
-      S.hoursLeft = 0;
-      S.hoursLimit = 0;
-      S.mission = makeRunMapMission(S.run.day, S.run.overtimeDay);
-      S.run.phase = 'map';
-      recordOutcome(S, id, true, 'overtimeEntered', msg('stamp_overtime_entered', { n: S.run.day }), {
-        consequence: S.mission.intro.textKey ? msg(S.mission.intro.textKey, S.mission.intro.textParams) : S.mission.intro.text,
-        speaker: 'denis',
-        emotion: 'rush',
-        bark: msg('bark_overtime_entered'),
-      });
-      return;
-    }
+    applyRunOvertimeChoice(S, id, {
+      computeRank,
+      getCollectedRetroChipSet,
+      totalRetroCount: RETRO_UPGRADES.length,
+      pickRetroChoices,
+      resetStageShelf,
+      recordOutcome,
+    });
     return;
   }
 
@@ -10013,7 +8328,7 @@ function applyAction(S, act) {
           ? buildCampaignReviewInterceptMsg(S, diagInterceptChip, 'diagnose', { riskyBuild: diagRisky })
           : null;
         pushStackBlock(S, { kind: 'diag', msgKey: 'stack_diagnose_done', tokensK: cost, noise: false });
-        if (diagRisk > 0 && diagRoll < diagRisk / 100) {
+        if (!S._forecastNoRng && diagRisk > 0 && diagRoll < diagRisk / 100) {
           openReviewDefectChoice(S, id, {
             subagents: 1,
             baseScore: 36,
@@ -10825,7 +9140,7 @@ function applyAction(S, act) {
         if (glossaryMismatch) m.glossaryProofResult = 'mismatch';
         else if (glossaryProofClean) m.glossaryProofResult = 'clean';
       }
-      const independentTriggered = risk > 0 && reviewRoll < risk / 100;
+      const independentTriggered = !S._forecastNoRng && risk > 0 && reviewRoll < risk / 100;
       const campaignInterceptMsg = !independentTriggered && interceptedReviewChip
         ? buildCampaignReviewInterceptMsg(S, interceptedReviewChip, id, buildMeta)
         : null;
@@ -10874,7 +9189,7 @@ function applyAction(S, act) {
       }
     }
 
-    if (risk > 0 && reviewRoll < risk / 100) {
+    if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
     }
@@ -10959,7 +9274,7 @@ function applyAction(S, act) {
         if (glossaryMismatch) m.glossaryProofResult = 'mismatch';
         else if (glossaryProofClean) m.glossaryProofResult = 'clean';
       }
-      const independentTriggered = risk > 0 && reviewRoll < risk / 100;
+      const independentTriggered = !S._forecastNoRng && risk > 0 && reviewRoll < risk / 100;
       const campaignInterceptMsg = !independentTriggered && interceptedReviewChip
         ? buildCampaignReviewInterceptMsg(S, interceptedReviewChip, id, buildMeta)
         : null;
@@ -11006,7 +9321,7 @@ function applyAction(S, act) {
       }
     }
 
-    if (risk > 0 && reviewRoll < risk / 100) {
+    if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
     }
@@ -12145,17 +10460,6 @@ function buildTutorialShelfTrack(S, loc) {
   };
 }
 
-export function countClearedOvertimeDays(run) {
-  if (!run || typeof run !== 'object') return 0;
-  const mapDays = Array.isArray(run.mapDays) ? run.mapDays : [];
-  if (mapDays.some((d) => d && (Number(d.overtimeDay) || 0) > 0)) {
-    return mapDays.filter((d) => d && d.completed && (Number(d.overtimeDay) || 0) > 0).length;
-  }
-  const completedNodes = Array.isArray(run.completedNodes) ? run.completedNodes : [];
-  const fromNodes = completedNodes.filter((n) => n && ((Number(n.overtimeDay) || 0) > 0 || (Number(n.day) || 0) > 5)).length;
-  return Math.max(fromNodes, Math.max(0, completedNodes.length - 5));
-}
-
 export function getViewModel(S, locale = DEFAULT_LOCALE) {
   const loc = ensureLocale(locale);
   const m = S.mission;
@@ -12524,8 +10828,19 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
             };
           })()
         : null,
-      mapDays: S.run ? (S.run.mapDays || []).map((d) => localizeRunMapDay(d, loc, S)) : [],
-      currentChoices: S.run && S.run.phase === 'map' ? (S.run.currentChoices || []).map((n) => localizeRunNode(n, loc, S, { isCurrentChoice: true })) : [],
+      mapDays: S.run ? (S.run.mapDays || []).map((d) => localizeRunMapDay(d, loc, S, {
+        resolveMsgFn: resolveMsg,
+        collectedChipCount: getCollectedRetroChipSet(S).size,
+        totalRetroCount: RETRO_UPGRADES.length,
+        eligibleRetroCount: getEligibleRetroUpgrades(S).length,
+      })) : [],
+      currentChoices: S.run && S.run.phase === 'map' ? (S.run.currentChoices || []).map((n) => localizeRunNode(n, loc, S, {
+        isCurrentChoice: true,
+        resolveMsgFn: resolveMsg,
+        collectedChipCount: getCollectedRetroChipSet(S).size,
+        totalRetroCount: RETRO_UPGRADES.length,
+        eligibleRetroCount: getEligibleRetroUpgrades(S).length,
+      })) : [],
       completedNodes: S.run ? (S.run.completedNodes || []).map((c) => localizeCompletedNode(c, loc)) : [],
       record: S.run && S.run.record ? clone(S.run.record) : null,
     },

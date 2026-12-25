@@ -2,6 +2,8 @@
 // Operates strictly on public observations from observe(S) and the legal action list (R10).
 // Shared by in-game recommendAction(S, legal) (L2 hints) and agents/policy.mjs (optimal + CI policies).
 
+import { MODE_POLICIES, ZONE_THRESHOLDS, getModePolicy } from './domain-core.js';
+
 export const CURSED_RETRO_SET = new Set([
   'yolo_deploy',
   'monorepo_steroids',
@@ -10,21 +12,12 @@ export const CURSED_RETRO_SET = new Set([
   'hotfix_gremlin',
 ]);
 
-const RISK_MAX = 145;
+const RISK_MAX = ZONE_THRESHOLDS.RISK_MAX;
 
 function getObsPolicy(O) {
   if (O && O.policy && typeof O.policy === 'object') return O.policy;
-  const isRoguelite = Boolean(O && (O.mode === 'run' || O.mode === 'daily' || O.mode === 'boss' || O.runActive || O.dailyActive || O.boss));
-  return {
-    id: isRoguelite ? 'roguelite_v1' : 'ship_week_v2',
-    hasRepoHealth: isRoguelite,
-    hasRankAndScore: isRoguelite,
-    hasLenaCaprices: isRoguelite,
-    hasDenisShortcuts: isRoguelite,
-    hasStageIncidents: isRoguelite,
-    allowReviewPush: isRoguelite,
-    retroMode: isRoguelite ? 'roguelite_slots' : 'campaign_interceptors',
-  };
+  if (O && (O.runActive || O.dailyActive || O.boss)) return MODE_POLICIES.roguelite_v1;
+  return getModePolicy(O);
 }
 
 function normalizeLegal(legal) {

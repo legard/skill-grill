@@ -8824,6 +8824,10 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
   const codeSources = [
     readFileSync(new URL('index.html', gameDir), 'utf8'),
     readFileSync(new URL('main.js', gameDir), 'utf8'),
+    readFileSync(new URL('domain-core.js', gameDir), 'utf8'),
+    readFileSync(new URL('run.js', gameDir), 'utf8'),
+    readFileSync(new URL('daily.js', gameDir), 'utf8'),
+    readFileSync(new URL('duels.js', gameDir), 'utf8'),
     readFileSync(new URL('rules.js', gameDir), 'utf8'),
     readFileSync(new URL('scenarios.js', gameDir), 'utf8'),
     readFileSync(new URL('codex.js', gameDir), 'utf8'),
@@ -29979,4 +29983,223 @@ test('Stage Clarity post-review fixes: RU Dossier localization, Stage 8 oral /gr
   assert.doesNotMatch(ru.relConfirmStage, spoilerRe, 'RU relConfirmStage must not spoil requires_action / 2-click answer');
   assert.doesNotMatch(en.relConfirmStage, spoilerRe, 'EN relConfirmStage must not spoil requires_action / 2-click answer');
   assert.ok(ru.relConfirm && en.relConfirm, 'relConfirm remains live for post-decision confirmation displays');
+});
+
+test('M2a: zero-DOM extracted module boundaries (domain-core.js, run.js, daily.js, duels.js) & re-export identity', async () => {
+  const [DOMAIN_CORE, RUN_MOD, DAILY_MOD, DUELS_MOD, SOLVER_MOD] = await Promise.all([
+    import('../public/play/domain-core.js'),
+    import('../public/play/run.js'),
+    import('../public/play/daily.js'),
+    import('../public/play/duels.js'),
+    import('../public/play/solver.js'),
+  ]);
+
+  // 1. Single source of truth for MODE_POLICIES & getModePolicy across domain-core and rules
+  assert.strictEqual(RULES_MOD.MODE_POLICIES, DOMAIN_CORE.MODE_POLICIES);
+  assert.strictEqual(RULES_MOD.getModePolicy, DOMAIN_CORE.getModePolicy);
+  assert.strictEqual(RULES_MOD.resolveMode, DOMAIN_CORE.resolveMode);
+  assert.strictEqual(RULES_MOD.ZONE_THRESHOLDS, DOMAIN_CORE.ZONE_THRESHOLDS);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 3 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v3);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 2 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v2);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'run' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'daily' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'boss' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+
+  // Solver handles observations without O.policy via shared domain-core getModePolicy
+  const obsAct = SOLVER_MOD.chooseOptimalAction(
+    { mode: 'run', runActive: true, runPhase: 'map', runDay: 1, runChoices: [{ type: 'prod_bug' }, { type: 'debt_audit' }], repoHealth: 60, unresolvedDebt: 1 },
+    ['choose_node_0', 'choose_node_1'],
+  );
+  assert.equal(obsAct, 'choose_node_1');
+
+  // 2. PRNG / FNV-1a determinism
+  assert.equal(DOMAIN_CORE.fnv1a32('2026-12-08'), DOMAIN_CORE.fnv1a32('2026-12-08'));
+  assert.notEqual(DOMAIN_CORE.fnv1a32('2026-12-08'), DOMAIN_CORE.fnv1a32('2026-12-09'));
+  const rA = DOMAIN_CORE.makeDeterministicRand(42, 7);
+  const rB = DOMAIN_CORE.makeDeterministicRand(42, 7);
+  assert.deepEqual([rA(), rA(), rA()], [rB(), rB(), rB()]);
+  assert.deepEqual(
+    DOMAIN_CORE.shuffleDeterministic([1, 2, 3, 4, 5], 99, 11),
+    DOMAIN_CORE.shuffleDeterministic([1, 2, 3, 4, 5], 99, 11),
+  );
+
+  // 3. run.js boundary & re-export identity
+  assert.strictEqual(SCENARIOS_MOD.RUN_NODE_TYPES, RUN_MOD.RUN_NODE_TYPES);
+  assert.strictEqual(SCENARIOS_MOD.MID_STAGE_EVENTS, RUN_MOD.MID_STAGE_EVENTS);
+  assert.strictEqual(SCENARIOS_MOD.DENIS_HACKS, RUN_MOD.DENIS_HACKS);
+  assert.strictEqual(SCENARIOS_MOD.LENA_CAPRICES, RUN_MOD.LENA_CAPRICES);
+  assert.strictEqual(SCENARIOS_MOD.buildRunDayFork, RUN_MOD.buildRunDayFork);
+  assert.strictEqual(SCENARIOS_MOD.buildRunNodeMission, RUN_MOD.buildRunNodeMission);
+  assert.strictEqual(RULES_MOD.countClearedOvertimeDays, RUN_MOD.countClearedOvertimeDays);
+  assert.strictEqual(RULES_MOD.isFreeRunVictoryLocked, RUN_MOD.isFreeRunVictoryLocked);
+  const fork = RUN_MOD.buildRunDayFork(7, 1, [], 0, { locale: 'en' });
+  assert.equal(fork.length, 2);
+  assert.equal(RUN_MOD.getOvertimeSmartMax(2), 80);
+
+  // 4. daily.js boundary & re-export identity
+  assert.strictEqual(SCENARIOS_MOD.DAILY_MODIFIERS, DAILY_MOD.DAILY_MODIFIERS);
+  assert.strictEqual(SCENARIOS_MOD.getDailyInfo, DAILY_MOD.getDailyInfo);
+  assert.strictEqual(SCENARIOS_MOD.buildDailyArchiveEntries, DAILY_MOD.buildDailyArchiveEntries);
+  assert.strictEqual(SCENARIOS_MOD.buildDailyQueue, DAILY_MOD.buildDailyQueue);
+  assert.equal(DAILY_MOD.DAILY_ROTATION.length, DAILY_MOD.DAILY_MODIFIERS.length);
+  const archive = DAILY_MOD.buildDailyArchiveEntries('2026-06-15', {}, 'en', 7);
+  assert.equal(archive.length, 7);
+  assert.equal(new Set(archive.map((e) => e.modifierId)).size, 7);
+
+  // 5. duels.js boundary & re-export identity
+  assert.strictEqual(RULES_MOD.DUEL_PAYLOAD_VERSION, DUELS_MOD.DUEL_PAYLOAD_VERSION);
+  assert.strictEqual(RULES_MOD.encodeDuelPayload, DUELS_MOD.encodeDuelPayload);
+  assert.strictEqual(RULES_MOD.decodeDuelPayload, DUELS_MOD.decodeDuelPayload);
+  assert.strictEqual(RULES_MOD.buildDuelBannerData, DUELS_MOD.buildDuelBannerData);
+  assert.strictEqual(RULES_MOD.buildDuelVerdictData, DUELS_MOD.buildDuelVerdictData);
+  const encoded = DUELS_MOD.encodeDuelPayload({
+    v: DUELS_MOD.DUEL_PAYLOAD_VERSION,
+    ruleset: DUELS_MOD.DUEL_RULESET_VERSION,
+    mode: 'daily',
+    date: '2026-06-15',
+    score: 210,
+    rank: 'S',
+    hp: 100,
+    moves: 11,
+  });
+  const decoded = DUELS_MOD.decodeDuelPayload(encoded);
+  assert.equal(decoded.mode, 'daily');
+  assert.equal(decoded.date, '2026-06-15');
+  assert.equal(decoded.score, 210);
+});
+
+test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-RNG-spoiling, and run/daily Codex support', () => {
+  CODEX_MOD.clearForecastCache();
+
+  // 1. Run mode: cache hits avoid repeated rulesApi.apply, live S/_rng never mutates, and invalidation works
+  const { api } = loadKernel();
+  api.restore(GAME_RULES.makeRunState(11, { rand: () => 0.5 }, { personaId: 'default' }));
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, api.state(), 'clear'), false, 'Run map phase must not show Codex live forecast');
+
+  assert.equal(api.step('choose_node_0'), true);
+  const runStageState = api.state();
+  const snapBefore = JSON.stringify(runStageState);
+  const legalIds = GAME_RULES.actions(runStageState).map((a) => a.id);
+  const probeActId = legalIds.find((id) => !['wait', 'denis_hack'].includes(id));
+  assert.ok(probeActId, 'Expected a legal stage action in Run mode');
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, runStageState, probeActId), true, 'Run stage must support Codex live forecast');
+
+  let applyCount = 0;
+  const spyRules = {
+    ...GAME_RULES,
+    apply(state, act) {
+      applyCount += 1;
+      return GAME_RULES.apply(state, act);
+    },
+  };
+
+  const fc1 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  assert.ok(fc1 && fc1.preview && fc1.badge && fc1.tooltip && fc1.codex);
+  assert.equal(applyCount, 1, 'First forecast call computes once');
+  assert.equal(JSON.stringify(runStageState), snapBefore, 'Forecast must never mutate live state or _rng');
+
+  // Repeated calls for badge, tooltip, hover, and Codex must hit cache (0 additional apply calls!)
+  const p2 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  const fc2 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  assert.equal(applyCount, 1, 'Repeated forecast calls on identical state/locale/action must hit cache');
+  assert.deepEqual(fc2.preview, fc1.preview);
+  assert.deepEqual(p2, fc1.preview);
+  assert.equal(fc1.badge.afterK, fc1.preview.nextK, 'Badge afterK must match preview.nextK');
+  assert.equal(fc1.badge.afterZone, fc1.preview.zone, 'Badge afterZone must match preview.zone');
+  assert.equal(fc1.codex.available, true, 'Run stage unified forecast must enable Codex book-forecast');
+  assert.equal(fc1.codex.text, fc1.tooltip.text, 'Codex book-forecast text must share tooltip source of truth');
+
+  // Mutating caller's returned preview must NOT corrupt cache
+  p2.nextK = 9999;
+  p2.removedIds.push('corrupted');
+  const p3 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  assert.equal(p3.nextK, fc1.preview.nextK, 'Cached forecast must be isolated from caller mutations');
+  assert.equal(p3.removedIds.includes('corrupted'), false);
+
+  // Cache invalidates on locale change and state mutation
+  const fcZh = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'zh' });
+  assert.equal(applyCount, 2, 'Different locale computes a separate cache entry');
+  assert.equal(fcZh.locale, 'zh');
+
+  const mutatedState = structuredClone(runStageState);
+  mutatedState.hoursLeft = Math.max(1, mutatedState.hoursLeft - 1);
+  assert.notEqual(
+    CODEX_MOD.getForecastStateFingerprint(mutatedState),
+    CODEX_MOD.getForecastStateFingerprint(runStageState),
+    'State fingerprint must change when hoursLeft mutates even without stepSeq increment',
+  );
+  CODEX_MOD.predictActionContextPreview(spyRules, mutatedState, probeActId, 'en');
+  assert.equal(applyCount, 3, 'Mutated state must invalidate cache');
+
+  // 2. Daily mode: live Codex forecast & batch hand forecast map across EN / ZH / RU
+  const dailyState = GAME_RULES.makeDailyState('2026-06-15', { rand: () => 0.5 });
+  const dailyLegal = GAME_RULES.actions(dailyState).map((a) => a.id);
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, dailyState, dailyLegal[0]), true, 'Daily stage must support Codex live forecast');
+  const handMap = CODEX_MOD.getHandForecastMap(GAME_RULES, dailyState, dailyLegal, { locale: 'ru' });
+  assert.ok(Object.keys(handMap).length >= 3, 'getHandForecastMap must return forecasts for legal actions');
+  for (const [aid, entry] of Object.entries(handMap)) {
+    assert.equal(entry.mode, 'daily');
+    assert.equal(entry.rngSafe, true);
+    assert.equal(entry.badge.afterK, entry.preview.nextK, `Daily ${aid} badge/preview parity`);
+    assert.equal(entry.codex.available, true, `Daily ${aid} Codex forecast available`);
+    assert.ok(entry.codex.text.length > 0, `Daily ${aid} Codex forecast text non-empty`);
+  }
+
+  // 3. Non-RNG-spoiling guarantee in roguelite_v1:
+  // Construct a Run/Roguelite state where /implement has nonzero reviewRisk AND real apply() WOULD bounce;
+  // forecast must still report reviewRisk > 0 without pre-rolling/spoiling the bounce!
+  let foundBouncingRoll = false;
+  for (let seed = 1; seed <= 60 && !foundBouncingRoll; seed += 1) {
+    const st = makeRogueliteStageState(seed, 4);
+    st.turn = 2;
+    st.hoursLeft = 8;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.bugActive = false;
+    st.mission.bugFixed = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.offRepo = false;
+    st.mission.multiTicket = false;
+    st.mission.grilled = true;
+    st.mission.grillSource = 'shelf';
+    st.shelf.glossary = true;
+    st.stack = [{ id: 'risk-pad', kind: 'task', label: 'Work', tokensK: 96, noise: false, jargon: false }];
+    st.contextK = 96;
+    st.tokens = 96;
+    st.mission.strictReview = true;
+    const risk = GAME_RULES.getReviewRisk(st, 'implement');
+    if (risk <= 0 || risk >= 100) continue;
+
+    const realClone = structuredClone(st);
+    const legalAct = GAME_RULES.actions(realClone).find((a) => a.id === 'implement');
+    if (!legalAct) continue;
+    GAME_RULES.apply(realClone, { ...legalAct });
+    if (realClone.mission.pendingReviewChoice) {
+      foundBouncingRoll = true;
+      const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, 'implement', { locale: 'en' });
+      assert.ok(fc && fc.preview);
+      assert.equal(fc.rngSafe, true);
+      assert.equal(fc.preview.reviewRisk, risk, 'Forecast must report honest probabilistic reviewRisk');
+      assert.equal(fc.preview.lastNotice !== 'reviewDefect', true, 'RNG-safe forecast must NOT spoil probabilistic review bounce');
+      assert.equal(fc.preview.stageChanged, true, 'Without spoiling random bounce, stage-finishing /implement forecasts stage completion cleanly');
+    }
+  }
+  assert.equal(foundBouncingRoll, true, 'Must test at least one seed where real /implement roll bounces in roguelite_v1');
+
+  // 4. Boss mode & retroWindow must disable Codex live forecast
+  const bossState = GAME_RULES.makeBossState(1, { rand: () => 0.5 });
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, bossState), false, 'Boss mode must not show Codex live forecast');
+  const retroState = structuredClone(dailyState);
+  retroState.mission.retroWindow = true;
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, retroState), false, 'Retro window must not show Codex live forecast');
 });
