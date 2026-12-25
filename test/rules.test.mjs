@@ -30202,4 +30202,88 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
   const retroState = structuredClone(dailyState);
   retroState.mission.retroWindow = true;
   assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, retroState), false, 'Retro window must not show Codex live forecast');
+
+  // 5. Stage-transitioning Risk-Zone roguelite build (`stageChanged && !sameBoard`) must NEVER
+  // clobber unified badge/tooltip/Codex with 0k Run Map reset or green relief (`badge.isRelief: true`)
+  {
+    const { api: runApi } = loadKernel();
+    runApi.restore(GAME_RULES.makeRunState(42, { rand: () => 0.5 }, { personaId: 'default' }));
+    const choices = runApi.state().run.currentChoices || [];
+    const debtIdx = choices.findIndex((c) => c.type === 'debt_audit');
+    const bugIdx = choices.findIndex((c) => c.type === 'prod_bug');
+    const pickIdx = debtIdx >= 0 ? debtIdx : (bugIdx >= 0 ? bugIdx : 0);
+    assert.equal(runApi.step(pickIdx === 1 ? 'choose_node_1' : 'choose_node_0'), true);
+    const st = runApi.state();
+    // Prepare a clean finishing build at 95k so +cost crosses 100k into Risk Zone and transitions to Day 2 Map
+    st.hoursLeft = 6;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.backlogChaos = false;
+    st.mission.triaged = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.multiTicket = false;
+    st.mission.grantsChip = false;
+    st.stack = [{ id: 'pad-95', kind: 'task', label: 'Task context', tokensK: 95, noise: false, jargon: false }];
+    st.contextK = 95;
+    st.tokens = 95;
+
+    let finAct = 'implement';
+    if (st.mission.bugOnly) {
+      st.mission.bugActive = true;
+      st.mission.bugFixed = false;
+      finAct = 'diagnose';
+    } else {
+      st.mission.bugActive = false;
+      st.mission.bugFixed = true;
+      st.mission.grilled = true;
+      st.mission.grillSource = 'shelf';
+      st.shelf.glossary = true;
+    }
+
+    const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, finAct, { locale: 'en' });
+    assert.ok(fc && fc.preview, `Expected forecast for finishing ${finAct}`);
+    assert.equal(fc.preview.stageChanged, true, 'Finishing build transitions to next Run day');
+    assert.equal(fc.preview.sameBoard, false, 'Finishing build leaves current board');
+    assert.equal(fc.preview.nextRunPhase, 'map', 'Day 1 finishing build transitions to Run Map');
+    assert.ok(fc.preview.rawNextK > 100 && fc.preview.rawNextK <= 145, `Expected Risk-Zone rawNextK, got ${fc.preview.rawNextK}`);
+    assert.equal(fc.preview.buildNextK, fc.preview.rawNextK, 'buildNextK must preserve pre-transition build context');
+    assert.equal(fc.preview.buildZone, 'risk', 'buildZone must reflect Risk Zone');
+    assert.equal(fc.badge.afterK, fc.preview.rawNextK, 'badge.afterK must match pre-transition Risk-Zone K (not 0k Map reset)');
+    assert.equal(fc.badge.afterZone, 'risk', 'badge.afterZone must be risk');
+    assert.equal(fc.badge.isRelief, false, 'Risk-Zone positive-cost build must NEVER be classified as relief');
+    assert.match(fc.tooltip.text, new RegExp(`95k → ${fc.preview.rawNextK}k`), `Tooltip must show true build K, got: ${fc.tooltip.text}`);
+    assert.doesNotMatch(fc.tooltip.text, /Smart Zone/i, `Risk-Zone build tooltip must NOT say Smart Zone: ${fc.tooltip.text}`);
+    assert.equal(fc.codex.text, fc.tooltip.text, 'Codex book-forecast must share corrected tooltip text');
+    assert.equal(fc.codex.zone, fc.tooltip.zone, 'Codex zone must match tooltip zone');
+  }
+
+  // 6. Fingerprint covers diagnoseRedTestReady, compactedCount, and stack block materialId
+  {
+    const baseFp = CODEX_MOD.getForecastStateFingerprint(dailyState);
+    const sDiag = structuredClone(dailyState);
+    sDiag.mission.diagnoseRedTestReady = !sDiag.mission.diagnoseRedTestReady;
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sDiag), baseFp, 'Fingerprint must react to diagnoseRedTestReady');
+
+    const sComp = structuredClone(dailyState);
+    sComp.compactedCount = (sComp.compactedCount || 0) + 1;
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sComp), baseFp, 'Fingerprint must react to compactedCount');
+
+    const sMat = structuredClone(dailyState);
+    if (!Array.isArray(sMat.stack) || sMat.stack.length === 0) {
+      sMat.stack = [{ id: 'm1', kind: 'task', tokensK: 10 }];
+    }
+    const matFpBefore = CODEX_MOD.getForecastStateFingerprint(sMat);
+    sMat.stack[0].materialId = 'mat-42';
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sMat), matFpBefore, 'Fingerprint must react to stack block materialId');
+  }
 });

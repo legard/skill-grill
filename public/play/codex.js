@@ -820,7 +820,7 @@ export function getForecastStateFingerprint(S) {
   const d = S.daily || {};
   const tr = S.trail || {};
   const stackSig = Array.isArray(S.stack)
-    ? S.stack.map((b) => (b ? `${b.id || ''}:${b.kind || ''}:${b.tokensK || 0}:${b.noise ? 1 : 0}${b.jargon ? 1 : 0}${b.compacted ? 1 : 0}${b.clarified ? 1 : 0}` : '')).join(',')
+    ? S.stack.map((b) => (b ? `${b.id || ''}:${b.kind || ''}:${b.materialId || ''}:${b.sourceId || ''}:${b.sourceVersion || 0}:${b.tokensK || 0}:${b.noise ? 1 : 0}${b.jargon ? 1 : 0}${b.compacted ? 1 : 0}${b.clarified ? 1 : 0}` : '')).join(',')
     : '';
   const chipsSig = Array.isArray(sh.retroChips) ? sh.retroChips.join(',') : '';
   const bombsSig = Array.isArray(sh.denisBombs) ? sh.denisBombs.join(',') : '';
@@ -845,6 +845,7 @@ export function getForecastStateFingerprint(S) {
     S.repoHealth ?? 0,
     S.smartZoneLimit ?? 0,
     S.lastHandoffDir || '',
+    S.compactedCount || 0,
     S.stagesCleared || 0,
     S.totalStages || 0,
     S.persona?.id || '',
@@ -921,6 +922,9 @@ export function getForecastStateFingerprint(S) {
       m.dailyModifierId || '',
       m.smartZoneOverride || 0,
       m.twoStepDiagnose ? 1 : 0,
+      m.diagnoseRedTestReady ? 1 : 0,
+      m.glossaryFixTurnShift || 0,
+      m.stageReviewBounced ? 1 : 0,
       m.finalStageDenisHackRisk || 0,
     ].join(':'),
     projSig,
@@ -1167,11 +1171,18 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc) {
       clearHpLoss: actId === 'clear' ? simHpLoss : 0,
     };
     if (stageChanged) {
+      const buildNextK = sameBoard ? nextK : Math.min(ZONE_THRESHOLDS.HARD_CAP, rawNextK);
+      const buildDeltaK = buildNextK - curK;
+      const buildZone = zoneFor(buildNextK, smartMax);
       return {
         curK,
         nextK,
         deltaK: nextK - curK,
         zone: zoneFor(nextK, nextSmartMax),
+        buildNextK,
+        buildDeltaK,
+        buildZone,
+        postTransitionK: sameBoard ? null : nextK,
         smartMax: nextSmartMax,
         riskMax,
         stageChanged: true,
@@ -1192,11 +1203,16 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc) {
     const prevStack = Array.isArray(S.stack) ? S.stack : [];
     const removedIds = prevStack.filter((b) => !nextIds.has(b.id)).map((b) => b.id);
     const removedAll = prevStack.length > 0 && removedIds.length === prevStack.length;
+    const sameZone = zoneFor(nextK, nextSmartMax);
     return {
       curK,
       nextK,
       deltaK: nextK - curK,
-      zone: zoneFor(nextK, nextSmartMax),
+      zone: sameZone,
+      buildNextK: nextK,
+      buildDeltaK: nextK - curK,
+      buildZone: sameZone,
+      postTransitionK: null,
       smartMax: nextSmartMax,
       riskMax,
       stageChanged: false,
@@ -1295,6 +1311,12 @@ export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT
   }
 
   const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc);
+  if (computed) {
+    if (!Number.isFinite(computed.buildNextK)) computed.buildNextK = computed.nextK;
+    if (!Number.isFinite(computed.buildDeltaK)) computed.buildDeltaK = computed.deltaK;
+    if (!computed.buildZone) computed.buildZone = computed.zone;
+    if (computed.postTransitionK === undefined) computed.postTransitionK = null;
+  }
   if (cache.size >= FORECAST_CACHE_MAX_ENTRIES) {
     const oldestKey = cache.keys().next().value;
     if (oldestKey !== undefined) cache.delete(oldestKey);
@@ -1428,6 +1450,21 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     }
   }
 
+  // For stage-transitioning roguelite builds (`stageChanged && !sameBoard`), display
+  // the action's true pre-transition execution context (`buildNextK` / `buildZone`) across
+  // badge, tooltip, and Codex so a Risk-Zone finishing build never renders as `0k · Smart Zone`
+  // or green context relief (`isRelief: true`).
+  const isStageTransition = Boolean(preview.stageChanged && !preview.sameBoard);
+  const displayNextK = isStageTransition && Number.isFinite(preview.buildNextK)
+    ? preview.buildNextK
+    : preview.nextK;
+  const displayDeltaK = isStageTransition && Number.isFinite(preview.buildDeltaK)
+    ? preview.buildDeltaK
+    : preview.deltaK;
+  const displayZone = isStageTransition && preview.buildZone
+    ? preview.buildZone
+    : preview.zone;
+
   let tooltip;
   if (preview.declarative) {
     const zoneLabelClean = preview.zone === 'dumb'
@@ -1539,14 +1576,14 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
   } else if (preview.rolledBack) {
     tooltip = { zone: 'risk', text: t(loc, 'forecastActionShielded', { curK: preview.curK }), lossWarning: '', guardrailNote: '', clearSummary: null };
   } else {
-    let effectiveZone = preview.zone;
+    let effectiveZone = displayZone;
     if (preview.guaranteedHpLoss > 0 && effectiveZone === 'smart') {
       effectiveZone = preview.guaranteedHpLoss >= 10 ? 'dumb' : 'risk';
     }
-    const zoneLabel = preview.zone === 'dumb'
+    const zoneLabel = displayZone === 'dumb'
       ? `${t(loc, 'zoneDumb')} ⚡`
-      : (preview.zone === 'risk' ? `${t(loc, 'zoneRisk')} ⚠` : `${t(loc, 'zoneSmart')} ✓`);
-    const parts = [`${preview.curK}k → ${preview.nextK}k`, hoursPart, zoneLabel];
+      : (displayZone === 'risk' ? `${t(loc, 'zoneRisk')} ⚠` : `${t(loc, 'zoneSmart')} ✓`);
+    const parts = [`${preview.curK}k → ${displayNextK}k`, hoursPart, zoneLabel];
     if (preview.riskZoneHpLoss > 0) parts.push(t(loc, 'forecastHpRiskZone', { hp: preview.riskZoneHpLoss }));
     if (preview.compactedCloseHpLoss > 0) parts.push(t(loc, 'forecastHpCompact', { hp: preview.compactedCloseHpLoss }));
     if (preview.debtHpLoss > 0) parts.push(t(loc, 'forecastHpDebt', { hp: preview.debtHpLoss }));
@@ -1567,17 +1604,20 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     };
   }
 
-  // Unified badge metrics derived directly from the exact same `preview` as `tooltip`
+  // Unified badge metrics derived directly from the exact same execution context as `tooltip`
   // (eliminates badge vs tooltip mismatch on stage-finishing and boundary cards).
   const curZoneId = preview.curK > preview.riskMax ? 'dumb' : (preview.curK > preview.smartMax ? 'risk' : 'smart');
-  const afterK = preview.nextK;
-  const afterZone = preview.zone;
+  const afterK = displayNextK;
+  const afterZone = displayZone;
   const isBoundary = CODEX_BOUNDARY_ID_SET.has(actId);
   const willTornado = Boolean((!preview.stageChanged || preview.sameBoard) && afterK > preview.riskMax);
   const isRelief = Boolean(
-    preview.nominalAddK < 0
-    || preview.deltaK < 0
-    || (curZoneId !== 'smart' && afterZone === 'smart'),
+    !isStageTransition
+    && (
+      preview.nominalAddK < 0
+      || displayDeltaK < 0
+      || (curZoneId !== 'smart' && afterZone === 'smart')
+    ),
   );
   const tokLabel = isBoundary
     ? (actId === 'clear' ? '→ 0k' : `→ ${afterK}k`)
@@ -1596,7 +1636,7 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
       curK: preview.curK,
       afterK,
       rawAfterK: preview.rawNextK,
-      deltaK: preview.deltaK,
+      deltaK: displayDeltaK,
       afterZone,
       effectiveZone: tooltip.zone,
       willTornado,
