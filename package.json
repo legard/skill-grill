@@ -2,7 +2,7 @@
   "name": "skill-grill",
   "version": "1.0.0",
   "type": "module",
-  "description": "Playable browser card strategy game to practice mattpocock/skills — ship in 5 days without hitting the Dumb Zone (EN / 中文 / RU).",
+  "description": "Browser card strategy game to practice mattpocock/skills — ship in 5 days without hitting the Dumb Zone (EN / 中文 / RU).",
   "license": "MIT",
   "homepage": "https://legard.github.io/skill-grill/",
   "repository": {

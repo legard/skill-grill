@@ -7,9 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [1.0.0] - 2026-12-24
 
 ### Added
-- Standalone public open-source release of **Skill Grill** as a zero-build HTML5 static application under `public/`.
-- Full **Simplified Chinese (`zh-CN`)** localization alongside **English (`en`, primary)** and **Russian (`ru`)**, with 3-way `EN / 中文 / RU` language switching, browser locale auto-detection, CJK font stack, and Chinese measure-word pluralization.
-- 3-act **Ship Week** campaign (10 stages with 2-tab Project Brief dossier and office scenes), 5-day branching **Free Run** with **Overtime**, **Daily Grill**, secret **Dark Matt · The Rulemaker** boss arena, and 25-card **Skill Codex**.
-- Deterministic game kernel (`public/ga-kernel.js`) with headless solver and reference policies (`agents/policy.mjs`).
-- Automated quality pipeline: ESLint flat config, standalone `preflight` (syntax, JSON, asset SHA-256, 3-locale i18n parity & placeholder validation), 400+ deterministic unit tests, Playwright E2E suite, GitHub Actions CI, and automatic GitHub Pages deployment.
-- Complete open-source documentation (`README.md`, `README.zh-CN.md`, `README.ru.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `LICENSE`, and `docs/`).
+- Standalone public release of **Skill Grill** as a zero-build HTML5 game deployed on GitHub Pages (`public/` landing page and `public/play/` game runtime).
+- Full **Simplified Chinese (`zh-CN`)** localization alongside **English (`en`, primary)** and **Russian (`ru`)**, with live `EN / 中文 / RU` switching, browser locale auto-detection, CJK font stack, and Chinese measure-word units.
+- 3-act **Ship Week** campaign (10 stages with stage dossier, office scenes, and interactive engineering workshops), 5-day branching roguelite mode with **Overtime**, **Daily Grill**, unlockable **Dark Matt · The Rulemaker** boss arena, and the 25-card **Skill Codex**.
+- Deterministic game kernel (`public/play/ga-kernel.js`) shared with headless Node.js verification and reference policies (`agents/policy.mjs`).
+- Automated verification pipeline: ESLint, standalone `preflight` (syntax, SHA-256 asset manifest, 3-locale i18n parity), 412 unit tests, Playwright E2E suite, GitHub Actions CI, and automatic GitHub Pages deployment.

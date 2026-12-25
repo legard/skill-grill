@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Records a ~17s 1280x720 gameplay walkthrough via Playwright and encodes:
-// - docs/media/gameplay.gif (optimized 840px GIF for README)
-// - optional MP4 path via --mp4=<path> (1280x720 H.264 ready for X / Bluesky)
+// Records a ~20s 1280x800 gameplay walkthrough via Playwright and encodes:
+// - docs/media/gameplay.gif (optimized 720px GIF for README)
+// - optional MP4 path via --mp4=<path> (1280x800 H.264 ready for X / Bluesky)
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -58,7 +58,7 @@ function startServer() {
   });
 }
 
-async function smoothClick(page, selector, pauseBefore = 450, pauseAfter = 900) {
+async function smoothClick(page, selector, pauseBefore = 420, pauseAfter = 850, parkMouse = false) {
   const loc = page.locator(selector).first();
   await loc.waitFor({ state: 'visible', timeout: 5000 });
   const box = await loc.boundingBox();
@@ -67,6 +67,9 @@ async function smoothClick(page, selector, pauseBefore = 450, pauseAfter = 900) 
   }
   await page.waitForTimeout(pauseBefore);
   await loc.click();
+  if (parkMouse) {
+    await page.mouse.move(16, 16, { steps: 4 });
+  }
   await page.waitForTimeout(pauseAfter);
 }
 
@@ -79,10 +82,9 @@ try {
   const browser = await chromium.launch({ headless: true });
   try {
     const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
-      recordVideo: { dir: tmpDir, size: { width: 1280, height: 720 } },
+      viewport: { width: 1280, height: 800 },
+      recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
     });
-    // Skip intro comic so clicking "Ship Week" jumps directly to the live table
     await ctx.addInitScript(() => {
       localStorage.setItem('skill-grill-seen-strips-v1', JSON.stringify(['strip_act1_open']));
       localStorage.setItem('skill_grill_tour_seen_v1', '1');
@@ -92,67 +94,61 @@ try {
     // 1. Title Page (~2.2s)
     await page.goto(`${base}/?lang=en`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(1400);
-    await smoothClick(page, '#link-campaign', 500, 600);
+    await smoothClick(page, '#link-campaign', 450, 600);
 
     // 2. Live Stage 1 Table — play signature mattpocock/skills flow
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(900);
 
-    // Inspect available cards in hand and play a crisp sequence
-    const handActions = await page.evaluate(() =>
-      [...document.querySelectorAll('#hand-cards .playing-card:not(:disabled)')]
-        .map((el) => el.getAttribute('data-ga-action'))
-        .filter(Boolean)
-    );
-    console.log('Stage 1 visible hand:', handActions.join(', '));
-
-    // Play /setup-matt-pocock-skills if present, else /grill-with-docs
-    if (handActions.includes('setup')) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 500, 1100);
+    // Play /setup-matt-pocock-skills -> park mouse so fly-in stamp finishes cleanly without overlapping #card-info
+    if (await page.locator('#hand-cards .playing-card[data-ga-action="setup"]:not(:disabled)').count()) {
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 480, 1050, true);
     }
 
-    // Play /grill-with-docs -> answer interview option if modal opens
+    // Play /grill-with-docs -> answer interview
     if (await page.locator('#hand-cards .playing-card[data-ga-action="grill"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 500, 900);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 480, 850);
       const interviewBtn = page.locator('[data-interview]:visible').first();
       if (await interviewBtn.count()) {
-        await smoothClick(page, '[data-interview]:visible', 550, 900);
+        await smoothClick(page, '[data-interview]:visible', 500, 900, true);
       }
       const wsSubmit = page.locator('#workshop-submit:visible').first();
       if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 400, 900);
+        await smoothClick(page, '#workshop-submit:visible', 380, 900, true);
       }
     }
 
-    // Play /to-spec if available
+    // Play /to-spec
     if (await page.locator('#hand-cards .playing-card[data-ga-action="to-spec"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="to-spec"]', 500, 900);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="to-spec"]', 480, 850);
       const wsChoice = page.locator('#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible').first();
       if (await wsChoice.count()) {
-        await smoothClick(page, '#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible', 450, 700);
+        await smoothClick(page, '#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible', 420, 650);
       }
       const wsSubmit = page.locator('#workshop-submit:visible').first();
       if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 400, 900);
+        await smoothClick(page, '#workshop-submit:visible', 380, 900, true);
       }
     }
 
     // Trigger /clear to demonstrate Context Stack reset while Repo Files persist
     const clearSel = '[data-ga-action="clear"]:visible';
     if (await page.locator(clearSel).count()) {
-      await smoothClick(page, clearSel, 550, 1200);
+      await smoothClick(page, clearSel, 520, 1250, true);
     }
 
-    // 3. Open 25-card Skill Codex
-    await smoothClick(page, '#codex-btn', 450, 1600);
+    // 3. Open 25-card Skill Codex and enable "Show all 25"
+    await smoothClick(page, '#codex-btn', 420, 600);
+    await page.check('#codex-show-all');
+    await page.waitForTimeout(1600);
     const codexClose = page.locator('#codex-done-btn:visible, #codex-modal .modal-close:visible').first();
     if (await codexClose.count()) {
-      await smoothClick(page, '#codex-done-btn:visible, #codex-modal .modal-close:visible', 300, 600);
+      await smoothClick(page, '#codex-done-btn:visible, #codex-modal .modal-close:visible', 300, 600, true);
     }
 
     // 4. Live EN -> ZH -> EN language switch mid-game
-    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 400, 1500);
-    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 350, 900);
+    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 380, 1450, true);
+    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 350, 850, true);
 
     const video = page.video();
     await ctx.close();
@@ -161,7 +157,6 @@ try {
     await browser.close();
   }
 
-  // Trim first 0.25s blank navigation frame and encode GIF + optional MP4
   fs.mkdirSync(path.dirname(OUT_GIF), { recursive: true });
   const palettePath = path.join(tmpDir, 'palette.png');
 

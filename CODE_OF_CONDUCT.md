@@ -24,7 +24,7 @@ Examples of unacceptable behavior include:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers by opening a private report or contacting the repository owner via GitHub. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately via the repository’s **Security → Advisories → Report a vulnerability** form (or by opening an issue if public discussion is appropriate). All reports are reviewed promptly and fairly.
 
 ## Attribution
 

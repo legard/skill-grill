@@ -4,10 +4,7 @@
 
 ## Verification
 
-- [ ] `npm run lint` passes
-- [ ] `npm run preflight` passes
-- [ ] `npm test` passes
-- [ ] `npm run test:smoke:desktop` passes (EN / ZH / RU)
+- [ ] `npm run check` passes (lint, preflight, unit tests, and EN / ZH / RU E2E smoke)
 
 ## Notes for Reviewers
 

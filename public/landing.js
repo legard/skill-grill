@@ -32,7 +32,7 @@ const COPY = {
     footerPrefix: 'Source code: ',
   },
   zh: {
-    pageTitle: 'Skill Grill — 用 AI 做开发，五天冲上线。',
+    pageTitle: 'Skill Grill — 实战演练 mattpocock/skills，五天冲上线。',
     brand: 'Skill Grill',
     switchAria: '语言切换',
     genre: '实战演练 mattpocock/skills · 卡牌策略',
@@ -53,7 +53,7 @@ const COPY = {
     footerPrefix: '开源仓库：',
   },
   ru: {
-    pageTitle: 'Скилл-Гриль — Разработка с ИИ. До релиза пять дней.',
+    pageTitle: 'Скилл-Гриль — Практика mattpocock/skills. До релиза пять дней.',
     brand: 'Скилл-Гриль',
     switchAria: 'Выбор языка',
     genre: 'Практика mattpocock/skills · Карточная стратегия',
@@ -70,7 +70,7 @@ const COPY = {
       'Учись уточнять требования, сохранять решения в файлах и освобождать память Бота.',
       'В Свободном забеге выбирай свой путь на пять дней. В Гриле дня у всех одна задача с особым условием.',
     ],
-    sourcePrefix: 'Первоисточник правил: ',
+    sourcePrefix: 'По мотивам: ',
     footerPrefix: 'Исходный код: ',
   },
 };

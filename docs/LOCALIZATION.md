@@ -32,12 +32,16 @@ Players can switch languages live at any point using the `EN / 中文 / RU` cont
 ## Adding or Updating Translations
 
 1. Keep `en.json`, `zh.json`, and `ru.json` in 100% key, type, and `{placeholder}` parity.
-2. Preserve slash commands (`/grill-me`, `/tdd`, `/handoff`, `/compact`, `/clear`), HTML tags, filenames, and the brand name **Skill Grill**.
-3. For Chinese (`zh`) risky guardrail effects, keep the `收益，但代价` phrasing so the card preview parser highlights the risk clause cleanly.
-4. Run validation before opening a PR:
+2. Preserve slash commands (`/grill-me`, `/tdd`, `/handoff`, `/compact`, `/clear`), HTML tags, and filenames verbatim.
+3. Follow `test/fixtures/glossary.json` for the game title and domain terms: keep **Skill Grill** verbatim in `en` and `zh`, and use **Скилл-Гриль** in `ru`.
+4. For Chinese (`zh`) risky guardrail effects, keep the `收益，但代价` phrasing so the card preview parser highlights the trade-off cleanly.
+5. Verify your changes before opening a PR (requires **Node.js 22.x** and `npm ci`):
 
 ```bash
-npm run preflight
+# Fast translation-only check (no Chromium required)
+node scripts/preflight.mjs --no-browser
 npm test
-npm run test:smoke:desktop
+
+# Full check including Playwright browser smoke (run npx playwright install chromium once)
+npm run check
 ```
