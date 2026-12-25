@@ -41,7 +41,7 @@ jobs:
       - name: Unit tests (400+ deterministic simulations)
         run: npm test
 
-      - name: Playwright E2E smoke (EN / ZH / RU)
+      - name: Playwright E2E smoke (Campaign, Free Run & Daily Grill — EN / ZH / RU)
         run: npm run test:smoke:desktop
 
   e2e-full:
@@ -66,5 +66,11 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Full Playwright E2E suite
-        run: npm run test:e2e
+      - name: Playwright E2E — Campaign & Release suites
+        run: npm run test:e2e:campaign
+
+      - name: Playwright E2E — Free Run suite
+        run: npm run test:e2e:run
+
+      - name: Playwright E2E — Daily Grill suite
+        run: npm run test:e2e:daily
