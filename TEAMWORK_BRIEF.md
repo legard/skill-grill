@@ -127,3 +127,21 @@ An independent Critic / Auditor agent (distinct from the implementer) inspects:
    - **Architectural Cleanliness** (genuine decoupling, no new monoliths or dead code).
 
 Any confirmed defect, visual regression, or score drop blocks milestone sign-off until fixed and re-verified.
+
+---
+
+## Swarm Execution Topology (Waves, File Ownership & Models)
+
+Use **staged waves** (`M1 → M2a → M2b → M3 → M4 → M5`) with **disjoint file ownership** inside each wave to avoid merge conflicts across the large monolithic files (`rules.js`, `main.js`, `scene.css`, `i18n/*.json`):
+
+- **Models:** Keep the coordinator, all coding workers, and `@verifier` on the **session's flagship model** (leave `model` unset so workers inherit the coordinator's flagship model — **never** downgrade coding or verifier roles to `Hydrogen` / lightweight models).
+- **Workspaces:** Authors use `workspace: "share"`; `@verifier` and `@monitor` use `workspace: "inherit"`. Always land/merge a worker's commits into the coordinator's branch (`feat/roguelite-architecture-polish`) **before** killing the worker.
+- **Wave plan:**
+  - **Wave M1 (Safety Net):** `e2e-dev` (`test/run.e2e.mjs`, `test/daily.e2e.mjs`, `test/browser.e2e.mjs`, `package.json`, `.github/workflows/ci.yml`) ∥ `preflight-dev` (`scripts/preflight.mjs`, landing i18n validation) → merge → `@verifier` runs Gate 1 + Gate 2.
+  - **Wave M2a (Domain Extraction & Unified Forecast):** `domain-architect` exclusively owns `rules.js`, `scenarios.js`, `solver.js`, `codex.js`, `run.js`, `daily.js`, `duels.js`, `scripts/preflight.mjs` → merge → `@verifier` verifies 412+ unit tests & forecast invariants.
+  - **Wave M2b (UI Extraction & i18n Consolidation):** `ui-architect` exclusively owns `main.js`, `run-map-ui.js`, `modes-modal-ui.js`, `end-modal-ui.js`, `public/landing.js`, `public/play/i18n/{en,zh,ru}.json`, `scripts/preflight.mjs` → merge → `@verifier` runs Gate 1 + Gate 2.
+  - **Wave M3 (Confirmed Bugfixes):** `logic-fixer` (`rules.js`, `run.js`, `test/rules.test.mjs`) ∥ `canvas-fixer` (`end-modal-ui.js`, Release Pass PNG, `tokens.css`) ∥ `nav-sync-fixer` (`main.js` hotkey `L` + `storage` sync, `sound.js`) → merge → `@verifier` runs Gate 1 + Gate 2.
+  - **Wave M4 (Content, Art, VFX/Audio, UX):** `content-dev` (`run.js`, `daily.js`, `rules.js`, `scenarios.js`, `solver.js`, `agents/policy.mjs`, `test/rules.test.mjs`) ∥ `art-vfx-audio` (`image-generator` + `cwebp` + `public/play/assets/**`, `manifest.json`, `motion-vfx.js`, `portrait-motion.js`, `sound.js`) ∥ `ux-polish` (`main.js`, UI modules, `scene.css` archive/a11y, `wayfinder_epic` hand cards). Keep `public/play/i18n/{en,zh,ru}.json` edits serialized in a single short `i18n-integrator` pass after merging M4 tracks (zero JSON merge conflicts) → `@verifier` runs Gate 1 + Gate 2.
+  - **Wave M5 (CSS Hygiene, Codex/Mastery Parity & Final Audit):** `css-cleaner` (`scene.css` `@media (max-width: 780px)` consolidation + modular styles) ∥ `codex-parity` (`guide.js`, `codex.js`, `main.js` `lessonReview`/Mastery for `run`/`daily`) → merge → `@verifier` runs full final audit (`npm run check`, `npm run test:e2e`, `campaign-balance.mjs`, `release-balance.mjs`, `.tmp/visual-audit/final` vs `baseline`) → coordinator writes `SUMMARY.md`.
+- **Watchdog:** If spawning `@monitor`, use a slow watchdog interval (15–20 min) to avoid noisy board chatter.
+
