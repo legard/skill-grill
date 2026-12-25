@@ -1662,6 +1662,63 @@ export class SoundEngine {
     return this.musicEnabled;
   }
 
+  syncFromStorage(key = null) {
+    const resolvedKey = (key && typeof key === 'object' && 'key' in key) ? key.key : key;
+    const syncPrefs = resolvedKey === null || resolvedKey === undefined
+      || resolvedKey === AUDIO_STORAGE_KEY
+      || resolvedKey === LEGACY_AUDIO_STORAGE_KEY;
+    const syncMix = resolvedKey === null || resolvedKey === undefined
+      || resolvedKey === AUDIO_MIX_STORAGE_KEY;
+
+    if (!syncPrefs && !syncMix) {
+      return {
+        sfxEnabled: this.sfxEnabled,
+        musicEnabled: this.musicEnabled,
+        masterMuted: this.masterMuted,
+        musicVolume: this.musicVolume,
+        sfxVolume: this.sfxVolume,
+        muted: this.isEffectivelyMuted(),
+      };
+    }
+
+    const useDefault = this._storage === undefined;
+    const store = useDefault ? getSafeStorage() : this._storage;
+    const bucket = getFallbackBucket(useDefault ? DEFAULT_STORE_KEY : this._storage);
+
+    if (syncPrefs) {
+      if (store) bucket.prefsDirty = false;
+      const prefs = loadAudioPrefs(this._storage);
+      bucket.prefsMem = { ...prefs };
+      this.sfxEnabled = prefs.sfx;
+      this.musicEnabled = prefs.music;
+      if (!this.musicEnabled) this._clearMusicPreview();
+    }
+
+    if (syncMix) {
+      if (store) bucket.mixDirty = false;
+      const mix = loadAudioMix(this._storage);
+      bucket.mixMem = { ...mix };
+      this.masterMuted = mix.masterMuted;
+      this.musicVolume = mix.musicVolume;
+      this.sfxVolume = mix.sfxVolume;
+      if (this.masterMuted || this.musicVolume <= 0) this._clearMusicPreview();
+    }
+
+    if (this.ctx && !this.audioUnavailable) {
+      this._syncBusGains();
+      this._syncSchedulerState();
+    }
+
+    return {
+      sfxEnabled: this.sfxEnabled,
+      musicEnabled: this.musicEnabled,
+      masterMuted: this.masterMuted,
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      muted: this.isEffectivelyMuted(),
+    };
+  }
+
   setMood(patch = {}) {
     this._commitElapsedTransition();
     const prevMode = this.mood.mode;
@@ -2831,6 +2888,9 @@ export class SoundEngine {
 export const soundEngine = new SoundEngine();
 if (typeof window !== 'undefined') {
   window.__GA_SOUND__ = soundEngine;
+}
+export function syncAudioFromStorage(key = null) {
+  return soundEngine.syncFromStorage(key);
 }
 export function playCue(kind) {
   soundEngine.playCue(kind);

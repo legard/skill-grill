@@ -82,7 +82,11 @@ import {
   t as i18nT,
 } from './i18n/index.js';
 import {
+  AUDIO_STORAGE_KEY,
+  LEGACY_AUDIO_STORAGE_KEY,
+  AUDIO_MIX_STORAGE_KEY,
   soundEngine,
+  syncAudioFromStorage,
   VICTORY_FANFARE_CUES,
   isRetroChipSelectionId,
   cueKindForOutcome,
@@ -1498,6 +1502,22 @@ function isResetGenerationStale() {
   return false;
 }
 
+function refreshCrossTabProgressViews() {
+  if (typeof kernel === 'undefined' || !kernel || !kernel.S) return;
+  const view = getViewModel(kernel.S, currentLocale);
+  if (activeModal === 'modes') renderModesModal(view);
+  if (ui.runMapPanel && !ui.runMapPanel.hidden && view.run && view.run.active && view.run.phase === 'map') {
+    renderRunMap(view);
+  }
+  if (ui.end && !ui.end.hidden) {
+    renderEndModal(view);
+    if (!ui.end.hidden && isMainCampaignState(kernel.S)) {
+      ui.endDebrief.querySelector('.book-review')?.remove();
+      addStageReview(ui.endDebrief);
+    }
+  }
+}
+
 // Keep in-memory state synced when another tab updates localStorage (F17 + F18 + F2 cross-tab reset fencing)
 window.addEventListener('storage', (e) => {
   if (e.key === RESET_GEN_KEY) {
@@ -1559,8 +1579,13 @@ window.addEventListener('storage', (e) => {
   }
   if (e.key === DAILY_HISTORY_KEY) {
     Object.assign(dailyHistory, loadDailyHistoryFromStorage());
+    refreshCrossTabProgressViews();
   } else if (e.key === RUN_RECORD_KEY) {
     Object.assign(runRecord, loadRunRecordFromStorage());
+    refreshCrossTabProgressViews();
+  } else if (e.key === AUDIO_STORAGE_KEY || e.key === AUDIO_MIX_STORAGE_KEY || e.key === LEGACY_AUDIO_STORAGE_KEY) {
+    syncAudioFromStorage(e.key);
+    syncAudioButtonsUI();
   } else if (e.key === LESSONS_KEY) {
     if (isResetGenerationStale()) return;
     if (e.newValue === null) viewedLessons.clear();
@@ -1627,6 +1652,11 @@ window.addEventListener('storage', (e) => {
       }
     }
   } else if (e.key === null) {
+    Object.assign(dailyHistory, loadDailyHistoryFromStorage());
+    Object.assign(runRecord, loadRunRecordFromStorage());
+    syncAudioFromStorage(null);
+    syncAudioButtonsUI();
+    refreshCrossTabProgressViews();
     if (!isolatedSession && activeSessionId && (activeSessionRev > 0 || activeSessionBaselineRaw !== null)) {
       staleSession = true;
       const modeName = kernel.S && kernel.S.run && kernel.S.run.active
@@ -11079,13 +11109,17 @@ function updateGuideScrollHint() {
 
 soundEngine.bindUnlock(document);
 
+function getStageBadgeModalTarget(S = kernel.S) {
+  if (S && ((S.run && S.run.active) || (S.daily && S.daily.active) || (S.boss && S.boss.active))) {
+    return 'modes';
+  }
+  return 'levels';
+}
+
 ui.stageBadge.addEventListener('click', () => {
   soundEngine.playClick();
-  if (kernel.S && ((kernel.S.run && kernel.S.run.active) || (kernel.S.daily && kernel.S.daily.active) || (kernel.S.boss && kernel.S.boss.active))) {
-    setModal(activeModal === 'modes' ? null : 'modes');
-  } else {
-    setModal(activeModal === 'levels' ? null : 'levels');
-  }
+  const targetModal = getStageBadgeModalTarget();
+  setModal(activeModal === targetModal ? null : targetModal);
 });
 ui.modesBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(activeModal === 'modes' ? null : 'modes'); });
 ui.codexBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(activeModal === 'codex' ? null : 'codex'); });
@@ -12860,9 +12894,10 @@ window.addEventListener('keydown', (e) => {
     setModal(activeModal === 'guide' ? null : 'guide');
     return;
   }
-  if (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д') {
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д')) {
     if (blockingModal || G.status() !== 'playing') return;
-    setModal(activeModal === 'levels' ? null : 'levels');
+    const targetModal = getStageBadgeModalTarget();
+    setModal(activeModal === targetModal ? null : targetModal);
     return;
   }
   if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З') {

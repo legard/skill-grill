@@ -786,6 +786,305 @@ export async function runMobileHybridM2AndLocales(browser) {
   console.log('✓ run-mobile-hybrid-m2 (390x844 EN/ZH/RU Run Map + Table, /clear dock, 2-tap commit, 5/5 Lena sheet, live 780px resize)');
 }
 
+// 6. Hotkey L navigation (side modes -> #modes-modal, campaign -> #levels-modal) & cross-tab StorageEvent sync
+export async function runNavAndStorageSync(browser) {
+  // 6A. Mode=run: hotkey L toggles #modes-modal on Run Map & stage + cross-tab StorageEvent sync for records, daily history, audio prefs, and storage clear
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+      meta: {
+        campaignRunCount: 1,
+        trophies: ['daily_streak_3'],
+      },
+    });
+    try {
+      await page.waitForSelector('#run-map-panel:not([hidden])');
+
+      // Verify pre-AudioContext-unlock audio sync via synthetic StorageEvent BEFORE any user gesture
+      const audioBeforeUnlock = await page.evaluate(() => ({
+        hasCtx: Boolean(window.__GA_SOUND__?.ctx),
+        muted: document.getElementById('mute-btn')?.getAttribute('aria-pressed'),
+      }));
+      assert.equal(audioBeforeUnlock.hasCtx, false, 'AudioContext should remain locked before user gesture');
+
+      const mixMutedPayload = JSON.stringify({ masterMuted: true, musicVolume: 0.45, sfxVolume: 0.3 });
+      await page.evaluate((payload) => {
+        localStorage.setItem('skill-grill-audio-mix-v1', payload);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-audio-mix-v1',
+          newValue: payload,
+          oldValue: null,
+        }));
+      }, mixMutedPayload);
+
+      const audioAfterMix = await page.evaluate(() => ({
+        muteText: document.getElementById('mute-btn')?.textContent?.trim(),
+        mutePressed: document.getElementById('mute-btn')?.getAttribute('aria-pressed'),
+        musicVal: document.getElementById('music-vol')?.value,
+        musicLabel: document.getElementById('music-vol-val')?.textContent?.trim(),
+        sfxVal: document.getElementById('sfx-vol')?.value,
+        sfxLabel: document.getElementById('sfx-vol-val')?.textContent?.trim(),
+        engineMuted: window.__GA_SOUND__?.masterMuted,
+        engineMusicVol: window.__GA_SOUND__?.musicVolume,
+        engineSfxVol: window.__GA_SOUND__?.sfxVolume,
+        hasCtx: Boolean(window.__GA_SOUND__?.ctx),
+      }));
+      assert.deepEqual(audioAfterMix, {
+        muteText: '🔇',
+        mutePressed: 'true',
+        musicVal: '45',
+        musicLabel: '45%',
+        sfxVal: '30',
+        sfxLabel: '30%',
+        engineMuted: true,
+        engineMusicVol: 0.45,
+        engineSfxVol: 0.3,
+        hasCtx: false,
+      });
+
+      const prefsPayload = JSON.stringify({ sfx: false, music: true });
+      const mixUnmutedPayload = JSON.stringify({ masterMuted: false, musicVolume: 0.75, sfxVolume: 0.6 });
+      await page.evaluate(([prefsRaw, mixRaw]) => {
+        localStorage.setItem('skill-grill-audio-v1', prefsRaw);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-audio-v1',
+          newValue: prefsRaw,
+          oldValue: null,
+        }));
+        localStorage.setItem('skill-grill-audio-mix-v1', mixRaw);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-audio-mix-v1',
+          newValue: mixRaw,
+          oldValue: null,
+        }));
+      }, [prefsPayload, mixUnmutedPayload]);
+
+      const audioAfterPrefs = await page.evaluate(() => ({
+        muteText: document.getElementById('mute-btn')?.textContent?.trim(),
+        mutePressed: document.getElementById('mute-btn')?.getAttribute('aria-pressed'),
+        soundBtnText: document.getElementById('sound')?.textContent?.trim(),
+        musicBtnText: document.getElementById('music')?.textContent?.trim(),
+        musicVal: document.getElementById('music-vol')?.value,
+        sfxVal: document.getElementById('sfx-vol')?.value,
+        sfxEnabled: window.__GA_SOUND__?.sfxEnabled,
+        musicEnabled: window.__GA_SOUND__?.musicEnabled,
+        masterMuted: window.__GA_SOUND__?.masterMuted,
+      }));
+      assert.equal(audioAfterPrefs.muteText, '🔊');
+      assert.equal(audioAfterPrefs.mutePressed, 'false');
+      assert.equal(audioAfterPrefs.sfxEnabled, false);
+      assert.equal(audioAfterPrefs.musicEnabled, true);
+      assert.equal(audioAfterPrefs.masterMuted, false);
+      assert.equal(audioAfterPrefs.musicVal, '75');
+      assert.equal(audioAfterPrefs.sfxVal, '60');
+      assert.match(audioAfterPrefs.soundBtnText || '', /off/i, `SFX button should reflect off state: ${audioAfterPrefs.soundBtnText}`);
+      assert.match(audioAfterPrefs.musicBtnText || '', /on/i, `Music button should reflect on state: ${audioAfterPrefs.musicBtnText}`);
+
+      // Press 'l' on Run Map -> opens #modes-modal (not #levels-modal), pressing again closes it
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => !document.getElementById('modes-modal').hidden);
+      assert.equal(await page.evaluate(() => document.getElementById('levels-modal').hidden), true, 'mode=run map: hotkey L must NOT open #levels-modal');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => document.getElementById('modes-modal').hidden);
+
+      // Dispatch RUN_RECORD_KEY while #run-map-panel is open -> #run-record-pill updates live
+      assert.equal(await page.evaluate(() => document.getElementById('run-record-pill').hidden), true, 'Initial #run-record-pill should be hidden');
+      const runRec1 = JSON.stringify({ bestDays: 8, bestOvertime: 3, bestSeed: 777, runsFinished: 2 });
+      await page.evaluate((payload) => {
+        localStorage.setItem('skill-grill-run-record-v1', payload);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-run-record-v1',
+          newValue: payload,
+          oldValue: null,
+        }));
+      }, runRec1);
+      const pillAfterRec1 = await page.evaluate(() => ({
+        hidden: document.getElementById('run-record-pill').hidden,
+        text: document.getElementById('run-record-pill').textContent?.trim() || '',
+      }));
+      assert.equal(pillAfterRec1.hidden, false, '#run-record-pill must appear after RUN_RECORD_KEY StorageEvent');
+      assert.ok(pillAfterRec1.text.includes('8'), `#run-record-pill must reflect bestDays=8, got: ${pillAfterRec1.text}`);
+
+      // Open #modes-modal via hotkey L, then dispatch RUN_RECORD_KEY and DAILY_HISTORY_KEY updates live
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => !document.getElementById('modes-modal').hidden);
+
+      const runRec2 = JSON.stringify({ bestDays: 11, bestOvertime: 6, bestSeed: 999, runsFinished: 4 });
+      await page.evaluate((payload) => {
+        localStorage.setItem('skill-grill-run-record-v1', payload);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-run-record-v1',
+          newValue: payload,
+          oldValue: null,
+        }));
+      }, runRec2);
+      const runCardMeta = await page.textContent('#modes-grid .mode-run .mode-card-meta');
+      assert.ok(runCardMeta && runCardMeta.includes('11') && runCardMeta.includes('999'), `Open #modes-modal must refresh Run record live: ${runCardMeta}`);
+
+      const { todayIso, archiveDateIso } = await page.evaluate(() => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const firstChip = document.querySelector('#modes-daily-archive .archive-day-btn');
+        return {
+          todayIso: `${y}-${m}-${d}`,
+          archiveDateIso: firstChip?.dataset?.dailyDate || '',
+        };
+      });
+      assert.ok(archiveDateIso, 'Open #modes-modal must render 7-day Archive chips when daily_streak_3 trophy is unlocked');
+      const dailyHistPayload = JSON.stringify({
+        playedDates: {
+          [todayIso]: { won: true, liveWin: true, moveStrip: '✅', peakContextK: 64, tornadoCount: 0, repoHealth: 100 },
+          [archiveDateIso]: { won: true, liveWin: true, moveStrip: '✅', peakContextK: 62, tornadoCount: 0, repoHealth: 100 },
+        },
+      });
+      await page.evaluate((payload) => {
+        localStorage.setItem('skill-grill-daily-history-v1', payload);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-daily-history-v1',
+          newValue: payload,
+          oldValue: null,
+        }));
+      }, dailyHistPayload);
+
+      const dailySyncCheck = await page.evaluate((archiveDate) => {
+        const metaText = document.querySelector('#modes-grid .mode-daily .mode-card-meta')?.textContent?.trim() || '';
+        const chip = document.querySelector(`#modes-daily-archive .archive-day-btn[data-daily-date="${archiveDate}"]`);
+        return {
+          metaText,
+          chipCleared: chip?.dataset?.cleared,
+          chipHasClass: chip?.classList.contains('is-cleared'),
+        };
+      }, archiveDateIso);
+      assert.equal(dailySyncCheck.chipCleared, '1', 'Open #modes-modal 7-day Archive must mark archive day cleared after DAILY_HISTORY_KEY StorageEvent');
+      assert.equal(dailySyncCheck.chipHasClass, true, 'Archive day chip must gain .is-cleared');
+      assert.ok(/2/.test(dailySyncCheck.metaText), `Daily meta must reflect updated 2-day streak/wins: ${dailySyncCheck.metaText}`);
+
+      // Dispatch storage clear (e.key === null) -> resets cached records/history/audio and updates open #modes-modal, #run-map-panel, and audio UI
+      await page.evaluate(() => {
+        localStorage.removeItem('skill-grill-run-record-v1');
+        localStorage.removeItem('skill-grill-daily-history-v1');
+        localStorage.removeItem('skill-grill-audio-v1');
+        localStorage.removeItem('skill-grill-audio-mix-v1');
+        window.dispatchEvent(new StorageEvent('storage', { key: null }));
+      });
+      const afterClear = await page.evaluate((archiveDate) => ({
+        runMeta: document.querySelector('#modes-grid .mode-run .mode-card-meta')?.textContent?.trim() || '',
+        archiveChipCleared: document.querySelector(`#modes-daily-archive .archive-day-btn[data-daily-date="${archiveDate}"]`)?.dataset?.cleared,
+        pillHidden: document.getElementById('run-record-pill').hidden,
+        muteText: document.getElementById('mute-btn')?.textContent?.trim(),
+        musicVal: document.getElementById('music-vol')?.value,
+        sfxVal: document.getElementById('sfx-vol')?.value,
+        sfxEnabled: window.__GA_SOUND__?.sfxEnabled,
+        musicEnabled: window.__GA_SOUND__?.musicEnabled,
+        masterMuted: window.__GA_SOUND__?.masterMuted,
+      }), archiveDateIso);
+      assert.equal(afterClear.runMeta.includes('999'), false, `Storage clear must clear cached run record from #modes-modal: ${afterClear.runMeta}`);
+      assert.equal(afterClear.archiveChipCleared, '0', 'Storage clear must reset archive day chip');
+      assert.equal(afterClear.pillHidden, true, 'Storage clear must hide #run-record-pill on #run-map-panel');
+      assert.equal(afterClear.muteText, '🔊');
+      assert.equal(afterClear.musicVal, '100');
+      assert.equal(afterClear.sfxVal, '100');
+      assert.equal(afterClear.sfxEnabled, true);
+      assert.equal(afterClear.musicEnabled, true);
+      assert.equal(afterClear.masterMuted, false);
+
+      // Close #modes-modal, enter a Run stage, and verify hotkey L still opens #modes-modal (not #levels-modal)
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => document.getElementById('modes-modal').hidden);
+      await page.click('[data-ga-action="choose_node_0"]');
+      await page.waitForFunction(() => document.getElementById('run-map-panel')?.hidden === true);
+      await page.keyboard.press('L');
+      await page.waitForFunction(() => !document.getElementById('modes-modal').hidden);
+      assert.equal(await page.evaluate(() => document.getElementById('levels-modal').hidden), true, 'mode=run stage: hotkey L must NOT open #levels-modal');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => document.getElementById('modes-modal').hidden);
+
+      await assertLayoutHygiene(page, 'run-nav-storage-sync-run', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 6B. Mode=daily: hotkey L opens #modes-modal (not #levels-modal), and open #end updates on DAILY_HISTORY_KEY StorageEvent
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=daily&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#hand-cards .playing-card');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => !document.getElementById('modes-modal').hidden);
+      assert.equal(await page.evaluate(() => document.getElementById('levels-modal').hidden), true, 'mode=daily: hotkey L must NOT open #levels-modal');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => document.getElementById('modes-modal').hidden);
+
+      // Play daily run cleanly to #end modal and verify DAILY_HISTORY_KEY StorageEvent refreshes #daily-end-streak live
+      await autoplayRunUntil(page, ({ status }) => status !== 'playing', { maxSteps: 80 });
+      await page.waitForSelector('#end:not([hidden])');
+      const dates3 = await page.evaluate(() => {
+        const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const out = [];
+        for (let i = 0; i < 3; i += 1) {
+          const dt = new Date();
+          dt.setDate(dt.getDate() - i);
+          out.push(fmt(dt));
+        }
+        return out;
+      });
+      const threeDayPayload = JSON.stringify({
+        playedDates: Object.fromEntries(dates3.map((d) => [d, { won: true, liveWin: true, moveStrip: '✅', peakContextK: 60, tornadoCount: 0, repoHealth: 100 }])),
+      });
+      await page.evaluate((payload) => {
+        localStorage.setItem('skill-grill-daily-history-v1', payload);
+        window.dispatchEvent(new StorageEvent('storage', {
+          key: 'skill-grill-daily-history-v1',
+          newValue: payload,
+          oldValue: null,
+        }));
+      }, threeDayPayload);
+      const streakText = await page.textContent('#daily-end-streak');
+      assert.ok(streakText && streakText.includes('3'), `Open #end modal must refresh #daily-end-streak on DAILY_HISTORY_KEY StorageEvent: ${streakText}`);
+
+      await assertLayoutHygiene(page, 'run-nav-storage-sync-daily', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 6C. Campaign mode: hotkey L still opens #levels-modal (not #modes-modal)
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?level=1&lang=en&fast=1`,
+    });
+    try {
+      await page.evaluate(() => {
+        const scene = document.getElementById('scene-modal');
+        if (scene && !scene.hidden) document.getElementById('scene-ok-btn')?.click();
+      });
+      await page.waitForSelector('#hand-cards .playing-card');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => !document.getElementById('levels-modal').hidden);
+      assert.equal(await page.evaluate(() => document.getElementById('modes-modal').hidden), true, 'campaign: hotkey L must NOT open #modes-modal');
+      await page.keyboard.press('l');
+      await page.waitForFunction(() => document.getElementById('levels-modal').hidden);
+
+      await assertLayoutHygiene(page, 'run-nav-storage-sync-campaign', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ run-nav-and-storage-sync (hotkey L routing in run/daily/campaign + cross-tab StorageEvent sync for records, daily history, audio & clear)');
+}
+
 const SUITES = [
   { name: 'run-smoke', fn: runSmoke },
   { name: 'run-map-and-forks', fn: runMapAndForks },
@@ -793,6 +1092,7 @@ const SUITES = [
   { name: 'run-personas-and-lena-5th-slot', fn: runPersonasAndLenaFifthSlot },
   { name: 'run-denis-hack', fn: runDenisHackFlow },
   { name: 'run-mobile-hybrid-m2', fn: runMobileHybridM2AndLocales },
+  { name: 'run-nav-and-storage-sync', fn: runNavAndStorageSync },
 ];
 
 export async function runE2eSuite(browser, options = {}) {
