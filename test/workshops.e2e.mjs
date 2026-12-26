@@ -92,7 +92,7 @@ export async function workshops(browser) {
       await open('grill-me');
       await activate('#pitch-explain');
       await activate('#pitch-all');
-      await activate('#pitch-proof');
+      assert.equal(await page.locator('#pitch-proof').count(), 0, '1-button #pitch-proof chain must not exist');
       for (const [key,value] of [['Home','88 000'],['ArrowRight','100 000'],['End','112 000']]) {
         await page.press('#pitch-buyers',key);
         assert.ok((await page.innerText('#workshop output')).includes(value));
@@ -117,7 +117,7 @@ export async function workshops(browser) {
       await page.evaluate(s => __GA__.restore(s),analytics);
       await open('questionnaire');
       assert.equal(await page.locator('#workshop input:checked').count(),6);
-      assert.ok(await page.isDisabled('#workshop-submit'));
+      assert.ok(await page.isEnabled('#workshop-submit'), 'questionnaire pre-selects Irina so submit is not redundantly locked');
       await activate('#survey-denis');
       assert.ok(await page.isDisabled('#workshop-submit'));
       assert.match(await page.innerText('#workshop output'),/Ирина|Irina/);
@@ -138,7 +138,7 @@ export async function workshops(browser) {
       await page.goto(url+(lang === 'en' ? 'ru' : 'en'));
       await page.waitForFunction(() => __GA_READY__ && __GA__.state().mission.questionnaire?.status === 'waiting');
       await open('wizard');
-      await activate('#wizard-demo');
+      assert.equal(await page.locator('#wizard-demo').count(), 0, '1-button #wizard-demo chain must not exist');
       assert.equal(await page.locator('#workshop input[type=password]').count(),0);
       assert.equal(await page.evaluate(() => __GA__.state().mission.wizardDone),false);
       assert.match(await page.innerText('#workshop'),/чтение|read-only/i);

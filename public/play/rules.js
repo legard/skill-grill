@@ -29,6 +29,7 @@ import {
   getContextZoneCore,
   getModePolicy,
   isCampaignRetroMode,
+  makeDeterministicRand,
   msg,
   nextStateRand,
   resolveMode,
@@ -1353,13 +1354,24 @@ function computeShiftId(S) {
   return nightReady ? 'night' : 'day';
 }
 
+function getNightShiftSubKey(S) {
+  const m = S && S.mission;
+  if (!m) return 'shiftNightSub';
+  if (m.retroWindow) return 'shiftNightSubRetro';
+  if (m.pendingReviewChoice) return 'shiftNightSubReview';
+  if (m.release && m.release.candidate) return 'shiftNightSubDemo';
+  if (m.offRepo || isPitch(S)) return 'shiftNightSubDeliverPlan';
+  if (m.billing) return 'shiftNightSubToSpec';
+  return 'shiftNightSub';
+}
+
 export function computeShift(S, locale = DEFAULT_LOCALE) {
   const loc = ensureLocale(locale);
   const id = computeShiftId(S);
   return {
     id,
     label: i18nT(loc, id === 'night' ? 'shiftNight' : 'shiftDay'),
-    subtitle: i18nT(loc, id === 'night' ? 'shiftNightSub' : 'shiftDaySub'),
+    subtitle: i18nT(loc, id === 'night' ? getNightShiftSubKey(S) : 'shiftDaySub'),
   };
 }
 
@@ -1927,6 +1939,8 @@ export function shouldOpenCampaignRetro(S) {
   const eligible = getEligibleCampaignRetroUpgrades(S);
   if (eligible.length === 0) return false;
   if (stageNum === 3) return true;
+  if (stageNum === 6) return true;
+  if (stageNum === 8 && Number(S.campaignStart || 1) <= 6 && Number(S.trail?.retroCount || 0) < 2) return true;
   const hadFriction = Boolean(
     m.stageReviewBounced
     || (m.stageMistakes || 0) > 0
@@ -2005,6 +2019,18 @@ const CAMPAIGN_RETRO_TRIGGER_DEFS = [
     reasonKey: 'retro_reason_stage3_anchor',
     match: (S, m) => Number(m.num || (S.stage + 1) || 1) === 3,
     candidates: () => ['tdd_seams', 'double_review'],
+  },
+  {
+    id: 'stage6_anchor',
+    reasonKey: 'retro_reason_stage6_anchor',
+    match: (S, m) => Number(m.num || (S.stage + 1) || 1) === 6,
+    candidates: () => ['spec_fanout', 'fresh_glossary', 'smart_compact'],
+  },
+  {
+    id: 'stage8_anchor',
+    reasonKey: 'retro_reason_stage8_anchor',
+    match: (S, m) => Number(m.num || (S.stage + 1) || 1) === 8,
+    candidates: () => ['smart_compact', 'spec_fanout', 'double_review'],
   },
 ];
 
@@ -3700,20 +3726,28 @@ export function selectFocusedTable(S) {
       ? m.focusPhases
       : ((slotDef && slotDef.focusPhases) || {});
     let layerB = Array.isArray(phases[basePhaseKey]) ? phases[basePhaseKey].slice() : [];
-    if (isReceipt(S) && m.jargonCleared && !m.grilled) layerB = ['grill','subagent','grill-me'];
-    if (m.graph && isNightMulti) layerB = ['implement','implement-spec','clear'];
+    if (isReceipt(S) && m.jargonCleared && !m.grilled) layerB = ['grill', 'subagent', 'grill-me', 'compact', 'clear'];
+    if (m.graph && isNightMulti) layerB = ['implement', 'implement-spec', 'subagent', 'clear', 'compact'];
     if (needsWizardAfterTickets) {
-      layerB = ['wizard', 'implement-spec', 'implement', 'clear'];
+      layerB = ['wizard', 'implement-spec', 'implement', 'clear', 'compact'];
     }
     if (wfNeedsClear) {
       const jumpContrast = (wf && wf.destination === 'inplace') ? 'implement' : 'to-spec';
       layerB = [jumpContrast, ...layerB];
     }
+    const stageNum = Number(m.num || (S.stage + 1) || 1);
+    const actNum = Number(m.act || (stageNum <= 3 ? 1 : stageNum <= 6 ? 2 : 3));
     const isMultiPathPhase = Boolean(
-      (m.focusCap === 4 && (basePhaseKey === 'opening' || basePhaseKey.startsWith('milestone_')))
+      (m.focusCap >= 4 && (basePhaseKey === 'opening' || basePhaseKey.startsWith('milestone_')))
       || isCompromisedD4,
     );
-    cap = isMultiPathPhase ? 4 : 3;
+    if (actNum >= 3) {
+      cap = Math.min(5, Math.max(4, Number.isFinite(m.focusCap) ? m.focusCap : 5));
+    } else if (actNum === 2) {
+      cap = isCompromisedD4 ? 5 : 4;
+    } else {
+      cap = isMultiPathPhase ? 4 : 3;
+    }
 
     // Priority truncation when > cap: (1) Layer A reactive boundary (max 2), (2) Layer B phase set
     const addPicked = (id) => {
@@ -3725,6 +3759,13 @@ export function selectFocusedTable(S) {
     };
     layerA.slice(0, 2).forEach(addPicked);
     layerB.forEach(addPicked);
+    if (actNum >= 2 && picked.length < cap) {
+      for (const fallbackId of ['clear', 'compact', 'subagent', ...knownSkillIds]) {
+        if (picked.length >= cap) break;
+        if (fallbackId === 'wait') continue;
+        addPicked(fallbackId);
+      }
+    }
     if (picked.length < 2) {
       addPicked('clear');
       knownSkillIds.forEach(addPicked);
@@ -4037,11 +4078,16 @@ export function campaignForecast(S, id, target) {
     followUp = campaignForecast(after,'implement-spec');
   }
   const ticket = id === 'implement' && (build?.jobs[0]?.ticket || nextTicket(m));
-  return { ...(build && {build}), ...(ticket && {ticket}), hours, cost, nextK, requirements, reviewRisk, rework, inputs:requiredInputs(S,id),
+  const hoursAfter = S.hoursLeft - hours;
+  const hoursAfterRework = S.hoursLeft - hours - rework;
+  const deadlineRisk = hoursAfter < 0
+    ? 100
+    : (reviewRisk > 0 && hoursAfterRework < 0 ? reviewRisk : 0);
+  return { ...(build && {build}), ...(ticket && {ticket}), hours, cost, nextK, requirements, reviewRisk, deadlineRisk, rework, inputs:requiredInputs(S,id),
     ...(followUp && {followUp}),
     ...(restoreInputs.length && {restoreInputs}),
     ...(glossaryCheck && {conditionalRework:rework-couponFix+GLOSSARY_FIX_HOURS}),
-    hoursAfter: S.hoursLeft - hours, hoursAfterRework: S.hoursLeft - hours - rework };
+    hoursAfter, hoursAfterRework };
 }
 
 export function legalActionIds(S) {
@@ -6000,9 +6046,22 @@ function resolveBossMessage(key, params = {}, locale = DEFAULT_LOCALE, fallback 
   return i18nT(loc, key, resolved);
 }
 
-function buildBossAttackBag(seed, salt, phase, prevId = null) {
+export const BOSS_REMATCH_PATTERNS = ['standard', 'cd_blitz', 'feint_surge'];
+
+function shuffleWithRng(list, randFn) {
+  const arr = list.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(randFn() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildBossAttackBag(seed, salt, phase, prevId = null, randFn = null) {
   const pool = phase >= 2 ? BOSS_ATTACKS : BOSS_ATTACKS.filter((a) => a.phase === 1);
-  const ids = shuffleDeterministic(pool.map((a) => a.id), seed, salt);
+  const ids = typeof randFn === 'function'
+    ? shuffleWithRng(pool.map((a) => a.id), randFn)
+    : shuffleDeterministic(pool.map((a) => a.id), seed, salt);
   if (prevId && ids.length > 1 && ids[0] === prevId) {
     const swapIdx = ids.findIndex((id) => id !== prevId);
     if (swapIdx > 0) [ids[0], ids[swapIdx]] = [ids[swapIdx], ids[0]];
@@ -6010,65 +6069,123 @@ function buildBossAttackBag(seed, salt, phase, prevId = null) {
   return ids;
 }
 
-function drawNextBossAttack(seed, b, prevId = null, { enteredPhase2 = false } = {}) {
+function drawNextBossAttack(seed, b, prevId = null, { enteredPhase2 = false, randFn = null } = {}) {
   const pool = b.phase >= 2 ? BOSS_ATTACKS : BOSS_ATTACKS.filter((a) => a.phase === 1);
   const byId = (id) => pool.find((a) => a.id === id);
+  const pattern = b.pattern || 'standard';
+  const useBagRng = pattern !== 'standard' && typeof randFn === 'function' ? randFn : null;
 
-  // On exact entry into Phase 2, showcase OAuth Curse once and prime Feint for the very next turn!
-  if (enteredPhase2 && !b.oauthShown) {
-    b.oauthShown = true;
-    b.feintPending = true;
-    const rest = shuffleDeterministic(
-      pool.filter((a) => a.id !== 'oauth_curse' && a.id !== 'feint_bait').map((a) => a.id),
-      seed,
-      b.round * 31 + 17,
-    );
-    b.attackBag = rest;
-    const oauth = byId('oauth_curse');
-    if (oauth && oauth.counterId !== b.lockedMoveId) return clone(oauth);
-  }
-
-  // Guarantee Feint on turn 2 of Phase 2, plus 2nd Feint by turn 5 if only 1 shown
-  if (b.phase >= 2 && b.feintPending && prevId !== 'feint_bait') {
-    b.feintPending = false;
-    b.feintsShown = (b.feintsShown || 0) + 1;
-    const feint = byId('feint_bait');
-    if (feint) {
-      b.whisperHijackPending = true;
-      return clone(feint);
+  const trySpawnCdTrap = (minTurn = 2) => {
+    const cdMax = b.cdMax || 2;
+    const lastCdTurn = b.lastCdConflictTurn ?? -99;
+    if (
+      b.phase >= 2
+      && b.lockedMoveId
+      && b.lockedMoveId !== 'boss_guard'
+      && (b.cdConflictsDone || 0) < cdMax
+      && (b.phase2Turns || 0) >= minTurn
+      && ((b.phase2Turns || 0) - lastCdTurn) >= 2
+    ) {
+      const conflictAtk = pool.find((a) => a.counterId === b.lockedMoveId && a.id !== prevId);
+      if (conflictAtk) {
+        b.cdConflictsDone = (b.cdConflictsDone || 0) + 1;
+        b.lastCdConflictTurn = b.phase2Turns || 0;
+        const cloned = clone(conflictAtk);
+        cloned.isCdTrap = true;
+        return cloned;
+      }
     }
-  }
-  if (b.phase >= 2 && (b.phase2Turns || 0) === 5 && (b.feintsShown || 0) < 2 && prevId !== 'feint_bait') {
-    b.feintsShown = (b.feintsShown || 0) + 1;
-    const feint = byId('feint_bait');
-    if (feint) return clone(feint);
-  }
+    return null;
+  };
 
-  // Controlled CD-conflicts (up to 2 Normal / 3 Clean Run, gap >= 1 turn, never consecutive)
-  const cdMax = b.cdMax || 2;
-  const lastCdTurn = b.lastCdConflictTurn ?? -99;
-  if (
-    b.phase >= 2
-    && b.lockedMoveId
-    && b.lockedMoveId !== 'boss_guard'
-    && (b.cdConflictsDone || 0) < cdMax
-    && (b.phase2Turns || 0) >= 2
-    && ((b.phase2Turns || 0) - lastCdTurn) >= 2
-  ) {
-    // Pick a DISTINCT attack (never repeating prevId!) whose counterId matches lockedMoveId!
-    const conflictAtk = pool.find((a) => a.counterId === b.lockedMoveId && a.id !== prevId);
-    if (conflictAtk) {
-      b.cdConflictsDone = (b.cdConflictsDone || 0) + 1;
-      b.lastCdConflictTurn = b.phase2Turns || 0;
-      const cloned = clone(conflictAtk);
-      cloned.isCdTrap = true;
-      return cloned;
+  if (pattern === 'feint_surge') {
+    // Pattern 2 (Rematch): open Phase 2 immediately with a Feint (baits greedy super / counter),
+    // then OAuth Curse -> CD-trap -> 2nd Feint -> CD-traps.
+    if (enteredPhase2 && !b.feintsShown) {
+      b.feintsShown = 1;
+      b.oauthPending = true;
+      b.attackBag = buildBossAttackBag(seed, b.round * 31 + 23, 2, 'feint_bait', useBagRng);
+      const feint = byId('feint_bait');
+      if (feint) {
+        b.whisperHijackPending = true;
+        return clone(feint);
+      }
     }
+    if (b.phase >= 2 && b.oauthPending && !b.oauthShown) {
+      b.oauthPending = false;
+      b.oauthShown = true;
+      const oauth = byId('oauth_curse');
+      if (oauth && oauth.counterId !== b.lockedMoveId && oauth.id !== prevId) return clone(oauth);
+    }
+    if (b.phase >= 2 && (b.phase2Turns || 0) === 4 && (b.feintsShown || 0) < 2 && prevId !== 'feint_bait') {
+      b.feintsShown = (b.feintsShown || 0) + 1;
+      const feint = byId('feint_bait');
+      if (feint) {
+        b.whisperHijackPending = true;
+        return clone(feint);
+      }
+    }
+    const cdTrap = trySpawnCdTrap(2);
+    if (cdTrap) return cdTrap;
+  } else if (pattern === 'cd_blitz') {
+    // Pattern 1 (Rematch): OAuth Curse on Phase 2 entry -> immediate CD-trap on P2 turn 2
+    // -> Feint on P2 turn 3 -> aggressive CD-traps (non-consecutive) to punish greedy Super dumps.
+    if (enteredPhase2 && !b.oauthShown) {
+      b.oauthShown = true;
+      b.feintPending = true;
+      b.attackBag = buildBossAttackBag(seed, b.round * 31 + 19, 2, 'oauth_curse', useBagRng);
+      const oauth = byId('oauth_curse');
+      if (oauth && oauth.counterId !== b.lockedMoveId) return clone(oauth);
+    }
+    const cdTrap = trySpawnCdTrap(1);
+    if (cdTrap) return cdTrap;
+    if (b.phase >= 2 && b.feintPending && (b.phase2Turns || 0) >= 2 && prevId !== 'feint_bait') {
+      b.feintPending = false;
+      b.feintsShown = (b.feintsShown || 0) + 1;
+      const feint = byId('feint_bait');
+      if (feint) {
+        b.whisperHijackPending = true;
+        return clone(feint);
+      }
+    }
+  } else {
+    // Pattern 0 (Standard Fight 1): showcase OAuth Curse once on Phase 2 entry and prime Feint for turn 2.
+    if (enteredPhase2 && !b.oauthShown) {
+      b.oauthShown = true;
+      b.feintPending = true;
+      const rest = shuffleDeterministic(
+        pool.filter((a) => a.id !== 'oauth_curse' && a.id !== 'feint_bait').map((a) => a.id),
+        seed,
+        b.round * 31 + 17,
+      );
+      b.attackBag = rest;
+      const oauth = byId('oauth_curse');
+      if (oauth && oauth.counterId !== b.lockedMoveId) return clone(oauth);
+    }
+
+    // Guarantee Feint on turn 2 of Phase 2, plus 2nd Feint by turn 5 if only 1 shown
+    if (b.phase >= 2 && b.feintPending && prevId !== 'feint_bait') {
+      b.feintPending = false;
+      b.feintsShown = (b.feintsShown || 0) + 1;
+      const feint = byId('feint_bait');
+      if (feint) {
+        b.whisperHijackPending = true;
+        return clone(feint);
+      }
+    }
+    if (b.phase >= 2 && (b.phase2Turns || 0) === 5 && (b.feintsShown || 0) < 2 && prevId !== 'feint_bait') {
+      b.feintsShown = (b.feintsShown || 0) + 1;
+      const feint = byId('feint_bait');
+      if (feint) return clone(feint);
+    }
+
+    const cdTrap = trySpawnCdTrap(2);
+    if (cdTrap) return cdTrap;
   }
 
   if (!Array.isArray(b.attackBag) || b.attackBag.length === 0) {
     b.bagCycles = (b.bagCycles || 0) + 1;
-    b.attackBag = buildBossAttackBag(seed, b.round * 29 + b.bagCycles * 97 + b.phase * 13, b.phase, prevId);
+    b.attackBag = buildBossAttackBag(seed, b.round * 29 + b.bagCycles * 97 + b.phase * 13, b.phase, prevId, useBagRng);
   }
 
   // Pick first valid card in bag that does not repeat prevId and whose counter isn't locked
@@ -6083,7 +6200,7 @@ function drawNextBossAttack(seed, b, prevId = null, { enteredPhase2 = false } = 
   let pickIdx = b.attackBag.findIndex(isPlayable);
   if (pickIdx < 0) {
     b.bagCycles = (b.bagCycles || 0) + 1;
-    const fresh = buildBossAttackBag(seed, b.round * 37 + b.bagCycles * 101 + b.phase * 19, b.phase, prevId);
+    const fresh = buildBossAttackBag(seed, b.round * 37 + b.bagCycles * 101 + b.phase * 19, b.phase, prevId, useBagRng);
     b.attackBag = fresh;
     pickIdx = b.attackBag.findIndex(isPlayable);
   }
@@ -6112,11 +6229,28 @@ export function buildBossCertificateJson(S, locale = DEFAULT_LOCALE) {
   }, null, 2);
 }
 
-function startBossState(seed, _tools, options = {}) {
+function startBossState(seed, tools, options = {}) {
   const s = (seed >>> 0) || 42;
-  const initBag = buildBossAttackBag(s, 11, 1, null);
+  const rematchCount = Math.max(0, Number(options.rematchCount ?? options.rematch ?? 0) || 0);
+  const randFn = (tools && typeof tools.rand === 'function')
+    ? () => tools.rand()
+    : makeDeterministicRand(s, 11 + rematchCount * 37);
+  let pattern = 'standard';
+  if (typeof options.pattern === 'string' && BOSS_REMATCH_PATTERNS.includes(options.pattern)) {
+    pattern = options.pattern;
+  } else if (rematchCount > 0) {
+    const rematchPool = ['cd_blitz', 'feint_surge'];
+    const filtered = options.prevPattern ? rematchPool.filter((p) => p !== options.prevPattern) : rematchPool;
+    const pickPool = filtered.length ? filtered : rematchPool;
+    pattern = pickPool[Math.floor(randFn() * pickPool.length)] || 'cd_blitz';
+  }
+  const useRngBag = pattern !== 'standard' || rematchCount > 0;
+  const initBag = buildBossAttackBag(s, 11 + rematchCount * 17, 1, null, useRngBag ? randFn : null);
   const firstId = initBag.shift();
   const firstAttack = clone(BOSS_ATTACKS.find((a) => a.id === firstId) || BOSS_ATTACKS[0]);
+  const combatHardMode = Boolean(options.hideBadgesFromAct1);
+  const baseCdMax = combatHardMode ? 3 : 2;
+  const cdMax = pattern === 'cd_blitz' ? 2 : baseCdMax;
   const summary = options.campaignSummary || null;
   let tauntKey = 'boss_taunt_open_default';
   let tauntParams = {};
@@ -6248,10 +6382,14 @@ function startBossState(seed, _tools, options = {}) {
       playerMaxHp: 100,
       bossHp: 250,
       bossMaxHp: 250,
-      phase2Threshold: options.hideBadgesFromAct1 ? 180 : 160,
-      cdMax: options.hideBadgesFromAct1 ? 3 : 2,
+      phase2Threshold: combatHardMode ? 180 : 160,
+      cdMax,
+      combatHardMode,
+      pattern,
+      rematchCount,
       lastCdConflictTurn: -99,
       feintsShown: 0,
+      oauthPending: false,
       superCharge: 0,
       combo: 0,
       maxCombo: 0,
@@ -6330,7 +6468,11 @@ function applyBossAction(S, id) {
   if (!move || !atk) return;
   if (b.lockedMoveId && id === b.lockedMoveId) return;
 
-  const isHardMode = Boolean(S.settings && S.settings.hideBadgesFromAct1);
+  // Lock combat parameters to fight-start mode so toggling #toggle-hide-badges mid-fight
+  // never desyncs phase2Threshold/cdMax from guard/vibecode/hit damage or disguise duration.
+  const isHardMode = b.combatHardMode !== undefined
+    ? Boolean(b.combatHardMode)
+    : Boolean(S.settings && S.settings.hideBadgesFromAct1);
   const p2Threshold = b.phase2Threshold || (isHardMode ? 180 : 160);
   const seq = (b.lastExchange ? b.lastExchange.seq : 0) + 1;
   const advanceTurn = (enteredPhase2 = false) => {
@@ -6341,7 +6483,8 @@ function applyBossAction(S, id) {
     b.vibecodeDisguised = Boolean(b.phase >= 2 && b.phase2Turns >= 1 && b.phase2Turns <= disguiseTurns);
     // F9 fix: Expire Feint whisper hijack whenever moving off the Feint round!
     b.whisperHijackPending = false;
-    const next = drawNextBossAttack(S.seed, b, atk.id, { enteredPhase2 });
+    const randFn = (b.pattern && b.pattern !== 'standard') ? () => nextStateRand(S, 31 + b.round * 7) : null;
+    const next = drawNextBossAttack(S.seed, b, atk.id, { enteredPhase2, randFn });
     b.currentAttackId = next.id;
     b.currentAttack = next;
     if (!Array.isArray(b.attackHistory)) b.attackHistory = [];
@@ -6350,26 +6493,52 @@ function applyBossAction(S, id) {
   };
 
   // 1. SUPER MOVE: /retro + /implement-spec (-50 HP, +10 HP heal, breaks any attack & Feint!)
+  // On rematch pattern 'feint_surge', dumping Super blindly into a Feint bounces off the fakeout
+  // (reduced to 20 dmg, no heal, boss counters for 16 HP) — rewarding holding Super for CD-traps.
   if (id === 'boss_super' && b.superCharge >= 100) {
-    const dmg = move.superDmg;
-    const heal = move.superHeal || 10;
+    const feintSuperBaited = Boolean(b.pattern === 'feint_surge' && atk.isFeint);
+    const dmg = feintSuperBaited ? 20 : move.superDmg;
+    const heal = feintSuperBaited ? 0 : (move.superHeal || 10);
+    const selfRecoil = feintSuperBaited ? (isHardMode ? 18 : 16) : 0;
     b.superCharge = 0;
-    b.combo += 1;
+    b.combo = feintSuperBaited ? 0 : b.combo + 1;
     b.maxCombo = Math.max(b.maxCombo, b.combo);
     b.lockedMoveId = null;
     b.bossHp = clamp(b.bossHp - dmg, 0, b.bossMaxHp);
-    b.playerHp = clamp(b.playerHp + heal, 0, b.playerMaxHp);
+    b.playerHp = clamp(b.playerHp + heal - selfRecoil, 0, b.playerMaxHp);
     S.repoHealth = b.playerHp;
-    S.botEmotion = 'smart';
+    S.botEmotion = feintSuperBaited ? 'strained' : 'smart';
     b.lastExchange = {
-      kind: b.bossHp <= 0 ? 'ko' : 'super',
-      playerDmg: 0,
+      kind: b.bossHp <= 0 ? 'ko' : (feintSuperBaited ? 'hit' : 'super'),
+      playerDmg: selfRecoil,
       bossDmg: dmg,
-      calloutKey: b.bossHp <= 0 ? 'boss_callout_ko' : 'boss_move_boss_super_callout',
-      calloutParams: {},
-      attacker: 'player',
+      calloutKey: b.bossHp <= 0 ? 'boss_callout_ko' : (feintSuperBaited ? 'boss_callout_feint_hit' : 'boss_move_boss_super_callout'),
+      calloutParams: feintSuperBaited ? { dmg: selfRecoil } : {},
+      attacker: feintSuperBaited ? 'boss' : 'player',
       seq,
     };
+
+    if (b.playerHp <= 0 && b.bossHp > 0) {
+      b.whisperHijackPending = false;
+      b.tauntKey = 'boss_taunt_wrong_feint';
+      b.tauntParams = {};
+      b.feedback = {
+        stampKey: 'boss_stamp_feint_hit',
+        stampParams: { dmg: selfRecoil },
+        consequenceKey: 'boss_conseq_wrong_feint',
+        consequenceParams: { dmg: selfRecoil },
+        barkKey: 'boss_bark_wrong_feint',
+        barkParams: {},
+        speaker: 'matt',
+        emotion: 'boss',
+      };
+      recordOutcome(S, id, false, 'bossFeintHit', '', {
+        speaker: 'matt',
+        emotion: 'boss',
+      });
+      S.lastCause = 'bossKO';
+      return;
+    }
 
     if (b.bossHp <= 0) {
       S.stagesCleared = 1;
@@ -6647,6 +6816,8 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
     : buildCampaignQueue(tierCfg, random, {
         campaignRunCount,
         recentScenarios,
+        replaySameProject: Boolean(options.replaySameProject),
+        rotateFinale: Boolean(options.rotateFinale),
       });
 
   const idx = clamp(startStageIndex, 0, queue.length - 1);
@@ -8853,7 +9024,7 @@ function applyAction(S, act) {
     return;
   }
 
-  if (m.billing && id === 'to-spec') {
+  if (m.billing && id === 'to-spec' && m.wayfound) {
     writeBillingPlan(S);
     S.trail.spareHoursTotal = (S.trail.spareHoursTotal || 0) + Math.max(0,S.hoursLeft);
     pushStackBlock(S,{kind:'spec',msgKey:'billResult',tokensK:cost});
@@ -10222,6 +10393,8 @@ export function observe(S) {
         lockedMoveId: S.boss.lockedMoveId,
         cdConflictsDone: S.boss.cdConflictsDone || 0,
         cdMax: S.boss.cdMax || 2,
+        pattern: S.boss.pattern || 'standard',
+        rematchCount: S.boss.rematchCount || 0,
         hideSpoilerBadges: isBossHardcore,
         currentAttackId: publicAttackId,
         currentAttack: rawAtk ? {
@@ -10983,7 +11156,7 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
     : {
         ...baseShift,
         label: i18nT(loc, baseShift.id === 'night' ? 'shiftNight' : 'shiftDay'),
-        subtitle: i18nT(loc, baseShift.id === 'night' ? 'shiftNightSub' : 'shiftDaySub'),
+        subtitle: i18nT(loc, baseShift.id === 'night' ? getNightShiftSubKey(S) : 'shiftDaySub'),
       };
 
   const mode = resolveMode(S);

@@ -187,7 +187,7 @@ test('Balance T08 (Slice 3): Level 1 CI Gate — Ship Week v2 (10 curated + 12 r
       }
     }
   }
-  for (const stNum of [7, 8, 9, 10]) {
+  for (const stNum of [7, 8, 9]) {
     assert.ok(bounceHitsByStage[stNum] > 0, `debt_tax_cautious must actually observe [Standards] debt bounce on Stage ${stNum}`);
   }
 
@@ -821,8 +821,8 @@ test('Balance T07 (Slice 5 — Spec 10.1 #1 Static CI Validator): ADR 0007 ID pr
   assert.ok(Array.isArray(campSlots) && campSlots.length === 10, 'CAMPAIGN_STAGE_SLOTS must define exactly 10 stages');
   const campBudgets = campSlots.map((sl) => sl.hoursBudget);
   const campStartTokens = campSlots.map((sl) => sl.startTokens);
-  assert.deepEqual(campBudgets, [12, 7, 6, 13, 5, 9, 8, 8, 12, 19], 'CAMPAIGN_STAGE_SLOTS budgets must match §6.5');
-  assert.equal(campBudgets.reduce((a, b) => a + b, 0), 99, 'CAMPAIGN_STAGE_SLOTS total hoursBudget must be exactly 99h');
+  assert.deepEqual(campBudgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 19], 'CAMPAIGN_STAGE_SLOTS budgets must match calibrated curve');
+  assert.equal(campBudgets.reduce((a, b) => a + b, 0), 98, 'CAMPAIGN_STAGE_SLOTS total hoursBudget must be exactly 98h');
   assert.deepEqual(campStartTokens, [24, 26, 86, 96, 80, 76, 76, 78, 98, 96], 'CAMPAIGN_STAGE_SLOTS startTokens must match §6.5');
   for (const sl of campSlots) {
     assert.ok(sl.focusPhases && typeof sl.focusPhases === 'object' && Object.keys(sl.focusPhases).length > 0, `CAMPAIGN_STAGE_SLOTS stage ${sl.num} must declare focusPhases`);

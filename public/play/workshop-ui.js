@@ -97,14 +97,15 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
     title.textContent = 'AUTH-42 · AccessGuard';
     element(body,'strong',t('authCompare'));
     element(body,'p',t('authQuestionB'));
-    const answer = element(body,'output');
-    submit.disabled = true;
+    const answer = element(body,'output',t('authADR'));
+    submit.disabled = false;
     submit.textContent = t('authApprove');
     for (const [key,ok] of [['authAllowB',false],['authDenyB',true]]) {
-      button(body,key,t(key),() => {
+      const btn = button(body,key,t(key),() => {
+        for (const other of body.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
         answer.textContent = t(ok ? 'authADR' : 'authCaveat');
-        submit.disabled = !ok;
       });
+      btn.setAttribute('aria-pressed',String(ok));
     }
   } else if (S.mission.auth) {
     title.textContent = 'AUTH-42 · /research';
@@ -269,14 +270,9 @@ function handoff({S,t,title,body,price,submit,confirm,options}) {
 function couponInterview({t,title,body,submit}) {
   title.textContent = '/grill-with-docs';
   element(body,'p',t('couponDecision'));
-  submit.disabled = true;
+  element(body,'output',t('couponInvalidRule'));
+  submit.disabled = false;
   submit.textContent = t('couponWrite');
-  button(body,'coupon-ask',t('couponAsk'),event => {
-    event.currentTarget.disabled = true;
-    element(body,'output',t('couponInvalidRule'));
-    submit.disabled = false;
-    submit.focus();
-  });
 }
 
 function couponSpec({S,t,title,body,submit,options,confirm}) {
@@ -335,13 +331,10 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
   submit.disabled = true;
   submit.textContent = t('pitchDraft');
   button(question,'pitch-pilot',t('pitchLimited'),() => check('pilot'));
-  button(question,'pitch-all',t('pitchEveryone'),() => {
+  button(question,'pitch-all',t('pitchEveryone'),() => check('all', true));
+  function check(proposal, showProofNote = false) {
     next.replaceChildren();
-    element(next,'p',t('pitchProve'));
-    button(next,'pitch-proof',t('pitchTest'),() => check('all')).focus();
-  });
-  function check(proposal) {
-    next.replaceChildren();
+    if (showProofNote) element(next,'p',t('pitchProve'));
     element(next,'p',t('pitchBase'));
     const slider = element(next,'input',null,'pitch-buyers');
     slider.type = 'range';
@@ -363,18 +356,21 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     slider.focus();
     element(next,'p',t('pitchEvidence'));
     element(next,'strong',t('pitchHow'));
-    const reaction = element(next,'p');
-    button(next,'pitch-signups',t('pitchCount'),() => {
+    const reaction = element(next,'p',t('pitchTable'));
+    const signupsBtn = button(next,'pitch-signups',t('pitchCount'),() => {
+      signupsBtn.setAttribute('aria-pressed','true');
+      controlBtn.setAttribute('aria-pressed','false');
       reaction.textContent = t('pitchNo');
-      submit.disabled = true;
     });
-    button(next,'pitch-control',t('pitchControl'),() => {
+    const controlBtn = button(next,'pitch-control',t('pitchControl'),() => {
+      signupsBtn.setAttribute('aria-pressed','false');
+      controlBtn.setAttribute('aria-pressed','true');
       reaction.textContent = t('pitchTable');
-      submit.disabled = false;
-      submit.onclick = () => confirm(selected().target);
-      submit.focus();
     });
-    submit.disabled = true;
+    signupsBtn.setAttribute('aria-pressed','false');
+    controlBtn.setAttribute('aria-pressed','true');
+    submit.disabled = false;
+    submit.onclick = () => confirm(selected().target);
   }
 }
 
@@ -409,14 +405,14 @@ function questionnaire({t,body,submit}) {
   recipients.className = 'analytics-choices';
   recipients.setAttribute('role','group');
   recipients.setAttribute('aria-label',t('kitTo'));
-  let selected;
+  let selected = 'irina';
   for (const [id,name] of [['denis','speaker_denis'],['irina','surveyName'],['partner','surveyPartner']]) {
     const choice = button(recipients,'survey-'+id,'',()=>{
       selected = id;
       for (const other of recipients.children) other.setAttribute('aria-pressed',String(other===choice));
       update();
     });
-    choice.setAttribute('aria-pressed','false');
+    choice.setAttribute('aria-pressed',String(id === selected));
     element(choice,'b',t(name)[0]).setAttribute('aria-hidden','true');
     element(choice,'span',t(name));
   }
@@ -448,17 +444,12 @@ function questionnaire({t,body,submit}) {
 function wizard({t,body,submit}) {
   element(body,'strong',t('wizardDemo'));
   element(body,'p',t('wizardPrivate'));
-  submit.hidden = true;
-  button(body,'wizard-demo',t('wizardChoose')+' →',()=>{
-    body.replaceChildren();
-    element(body,'strong',t('wizardScope'));
-    element(body,'p',t('wizardScopeNote'));
-    // The explicit approval commits the move; the bot-back Office Scene plays
-    // once via #scene-modal after submit (respecting replay skip and ?fast=1).
-    submit.textContent = t('wizardAllow');
-    submit.hidden = false;
-    submit.focus();
-  });
+  element(body,'strong',t('wizardScope'));
+  element(body,'p',t('wizardScopeNote'));
+  // Single-screen scope confirmation: the bot-back Office Scene plays once via #scene-modal after submit.
+  submit.textContent = t('wizardAllow');
+  submit.hidden = false;
+  submit.disabled = false;
 }
 
 function renderBudget(price,t,contextK,cost) {
@@ -530,11 +521,19 @@ function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,chec
   };
   if (check) {
     const pair = check.targets[0].tickets.join(' + ');
-    const {followUp,hours} = check.forecast;
-    warn(pair+' · '+t('planConflict',{from:actions.find(a=>a.id==='implement-spec').forecast.reviewRisk,to:followUp.reviewRisk}));
-    const expected = hours + followUp.hours + followUp.reviewRisk * followUp.rework / 100;
+    const {followUp,hours:checkHours} = check.forecast;
+    const baseSpecForecast = actions.find(a=>a.id==='implement-spec').forecast;
+    warn(pair+' · '+t('planConflict',{from:baseSpecForecast.reviewRisk,to:followUp.reviewRisk}));
+    if (followUp.deadlineRisk > 0) {
+      warn(t('planDeadlineRiskWarn',{
+        risk:followUp.deadlineRisk,
+        worst:hours(checkHours+followUp.hours+followUp.rework),
+        left:hours(S.hoursLeft),
+      }));
+    }
+    const expected = checkHours + followUp.hours + followUp.reviewRisk * followUp.rework / 100;
     element(extra,'p',t('graphRisk'));
-    element(extra,'p',followUp.nextK<=145 ? t('contractAverage',{expected,worst:hours+followUp.hours+followUp.rework}) : t('forecastTornadoWarn'));
+    element(extra,'p',followUp.nextK<=145 ? t('contractAverage',{expected,worst:checkHours+followUp.hours+followUp.rework}) : t('forecastTornadoWarn'));
     if (!checking) element(extra,'p',t('projectContracts')+' · '+forecast('subagent').text);
   }
   const preview = forecast(id);
@@ -542,8 +541,16 @@ function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,chec
   if (cost.requirements.length || cost.inputs.length) warn(preview.text);
   const rework = cost.conditionalRework ?? cost.rework;
   if (rework) {
-    const message = t('planRework',{time:hours(cost.hours+rework),left:hours(cost.hoursAfter-rework)});
-    warn((cost.reviewRisk ? cost.reviewRisk+'% · ' : '')+message);
+    if (cost.deadlineRisk > 0) {
+      warn(t('planDeadlineRiskWarn',{
+        risk:cost.deadlineRisk,
+        worst:hours(cost.hours+rework),
+        left:hours(S.hoursLeft),
+      }));
+    } else {
+      const message = t('planRework',{time:hours(cost.hours+rework),left:hours(cost.hoursAfter-rework)});
+      warn((cost.reviewRisk ? t('planReviewSafeDeadline',{risk:cost.reviewRisk})+' · ' : '')+message);
+    }
   }
   for (const cmd of ['implement','implement-spec']) {
     const offer = actions.find(a=>a.id===cmd);
@@ -922,17 +929,15 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
       element(panel,'strong',t('billQ_'+name));
       if (name==='lag') {
         element(panel,'p',t('billLagQuestion'));
-        submit.disabled=true;
+        submit.disabled=false;
         const answers=element(panel,'div');
-        const feedback=element(panel,'output');
-        feedback.hidden=true;
+        const feedback=element(panel,'output',t('billA_quarter'));
         for (const [key,result] of [['billInstant','billInstantCost'],['billQuarter','billA_quarter'],['billDaily','billDailyCost']]) {
           const choice=button(answers,key,t(key),()=>{
             for (const other of answers.children) other.setAttribute('aria-pressed',String(other===choice));
-            feedback.hidden=false;
             feedback.textContent=t(result);
-            submit.disabled=key!=='billQuarter';
           });
+          choice.setAttribute('aria-pressed',String(key==='billQuarter'));
         }
       } else if (offer.targets.length>1) {
         if (name==='scope') element(panel,'p',t('billScope'));
@@ -976,6 +981,7 @@ function compareChurn({S,t,body,submit},cost) {
   const lost = cancelled-restored;
   const number = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
   element(body,'strong',t('churnQuestion'));
+  element(body,'p',t('churnRule'));
   const facts = element(body,'dl');
   for (const [key,value] of [['churnStart',base],['churnCancelled',cancelled],['churnRestored',restored],['churnJoined',newCustomers]]) {
     const fact = element(facts,'div');
@@ -984,9 +990,9 @@ function compareChurn({S,t,body,submit},cost) {
   }
   const choices = element(body,'div');
   choices.className = 'analytics-choices';
-  const feedback = element(body,'output');
-  feedback.textContent = t('churnRule');
-  submit.disabled = true;
+  const feedback = element(body,'output',t('churnCorrect'));
+  facts.dataset.choice = 'cohort';
+  submit.disabled = false;
   submit.textContent = t('churnWrite');
   for (const [key,n,d,result] of [
     ['gross',cancelled,base,'churnGross'],
@@ -998,9 +1004,8 @@ function compareChurn({S,t,body,submit},cost) {
       facts.dataset.choice = key;
       feedback.textContent = t(result);
       feedback.dataset.error = String(key!=='cohort');
-      submit.disabled = key!=='cohort';
     });
-    option.setAttribute('aria-pressed','false');
+    option.setAttribute('aria-pressed',String(key==='cohort'));
     const percent = (100*n/d).toLocaleString(document.documentElement.lang,{maximumFractionDigits:2});
     element(option,'b',(key==='new' ? '≈ ' : '')+percent+'%');
     element(option,'span',number(n)+' / '+number(d));
@@ -1044,27 +1049,20 @@ function releaseChoice({S,id,title,body,t,submit}) {
   element(body,'p',t('relDenisExtra'));
   element(body,'strong',t('relConfirm'));
   submit.textContent=t('routeConfirm');
-  submit.disabled=true;
+  submit.disabled=false;
   element(body,'p','WELCOME100 → SAVE200 · 900 ₽ → 800 ₽');
-  const output=element(body,'output');
+  const output=element(body,'output',t('relPaid'));
   const control=element(body,'div');
+  control.className='release-proto-controls';
   const steps=[['short','relShort'],['request','relPending'],['cancel','relCancelled'],
     ['retry','relPending'],['confirm','relPaid']];
-  function next(i) {
-    control.replaceChildren();
-    if (i===steps.length) {
-      submit.disabled=false;
-      submit.focus();
-      return;
-    }
-    const [action,result]=steps[i];
+  for (const [action,result] of steps) {
     const el=button(control,'rel-'+action,t('relTrial_'+action),()=>{
+      for (const other of control.children) other.setAttribute('aria-pressed',String(other===el));
       output.textContent=t(result);
-      next(i+1);
     });
-    if (i) el.focus();
+    el.setAttribute('aria-pressed',String(action==='confirm'));
   }
-  next(0);
 }
 
 export function releaseResult(parent,r,materials,t) {
@@ -1088,6 +1086,7 @@ export function releaseResult(parent,r,materials,t) {
 }
 
 const demoLabels={
+  'pilot-pay':'demoPilotPay','pilot-events':'demoPilotEvents',
   staff:'demoStaff',pilot:'demoPilot',expand:'demoExpand','launch-approved':'demoLaunch',
   'stop-warning':'demoStopWarning','stop-integration':'demoStopIntegration','sign-off':'demoSign',
   revise:'demoRevise',defer:'demoDefer',prepare:'demoReplan',
@@ -1095,7 +1094,7 @@ const demoLabels={
   wait:'demoWait',cancel:'demoCancel',confirm:'demoConfirm',receipt:'demoReceipt',
   repeat:'demoRepeat',parallel:'demoParallel',partner:'demoPartner',
   settings:'authAction_settings',discount:'demoDiscount',foreign:'demoForeign',customers:'authAction_customers',
-  launch:'authAction_launch',report:'authAction_report',formula:'demoFormula',exit:'demoExit',
+  launch:'authAction_launch',report:'demoReport',formula:'demoFormula',exit:'demoExit',
   'refund-check':'demoRefundCheck',refund:'demoRefund',buyer:'demoUpdated',decision:'demoDecision',
 };
 
@@ -1188,18 +1187,34 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
     element(body,'output',staff ? (o.refundKopecks?t('demoRefunded'):o.amount+' ₽') : t('demoBalance',o));
   }
   const controls=element(body,'div',null,'demo-controls');
-  // Keep controls in place across actions, independent of the solver's next move.
+  // Separate minimal pilot route from optional extra checks while preserving fixed order.
   const order={
-    buyer:['welcome','save','invalid','example','short','pay','confirm','wait','cancel'],
-    events:['repeat','parallel','partner','staff'],
-    partner:['settings','report','foreign','discount','launch','customers'],
+    buyer:['pilot-pay','welcome','save','invalid','example','short','pay','confirm','wait','cancel'],
+    events:['pilot-events','partner','staff','repeat','parallel'],
+    partner:['report','settings','foreign','discount','launch','customers'],
   }[d.scene];
   const visible=order?[...options].sort((a,b)=>order.indexOf(a.target)-order.indexOf(b.target)):options;
+  const primaryOpts=visible.filter(opt=>!opt.optional);
+  const optionalOpts=visible.filter(opt=>opt.optional);
   const examples={basic:'demoExample_basic',remove:'demoExample_remove',invalid:'demoExample_invalid'};
-  for (const {target} of visible) {
+  const renderDemoBtn=(container,{target},isPrimary)=>{
     const checked=(target==='repeat' && d.serial) || (target==='parallel' && d.concurrent);
     const label=target==='welcome'?'WELCOME100':target==='example'?t(examples[o.example]):t(demoLabels[target]);
-    button(controls,'demo-'+target,(checked?'✓ ':'')+label,()=>confirm(target));
+    const btn=button(container,'demo-'+target,(checked?'✓ ':'')+label,()=>confirm(target));
+    if (isPrimary && !decision) btn.dataset.demoPrimary='1';
+  };
+  if (primaryOpts.length && optionalOpts.length) {
+    const primaryGroup=element(controls,'div');
+    primaryGroup.className='demo-primary-controls';
+    for (const opt of primaryOpts) renderDemoBtn(primaryGroup,opt,true);
+    const optGroup=element(controls,'div');
+    optGroup.className='demo-optional-controls';
+    element(optGroup,'small',t('demoOptionalChecks'));
+    const optRow=element(optGroup,'div');
+    optRow.className='demo-optional-row';
+    for (const opt of optionalOpts) renderDemoBtn(optRow,opt,false);
+  } else {
+    for (const opt of visible) renderDemoBtn(controls,opt,false);
   }
   if (fresh && d.reaction) {
     const scene=S.project.scenes.find(x=>x.id===d.reaction);

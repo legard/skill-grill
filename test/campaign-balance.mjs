@@ -96,7 +96,10 @@ for (const [mode, options] of Object.entries(modes)) {
         assert.equal(run.outcome, 'controlled', label);
         assert.ok(run.report && run.scenes.includes('refund'), label);
         if (mode === 'campaign') assert.equal(run.scenes.length, 5);
-      } else assert.equal(run.outcome, 'variant', label);
+      } else {
+        assert.equal(mode, 'env', `${label}: non-env campaign replay must reach pay-friday-boss`);
+        assert.equal(run.outcome, 'variant', label);
+      }
     }
     pairs.push({ mode, seed, manual, direct, changed, hoursDelta,
       overflowDelta: manual.overflow - direct.overflow, returnsDelta: manual.returns - direct.returns });
@@ -104,7 +107,7 @@ for (const [mode, options] of Object.entries(modes)) {
   for (const reader of ['manual','direct']) {
     const runs = pairs.filter(p => p.mode === mode).map(p => p[reader]);
     const scenarios = new Set(runs.flatMap(run => run.stages.map(s => s.id)));
-    assert.equal(scenarios.size, mode === 'campaign' ? 10 : 40);
+    assert.equal(scenarios.size, mode === 'campaign' ? 10 : mode === 'repeat' ? 31 : 40);
     const sum = f => runs.reduce((n, run) => n + Number(f(run)), 0);
     const totals = Object.fromEntries(['calls','clears','compacts','overflow','returns','fixes']
       .map(key => [key, sum(r => r[key])]));
@@ -131,19 +134,39 @@ assert.equal(debt.local.outcome, 'debt');
 assert.deepEqual(debt.AccessGuard.stages.at(-1).route, debt.local.stages.at(-1).route);
 assert.equal(debt.AccessGuard.stages.at(-1).hours - debt.local.stages.at(-1).hours, 1);
 
+// Two consecutive campaign runs with real recentScenarios history both reach release+demo and diverge (controlled vs debt)
+const seq1 = start(1000, { campaignRunCount: 0, recentScenarios: [] });
+const seq1Run = play(seq1, true);
+assert.equal(seq1Run.outcome, 'controlled');
+const seq2 = start(1001, { campaignRunCount: 1, recentScenarios: seq1.S.playedScenarios.slice() });
+play(seq2, true, { stopBefore: 6 });
+const seq2Run = play(seq2, true, { orders: ['research', 'clear', 'implement'] });
+assert.equal(seq2.S.project.access?.policy, 'local');
+assert.equal(seq2Run.launched, 'pilot');
+assert.equal(seq2Run.outcome, 'debt');
+
 const risks = [];
-for (const [target, preflight, expected] of [['display',false,0],['raw',false,100],['raw',true,45]]) {
+for (const [target, preflight, expected, expectedDeadline, withGuardrail] of [
+  ['display', false, 0, 0, true],
+  ['raw', false, 100, 0, false],
+  ['raw', true, 45, 45, false],
+  ['raw', true, 45, 0, true],
+]) {
   const durations = {};
   let missed = 0;
   for (let seed = 1001; seed <= 1064; seed++) {
     const k = start(seed);
     play(k, true, { stopBefore: 9 });
+    if (!withGuardrail) {
+      k.S.shelf.retroChips = k.S.shelf.retroChips.filter((id) => id !== 'spec_fanout');
+    }
     const { api } = k;
     for (const action of ['wait-what','subagent',{id:'grill', target},'to-spec','to-tickets']) assert.ok(api.step(action));
     const before = k.S.hoursLeft;
     if (preflight) assert.ok(api.step('subagent'));
     const build = api.legalActions().find(a => a.id === 'implement-spec');
     assert.equal(build.forecast.reviewRisk, expected);
+    assert.equal(build.forecast.deadlineRisk, expectedDeadline);
     assert.ok(api.step(build));
     const fix = api.legalActions().find(a => a.id === 'review_fix');
     if (fix) assert.ok(api.step(fix));
@@ -154,7 +177,7 @@ for (const [target, preflight, expected] of [['display',false,0],['raw',false,10
     } else assert.notEqual(api.status(), 'lost');
     durations[duration] = (durations[duration] || 0) + 1;
   }
-  risks.push({target,preflight,expected,durations,missed});
+  risks.push({target,preflight,withGuardrail,expected,expectedDeadline,durations,missed});
 }
 console.log(risks);
 const outPath = parseOutPath();

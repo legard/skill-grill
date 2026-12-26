@@ -5,7 +5,20 @@ export const groups = {
   memory: ['clear', 'compact', 'handoff'],
   build: ['implement', 'implement-spec'],
 };
-export const pilot = ['clear', 'grill', 'handoff'];
+export const pilot = [
+  'clear',
+  'compact',
+  'handoff',
+  'subagent',
+  'grill',
+  'grill-me',
+  'to-spec',
+  'to-tickets',
+  'implement',
+  'implement-spec',
+  'diagnose',
+  'wayfinder',
+];
 
 function safeRouteCount(val, fallback = 0) {
   const n = Number(val);
@@ -87,6 +100,7 @@ const STAGE_END_NOTICES = new Set([
 const completed = new Set([
   'ticketDoneMoreLeft', 'stageTransitionClean', 'prMergedSingle', 'prMergedParallel',
   'sprintWon', 'dailyWon', 'runBossCleared', 'runOvertimeCleared', 'retroDebtLocked',
+  'releaseBuilt',
 ]);
 
 const RUN_MASTERY_RE = /^run:d([1-9]\d*)$/;
@@ -171,13 +185,41 @@ export function confirmations(log, { stageId, lastLogSeq } = {}) {
   if (!isValidMasteryStage(stage)) return [];
   const events = currentStageEvents(log);
   const credits = [];
+  const creditedIds = new Set();
   function credit(id, ...decisions) {
+    if (creditedIds.has(id)) return;
+    creditedIds.add(id);
     credits.push({ id, stage, solo: decisions.every(e => e.usedDirectHint === false) });
   }
   if (last.notice === 'handoffBack' && last.action === 'handoff') {
     const start = events.findLastIndex(e => e.notice === 'handoffReady');
     const prototype = events.findLastIndex(e => e.notice === 'prototypeDone');
     if (start >= 0 && prototype > start) credit('handoff', events[start], events[prototype], last);
+  }
+  if (last.action === 'handoff' && last.notice === 'handoffExternalDone') {
+    credit('handoff', last);
+  }
+  if (last.action === 'compact' && ['compactSaved', 'compactClean'].includes(last.notice)) {
+    credit('compact', last);
+  }
+  if (last.action === 'subagent' && last.notice === 'subagentDone') {
+    credit('subagent', last);
+  }
+  if (last.action === 'grill-me' && ['grillMeOffRepo', 'grillMeDone', 'grillMePitch'].includes(last.notice)) {
+    credit('grill-me', last);
+  }
+  if (last.action === 'to-spec' && last.notice === 'specDone') {
+    credit('to-spec', last);
+  }
+  if (last.action === 'to-tickets' && last.notice === 'ticketsDone') {
+    credit('to-tickets', last);
+  }
+  if (last.action === 'diagnose' && ['bugFixedRetro', 'stageTransitionClean', 'bugFixed'].includes(last.notice)) {
+    credit('diagnose', last);
+  }
+  if ((last.action === 'wayfinder' && ['wayfinderCharted', 'wayfinder'].includes(last.notice))
+    || (String(last.action || '').startsWith('wayfinder_pick_') && last.notice === 'wayfinderCleared')) {
+    credit('wayfinder', last);
   }
   if (!completed.has(last.notice) || !['implement', 'implement-spec', 'review_fix'].includes(last.action)) return credits;
   const clear = events.findLastIndex(e => e.action === 'clear' && (e.notice === 'clearClean' || e.notice === 'clearWayfinder'));
@@ -188,6 +230,11 @@ export function confirmations(log, { stageId, lastLogSeq } = {}) {
   const wording = events.findLast(e => e.notice === 'glossaryWordingChosen');
   if (grill && !events.some(mismatch) && (!wording || wording.action === 'glossary_precise')) {
     credit('grill', grill, ...(wording ? [wording] : []));
+  }
+  if (last.action === 'implement') {
+    credit('implement', last);
+  } else if (last.action === 'implement-spec') {
+    credit('implement-spec', last);
   }
   return credits;
 }

@@ -159,6 +159,16 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
           if (!resumeSavedCampaign()) startFreshCampaign(initialSeed);
         });
       },
+      secondaryBtn: (meta.campaignRunCount > 0 || saved) ? {
+        text: t('modesReplaySameProjectBtn'),
+        action: 'replay-same-project',
+        onClick: () => {
+          guardIsolatedLeave(() => {
+            setModal(null);
+            startFreshCampaign((S ? S.seed : initialSeed) + 1, { replaySameProject: true });
+          });
+        },
+      } : null,
     },
     {
       cls: 'mode-run',

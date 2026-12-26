@@ -325,7 +325,6 @@ export async function stageClarity(browser) {
       });
       await page.locator('.playing-card[data-ga-action="wizard"]').click();
       await page.waitForSelector('#workshop[open]');
-      await page.locator('#wizard-demo').click();
       await page.locator('#workshop-submit').click();
       await page.waitForSelector('#scene-modal:not([hidden])');
       const botBack = await page.evaluate(() => ({

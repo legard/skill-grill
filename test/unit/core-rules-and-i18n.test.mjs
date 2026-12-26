@@ -1255,14 +1255,22 @@ test('SCENARIO_POOL has 42+ cases across 6 domains, curated run 0 vs shuffled re
   const run0Ids = [api.state().mission.scenarioId, ...api.state().future.map((m) => m.scenarioId)];
   assert.deepEqual(run0Ids, STAGE_SLOTS.map((s) => s.curatedScenarioId));
 
-  // Repeat run 1 with recentScenarios = run0Ids rotates all non-pinned stages (Stage 5 is pinned offRepo in ship_week_v2!)
+  // Repeat run 1 with recentScenarios = run0Ids rotates all non-anchored stages
+  // (Stage 5 offRepo, Stage 6 auth-middleware-debt, and Stage 10 pay-friday-boss stay anchored for Ship Week finale continuity!)
   startCampaign(api, 11, { campaignRunCount: 1, recentScenarios: run0Ids });
   const run1Ids = [api.state().mission.scenarioId, ...api.state().future.map((m) => m.scenarioId)];
-  const overlap = run1Ids.filter((id, i) => i !== 4 && id === run0Ids[i]).length;
-  assert.equal(overlap, 0, 'Repeat run with recentScenarios should rotate all non-pinned stages');
+  const overlap = run1Ids.filter((id, i) => ![4, 5, 9].includes(i) && id === run0Ids[i]).length;
+  assert.equal(overlap, 0, 'Repeat run with recentScenarios should rotate all non-anchored stages');
   assert.equal(run1Ids[4], 'lena-pitch-offrepo', 'Stage 5 must remain pinned to offRepo lena-pitch-offrepo');
+  assert.equal(run1Ids[5], 'auth-middleware-debt', 'Stage 6 must remain anchored for AccessGuard vs local replay');
+  assert.equal(run1Ids[9], 'pay-friday-boss', 'Stage 10 must remain anchored for Friday release & demo replay');
   const run1Acts = [api.state().mission.act, ...api.state().future.map((m) => m.act)];
   assert.deepEqual(run1Acts, STAGE_SLOTS.map((s) => s.act));
+
+  // Explicit rotateFinale=true rotates Stage 6 and Stage 10 too (used by variedEnv / infrastructure finale tests)
+  startCampaign(api, 11, { campaignRunCount: 1, recentScenarios: run0Ids, rotateFinale: true });
+  const rotIds = [api.state().mission.scenarioId, ...api.state().future.map((m) => m.scenarioId)];
+  assert.equal(rotIds.filter((id, i) => i !== 4 && id === run0Ids[i]).length, 0, 'rotateFinale must rotate all non-Stage-5 slots');
 });
 
 // =========================================================================

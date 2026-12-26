@@ -1720,6 +1720,8 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
 export function buildCampaignQueue(tierCfg, random, {
   campaignRunCount = 0,
   recentScenarios = [],
+  replaySameProject = false,
+  rotateFinale = false,
 } = {}) {
   const usedInRun = new Set();
   return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
@@ -1728,6 +1730,8 @@ export function buildCampaignQueue(tierCfg, random, {
       variedEnv: false,
       recentScenarios,
       usedInRun,
+      replaySameProject,
+      rotateFinale,
     });
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
@@ -1745,6 +1749,7 @@ export function buildVariedEnvQueue(tierCfg, random, { recentScenarios = [] } = 
       variedEnv: true,
       recentScenarios,
       usedInRun,
+      rotateFinale: true,
     });
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
@@ -1779,6 +1784,14 @@ export function computeEpilogueArchetype(S) {
 
   if (isShipWeekV2) {
     const stageRetries = Number((S && S.stageRetries) || 0);
+    const releaseOutcome = S && S.mission && S.mission.release && S.mission.release.decision
+      ? S.mission.release.decision.outcome
+      : null;
+    const localAccessDebt = Boolean(
+      releaseOutcome === 'debt'
+      || (S && S.project && S.project.access && S.project.access.policy === 'local'),
+    );
+    const releaseStopped = releaseOutcome === 'stopped';
     if ((trail.tornadoHits || 0) >= 1 || (trail.reviewBounces || 0) >= 2 || stageRetries >= 2) {
       return toEpilogueDescriptor(EPILOGUE_ARCHETYPES.adrenaline_firefighter, {
         noTornado: (trail.tornadoHits || 0) === 0,
@@ -1787,6 +1800,8 @@ export function computeEpilogueArchetype(S) {
     if (
       Boolean(shelf.glossary)
       && (trail.unresolvedDebt || 0) === 0
+      && !localAccessDebt
+      && !releaseStopped
       && (trail.riskBuilds || 0) === 0
       && (trail.tornadoHits || 0) === 0
       && (trail.reviewBounces || 0) === 0
@@ -1944,6 +1959,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 96,
     hoursBudget: 13,
     stripBefore: 'strip_act2_shift',
+    focusCap: 4,
     newSymptom: 'uiFog',
     dilemmas: ['D2'],
     flags: { uiFog: true },
@@ -1953,9 +1969,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['handoff', 'prototype', 'grill'],
-      planning: ['grill', 'to-spec', 'to-tickets'],
-      night: ['implement', 'clear', 'to-spec'],
+      opening: ['handoff', 'prototype', 'grill', 'clear'],
+      planning: ['grill', 'to-spec', 'to-tickets', 'clear'],
+      night: ['implement', 'implement-spec', 'clear', 'to-spec'],
     },
   },
   {
@@ -1977,6 +1993,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 80,
     hoursBudget: 5,
     stripBefore: null,
+    focusCap: 4,
     newSymptom: 'jargonFog',
     dilemmas: ['D1'],
     flags: { offRepo: true, jargonFog: true },
@@ -1986,7 +2003,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wait-what', 'grill-me', 'grill'],
+      opening: ['wait-what', 'grill-me', 'grill', 'clear'],
     },
   },
   {
@@ -1995,6 +2012,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     legacyId: 'lvl-06-mud',
     archetype: 'arch_debt_dilemma',
     curatedScenarioId: 'auth-middleware-debt',
+    anchorProjectScenarioId: 'auth-middleware-debt',
     act: 2,
     day: 'Четверг, утро',
     beat: 'debt',
@@ -2004,8 +2022,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
     needsGrill: false,
     publishPr: false,
     startTokens: 76,
-    hoursBudget: 9,
+    hoursBudget: 8,
     stripBefore: null,
+    focusCap: 4,
     newSymptom: 'externalUnknown',
     dilemmas: ['D3'],
     flags: { mudDebt: true, externalUnknown: true },
@@ -2014,9 +2033,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['research', 'arch', 'implement'],
-      planning: ['grill', 'compact', 'clear'],
-      night: ['implement', 'clear', 'arch'],
+      opening: ['research', 'arch', 'implement', 'clear'],
+      planning: ['grill', 'compact', 'clear', 'implement'],
+      night: ['implement', 'clear', 'compact', 'arch'],
     },
   },
   {
@@ -2037,6 +2056,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 76,
     hoursBudget: 8,
     stripBefore: 'strip_act3_wayfinder',
+    focusCap: 5,
     dilemmas: ['D2'],
     flags: { epicScale: true },
     startBlocks: [
@@ -2044,8 +2064,8 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wayfinder', 'to-spec', 'subagent'],
-      night: ['implement', 'to-spec', 'clear'],
+      opening: ['wayfinder', 'to-spec', 'subagent', 'compact', 'clear'],
+      night: ['implement', 'to-spec', 'clear', 'compact', 'subagent'],
     },
   },
   {
@@ -2065,7 +2085,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 78,
     hoursBudget: 8,
     stripBefore: null,
-    focusCap: 4,
+    focusCap: 5,
     dilemmas: ['D1', 'D2'],
     flags: { stakeholderBlocked: true, humanWall: true, handoffExternal: true },
     startBlocks: [
@@ -2073,9 +2093,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['questionnaire', 'wizard', 'handoff', 'wayfinder'],
-      planning: ['grill', 'grill-me', 'handoff'],
-      night: ['implement', 'clear', 'wizard'],
+      opening: ['questionnaire', 'wizard', 'handoff', 'wayfinder', 'clear'],
+      planning: ['grill', 'grill-me', 'handoff', 'compact', 'clear'],
+      night: ['implement', 'clear', 'compact', 'wizard'],
     },
   },
   {
@@ -2096,6 +2116,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 98,
     hoursBudget: 12,
     stripBefore: null,
+    focusCap: 5,
     dilemmas: ['D2', 'D4'],
     flags: { jargonFog: true },
     startBlocks: [
@@ -2104,9 +2125,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 16, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wait-what', 'subagent', 'compact'],
-      planning: ['grill', 'to-spec', 'to-tickets'],
-      night: ['implement-spec', 'implement', 'clear'],
+      opening: ['wait-what', 'subagent', 'compact', 'grill', 'clear'],
+      planning: ['grill', 'to-spec', 'to-tickets', 'subagent', 'clear'],
+      night: ['implement-spec', 'implement', 'subagent', 'clear', 'compact'],
     },
   },
   {
@@ -2115,6 +2136,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     legacyId: 'lvl-10-boss',
     archetype: 'friday_boss_climax',
     curatedScenarioId: 'pay-friday-boss',
+    anchorProjectScenarioId: 'pay-friday-boss',
     act: 3,
     day: 'Пятница, вечер · Релиз',
     beat: 'climax',
@@ -2127,7 +2149,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 96,
     hoursBudget: 19,
     stripBefore: 'strip_friday_boss',
-    focusCap: 4,
+    focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],
     dilemmas: ['D1', 'D2', 'D3', 'D4'],
     flags: {
@@ -2144,10 +2166,10 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     focusPhases: {
-      milestone_1: ['wait-what', 'research', 'questionnaire', 'subagent'],
-      milestone_2: ['wayfinder', 'handoff', 'prototype', 'clear'],
-      milestone_3: ['to-spec', 'to-tickets', 'wizard', 'implement-spec'],
-      night: ['implement-spec', 'implement', 'clear'],
+      milestone_1: ['wait-what', 'research', 'questionnaire', 'subagent', 'clear'],
+      milestone_2: ['wayfinder', 'handoff', 'prototype', 'clear', 'compact'],
+      milestone_3: ['to-spec', 'to-tickets', 'wizard', 'implement-spec', 'clear'],
+      night: ['implement-spec', 'implement', 'clear', 'compact'],
     },
   },
 ];
@@ -2223,6 +2245,16 @@ function buildCampaignStartStack(slot, scenario, random, { variedEnv = false } =
 export function pickCampaignScenarioForSlot(slot, random, opts = {}) {
   if (slot && slot.fixedScenarioId) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || SCENARIO_POOL[0];
+  }
+  if (opts && opts.replaySameProject && slot && slot.curatedScenarioId) {
+    return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+  }
+  if (
+    slot
+    && slot.anchorProjectScenarioId
+    && !(opts && (opts.variedEnv || opts.rotateFinale))
+  ) {
+    return SCENARIO_POOL.find((sc) => sc.id === slot.anchorProjectScenarioId) || SCENARIO_POOL[0];
   }
   return pickScenarioForSlot(slot, random, opts);
 }

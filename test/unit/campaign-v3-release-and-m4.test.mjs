@@ -485,7 +485,7 @@ test('Interactive guide follows the real campaign and waits for a resolved coupo
       assert.ok(api.step(id === 'glossary_precise' ? wording : id === 'to-spec' && wording === 'glossary_vague' && api.state().mission.num === 4 ? {id,target:'rule'} : id));
       const credits = confirmations(kernel.S.runLog);
       if (i === 4) assert.equal(credits.length, 0);
-      if (i === 5) assert.deepEqual(credits.map(e => e.id), ['clear', 'grill']);
+      if (i === 5) assert.deepEqual(credits.map(e => e.id), ['clear', 'grill', 'implement']);
       if (i === trace.indexOf('prototype') + 1) assert.deepEqual(credits, [{ id: 'handoff', stage: 4, solo: true }]);
       if (i !== trace.indexOf('implement',15)) continue;
       assert.equal(couponReview(kernel.S.runLog, 4), null);
@@ -523,9 +523,12 @@ test('Interactive guide deduplicates stage evidence, distinguishes direct help a
   const clear = event('clear', 'clearClean');
   const log = [event('to-tickets', 'ticketsDone'), clear, event('implement', 'ticketDoneMoreLeft')];
   clear.usedDirectHint = true;
-  assert.deepEqual(confirmations(log), [{ id: 'clear', stage: 4, solo: false }]);
+  assert.deepEqual(confirmations(log), [
+    { id: 'clear', stage: 4, solo: false },
+    { id: 'implement', stage: 4, solo: true },
+  ]);
   clear.rolledBack = true;
-  assert.deepEqual(confirmations(log), []);
+  assert.deepEqual(confirmations(log), [{ id: 'implement', stage: 4, solo: true }]);
 });
 
 test('Skill comics have complete bilingual panels, existing portraits and real Codex links', () => {
@@ -600,7 +603,7 @@ test('G1.01 Shift is a phase, scene time stays fixed while work and rework spend
   const { api } = loadKernel();
   api.reset(11);
   const start = api.snapshot();
-  assert.deepEqual(Array.from([start.mission, ...start.future], m => m.hoursBudget), [12,7,6,13,5,9,8,8,12,19]);
+  assert.deepEqual(Array.from([start.mission, ...start.future], m => m.hoursBudget), [12,7,6,13,5,8,8,8,12,19]);
   const before = getViewModel(start, 'ru');
   const setup = api.legalActions().find(a => a.id === 'setup');
   assert.equal(setup.forecast.hoursAfter, 11);
@@ -2136,7 +2139,7 @@ test('G7.28 The comic, plan and pass follow facts, independently of play style. 
 
 function repeatWeek(seed, stage) {
   const { api, kernel } = loadKernel();
-  startCampaign(api,seed,{campaignRunCount:2});
+  startCampaign(api,seed,{campaignRunCount:2,rotateFinale:true});
   for (let n=0;kernel.S.mission.num<stage && n<100;n++) {
     assert.ok(api.step(GAME_RULES.chooseOptimalAction(observe(kernel.S),api.legalActions())));
   }
@@ -5118,6 +5121,7 @@ test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work 
   assert.deepEqual(confirmations(runLog, { stageId: 'run:d1' }), [
     { id: 'clear', stage: 'run:d1', solo: true },
     { id: 'grill', stage: 'run:d1', solo: true },
+    { id: 'implement', stage: 'run:d1', solo: true },
   ]);
   const runDay2NoGrill = [
     ...runLog,
@@ -5126,7 +5130,7 @@ test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work 
   ];
   assert.deepEqual(
     confirmations(runDay2NoGrill, { stageId: 'run:d5' }),
-    [],
+    [{ id: 'implement', stage: 'run:d5', solo: true }],
     'Day 5 without its own /grill or /clear must not inherit Day 1 credits despite identical stageNum: 10',
   );
   const dailyLog = [
@@ -5138,6 +5142,7 @@ test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work 
   assert.deepEqual(confirmations(dailyLog, { stageId: 'daily:2026-06-15:s2' }), [
     { id: 'clear', stage: 'daily:2026-06-15:s2', solo: true },
     { id: 'grill', stage: 'daily:2026-06-15:s2', solo: true },
+    { id: 'implement-spec', stage: 'daily:2026-06-15:s2', solo: true },
   ]);
 
   // 3. masteryStageIdForState resolves exact tokens for Run (including post-map/Overtime), Daily (Stage 1 & 2), and null for Boss
@@ -5360,7 +5365,10 @@ test('Orca Review R1-F2: non-logged Run transitions never duplicate mastery evid
   assert.ok(seqAfterDay1 > 0);
   assert.equal(afterDay1.runLog.at(-1).masteryStage, 'run:d1', 'Day 1 decision must be stamped with run:d1');
   const day1Credits = confirmations(afterDay1.runLog);
-  assert.deepEqual(day1Credits, [{ id: 'clear', stage: 'run:d1', solo: true }]);
+  assert.deepEqual(day1Credits, [
+    { id: 'clear', stage: 'run:d1', solo: true },
+    { id: 'implement-spec', stage: 'run:d1', solo: true },
+  ]);
 
   // retro-a, choose_node_1 (now Day 2!), and wait must NOT append runLog or award run:d2
   assert.equal(api.step('retro-a'), true);

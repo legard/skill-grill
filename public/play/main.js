@@ -3269,7 +3269,10 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
   maybeOpenSideModeBridge('daily');
 }
 
-function startBossFight(customSeed = null, { scope = 'personal' } = {}) {
+let bossRematchCount = 0;
+let lastBossPattern = null;
+
+function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null } = {}) {
   activeDuelChallenge = null;
   setSessionScope(scope, { forceIsolated: true });
   activeSessionId = null;
@@ -3280,6 +3283,8 @@ function startBossFight(customSeed = null, { scope = 'personal' } = {}) {
   outcomePersistenceFailed = false;
   fridayMilestoneRecorded = false;
   overtime8MilestoneRecorded = false;
+  const resolvedRematch = rematchCount != null ? Math.max(0, Number(rematchCount) || 0) : bossRematchCount;
+  const resolvedPrevPattern = prevPattern ?? lastBossPattern;
   const s = ((customSeed ?? generateFreshRunSeed()) >>> 0) || 42;
   const rng = makeRng(s);
   const next = {
@@ -3290,9 +3295,12 @@ function startBossFight(customSeed = null, { scope = 'personal' } = {}) {
     ...GAME_RULES.makeBossState(s, { rand: () => rng.rand() }, {
       hideBadgesFromAct1: meta.hideBadgesFromAct1,
       campaignSummary: meta.lastCampaignSummary,
+      rematchCount: resolvedRematch,
+      prevPattern: resolvedPrevPattern,
     }),
   };
   next._rng = rng.state;
+  lastBossPattern = next.boss && next.boss.pattern ? next.boss.pattern : 'standard';
   unlockStrip('strip_boss_matt_intro');
   for (const id of loadStringArray(SEEN_STRIPS_KEY, [])) seenStrips.add(id);
   activeMattPokeIndex = null;
@@ -3444,7 +3452,15 @@ function startFreeRun(customSeed = null, personaId = null, { allowDuelPersona = 
   maybeOpenSideModeBridge('run');
 }
 
-function startFreshCampaign(seed, { incrementRun = false, skipRecordPlayed = false, allowAutosave = true, stageIndex = null, fromLevelsMenu = false, scope = null } = {}) {
+function startFreshCampaign(seed, {
+  incrementRun = false,
+  skipRecordPlayed = false,
+  allowAutosave = true,
+  stageIndex = null,
+  fromLevelsMenu = false,
+  scope = null,
+  replaySameProject = false,
+} = {}) {
   const resolvedScope = scope || (allowAutosave === false ? 'seeded' : 'personal');
   activeDuelChallenge = null;
   setSessionScope(resolvedScope, { forceIsolated: !allowAutosave });
@@ -3482,6 +3498,7 @@ function startFreshCampaign(seed, { incrementRun = false, skipRecordPlayed = fal
       stageIndex: stageIndex ?? 0,
       campaignRunCount: resolvedScope === 'personal' && stageIndex === null ? meta.campaignRunCount : 0,
       recentScenarios: resolvedScope === 'personal' ? meta.recentScenarios : [],
+      replaySameProject: Boolean(replaySameProject),
       hideBadgesFromAct1: meta.hideBadgesFromAct1,
     }),
   };
@@ -10283,10 +10300,10 @@ function syncDOM(precomputedView = null) {
   renderMobileConfirmDock(view);
 
   // 7. Settings, Review Choice, Overtime & Modals
-  const forcedHiddenMode = Boolean(run.active || isDaily);
-  ui.toggleHideBadges.checked = forcedHiddenMode
-    ? Boolean(meta.hideBadgesFromAct1)
-    : Boolean(S.settings && S.settings.hideBadgesFromAct1);
+  // Show actual saved profile state in Campaign/Run/Daily; show active fight state in Boss mode.
+  ui.toggleHideBadges.checked = isBoss
+    ? Boolean(S.settings && S.settings.hideBadgesFromAct1)
+    : Boolean(meta.hideBadgesFromAct1);
   if (ui.toggleHideBadgesModeNote) {
     ui.toggleHideBadgesModeNote.hidden = false;
     ui.toggleHideBadgesModeNote.textContent = t('hideBadgesAlwaysOnModeNote');
@@ -12995,6 +13012,21 @@ ui.endFreeRunBtn.addEventListener('click', () => {
 ui.endCodexBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('codex'); });
 ui.endSameSeedBtn.addEventListener('click', () => {
   soundEngine.playClick();
+  const isShipWeek = Boolean(
+    kernel.S
+    && !(kernel.S.run && kernel.S.run.active)
+    && !(kernel.S.daily && kernel.S.daily.active)
+    && !(kernel.S.boss && kernel.S.boss.active)
+  );
+  if (isShipWeek) {
+    const nextSeed = (kernel.S ? kernel.S.seed : initialSeed) + 1;
+    if (sessionScope === 'seeded' || campaignAutosaveBlocked) {
+      startFreshCampaign(nextSeed, { allowAutosave: false, scope: 'seeded', skipRecordPlayed: true, replaySameProject: true });
+    } else {
+      requestFreshCampaign(nextSeed, { replaySameProject: true });
+    }
+    return;
+  }
   const sameSeed = kernel.S ? kernel.S.seed : initialSeed;
   const samePersona = kernel.S && kernel.S.persona ? kernel.S.persona.id : null;
   const isMatchingDuel = Boolean(
@@ -13081,7 +13113,12 @@ ui.endResumeCampaignBtn.addEventListener('click', () => {
 ui.restartBtn.addEventListener('click', () => {
   soundEngine.playClick();
   if (kernel.S && kernel.S.boss && kernel.S.boss.active) {
-    startBossFight(null, { scope: sessionScope === 'seeded' ? 'seeded' : 'personal' });
+    bossRematchCount += 1;
+    startBossFight(null, {
+      scope: sessionScope === 'seeded' ? 'seeded' : 'personal',
+      rematchCount: bossRematchCount,
+      prevPattern: kernel.S.boss.pattern || lastBossPattern,
+    });
   } else if (kernel.S && kernel.S.daily && kernel.S.daily.active) {
     const isMatchingDuel = Boolean(
       activeDuelChallenge

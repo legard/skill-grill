@@ -192,6 +192,12 @@ export async function bossMobileAndRematch(browser) {
     await page.waitForSelector('#end:not([hidden])');
     await page.locator('#restart').tap();
     await page.waitForFunction(() => window.__GA__.status() === 'playing' && window.__GA__.state().turn === 0 && window.__GA__.state().boss?.active === true);
+    const rematchInfo = await page.evaluate(() => ({
+      pattern: window.__GA__.state().boss?.pattern,
+      rematchCount: window.__GA__.state().boss?.rematchCount,
+    }));
+    assert.ok(rematchInfo.rematchCount >= 1, `Rematch must increment rematchCount (got ${rematchInfo.rematchCount})`);
+    assert.ok(['cd_blitz', 'feint_surge'].includes(rematchInfo.pattern), `Rematch must activate a variable pattern (got ${rematchInfo.pattern})`);
     await assertLayoutHygiene(page, 'boss-mobile-zh-rematch', {
       consoleErrors, pageErrors, failedResources, expectedLang: 'zh', checkLangPurity: true,
     });
@@ -201,10 +207,78 @@ export async function bossMobileAndRematch(browser) {
   console.log('✓ boss-mobile-and-rematch (390x844 ZH touch turn, end screen & rematch recovery)');
 }
 
+// 3. #toggle-hide-badges profile reflection in Campaign + active Dark Matt combat parameter lock
+export async function bossToggleHideBadgesSync(browser) {
+  const { ctx, page, consoleErrors, pageErrors, failedResources } = await openModePage(browser, {
+    url: `${BASE_URL}/?mode=campaign&seed=1000&lang=en&fast=1`,
+  });
+  try {
+    // Enable #toggle-hide-badges in Campaign pause menu and verify it stays checked on re-open
+    await page.click('#pause');
+    await page.waitForSelector('#menu:not([hidden])');
+    assert.equal(await page.isChecked('#toggle-hide-badges'), false);
+    await page.check('#toggle-hide-badges');
+    await page.click('#resume');
+    await page.click('#pause');
+    assert.equal(await page.isChecked('#toggle-hide-badges'), true, '#toggle-hide-badges must reflect saved profile state in Campaign');
+    await page.click('#resume');
+
+    // Enter Dark Matt boss fight with saved profile hideBadges=true -> locked combatHardMode=true (180 HP, cdMax=3)
+    await page.goto(`${BASE_URL}/?mode=boss&seed=55&lang=en&fast=1`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__GA_READY__);
+    await page.waitForSelector('#boss-arena:not([hidden])');
+    const beforeToggle = await page.evaluate(() => ({
+      checked: document.getElementById('toggle-hide-badges')?.checked,
+      phase2Threshold: window.__GA__.state().boss?.phase2Threshold,
+      cdMax: window.__GA__.state().boss?.cdMax,
+      combatHardMode: window.__GA__.state().boss?.combatHardMode,
+    }));
+    assert.equal(beforeToggle.checked, true);
+    assert.equal(beforeToggle.phase2Threshold, 180);
+    assert.equal(beforeToggle.cdMax, 3);
+    assert.equal(beforeToggle.combatHardMode, true);
+
+    // Toggle OFF mid-fight via Pause menu (confirming forfeit modal when shown)
+    await page.click('#pause');
+    await page.waitForSelector('#menu:not([hidden])');
+    await page.click('#toggle-hide-badges');
+    await page.waitForSelector('#confirm-modal:not([hidden])');
+    await page.click('#confirm-yes');
+    await page.waitForFunction(() => !document.getElementById('toggle-hide-badges')?.checked);
+    if (await page.isVisible('#menu:not([hidden])')) {
+      await page.click('#resume');
+    }
+    const afterToggle = await page.evaluate(() => ({
+      hardcoreQualified: window.__GA__.state().hardcoreQualified,
+      phase2Threshold: window.__GA__.state().boss?.phase2Threshold,
+      cdMax: window.__GA__.state().boss?.cdMax,
+      combatHardMode: window.__GA__.state().boss?.combatHardMode,
+      hpBefore: window.__GA__.state().boss?.playerHp,
+    }));
+    assert.equal(afterToggle.hardcoreQualified, false);
+    assert.equal(afterToggle.phase2Threshold, 180, 'Active combat phase2Threshold must stay locked');
+    assert.equal(afterToggle.cdMax, 3, 'Active combat cdMax must stay locked');
+    assert.equal(afterToggle.combatHardMode, true, 'Active combatHardMode must stay locked');
+
+    // Guard must still take locked hardcore damage (10), matching phase2Threshold/cdMax
+    await page.click('#boss-moves-grid [data-ga-action="boss_guard"]');
+    const hpAfter = await page.evaluate(() => window.__GA__.state().boss?.playerHp);
+    assert.equal(afterToggle.hpBefore - hpAfter, 10, 'Mid-fight toggle must never desync guard damage from phase2Threshold/cdMax');
+
+    await assertLayoutHygiene(page, 'boss-toggle-sync', {
+      consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+    });
+  } finally {
+    await ctx.close();
+  }
+  console.log('✓ boss-toggle-hide-badges-sync (Campaign profile reflection + Dark Matt combat parameter lock)');
+}
+
 const SUITES = [
   { name: 'boss-smoke', fn: bossSmoke },
   { name: 'boss-full-fight-and-locales', fn: bossFullFightAndLocales },
   { name: 'boss-mobile-and-rematch', fn: bossMobileAndRematch },
+  { name: 'boss-toggle-hide-badges-sync', fn: bossToggleHideBadgesSync },
 ];
 
 export async function bossE2eSuite(browser, options = {}) {

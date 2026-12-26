@@ -210,6 +210,8 @@ export async function releaseScreens(browser) {
       await play(page, trace.slice(meeting-4));
       await page.setViewportSize({ width: 844, height: 390 });
       await page.waitForSelector('#end-archetype');
+      assert.equal(await page.isVisible('#end-codex-btn'), true, 'Ship Week end modal must show Skill Codex button');
+      assert.equal(await page.isVisible('#end-same-seed-btn'), true, 'Ship Week end modal must show Replay same project button');
       await checkIllustrations(page, '#next-modes img', 3);
       await checkIllustrations(page, '#end-team-fates img', 4);
       const title = await page.locator('#end-archetype').boundingBox();
@@ -228,14 +230,14 @@ export async function releaseScreens(browser) {
         await checkClearHelp(page, false);
         await checkMemoryAndDrawer(page, 2, 4);
         await checkRepoFiles(page, false);
-        await play(page, trace.slice(10,meeting-6));
+        await play(page, trace.slice(10,meeting-7));
         // Source assignment is explained in Memory and absent from the drawer when there is no useful target.
         await checkMemoryAndDrawer(page, 5, 1);
         await visibleHand(page);
         await page.click('#mobile-shelf-toggle');
         await visibleHand(page);
         await page.click('#more-toggle-btn', { trial: true });
-        await play(page, trace.slice(meeting-6,meeting-1));
+        await play(page, trace.slice(meeting-7,meeting-1));
         await visibleHand(page);
         assert.ok((await page.locator('#mission-title').boundingBox()).y > 0);
         await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {

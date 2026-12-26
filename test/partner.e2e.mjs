@@ -80,6 +80,7 @@ export async function partner(browser) {
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),before);
       if (await page.isVisible('#mobile-shelf-toggle[aria-expanded=true]')) await use('#mobile-shelf-toggle');
       await play('prototype');
+      assert.ok(await page.isEnabled('#workshop-submit'), 'Stage 10 prototype must not gate submit behind a 5-step 1-button chain');
       for (const id of ['short','request','cancel','retry','confirm']) await use('#rel-'+id);
       assert.match(await page.innerText('#workshop'),/800/);
       await use('#workshop-submit');
@@ -131,6 +132,8 @@ export async function partner(browser) {
       await page.keyboard.up('Enter');
       assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-controls');
       assert.equal(await page.evaluate(()=>__GA__.state().mission.release.demo.last),undefined);
+      assert.equal(await page.locator('.demo-primary-controls #demo-pilot-pay').count(), 1, 'Minimal pilot button must be separated in .demo-primary-controls');
+      assert.equal(await page.locator('.demo-optional-controls #demo-welcome').count(), 1, 'Optional checks must be separated in .demo-optional-controls');
       const demo=async target=>{
         const selector='#demo-'+target;
         const clipping=await page.locator(selector).evaluate(button=>{

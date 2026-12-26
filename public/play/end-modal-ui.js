@@ -1212,6 +1212,21 @@ function buildCampaignEndSpec(view, ctx, { won }) {
     title = end.title;
     seal = t(end.stampKey);
     cause = end.next + (won ? '' : ` ${cause}`);
+    if (won) {
+      if (end.outcome === 'stopped') {
+        portrait = { speaker: 'matt', emotion: 'calm' };
+        archetype = !partialWeek
+          ? t('endArchetypeLine', { title: t('endOutcomeHoldTitle'), badge: t(end.stampKey) })
+          : null;
+      } else if (end.outcome === 'debt') {
+        portrait = { speaker: 'denis', emotion: 'rush' };
+        archetype = ep && !partialWeek
+          ? t('endArchetypeLine', { title: ep.title, badge: t('endOutcomeDebtBadge') })
+          : null;
+      } else if (end.outcome === 'controlled') {
+        portrait = { speaker: ep ? ep.speaker : 'lena', emotion: ep ? ep.emotion : 'happy' };
+      }
+    }
   }
 
   const showSecretBoss = won && !partialWeek;
@@ -1235,8 +1250,9 @@ function buildCampaignEndSpec(view, ctx, { won }) {
       showArchiveBtn: false,
       showFreeRunBtn: showSecretBoss,
       freeRunBtnText: t('toFreeRunCta'),
-      showCodexBtn: false,
-      showSameSeedBtn: false,
+      showCodexBtn: true,
+      showSameSeedBtn: won && !partialWeek,
+      sameSeedBtnText: t('endReplaySameProjectBtn'),
       showWatchEpilogueBtn: false,
       watchEpilogueText: t('watchEpilogueBtn'),
       showRetryLevelBtn: !won,

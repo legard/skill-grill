@@ -1815,7 +1815,7 @@ test('Text Clarity T03 (Slice 1): all 4 Friday boss scenarios explicitly signal 
 
   for (const scenarioId of targetBossIds) {
     const exclude = allBossIds.filter((id) => id !== scenarioId);
-    jumpV2Stage(api, 42, 9, { campaignRunCount: 1, recentScenarios: exclude });
+    jumpV2Stage(api, 42, 9, { campaignRunCount: 1, recentScenarios: exclude, rotateFinale: true });
     const st = api.state();
     assert.equal(st.mission.scenarioId, scenarioId, `Stage 10 must load ${scenarioId}`);
     assert.equal(st.mission.jargonFog, true);

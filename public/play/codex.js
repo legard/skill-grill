@@ -1357,7 +1357,14 @@ function formatCampaignBudgetForecastText(loc, f, skillsConfig, { includeBalance
   if (includeBalance && f.conditionalRework) {
     parts.push(t(loc, 'couponIfMismatch', { left: formatUnit(loc, 'hour', f.hoursAfter - f.conditionalRework) }));
   } else if (f.rework) {
-    parts.push(t(loc, 'workRework', { left: formatUnit(loc, 'hour', f.hoursAfterRework) }));
+    if (f.deadlineRisk > 0) {
+      parts.push(t(loc, 'workDeadlineRisk', {
+        risk: f.deadlineRisk,
+        short: formatUnit(loc, 'hour', Math.abs(f.hoursAfterRework)),
+      }));
+    } else {
+      parts.push(t(loc, 'workRework', { left: formatUnit(loc, 'hour', f.hoursAfterRework) }));
+    }
   }
   if (Array.isArray(f.requirements) && f.requirements.length) {
     const cmds = f.requirements.map((id) => (skillsConfig && skillsConfig[id] && skillsConfig[id].shortCmd) || id);
@@ -1440,6 +1447,12 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
         success: f.hours + f.followUp.hours,
         failure: f.hours + f.followUp.hours + f.followUp.rework,
       })}`;
+      if (f.followUp.deadlineRisk > 0) {
+        hoursPart += ` · ${t(loc, 'workDeadlineRisk', {
+          risk: f.followUp.deadlineRisk,
+          short: formatUnit(loc, 'hour', Math.abs(f.followUp.hoursAfterRework)),
+        })}`;
+      }
     } else if (f.followUp) {
       hoursPart += ` · ${t(loc, S.mission && S.mission.num === 9 ? 'archiveLater' : 'projectLater', {
         k: f.followUp.nextK,

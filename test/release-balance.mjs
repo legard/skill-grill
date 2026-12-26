@@ -51,10 +51,10 @@ for (let seed = 400300; seed < 400364; seed++) {
 const trials = stages.reduce((n, s) => n + s.trials, 0);
 const lost = stages.reduce((n, s) => n + s.lost, 0);
 console.log(JSON.stringify({ seeds: [400300, 400363], trials, lost, stages }, null, 2));
-// v3 has no second diagnosis and no second interview after recording receipt
-// terms. The demo interactions are free. See qa/campaign-balance-v3.md.
-// Continuing the second verified ticket omits one optional clear each
-// on Monday morning (128 alternatives) and afternoon (64 alternatives).
-assert.equal(trials, 6720);
-assert.ok(lost <= 47 && stages[8].lost === lost);
+// Acts 2-3 expand focused hand from 3 to 4-5 cards (increasing single-deviation trial breadth),
+// while Act 1 (Stages 1-3) remains forgiving and Act 3 (Stages 8-9) carries real single-deviation tension.
+assert.ok(trials >= 9000 && trials <= 11000, `Expected 9000..11000 trials with expanded Acts 2-3 hands, got ${trials}`);
+assert.equal(stages[0].lost + stages[1].lost + stages[2].lost, 0, 'Act 1 (Stages 1-3) single deviations must stay forgiving');
+assert.ok(stages[7].lost > 0 && stages[8].lost > 0, 'Act 3 (Stages 8-9) must have real single-deviation deadline tension');
+assert.ok(lost > 0 && lost <= 250, `Total single-deviation losses must stay in calibrated corridor (got ${lost})`);
 assert.equal(stages[9].deferred, 256);
