@@ -1978,6 +1978,74 @@
         "at": "2026-12-12T10:38:13.677226Z"
       },
       "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/prompt_cache.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration on a warm amber-gold and teal Ben-Day halftone starburst background: an open riveted brass-and-crystal vault chest with stacked geometric cyan blueprint grid folders levitating upward in radiant golden light and comic sparkles. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "8e16348ca0941743efc8304cf3f78c093310b9894bd2eda1f3086afc409f961a",
+        "at": "2026-12-26T00:38:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/handoff_relay.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration on a dynamic coral-gold and teal Ben-Day halftone speed-ray background: a teal-gloved hand holding crisp geometric blueprint sheets tossing a gleaming brass-and-teal relay baton cleanly across the frame with sparkling motion trails toward a reaching cream-gloved hand. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "6d370584c824a4fff1bf75a2b82f727a9d6df2042539d97a9ce0469d258d5016",
+        "at": "2026-12-26T00:38:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/blitz_grill.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration on a deep wine-plum and blazing crimson-gold Ben-Day halftone speed-burst background: a turbocharged jet-turbine-mounted flaming charcoal grill hurtling forward with roaring triple exhaust flames, glowing coals, and crackling yellow lightning arcs. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "3b469692333a6885c1b5792b05c114fefe4ff6e76a8b196fab5166d9d5da0e14",
+        "at": "2026-12-26T00:38:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "cards/retro/glass_cannon_tdd.webp",
+      "kind": "ui",
+      "size": {
+        "w": 480,
+        "h": 360
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 4:3 Bold Comic card illustration on a dramatic deep purple-plum Ben-Day halftone burst background: a heavy riveted crystalline glass vault blast gate spiderwebbing with glowing crimson stress cracks and flying shards while firing an intense cyan-emerald laser beam straight out of its central aperture. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "18e8e0a87c2724cd778fa8186b8797c2fe05c979c1cfa43bf65fe118c5789698",
+        "at": "2026-12-26T00:38:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
     }
   ]
 }
