@@ -30,6 +30,7 @@ const REQUIRED_LANDING_FILES = [
 const REQUIRED_RUNTIME_FILES = [
   'index.html',
   'scene.css',
+  'roguelite.css',
   'main.js',
   'run-map-ui.js',
   'modes-modal-ui.js',
