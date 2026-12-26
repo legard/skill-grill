@@ -614,6 +614,401 @@ export async function subpathHosting(browser) {
   console.log('✓ subpath-hosting (/skill-grill/ landing -> /skill-grill/play/ campaign & boss, 0 404s or root leaks)');
 }
 
+// 11. Task 0005: Multi-tab stale overwrite guard, ?seed= / ?challenge= isolation, QuotaExceededError finish safety, corrupt storage & reset sync
+export async function stability0005PersistenceAndIsolation(browser) {
+  // 11A. 2-tab stale tab B clicking L -> new-run / new-daily MUST ask confirmation and NOT overwrite Tab A
+  for (const mode of ['run', 'daily']) {
+    const { ctx, page: tabA } = await createGamePage(browser, { width: 1280, height: 800 });
+    const errors = [];
+    tabA.on('pageerror', (e) => errors.push(e.message));
+    try {
+      const url = `${BASE_URL}/?mode=${mode}&lang=en&fast=1`;
+      const saveKey = mode === 'run' ? 'skill-grill-run-v1' : 'skill-grill-daily-v1';
+      await tabA.goto(url, { waitUntil: 'networkidle' });
+      await tabA.waitForFunction(() => window.__GA_READY__ === true);
+
+      // Open Tab B in same context on same mode (starts at turn 0)
+      const tabB = await ctx.newPage();
+      tabB.on('pageerror', (e) => errors.push(e.message));
+      await tabB.goto(url, { waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+
+      // Advance Tab A by at least 2 real moves so rev increases
+      if (mode === 'run') {
+        await tabA.locator('#run-fork-grid .run-node-btn').first().click();
+        await tabA.waitForFunction(() => window.__GA__.state().run?.phase === 'stage');
+        await tabA.evaluate(() => {
+          const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+          const act = legal.find((id) => id !== 'clear' && id !== 'compact') || legal[0];
+          window.__GA__.step(act);
+        });
+      } else {
+        await tabA.evaluate(() => {
+          const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+          const act = legal.find((id) => id !== 'clear' && id !== 'compact') || legal[0];
+          window.__GA__.step(act);
+        });
+      }
+      const saveAfterA = await tabA.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), saveKey);
+      assert.ok(saveAfterA && saveAfterA.rev >= 2, `${mode}: Tab A must advance save rev >= 2, got ${JSON.stringify(saveAfterA?.rev)}`);
+
+      // Tab B must detect stale session
+      await tabB.waitForSelector('#stale-session-reload-btn', { timeout: 5000 });
+
+      // Tab B opens Modes modal (L) and clicks new-run / new-daily -> MUST open #confirm-modal without overwriting Tab A!
+      await tabB.keyboard.press('l');
+      await tabB.waitForSelector('#modes-modal:not([hidden])');
+      const secAction = mode === 'run' ? 'new-run' : 'new-daily';
+      await tabB.click(`#modes-modal [data-mode-action="${secAction}"]`);
+      await tabB.waitForSelector('#confirm-modal:not([hidden])');
+
+      const saveDuringConfirm = await tabB.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), saveKey);
+      assert.equal(saveDuringConfirm.sessionId, saveAfterA.sessionId, `${mode}: clicking ${secAction} before confirming must NOT overwrite Tab A sessionId`);
+      assert.equal(saveDuringConfirm.rev, saveAfterA.rev, `${mode}: clicking ${secAction} before confirming must NOT overwrite Tab A rev`);
+
+      // Cancel confirmation -> Tab A save stays intact
+      await tabB.click('#confirm-no');
+      await tabB.waitForFunction(() => document.getElementById('confirm-modal')?.hidden === true);
+      const saveAfterCancel = await tabB.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), saveKey);
+      assert.equal(saveAfterCancel.rev, saveAfterA.rev, `${mode}: cancelling confirmation must keep Tab A save intact`);
+
+      // Confirm overwrite explicitly -> now starts new session
+      await tabB.keyboard.press('l');
+      await tabB.waitForSelector('#modes-modal:not([hidden])');
+      await tabB.click(`#modes-modal [data-mode-action="${secAction}"]`);
+      await tabB.waitForSelector('#confirm-modal:not([hidden])');
+      await tabB.click('#confirm-yes');
+      await tabB.waitForFunction(() => document.getElementById('confirm-modal')?.hidden === true);
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 11B. Seeded campaign (?mode=campaign&seed=123) loss + #restart MUST NOT wipe personal skill-grill-campaign-v3
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.locator('#hand-cards .playing-card[data-ga-action="setup"]').click();
+      await page.waitForFunction(() => window.__GA__.state().turn === 1);
+      const personalBefore = await page.evaluate(() => localStorage.getItem('skill-grill-campaign-v3'));
+      assert.ok(personalBefore, 'Personal campaign must be saved before opening seeded campaign');
+
+      await page.goto(`${BASE_URL}/?mode=campaign&seed=123&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        const s = window.__GA__.snapshot();
+        s.hoursLeft = 0;
+        s.turnsLeft = 0;
+        s.lossCause = 'hours';
+        s.status = 'lost';
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      await page.click('#restart');
+      await page.waitForFunction(() => window.__GA__.status() === 'playing');
+      const personalAfter = await page.evaluate(() => localStorage.getItem('skill-grill-campaign-v3'));
+      assert.equal(personalAfter, personalBefore, 'Restarting ?mode=campaign&seed=123 must NOT wipe personal skill-grill-campaign-v3');
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 11C. QuotaExceededError on Daily finish preserves working slot, single-shot warning (no toast spam), mode-switch warning & loadJson poison cleanup
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/?mode=daily&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        localStorage.setItem('skill-grill-run-record-v1', '{broken-json');
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('skill-grill-run-record-v1')),
+        null,
+        'loadJson must clean up syntactically broken JSON poison instead of leaving it in localStorage',
+      );
+
+      // Make one move so skill-grill-daily-v1 exists
+      await page.evaluate(() => {
+        const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+        const act = legal.find((id) => id !== 'clear' && id !== 'compact') || legal[0];
+        window.__GA__.step(act);
+      });
+      assert.ok(await page.evaluate(() => Boolean(localStorage.getItem('skill-grill-daily-v1'))), 'Working daily slot must exist before finish');
+
+      // Test single-shot warning & mode-switch guard when storage quota fails on turns
+      await page.evaluate(() => {
+        const origSetItem = Storage.prototype.setItem;
+        window.__origSetItem = origSetItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (k === 'skill-grill-daily-v1' || k === 'skill-grill-daily-history-v1') {
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+          }
+          return origSetItem.call(this, k, v);
+        };
+      });
+      // First failing move -> toast appears
+      await page.evaluate(() => {
+        const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+        const act = legal.find((id) => id !== 'clear' && id !== 'compact') || legal[0];
+        window.__GA__.step(act);
+      });
+      assert.equal(await page.evaluate(() => document.getElementById('mobile-toast')?.hidden), false, 'First quota failure must show storage warning toast');
+      // Hide toast manually and take another failing move -> must NOT re-spam toast!
+      await page.evaluate(() => {
+        document.getElementById('mobile-toast').hidden = true;
+        const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+        const act = legal.find((id) => id !== 'clear' && id !== 'compact') || legal[0];
+        window.__GA__.step(act);
+      });
+      assert.equal(await page.evaluate(() => document.getElementById('mobile-toast')?.hidden), true, 'Second consecutive quota failure must NOT spam storage toast');
+
+      // Mode switch with unsaved storage moves must ask confirmation
+      await page.click('#modes-btn');
+      await page.waitForSelector('#modes-modal:not([hidden])');
+      await page.click('#modes-modal .mode-run .mode-run-play-btn');
+      await page.waitForSelector('#confirm-modal:not([hidden])');
+      await page.click('#confirm-no');
+      await page.waitForFunction(() => document.getElementById('confirm-modal')?.hidden === true);
+
+      // Finish Daily while DAILY_HISTORY_KEY throws QuotaExceededError -> working slot MUST NOT be deleted
+      await page.evaluate(() => {
+        const snap = window.__GA__.snapshot();
+        snap.stagesCleared = snap.totalStages;
+        window.__GA__.restore(snap);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      const slotStillExists = await page.evaluate(() => Boolean(localStorage.getItem('skill-grill-daily-v1')));
+      assert.equal(slotStillExists, true, 'QuotaExceededError on DAILY_HISTORY_KEY must NOT delete working skill-grill-daily-v1 slot');
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 11D. Guest ?challenge= (locked Lena & incompatible ruleset:1) and ?seed= isolation
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      const lenaDuel = Buffer.from(JSON.stringify({
+        v: 2, ruleset: 2, mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
+      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      await page.goto(`${BASE_URL}/?challenge=${lenaDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        const s = window.__GA__.snapshot();
+        s.run.bossDefeated = true;
+        s.run.victoryLocked = true;
+        s.run.phase = 'finished';
+        s.run.completedNodes = [
+          { day: 1, type: 'product_feature' }, { day: 2, type: 'prod_bug' },
+          { day: 3, type: 'debt_audit' }, { day: 4, type: 'stakeholder_fog' },
+          { day: 5, type: 'friday_boss' },
+        ];
+        s.stagesCleared = 5;
+        s.totalStages = 5;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      const afterLenaDuel = await page.evaluate(() => ({
+        runRecord: localStorage.getItem('skill-grill-run-record-v1'),
+        codexSeen: localStorage.getItem('skill-grill-codex-seen-v1'),
+        mastery: localStorage.getItem('skill-grill-mastery-v1'),
+        meta: JSON.parse(localStorage.getItem('skill-grill-meta-v1') || '{}'),
+      }));
+      assert.equal(afterLenaDuel.runRecord, null, 'Guest duel must NOT write RUN_RECORD_KEY');
+      assert.equal(afterLenaDuel.codexSeen, null, 'Guest duel must NOT write CODEX_SEEN_KEY');
+      assert.equal(afterLenaDuel.mastery, null, 'Guest duel must NOT write MASTERY_KEY');
+      assert.notEqual(afterLenaDuel.meta.selectedPersona, 'lena', 'Guest duel must NOT persist locked Lena as selectedPersona');
+      assert.equal((afterLenaDuel.meta.trophies || []).includes('run_winner'), false, 'Guest duel must NOT unlock run_winner / Lena');
+      assert.deepEqual(afterLenaDuel.meta.trophies || [], ['duel_challenger'], 'Compatible guest duel may ONLY award duel_challenger');
+
+      // Incompatible ruleset: 1 duel must NOT write MASTERY_KEY or award duel_challenger
+      await page.evaluate(() => localStorage.clear());
+      const oldDuel = Buffer.from(JSON.stringify({
+        v: 2, ruleset: 1, mode: 'daily', date: '2026-01-06', dayNumber: 6, modifierId: 'strict_review', score: 400, rank: 'A', hp: 90,
+      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      await page.goto(`${BASE_URL}/?challenge=${oldDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+        window.__GA__.step(legal[0]);
+        const s = window.__GA__.snapshot();
+        s.stagesCleared = s.totalStages;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      const afterOldDuel = await page.evaluate(() => ({
+        dailyHistory: localStorage.getItem('skill-grill-daily-history-v1'),
+        mastery: localStorage.getItem('skill-grill-mastery-v1'),
+        codexSeen: localStorage.getItem('skill-grill-codex-seen-v1'),
+        meta: JSON.parse(localStorage.getItem('skill-grill-meta-v1') || '{}'),
+      }));
+      assert.equal(afterOldDuel.dailyHistory, null, 'Incompatible ruleset duel must NOT write DAILY_HISTORY_KEY');
+      assert.equal(afterOldDuel.mastery, null, 'Incompatible ruleset duel must NOT write MASTERY_KEY');
+      assert.equal(afterOldDuel.codexSeen, null, 'Incompatible ruleset duel must NOT write CODEX_SEEN_KEY');
+      assert.deepEqual(afterOldDuel.meta.trophies || [], [], 'Incompatible ruleset duel must NOT award any trophy');
+
+      // Seeded run (?mode=run&seed=42) must NOT write RUN_RECORD_KEY, CODEX_SEEN_KEY, or run_winner
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        const s = window.__GA__.snapshot();
+        s.run.bossDefeated = true;
+        s.run.victoryLocked = true;
+        s.run.phase = 'finished';
+        s.run.completedNodes = [
+          { day: 1, type: 'product_feature' }, { day: 2, type: 'prod_bug' },
+          { day: 3, type: 'debt_audit' }, { day: 4, type: 'stakeholder_fog' },
+          { day: 5, type: 'friday_boss' },
+        ];
+        s.stagesCleared = 5;
+        s.totalStages = 5;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      const afterSeededRun = await page.evaluate(() => ({
+        runRecord: localStorage.getItem('skill-grill-run-record-v1'),
+        codexSeen: localStorage.getItem('skill-grill-codex-seen-v1'),
+        meta: JSON.parse(localStorage.getItem('skill-grill-meta-v1') || '{}'),
+      }));
+      assert.equal(afterSeededRun.runRecord, null, 'Seeded run must NOT write RUN_RECORD_KEY');
+      assert.equal(afterSeededRun.codexSeen, null, 'Seeded run must NOT write CODEX_SEEN_KEY');
+      assert.equal((afterSeededRun.meta.trophies || []).includes('run_winner'), false, 'Seeded run must NOT unlock run_winner / Lena');
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 11E. Corrupt storage resilience ({"clearedStages":[{"toString":null}]}, future[0]=null, midEventsFired=null, foreign levelEntrySnapshot + runHintsUsed), Run map hoursLimit=0, e.key===null & post-reset 2nd tab
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        localStorage.setItem('skill-grill-meta-v1', '{"clearedStages":[{"toString":null}],"campaignRunCount":{"toString":null}}');
+        const camp = JSON.parse(localStorage.getItem('skill-grill-campaign-v3'));
+        camp.state.future = [null];
+        camp.state.mission.midEventsFired = null;
+        localStorage.setItem('skill-grill-campaign-v3', JSON.stringify(camp));
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      assert.equal(await page.evaluate(() => window.__GA__.status()), 'playing');
+
+      // Foreign levelEntrySnapshot (wrong stage) must be ignored & retryCurrentStage preserves runHintsUsed
+      await page.evaluate(() => {
+        const camp = JSON.parse(localStorage.getItem('skill-grill-campaign-v3'));
+        camp.runHintsUsed = 3;
+        camp.levelEntrySnapshot = JSON.parse(JSON.stringify(camp.state));
+        camp.levelEntrySnapshot.stage = 4;
+        camp.levelEntrySnapshot.mission.num = 5;
+        localStorage.setItem('skill-grill-campaign-v3', JSON.stringify(camp));
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => {
+        const s = window.__GA__.snapshot();
+        s.hoursLeft = 0;
+        s.turnsLeft = 0;
+        s.lossCause = 'hours';
+        s.status = 'lost';
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      await page.click('#retry-level');
+      await page.waitForFunction(() => window.__GA__.status() === 'playing');
+      const retryCheck = await page.evaluate(() => ({
+        stage: window.__GA__.state().stage,
+        missionNum: window.__GA__.state().mission.num,
+        savedRunHints: JSON.parse(localStorage.getItem('skill-grill-campaign-v3') || '{}').runHintsUsed,
+      }));
+      assert.equal(retryCheck.stage, 0, 'Retry must NOT jump to foreign levelEntrySnapshot stage');
+      assert.equal(retryCheck.missionNum, 1, 'Retry must stay on Stage 1');
+      assert.equal(retryCheck.savedRunHints, 3, 'retryCurrentStage() must preserve runHintsUsed');
+
+      // Run map reload (e.g. Day 2+ / Overtime map where hoursLimit === 0) preserves hoursLimit === 0 (NOT 1)
+      await page.goto(`${BASE_URL}/?mode=run&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.waitForSelector('#run-map-panel:not([hidden])');
+      await page.evaluate(() => {
+        const raw = JSON.parse(localStorage.getItem('skill-grill-run-v1'));
+        raw.state.hoursLeft = 0;
+        raw.state.hoursLimit = 0;
+        raw.state.turnsLeft = 0;
+        raw.state.turnLimit = 0;
+        localStorage.setItem('skill-grill-run-v1', JSON.stringify(raw));
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      const mapHoursLimit = await page.evaluate(() => window.__GA__.state().hoursLimit);
+      assert.equal(mapHoursLimit, 0, `Reloading on Run map must preserve hoursLimit === 0, got ${mapHoursLimit}`);
+
+      // Full reset in Tab A -> Tab B must NOT lock on first move; e.key === null clears in-memory meta
+      await page.goto(`${BASE_URL}/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      const tabB = await ctx.newPage();
+      tabB.on('pageerror', (e) => errors.push(e.message));
+      await tabB.goto(`${BASE_URL}/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+
+      await page.click('#pause');
+      await page.waitForSelector('#menu:not([hidden])');
+      await page.click('#menu-reset-all');
+      await page.click('#menu-reset-all');
+      await page.waitForTimeout(200);
+
+      await tabB.locator('#hand-cards .playing-card[data-ga-action="setup"]').click();
+      await tabB.waitForFunction(() => window.__GA__.state().turn === 1);
+      const tabBAfterReset = await tabB.evaluate(() => ({
+        staleBtn: Boolean(document.getElementById('stale-session-reload-btn')),
+        savedRev: JSON.parse(localStorage.getItem('skill-grill-campaign-v3') || '{}').rev || 0,
+      }));
+      assert.equal(tabBAfterReset.staleBtn, false, 'After full reset in Tab A, Tab B must NOT lock on its first move');
+      assert.ok(tabBAfterReset.savedRev >= 2, `Tab B first move after reset must save rev >= 2, got ${tabBAfterReset.savedRev}`);
+
+      // localStorage.clear() (e.key === null) in Tab A must clear Tab B in-memory meta so next toggle does not resurrect cleared trophies
+      await page.evaluate(() => {
+        localStorage.setItem('skill-grill-meta-v1', JSON.stringify({ trophies: ['zen_master'], clearedStages: [1, 2] }));
+      });
+      await tabB.reload({ waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+      await page.evaluate(() => localStorage.clear());
+      await tabB.waitForTimeout(150);
+      await tabB.keyboard.press('Escape');
+      await tabB.waitForSelector('#menu:not([hidden])');
+      await tabB.click('#toggle-hide-badges');
+      await tabB.waitForTimeout(100);
+      const metaAfterClear = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-meta-v1') || '{}'));
+      assert.deepEqual(metaAfterClear.trophies || [], [], 'e.key === null must clear in-memory trophies so next write does not resurrect them');
+      assert.deepEqual(metaAfterClear.clearedStages || [], [], 'e.key === null must clear in-memory clearedStages');
+
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ stability-0005-persistence-and-isolation (2-tab stale guard, seeded restart, quota finish, guest isolation, corrupt storage, post-reset 2nd tab)');
+}
+
 // Explicit suite registry — zero silently filtered dead suites
 export const SUITE_REGISTRY = [
   { id: 'G2 act-one', groups: ['campaign'], fn: actOne },
@@ -639,6 +1034,7 @@ export const SUITE_REGISTRY = [
   { id: 'campaign-desk', groups: ['campaign'], fn: campaignDesk },
   { id: 'stage-clarity', groups: ['campaign'], fn: stageClarity },
   { id: 'storage-resilience', groups: ['campaign'], fn: storageResilience },
+  { id: 'stability-0005-persistence-and-isolation', groups: ['campaign'], fn: stability0005PersistenceAndIsolation },
   { id: 'mobile-campaign-zh', groups: ['campaign'], fn: mobileCampaignZh },
   { id: 'subpath-hosting', groups: ['campaign'], fn: subpathHosting },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },

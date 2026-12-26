@@ -830,7 +830,7 @@ export function getForecastStateFingerprint(S) {
   const usesObj = (S.synergyState && S.synergyState.usesThisStage) || {};
   const usesSig = Object.keys(usesObj).sort().map((k) => `${k}=${usesObj[k]}`).join(',');
   const projSig = S.project
-    ? `${S.project.step || 0}|${m.graphVersion || 0}|${m.reviewedGraphVersion || 0}|${m.nightSubagentChecked ? 1 : 0}|${m.contractCheck || ''}|${Array.isArray(m.sources) ? m.sources.map((s) => `${s.id}:${s.version || 0}:${s.embedded ? 1 : 0}`).join(',') : ''}`
+    ? `${S.project.step || 0}|${S.project.checkoutSample || ''}|${m.graphVersion || 0}|${m.reviewedGraphVersion || 0}|${m.nightSubagentChecked ? 1 : 0}|${m.contractCheck || ''}|${Array.isArray(m.sources) ? m.sources.map((s) => `${s.id}:${s.version || 0}:${s.embedded ? 1 : 0}`).join(',') : ''}`
     : '';
   const raw = [
     S.mode || '',
@@ -930,6 +930,7 @@ export function getForecastStateFingerprint(S) {
       m.glossaryFixTurnShift || 0,
       m.stageReviewBounced ? 1 : 0,
       m.finalStageDenisHackRisk || 0,
+      m.deferredDebtByHack ? 1 : 0,
     ].join(':'),
     projSig,
   ].join('|');
@@ -950,7 +951,7 @@ function clonePreviewForCaller(preview) {
   return out;
 }
 
-function computeActionContextPreviewUncached(rulesApi, S, actId, loc) {
+function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = undefined) {
   const curK = S.contextK || 0;
   const smartMax = typeof rulesApi.getEffectiveSmartMax === 'function'
     ? rulesApi.getEffectiveSmartMax(S)
@@ -1048,7 +1049,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc) {
 
     if (actId === 'handoff') {
       const hp = typeof rulesApi.getHandoffPreview === 'function'
-        ? rulesApi.getHandoffPreview(S)
+        ? rulesApi.getHandoffPreview(S, target)
         : { nextK: curK, cap: 32, removedAll: false, removedIds: [], dir: 'none' };
       return {
         ...baseFields,
@@ -1301,7 +1302,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc) {
   };
 }
 
-export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE) {
+export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE, target = undefined) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   if (S.mission && S.mission.retroWindow) return null;
   const curStatus = typeof rulesApi.status === 'function' ? rulesApi.status(S) : (S.status || 'playing');
@@ -1309,12 +1310,13 @@ export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT
 
   const loc = ensureLocale(locale);
   const cache = getRulesApiForecastCache(rulesApi);
-  const key = `${getForecastStateFingerprint(S)}|${loc}|${actId}`;
+  const targetKey = target === undefined || target === null ? '' : String(target);
+  const key = `${getForecastStateFingerprint(S)}|${loc}|${actId}|${targetKey}`;
   if (cache.has(key)) {
     return clonePreviewForCaller(cache.get(key));
   }
 
-  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc);
+  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc, target);
   if (computed) {
     if (!Number.isFinite(computed.buildNextK)) computed.buildNextK = computed.nextK;
     if (!Number.isFinite(computed.buildDeltaK)) computed.buildDeltaK = computed.deltaK;
@@ -1376,7 +1378,7 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
 } = {}) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   const loc = ensureLocale(locale);
-  const preview = predictActionContextPreview(rulesApi, S, actId, loc);
+  const preview = predictActionContextPreview(rulesApi, S, actId, loc, target);
   if (!preview) return null;
 
   const policy = typeof rulesApi.getModePolicy === 'function' ? rulesApi.getModePolicy(S) : getModePolicy(S);

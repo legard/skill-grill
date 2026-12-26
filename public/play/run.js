@@ -818,7 +818,7 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
   isCurrentChoice = false,
   resolveMsgFn = defaultResolveDescriptor,
   collectedChipCount = null,
-  totalRetroCount = 15,
+  totalRetroCount = 19,
   eligibleRetroCount = null,
 } = {}) {
   if (!node) return null;
@@ -1122,12 +1122,14 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   syncMirrors,
   nextRand = null,
 }) {
-  if (S && S._forecastNoRng) return;
+  const noRng = Boolean(S && S._forecastNoRng);
   if (!getModePolicy(S).hasStageIncidents) return;
   const m = S.mission;
   if (!m || m.tutorial || m.retroWindow || m.pendingReviewChoice || m.pendingGlossaryChoice || m.pendingWayfinderChoice) return;
+  if (!Array.isArray(m.midEventsFired)) m.midEventsFired = [];
   if (!S.ok) return;
   if (['clear', 'compact', 'handoff', 'subagent', 'wait', 'wait-what', 'wizard', 'setup'].includes(lastActionId)) return;
+  if (noRng && !m.finalStagePrettyJargon) return;
 
   const known = knownSkills(m.num || 1, S);
   const inRun = Boolean(S.run && S.run.active);
@@ -1181,11 +1183,11 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   };
 
   if (
-    ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger || overtimeForceJargon || hasPrettyBomb || finalPrettyJargon)
+    (noRng ? finalPrettyJargon : ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger || overtimeForceJargon || hasPrettyBomb || finalPrettyJargon))
     && known.has('wait-what')
     && jargonReady
     && !m.midEventsFired.includes('jargon_burst')
-    && (overtimeForceJargon || finalPrettyJargon || roll < jargonChance)
+    && (noRng ? finalPrettyJargon : (overtimeForceJargon || finalPrettyJargon || roll < jargonChance))
   ) {
     m.finalStagePrettyJargon = false;
     m.midEventsFired.push('jargon_burst');
@@ -1220,8 +1222,8 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     return;
   }
 
-  // Non-bomb incidents strictly respect the per-stage maxEvents budget.
-  if (m.midEventsFired.length >= maxEvents) return;
+  // Non-bomb incidents strictly respect the per-stage maxEvents budget (and never run during _forecastNoRng).
+  if (noRng || m.midEventsFired.length >= maxEvents) return;
 
   const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
   const overtimeForceOauth = Boolean(
