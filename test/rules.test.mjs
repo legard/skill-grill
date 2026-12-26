@@ -19245,11 +19245,11 @@ test('Visual Redesign Ticket 03: all 20 side-screen/Codex WebPs (12 trophies + 5
   }
   verifyAsset('boundaries/continue.webp', { kind: 'ui', w: 480, h: 270, maxBytes: 30 * 1024 });
 
-  // Complete 106-WebP pack (41 base + 65 catalog) + total catalog weight budget
+  // Complete 115-WebP pack (41 base + 74 catalog) + total catalog weight budget
   const allWebps = manifest.assets.filter((a) => a.path.endsWith('.webp'));
-  assert.equal(allWebps.length, 106, `Expected 106 WebPs (41 base + 65 catalog), got ${allWebps.length}`);
+  assert.equal(allWebps.length, 115, `Expected 115 WebPs (41 base + 74 catalog), got ${allWebps.length}`);
   const redesignWebps = allWebps.filter((a) => /^(cards|boundaries|trophies|run-map|arena)\//.test(a.path));
-  assert.equal(redesignWebps.length, 65, `Expected 65 catalog WebPs, got ${redesignWebps.length}`);
+  assert.equal(redesignWebps.length, 74, `Expected 74 catalog WebPs, got ${redesignWebps.length}`);
   const redesignBytes = redesignWebps.reduce((sum, a) => sum + readFileSync(path.join(assetsDir, a.path)).length, 0);
   assert.ok(
     redesignBytes <= 2250 * 1024,

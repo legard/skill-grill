@@ -301,7 +301,14 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       + `<h3>${escapeHtml(c.title)}</h3>`
       + `<p>${escapeHtml(c.desc)}</p>`
       + `<div class="mode-card-meta">${escapeHtml(c.meta)}</div>`
-      + (c.modDesc ? `<div class="mode-card-mod-desc">${escapeHtml(c.modDesc)}</div>` : '')
+      + (c.modDesc
+        ? (c.cls === 'mode-daily'
+          ? `<div class="mode-daily-mod-box">`
+            + `<img class="mode-daily-mod-art" src="assets/run-map/daily_grill.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
+            + `<div class="mode-card-mod-desc">${escapeHtml(c.modDesc)}</div>`
+            + `</div>`
+          : `<div class="mode-card-mod-desc">${escapeHtml(c.modDesc)}</div>`)
+        : '')
       + (c.streakLegend ? `<div class="mode-card-legend">${escapeHtml(c.streakLegend)}</div>` : '');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -379,11 +386,14 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
         strip.id = 'modes-daily-archive';
         strip.className = 'daily-archive-strip';
         strip.innerHTML =
-          `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
+          `<div class="daily-archive-banner">`
+          + `<img class="daily-archive-art" src="assets/run-map/archive_trophy.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
+          + `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
+          + `</div>`
           + `<div class="daily-archive-chips">`
           + archiveEntries.map((entry) => {
             const statusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
-            const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric' });
+            const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric', year: undefined });
             const fullDateLabel = formatDate(currentLocale, entry.dateStr);
             const tip = `${fullDateLabel} · ${entry.modifierTitle} (${statusText})`;
             return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" title="${escapeHtml(tip)}">`

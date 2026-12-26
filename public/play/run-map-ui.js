@@ -124,9 +124,12 @@ export function renderRunMap(view, ctx) {
     if (run.overtimeDay > 0 && otMods.length > 0) {
       ui.runMapOvertimeStrip.hidden = false;
       ui.runMapOvertimeStrip.innerHTML =
-        `<span class="run-map-overtime-head">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
+        `<img class="run-map-overtime-art" src="assets/run-map/overtime_fire.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
+        + `<div class="run-map-overtime-copy">`
+        + `<span class="run-map-overtime-head">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
         + `<div class="run-map-overtime-pills">`
         + otMods.map((mod) => `<span class="run-map-overtime-pill">${escapeHtml(mod.text)}</span>`).join('')
+        + `</div>`
         + `</div>`;
     } else {
       ui.runMapOvertimeStrip.hidden = true;

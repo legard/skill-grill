@@ -1356,7 +1356,74 @@ export async function runUxPolishM4(browser) {
     }
   }
 
-  console.log('✓ run-ux-polish-m4 (native <dialog> audio mood, Denis Hack focus+D hotkey, 5-day & Overtime stop celebrations, 390px RU Ask Matt & red-shift contrast)');
+  // 7E. Mobile 390x844 direct Wayfinder branch cards + Denis Hack coexistence & denis_bomb SFX cue
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+      viewport: { width: 390, height: 844 },
+      mobile: true,
+    });
+    try {
+      await page.waitForSelector('#run-fork-grid .run-node-btn');
+      await page.locator('#run-fork-grid .run-node-btn[data-ga-action="choose_node_0"]').tap();
+      await page.waitForSelector('#hand-cards .playing-card');
+
+      // Stage an epic with direct Wayfinder branch cards AND Denis Hack pocket visible simultaneously
+      await page.evaluate(() => {
+        const s = window.__GA__.state();
+        s.mission.epicScale = true;
+        s.mission.wayfound = false;
+        s.mission.multiTicket = true;
+        s.mission.specDone = false;
+        s.mission.grilled = false;
+        s.mission.jargonFog = false; s.mission.jargonCleared = true;
+        s.mission.backlogChaos = false; s.mission.triaged = true;
+        s.mission.bugActive = false; s.mission.bugFixed = true; s.mission.bugOnly = false;
+        s.mission.externalUnknown = false; s.mission.researched = true;
+        s.mission.stakeholderBlocked = false; s.mission.questionnaireDone = true;
+        s.mission.uiFog = false; s.mission.prototypeReturned = true;
+        s.mission.humanWall = false; s.mission.wizardDone = true;
+        s.mission.mudDebt = false; s.mission.archRefactored = true;
+        s.shelf.wayfinderMap = null;
+        s.hoursLeft = 10;
+        window.__GA__.restore(s);
+        window.__GA__.step('wayfinder');
+        window.__GA__.step('clear');
+      });
+
+      await page.waitForSelector('#hand-cards .playing-card.is-wayfinder-branch-card');
+      await page.waitForSelector('#denis-hack-pocket:not([hidden]) .denis-hack-btn');
+
+      const wfMobile = await page.evaluate(() => ({
+        modalHidden: Boolean(document.getElementById('wayfinder-choice-modal')?.hidden),
+        branchCount: document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card').length,
+        denisVisible: !document.getElementById('denis-hack-pocket')?.hidden,
+      }));
+      assert.equal(wfMobile.modalHidden, true, '390x844 roguelite_v1 must keep #wayfinder-choice-modal hidden');
+      assert.ok(wfMobile.branchCount >= 2, `Expected >=2 direct Wayfinder branch cards, got ${wfMobile.branchCount}`);
+      assert.equal(wfMobile.denisVisible, true, 'Denis Hack pocket must coexist with direct Wayfinder branch cards');
+
+      await assertLayoutHygiene(page, 'm4-mobile-390-wayfinder-direct-denis-en', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+
+      // Trigger Denis Hack via mobile tap (confirm dock if shown on touch viewport) and verify denis_bomb + shortcut_risk SFX cues
+      await page.evaluate(() => { window.__GA_SOUND__?.clearRecentCues?.(); });
+      await page.locator('#denis-hack-pocket .denis-hack-btn').tap();
+      const confirmDockVisible = await page.evaluate(() => !document.getElementById('mobile-confirm-dock')?.hidden);
+      if (confirmDockVisible) {
+        await page.locator('#mobile-confirm-play').tap();
+      }
+      await page.waitForFunction(() => window.__GA__.state().mission.denisHackUsedThisStage === true);
+      const cuesAfterHack = await page.evaluate(() => window.__GA_SOUND__?.recentCues || []);
+      assert.ok(cuesAfterHack.includes('shortcut_risk'), `Denis Hack must emit shortcut_risk cue, got ${JSON.stringify(cuesAfterHack)}`);
+      assert.ok(cuesAfterHack.includes('denis_bomb'), `Denis Hack must emit denis_bomb cue, got ${JSON.stringify(cuesAfterHack)}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ run-ux-polish-m4 (native <dialog> audio mood, Denis Hack focus+D hotkey, 5-day & Overtime stop celebrations, 390px RU Ask Matt & red-shift contrast, direct Wayfinder + Denis Hack mobile)');
 }
 
 const SUITES = [

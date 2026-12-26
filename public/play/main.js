@@ -243,6 +243,7 @@ const ui = {
   shelfChipsBar: $('#shelf-chips-bar'),
   shelfChipsTitle: $('#shelf-chips-title'),
   shelfChips: $('#shelf-chips'),
+  retroCursedBanner: $('#retro-cursed-banner'),
 
   objects: $('#objects'),
   handHeading: $('#hand-heading'),
@@ -2403,6 +2404,10 @@ const RETRO_CHIP_ART = {
   async_senior: 'retro/async_senior.webp',
   iron_lint: 'retro/iron_lint.webp',
   hotfix_gremlin: 'retro/hotfix_gremlin.webp',
+  prompt_cache: 'retro/prompt_cache.webp',
+  handoff_relay: 'retro/handoff_relay.webp',
+  blitz_grill: 'retro/blitz_grill.webp',
+  glass_cannon_tdd: 'retro/glass_cannon_tdd.webp',
 };
 
 function getRetroCardArtFile(actionId, chip = null) {
@@ -4094,6 +4099,7 @@ let activeVfxTimers = [];
 const TEAM_POSES = {
   lena: ['pitch', 'skeptic', 'urgent', 'happy'],
   denis: ['cocky', 'rush', 'panic', 'respect'],
+  matt: ['calm', 'explain', 'skeptic', 'approve', 'boss'],
 };
 const activePortraits = new Map();
 
@@ -4465,6 +4471,11 @@ function orchestrateMoveVfx({
   prevTicketsDone,
   prevZone,
   prevRetroIds,
+  capriceCompletedNow = false,
+  capriceTitleNow = '',
+  midStageEventId = null,
+  midStageEventLabel = '',
+  denisBombDetonated = false,
   view,
   S,
 }) {
@@ -4613,6 +4624,33 @@ function orchestrateMoveVfx({
     }
   }
 
+  // Dedicated M4 event VFX stamps (run before early returns so wins/commits never swallow them)
+  if (capriceCompletedNow) {
+    const capricePt = getElCenter(ui.missionCapricePill, getElCenter(ui.missionPortrait, flaskPt));
+    const capriceStamp = capriceTitleNow ? `✓ ${capriceTitleNow}` : t('vfxStampGuard');
+    vfxEngine.triggerCapriceComplete(capriceStamp, { x: capricePt.x, y: capricePt.y });
+  }
+  if (midStageEventId) {
+    const midPt = getElCenter(ui.midEventBanner, flaskPt);
+    vfxEngine.triggerMidStageEvent(midStageEventId, midStageEventLabel || '', {
+      x: midPt.x,
+      y: midPt.y,
+      shakeEl: ui.botWorld,
+    });
+  }
+  const fireDenisBombVfx = () => {
+    const bombEl = newBombEl || (ui.shelfItems && ui.shelfItems.querySelector('.shelf-card.status-bomb'));
+    if (bombEl) {
+      triggerOverlayAnim(bombEl, 'is-bomb-slam', 380);
+    }
+    const bombPt = getElCenter(bombEl, shelfPt);
+    vfxEngine.triggerDenisBomb(t('vfxStampBomb'), {
+      x: bombPt.x,
+      y: bombPt.y,
+      shakeEl: ui.botWorld,
+    });
+  };
+
   // 1) TACTICAL TORNADO (> 145k): shake ONLY #bot-world (8px, <=1°, 280ms, hit-stop 60ms)
   const isOvertimeLockedWin = Boolean(
     view.run && view.run.active && view.status === 'lost'
@@ -4641,11 +4679,17 @@ function orchestrateMoveVfx({
   // 1b) VICTORY CELEBRATION (campaign, 5-day run, daily, or locked Overtime stop):
   // Run before /implement-spec or repo-commit early returns so every winning move fires celebratory particles.
   if (isEffectiveWin) {
+    if (denisBombDetonated && !rolledBack) {
+      fireDenisBombVfx();
+    }
     lastVfxEvent = { type: isOvertimeLockedWin ? 'overtime_stopped' : 'won', actId };
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * 0.36;
     vfxEngine.spawnBurst(cx, cy, { count: 24, kind: 'gold', speedMin: 90, speedMax: 250, gravity: 240 });
     return;
+  }
+  if (denisBombDetonated && actId !== 'denis_hack' && !rolledBack) {
+    fireDenisBombVfx();
   }
 
   // 2) PHASE BOUNDARY: /clear (emerald wave 420ms strictly in .bot-world + 1.4s Repo Files highlight)
@@ -4739,14 +4783,7 @@ function orchestrateMoveVfx({
         vfxEngine.spawnBurst(targetPt.x, targetPt.y, { count: 14, kind: 'purple', speedMin: 65, speedMax: 195, gravity: 140 });
       },
     });
-    const bombEl = newBombEl || (ui.shelfItems && ui.shelfItems.querySelector('.shelf-card.status-bomb'));
-    if (bombEl) {
-      triggerOverlayAnim(bombEl, 'is-bomb-slam', 380);
-    }
-    const bombPt = getElCenter(bombEl, shelfPt);
-    vfxEngine.spawnRing(bombPt.x, bombPt.y, '#ff5c62', 52, 280);
-    vfxEngine.spawnBurst(bombPt.x, bombPt.y, { count: 14, kind: 'crimson', speedMin: 55, speedMax: 175, gravity: 200 });
-    vfxEngine.spawnComicStamp(bombPt.x, bombPt.y - 20, t('vfxStampBomb'), '#b81d26', '#ffffff', 720);
+    fireDenisBombVfx();
     return;
   }
 
@@ -6537,11 +6574,54 @@ function completeAcceptedStep(payload, uiCtx = null) {
   const earnedTrophiesThisTurn = pendingTurnTrophyIds.slice();
   pendingTurnTrophyIds = [];
 
+  const turnEvents = (uiCtx && Array.isArray(S.events))
+    ? S.events.slice(Math.max(0, Math.min(uiCtx.prevEventsLen || 0, S.events.length)))
+    : [];
+  const capriceEvent = turnEvents.find((ev) => ev && ev.capriceCompleted) || null;
+  const capriceCompletedNow = Boolean(
+    capriceEvent || (uiCtx && S.stage === prevStage && !uiCtx.prevCapriceDone && S.mission && S.mission.capriceDone),
+  );
+  const capriceIdNow = (capriceEvent && capriceEvent.capriceId)
+    || (S.mission && S.mission.caprice && S.mission.caprice.id)
+    || '';
+  const capriceTitleNow = (view.mission && view.mission.caprice && view.mission.caprice.title)
+    || (uiCtx && uiCtx.prevCapriceTitle)
+    || (capriceIdNow ? t(`caprice_${capriceIdNow}_title`) : '');
+  const midStageEventEntry = turnEvents.find((ev) => ev && (ev.kind === 'midStageEvent' || ev.midEventId || ev.eventId)) || null;
+  const activeMidEvent = view.mission && view.mission.activeMidEvent ? view.mission.activeMidEvent : null;
+  const midStageEventId = (midStageEventEntry && (midStageEventEntry.eventId || midStageEventEntry.midEventId))
+    || (activeMidEvent && uiCtx && (S.stage !== prevStage || activeMidEvent.id !== uiCtx.prevMidEventId) ? activeMidEvent.id : null);
+  const midStageEventLabel = (activeMidEvent && activeMidEvent.title)
+    || (midStageEventEntry && midStageEventEntry.key ? t(`midEvent_${midStageEventEntry.key}_title`) : '');
+  const denisBombEvent = turnEvents.find((ev) => ev && ev.denisBombArmed) || null;
+  const hasNewCopyBombBlock = Boolean(
+    uiCtx
+    && S.stage !== prevStage
+    && Array.isArray(S.stack)
+    && S.stack.some((b) => b && typeof b.id === 'string' && b.id.startsWith('denis-bomb-copy-')),
+  );
+  const denisBombDetonated = Boolean(
+    denisBombEvent
+    || (actId === 'denis_hack' && !(view.feedback && view.feedback.rolledBack))
+    || hasNewCopyBombBlock,
+  );
+
   if (uiCtx) {
     // Audio cues (cancel any stale delayed cues from the previous turn first)
     soundEngine.cancelScheduledCues('turn');
     const primaryCue = cueKindForOutcome(view, actId);
+    const preservePrimaryLastCue = VICTORY_FANFARE_CUES.has(primaryCue) || primaryCue === 'lost';
+    if (preservePrimaryLastCue) {
+      if (denisBombDetonated) soundEngine.playDenisBomb();
+      if (capriceCompletedNow) soundEngine.playCapriceComplete();
+      if (midStageEventId) soundEngine.playMidStageEvent(midStageEventId);
+    }
     soundEngine.playCue(primaryCue);
+    if (!preservePrimaryLastCue) {
+      if (denisBombDetonated) soundEngine.playDenisBomb();
+      if (capriceCompletedNow) soundEngine.playCapriceComplete();
+      if (midStageEventId) soundEngine.playMidStageEvent(midStageEventId);
+    }
     if (view.boss && view.boss.active && view.status === 'playing') {
       const bossPlan = planBossTurnCues({
         primaryCue,
@@ -6658,6 +6738,11 @@ function completeAcceptedStep(payload, uiCtx = null) {
         prevTicketsDone: S.stage === prevStage ? uiCtx.prevTicketsDone : null,
         prevZone: uiCtx.prevZone,
         prevRetroIds: uiCtx.prevRetroIds,
+        capriceCompletedNow,
+        capriceTitleNow,
+        midStageEventId,
+        midStageEventLabel,
+        denisBombDetonated,
         view,
         S,
       });
@@ -6817,6 +6902,10 @@ function stepAction(actIdOrObj, extra = null) {
     prevSceneIds,
     prevBossPhase,
     prevBossSuper,
+    prevEventsLen: Array.isArray(prevS.events) ? prevS.events.length : 0,
+    prevCapriceDone: Boolean(prevS.mission && prevS.mission.capriceDone),
+    prevCapriceTitle: (prevView.mission && prevView.mission.caprice && prevView.mission.caprice.title) || '',
+    prevMidEventId: (prevS.mission && prevS.mission.activeMidEvent && prevS.mission.activeMidEvent.id) || null,
     sourcePt,
     noisePt,
     jargonPt,
@@ -7955,6 +8044,7 @@ function renderTrophiesModal() {
       + `</div>`
       + (hasArchive
         ? `<div class="archive-row is-unlocked">`
+          + `<img class="archive-row-art" src="assets/run-map/archive_trophy.webp" alt="" width="84" height="28" loading="lazy" decoding="async">`
           + `<span class="archive-status">${escapeHtml(t('trophyRewardArchiveUnlocked'))}</span>`
           + `<button type="button" class="ga-button tab-btn" id="trophies-open-archive-btn">${escapeHtml(t('openDailyArchiveBtn'))}</button>`
           + `</div>`
@@ -9123,7 +9213,8 @@ function syncDOM(precomputedView = null) {
         ui.midEventBanner.dataset.sig = midSig;
         ui.midEventBanner.innerHTML =
           `<div class="mid-event-portrait"></div>`
-          + `<div class="mid-event-body"><span class="mid-event-title">⚡ ${escapeHtml(ev.title)}</span> <span>${escapeHtml(ev.text)}</span></div>`;
+          + `<div class="mid-event-body"><span class="mid-event-title">⚡ ${escapeHtml(ev.title)}</span> <span>${escapeHtml(ev.text)}</span></div>`
+          + `<img class="mid-event-art" src="assets/run-map/mid_event.webp" alt="" width="96" height="32" loading="lazy" decoding="async">`;
         renderPortraitInto(ui.midEventBanner.querySelector('.mid-event-portrait'), ev.speaker, ev.emotion);
       }
     } else {
@@ -9858,6 +9949,27 @@ function syncDOM(precomputedView = null) {
       }
       ui.shelfChips.appendChild(pill);
     });
+  }
+  if (ui.retroCursedBanner) {
+    const hasCursedEquipped = synList.some((syn) => syn && (syn.rarity === 'cursed' || syn.cursed));
+    const hasCursedOffer = Boolean(
+      mission.retroWindow
+      && Array.isArray(mission.retroChoices)
+      && mission.retroChoices.some((ch) => ch && (ch.cursed || ch.rarity === 'cursed')),
+    );
+    const showCursedBanner = hasCursedEquipped || hasCursedOffer;
+    ui.retroCursedBanner.hidden = !showCursedBanner;
+    if (showCursedBanner) {
+      const cursedBannerSig = `${currentLocale}|${hasCursedOffer ? 'offer' : 'equipped'}`;
+      if (ui.retroCursedBanner.dataset.sig !== cursedBannerSig) {
+        ui.retroCursedBanner.dataset.sig = cursedBannerSig;
+        ui.retroCursedBanner.innerHTML =
+          `<img class="retro-cursed-art" src="assets/run-map/cursed_upgrade.webp" alt="" width="96" height="32" loading="lazy" decoding="async">`
+          + `<span class="retro-cursed-copy"><strong>${escapeHtml(t('synergyCursedBadge'))}</strong> · ${escapeHtml(t('retroCursedLockWarning'))}</span>`;
+      }
+    } else {
+      delete ui.retroCursedBanner.dataset.sig;
+    }
   }
 
   // 6. Boss Fighting Arena vs Free Run Map vs Active Stage Board & Deck

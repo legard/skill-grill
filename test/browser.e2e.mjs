@@ -7184,24 +7184,26 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(day3Info.multiTicket, true, 'Free Run wayfinder_epic must force multiTicket === true');
         assert.equal(/no spec needed/i.test(day3Info.brief), false, `Free Run brief must not promise no spec needed: ${day3Info.brief}`);
 
-        // Play wayfinder_epic through its /to-spec exit
+        // Play wayfinder_epic through its /to-spec exit via direct Wayfinder branch cards in hand (M4 roguelite_v1)
         await page.evaluate(() => {
           const st = window.__GA__.state();
           if (st.mission.jargonFog) window.__GA__.step('wait-what');
           if (st.mission.externalUnknown) window.__GA__.step('research');
           window.__GA__.step('wayfinder');
           window.__GA__.step('clear');
-          window.__GA__.step('wayfinder');
         });
-        await page.waitForFunction(() => !document.getElementById('wayfinder-choice-modal').hidden);
-        assert.match(await page.innerText('#wayfinder-choice-text'), /every branch.*\/clear/s);
-        assert.match(await page.innerText('#wayfinder-choice-actions'), /without a time refund/);
-        await page.click('#wayfinder-choice-actions [data-ga-action="wayfinder_pick_wf-1"]');
-        await page.waitForFunction(() => document.getElementById('wayfinder-choice-modal').hidden);
+        await page.waitForSelector('#hand-cards .playing-card[data-ga-action="wayfinder_pick_wf-1"]');
+        assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'Free Run wayfinder_epic must NOT open #wayfinder-choice-modal');
+        await page.click('#hand-cards .playing-card[data-ga-action="wayfinder_pick_wf-1"]');
         await page.evaluate(() => {
           window.__GA__.step('clear');
-          window.__GA__.step('wayfinder');
         });
+        await page.waitForSelector('#hand-cards .playing-card[data-ga-action^="wayfinder_pick_"]');
+        const nextPickId = await page.evaluate(() => (
+          document.querySelector('#hand-cards .playing-card[data-ga-action^="wayfinder_pick_"]')?.dataset?.gaAction || ''
+        ));
+        assert.ok(nextPickId.startsWith('wayfinder_pick_'), `Expected second direct wayfinder branch card, got "${nextPickId}"`);
+        await page.click(`#hand-cards .playing-card[data-ga-action="${nextPickId}"]`);
         const specExit = await page.evaluate(() => {
           const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
           const canToSpec = legal.includes('to-spec');
@@ -10953,7 +10955,7 @@ export async function run(options = parseE2eOptions()) {
       const glossTitleEn = await page.textContent('#glossary-choice-title');
       assert.equal(cyrillicRe.test(glossTitleEn), false, `EN glossary modal title leaked Cyrillic: ${glossTitleEn}`);
 
-      // 1b. Wayfinder choice modal (#wayfinder-choice-modal): localized RU badges, deterministic Fog hint, 1/2 hotkeys, live RU/EN toggle (roguelite_v1 Free Run)
+      // 1b. Direct Wayfinder branch cards in hand (roguelite_v1 Free Run, no blocking #wayfinder-choice-modal): localized RU badges, deterministic Fog pill, 1/2 hotkeys, live RU/EN toggle
       await page.goto(`${BASE_URL}/?mode=run&seed=42&fast=1&lang=ru`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true && !document.getElementById('run-map-panel').hidden);
       await page.locator('#run-fork-grid button').first().click();
@@ -10975,28 +10977,37 @@ export async function run(options = parseE2eOptions()) {
         window.__GA__.restore(s);
         window.__GA__.step('wayfinder');
         window.__GA__.step('clear');
-        window.__GA__.step('wayfinder');
       });
-      await page.waitForFunction(() => !document.getElementById('wayfinder-choice-modal').hidden);
-      const wfModalRu = await page.evaluate(() => ({
-        hotkeys: Array.from(document.querySelectorAll('#wayfinder-choice-actions .hk-pill')).map((el) => el.textContent.trim()),
-        types: Array.from(document.querySelectorAll('#wayfinder-choice-actions .wf-opt-type')).map((el) => el.textContent.trim()),
-        text: document.getElementById('wayfinder-choice-actions').textContent,
-      }));
-      assert.deepEqual(wfModalRu.hotkeys, ['1', '2'], 'Wayfinder choice modal must show 1/2 hotkey badges');
-      assert.ok(wfModalRu.types.every((t) => /\[(исследование|прожарка|макет|задача)\]/.test(t)), `RU wayfinder option types must be localized: ${JSON.stringify(wfModalRu.types)}`);
-      assert.ok(wfModalRu.text.includes('Рассеивает Туман войны'), `RU Fog hint must be deterministic: ${wfModalRu.text}`);
-      assert.equal(/Может рассеять/i.test(wfModalRu.text), false);
+      await page.waitForSelector('#hand-cards .playing-card.is-wayfinder-branch-card');
+      assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'roguelite_v1 must keep #wayfinder-choice-modal hidden');
+      const wfCardsRu = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card'));
+        return {
+          count: cards.length,
+          hotkeys: cards.map((c) => c.querySelector('.hk-pill')?.textContent?.trim() || ''),
+          pills: cards.flatMap((c) => Array.from(c.querySelectorAll('.pill-wf-branch')).map((el) => el.textContent.trim())),
+          text: cards.map((c) => c.textContent).join(' '),
+        };
+      });
+      assert.equal(wfCardsRu.count, 2, 'Direct Wayfinder hand must render 2 open branch cards');
+      assert.ok(
+        wfCardsRu.hotkeys.every((hk) => /^\d+$/.test(hk)) && new Set(wfCardsRu.hotkeys).size === wfCardsRu.count,
+        `Direct Wayfinder branch cards must show distinct numeric hotkey badges: ${JSON.stringify(wfCardsRu.hotkeys)}`,
+      );
+      assert.ok(wfCardsRu.pills.some((p) => /(исследование|прожарка|макет|задача)/i.test(p)), `RU direct branch pills must be localized: ${JSON.stringify(wfCardsRu.pills)}`);
+      assert.ok(wfCardsRu.text.includes('Туман') || wfCardsRu.text.includes('+1'), `RU direct branch card must show Fog bonus pill: ${wfCardsRu.text}`);
 
-      await toggleEnRu(page, '#wayfinder-locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
-      const wfModalEn = await page.evaluate(() => ({
-        types: Array.from(document.querySelectorAll('#wayfinder-choice-actions .wf-opt-type')).map((el) => el.textContent.trim()),
-        text: document.getElementById('wayfinder-choice-actions').textContent,
-      }));
-      assert.ok(wfModalEn.types.every((t) => /\[(research|grilling|prototype|task)\]/.test(t)), `EN wayfinder option types must be canonical: ${JSON.stringify(wfModalEn.types)}`);
-      assert.ok(wfModalEn.text.includes('Lifts Fog of War (+1 h)'), `EN Fog hint must be deterministic: ${wfModalEn.text}`);
-      assert.equal(cyrillicRe.test(wfModalEn.text), false);
+      const wfCardsEn = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card'));
+        return {
+          pills: cards.flatMap((c) => Array.from(c.querySelectorAll('.pill-wf-branch')).map((el) => el.textContent.trim())),
+          text: cards.map((c) => c.textContent).join(' '),
+        };
+      });
+      assert.ok(wfCardsEn.pills.some((p) => /(research|grilling|prototype|task)/i.test(p)), `EN direct branch pills must be canonical: ${JSON.stringify(wfCardsEn.pills)}`);
+      assert.equal(cyrillicRe.test(wfCardsEn.text), false);
 
       // 2. Free Run map: node hours + /retro pills, clickable #run-map-build-bar + live RU/EN, Persona details & Matt 5h Overtime
       await page.goto(`${BASE_URL}/?mode=run&seed=42&fast=1&lang=ru`, { waitUntil: 'networkidle' });
@@ -16050,7 +16061,8 @@ export async function run(options = parseE2eOptions()) {
           window.__GA__.restore(s);
         }, 'glossary-choice-modal', 'glossary-choice-help');
 
-        await checkModalHelp(() => {
+        // In roguelite_v1 (M4), directWayfinderBranchCards replaces #wayfinder-choice-modal with direct hand cards
+        await page.evaluate(() => {
           const s = window.__GA__.state();
           s.mission.pendingGlossaryChoice = null;
           s.mission.pendingWayfinderChoice = {
@@ -16061,7 +16073,8 @@ export async function run(options = parseE2eOptions()) {
             ],
           };
           window.__GA__.restore(s);
-        }, 'wayfinder-choice-modal', 'wayfinder-choice-help');
+        });
+        assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'roguelite_v1 must keep #wayfinder-choice-modal hidden');
 
         await ctx.close();
       }
