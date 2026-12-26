@@ -944,6 +944,12 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
   const bestDaysFmt = formatUnit(currentLocale, 'day', Math.max(daysDone, runRecord.bestDays));
   const synNames = (synergies || []).map((s) => s.name);
   const runRank = (rank && rank.rank) || (effectiveWin ? 'A' : 'C');
+  const closedSnap = (overtimeStopped && run.lastClosedSnapshot && run.lastClosedSnapshot.days === daysDone)
+    ? run.lastClosedSnapshot
+    : null;
+  const displayHp = closedSnap ? closedSnap.repoHealth : resources.repoHealth;
+  const displayScore = closedSnap ? closedSnap.score : ((rank && rank.score) || 0);
+  const lockedFiveDayRank = run.fiveDayRank && run.fiveDayRank.rank ? run.fiveDayRank.rank : null;
 
   let causeText;
   if (won) {
@@ -963,6 +969,17 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
       : rawCause;
   }
 
+  const factsList = [
+    otCleared > 0
+      ? t('runEndFactNodesOt', { days: daysDoneFmt, ot: formatUnit(currentLocale, 'day', otCleared) })
+      : t('runEndFactNodes', { days: daysDoneFmt }),
+    synNames.length ? t('runEndFactSynergies', { list: synNames.join(', ') }) : t('runEndFactNoSynergies'),
+    t('runEndFactRecord', { days: bestDaysFmt, seed: runRecord.bestSeed || run.seed }),
+  ];
+  if (lockedFiveDayRank && (overtimeStopped || otCleared > 0)) {
+    factsList.unshift(t('runEndFactRankLocked', { rank: lockedFiveDayRank, score: displayScore }));
+  }
+
   return {
     showTomorrowPlan: true,
     portrait: {
@@ -977,23 +994,17 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
       : (overtimeStopped ? t('runOvertimeStopTitle', { n: run.day }) : t('runLostTitle')),
     archetype: t('runEndArchetype', { seed: run.seed, days: bestDaysFmt }),
     cause: causeText,
-    factsList: [
-      otCleared > 0
-        ? t('runEndFactNodesOt', { days: daysDoneFmt, ot: formatUnit(currentLocale, 'day', otCleared) })
-        : t('runEndFactNodes', { days: daysDoneFmt }),
-      synNames.length ? t('runEndFactSynergies', { list: synNames.join(', ') }) : t('runEndFactNoSynergies'),
-      t('runEndFactRecord', { days: bestDaysFmt, seed: runRecord.bestSeed || run.seed }),
-    ],
+    factsList,
     headSummary: {
       rankGlyph: runRank,
       metrics: [
         { label: t('tallyDaysCleared'), value: daysDoneFmt },
-        { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
+        { label: t('meterRepoHealth'), value: `${displayHp}%` },
       ],
     },
     tallyItems: [
       { label: t('tallyDaysCleared'), value: daysDoneFmt },
-      { label: t('meterRepoHealth'), value: `${toSafeNonNegInt(resources.repoHealth)}%` },
+      { label: t('meterRepoHealth'), value: `${toSafeNonNegInt(displayHp)}%` },
       { label: t('tallyRetroSynergies'), value: String((synergies || []).length) },
       { label: t('tallyRunSeed'), value: `#${run.seed}` },
     ],

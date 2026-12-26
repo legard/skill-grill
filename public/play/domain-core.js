@@ -406,7 +406,36 @@ export function createBaseGameState({
   return state;
 }
 
-export function computeRank(S, locale = DEFAULT_LOCALE) {
+const RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
+
+function maxRank(a, b) {
+  if (!b) return a || 'C';
+  if (!a) return b;
+  return (RANK_WEIGHT[a] || 0) >= (RANK_WEIGHT[b] || 0) ? a : b;
+}
+
+function isUnclosedOvertimeStop(S) {
+  if (!S || !S.run || !S.run.active || !S.run.bossDefeated) return false;
+  if ((S.run.overtimeDay || 0) <= 0) return false;
+  if (S.run.phase === 'overtime_choice' || S.run.phase === 'finished') return false;
+  if ((S.repoHealth ?? 100) <= 0) return true;
+  const m = S.mission;
+  if (
+    S.run.phase === 'stage'
+    && (S.hoursLeft ?? 0) <= 0
+    && !(m && (
+      m.retroWindow
+      || m.pendingReviewChoice
+      || m.pendingGlossaryChoice
+      || m.pendingWayfinderChoice
+    ))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function computeRank(S, locale = DEFAULT_LOCALE, opts = {}) {
   const loc = ensureLocale(locale);
   if (!S) {
     return {
@@ -485,17 +514,53 @@ export function computeRank(S, locale = DEFAULT_LOCALE) {
     return { rank: 'C', score, label: i18nT(loc, 'core_rank_C'), cappedByHint: false, breakdown, sChecks };
   }
 
+  const isDaily = Boolean(S.daily && S.daily.active);
+  const isRun = Boolean(S.run && S.run.active);
+  const lockedFiveDay = isRun && S.run.fiveDayRank && S.run.fiveDayRank.rank ? S.run.fiveDayRank.rank : null;
+
+  // SG-AUD-04: In Free Run / Overtime, once a day boundary closes, an unclosed Overtime loss
+  // or finished Overtime run uses the locked closed-day snapshot and never downgrades the Day 5 rank.
+  if (
+    isRun
+    && !opts.ignoreClosedSnapshot
+    && S.run.lastClosedSnapshot
+    && (
+      isUnclosedOvertimeStop(S)
+      || S.run.phase === 'finished'
+      || S.run.phase === 'overtime_choice'
+    )
+  ) {
+    const snap = S.run.lastClosedSnapshot;
+    const completedCount = Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0;
+    if (snap.days === completedCount) {
+      const finalRank = lockedFiveDay ? maxRank(snap.rank, lockedFiveDay) : snap.rank;
+      const rankLocked = Boolean(lockedFiveDay);
+      return {
+        rank: finalRank,
+        score: snap.score,
+        label: i18nT(loc, `core_rank_${finalRank}`),
+        cappedByHint: Boolean(snap.cappedByHint && finalRank !== 'S'),
+        breakdown: cloneData(snap.breakdown || {}),
+        sChecks: cloneData(snap.sChecks || {}),
+        fiveDayRank: lockedFiveDay,
+        rankLocked,
+        closedDaySnapshot: true,
+        lockedRepoHealth: snap.repoHealth,
+      };
+    }
+  }
+
   const health = S.repoHealth ?? 100;
   const bad = S.badMoves || 0;
   const tornadoes = (S.trail && S.trail.tornadoHits) || 0;
   const denisHacks = (S.trail && S.trail.denisHacksUsed) || 0;
+  const denisHacksRehab = (S.trail && S.trail.denisHacksRehabilitated) || 0;
+  const activeDenisHacks = Math.max(0, denisHacks - denisHacksRehab);
   const directHints = Number(S.directHintsUsed || 0);
-  const rankCapped = directHints > 0 || denisHacks > 0;
+  const rankCapped = directHints > 0 || activeDenisHacks > 0;
   const baseScore = S.score || 0;
   const healthBonus = Math.round(health * 2);
   const score = baseScore + healthBonus;
-  const isDaily = Boolean(S.daily && S.daily.active);
-  const isRun = Boolean(S.run && S.run.active);
   const N = isRun
     ? Math.max(5, Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0)
     : Math.max(1, S.totalStages || 10);
@@ -510,7 +575,8 @@ export function computeRank(S, locale = DEFAULT_LOCALE) {
     hoursBonus: 0,
     tornadoes,
     badMoves: bad,
-    denisHacks,
+    denisHacks: activeDenisHacks,
+    ...(denisHacksRehab > 0 ? { denisHacksRehabilitated: denisHacksRehab } : {}),
     stageDirectHints: directHints,
     sThreshold,
     aThreshold,
@@ -523,21 +589,36 @@ export function computeRank(S, locale = DEFAULT_LOCALE) {
     badMovesOk: bad <= badLimit,
     scoreOk: score >= sThreshold,
     noStageDirectHint: directHints === 0,
-    noDenisHacks: denisHacks === 0,
+    noDenisHacks: activeDenisHacks === 0,
   };
+  let liveRank = 'C';
+  let capped = false;
   if (!rankCapped && tornadoes === 0 && health >= 85 && bad <= badLimit && score >= sThreshold) {
-    return { rank: 'S', score, label: i18nT(loc, 'core_rank_S'), cappedByHint: false, breakdown, sChecks };
-  }
-  if (
+    liveRank = 'S';
+  } else if (
     (tornadoes === 0 && health >= 65 && score >= aThreshold)
     || (rankCapped && tornadoes === 0 && health >= 85 && bad <= badLimit && score >= sThreshold)
   ) {
-    return { rank: 'A', score, label: i18nT(loc, 'core_rank_A'), cappedByHint: rankCapped, breakdown, sChecks };
+    liveRank = 'A';
+    capped = rankCapped;
+  } else if (health >= 40) {
+    liveRank = 'B';
   }
-  if (health >= 40) {
-    return { rank: 'B', score, label: i18nT(loc, 'core_rank_B'), cappedByHint: false, breakdown, sChecks };
-  }
-  return { rank: 'C', score, label: i18nT(loc, 'core_rank_C'), cappedByHint: false, breakdown, sChecks };
+  const finalRank = (!opts.ignoreClosedSnapshot && lockedFiveDay)
+    ? maxRank(liveRank, lockedFiveDay)
+    : liveRank;
+  const rankExtra = (!opts.ignoreClosedSnapshot && lockedFiveDay)
+    ? { fiveDayRank: lockedFiveDay, rankLocked: true }
+    : {};
+  return {
+    rank: finalRank,
+    score,
+    label: i18nT(loc, `core_rank_${finalRank}`),
+    cappedByHint: Boolean(capped && finalRank !== 'S'),
+    breakdown,
+    sChecks,
+    ...rankExtra,
+  };
 }
 
 export default {

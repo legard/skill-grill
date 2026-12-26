@@ -162,6 +162,7 @@ export const RUN_NODE_TYPES = {
     bonusHoursNext: 0,
     rareRetro: true,
     grantsChip: true,
+    epicScoreBonus: 55,
     slotTemplate: {
       beat: 'climax',
       difficulty: 4,
@@ -543,6 +544,7 @@ export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, 
   };
 
   // Escalate starting Stack load in Overtime (capped at 138k below Dumb Zone 145k)
+  const isBossNode = node.type === 'friday_boss';
   const overtimeJitter = escalation.jitterK;
   const mission = buildScenarioStage(slot, scenario, tierCfg, rand, {
     campaignRunCount: 1,
@@ -561,9 +563,13 @@ export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, 
   }
   if (escalation.riskMult > 1) {
     mission.overtimeRiskMult = escalation.riskMult;
+  } else if (isBossNode) {
+    mission.overtimeRiskMult = 1.45;
   }
   if (escalation.dmgMult > 1) {
     mission.overtimeDmgMult = escalation.dmgMult;
+  } else if (isBossNode) {
+    mission.overtimeDmgMult = 1.35;
   }
   mission.overtimeMinHours = escalation.minHours;
   mission.overtimeFloored = Boolean(overtimeDay >= 6 && (def.slotTemplate.hoursBudget - overtimePenalty) <= escalation.minHours);
@@ -579,7 +585,9 @@ export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, 
   mission.rareRetroReward = Boolean(node.rareRetro);
   mission.grantsChip = Boolean(def.grantsChip || def.rareRetro);
   mission.bonusHoursCarry = bonusHoursCarry;
-  mission.bonusHoursOnClear = (node.type === 'prod_bug' && overtimeDay > 0) ? 1 : (def.bonusHoursNext || 0);
+  mission.bonusHoursOnClear = (node.type === 'prod_bug' && overtimeDay > 0)
+    ? (overtimeDay >= 5 ? 0 : 1)
+    : (def.bonusHoursNext || 0);
   mission.midEventsFired = [];
   mission.pendingReviewChoice = null;
   mission.activeMidEvent = null;
@@ -617,6 +625,145 @@ export function pickLenaCaprice(seed, stageSalt, missionNum, { excludeIds = [] }
   return stripCapriceForState(list[capIdx] || list[0]);
 }
 
+export function estimateMinStageHoursForCaprice(mission, {
+  dailyModId = null,
+  startStack = null,
+  hasGlossary = false,
+  knownHasFanout = true,
+  chips = [],
+  persona = null,
+  freeActionsCap = Infinity,
+  hasDocsAgents = true,
+  debtCount = 0,
+} = {}) {
+  if (!mission) return 4;
+  const chipSet = new Set(Array.isArray(chips) ? chips : []);
+  const hasC = (id) => chipSet.has(id);
+  const freeBudget = Number.isFinite(freeActionsCap) ? freeActionsCap : 99;
+  let freeLeft = freeBudget;
+  const useFree = () => {
+    if (freeLeft > 0) {
+      freeLeft -= 1;
+      return true;
+    }
+    return false;
+  };
+
+  let h = 0;
+  if (!hasDocsAgents && (mission.multiTicket || mission.backlogChaos || mission.epicScale)) h += 1;
+  if (mission.jargonFog && !mission.jargonCleared) h += 1;
+  if (mission.backlogChaos && !mission.triaged) h += 1;
+  if (mission.bugActive && !mission.bugFixed) h += hasC('glass_cannon_tdd') ? 1 : 2;
+  if (mission.externalUnknown && !mission.researched) h += (hasC('async_senior') && useFree()) ? 0 : 1;
+  if (mission.stakeholderBlocked && !mission.questionnaireDone) h += 1;
+  if (mission.epicScale && !mission.wayfound) {
+    // Chart (1h) + clear (0h w/ quick_clear else 1h) + 3 branches (each ~1-2h, at least 5h total w/o quick_clear)
+    const clearCost = (hasC('quick_clear') && useFree()) ? 0 : 1;
+    h += 5 + clearCost;
+  }
+  if (mission.uiFog && !mission.prototyped) {
+    const ho1 = (hasC('handoff_relay') && useFree()) ? 0 : 1;
+    h += ho1 + 1 + 1; // handoff + prototype + handoff back
+  } else if (mission.uiFog && !mission.prototypeReturned) {
+    h += (hasC('handoff_relay') && useFree()) ? 0 : 1;
+  }
+  if (mission.handoffExternal && !mission.handoffExternalDone) {
+    h += (hasC('handoff_relay') && useFree()) ? 0 : 1;
+  }
+
+  // Build + planning steps (evaluate fast 1h grill-me path vs 2h grill-with-docs path including Tornado token bound!)
+  const hasFastGrill = Boolean((persona && persona.fastGrill) || hasC('blitz_grill'));
+  const hasFreeBoundary = Boolean(
+    (hasC('quick_clear') && !hasC('iron_lint') && freeLeft > 0)
+    || (hasC('subagent_pool') && freeLeft > 0)
+    || (hasC('async_senior') && freeLeft > 0),
+  );
+  const stack = Array.isArray(startStack) ? startStack : (mission.startStack || []);
+  const startK = stack.reduce((sum, b) => sum + (b.tokensK || 0), 0);
+  const postResetK = mission.uiFog
+    ? (hasC('handoff_relay') ? 38 : 50)
+    : (mission.epicScale ? 24 : startK);
+  const debtTax = (mission.offRepo ? 0 : (debtCount + (mission.mudDebt ? 1 : 0)) > 0 ? (hasC('deep_modules') ? 3 : 6) : 0);
+
+  let planAndBuildH = 0;
+  if (mission.multiTicket) {
+    if (!mission.specDone) planAndBuildH += (hasC('blitz_grill') && useFree()) ? 0 : 1;
+    if (!mission.ticketsDone) planAndBuildH += 1;
+  }
+  if (mission.humanWall && !mission.wizardDone) {
+    planAndBuildH += (hasC('auto_wizard') && useFree()) ? 0 : 1;
+  }
+  if (!mission.bugOnly && !mission.offRepo) {
+    if (mission.multiTicket) {
+      if (dailyModId === 'single_implement' || !knownHasFanout) {
+        const tickets = Math.max(2, mission.ticketsTotal || 2);
+        planAndBuildH += tickets + Math.max(0, tickets - 1);
+      } else {
+        planAndBuildH += (hasC('monorepo_steroids') && useFree()) ? 0 : 1;
+      }
+    } else {
+      planAndBuildH += 1;
+    }
+  }
+
+  let grillAndBoundaryH = 0;
+  if (!mission.bugOnly && !mission.grilled) {
+    // Estimate post-reset mandatory token accumulation to detect unavoidable Tornado boundary cost
+    const calcPostTokens = (withGlossary, useGrillMe) => {
+      const m = withGlossary ? 0.75 : 1;
+      let k = postResetK;
+      if (mission.jargonFog && !mission.jargonCleared && !mission.uiFog && !mission.epicScale) k += 6;
+      if (mission.backlogChaos && !mission.triaged && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
+      if (mission.externalUnknown && !mission.researched && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
+      if (mission.stakeholderBlocked && !mission.questionnaireDone && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
+      const grillBase = useGrillMe ? 18 : 22;
+      k += Math.max(4, Math.round(grillBase * m) + debtTax + (hasC('prompt_cache') ? -8 : 0) + (!useGrillMe && hasC('blitz_grill') ? 6 : 0));
+      if (mission.multiTicket) {
+        if (!mission.specDone) k += Math.max(4, Math.round(20 * m) + debtTax + (hasC('blitz_grill') ? 6 : 0));
+        if (!mission.ticketsDone) k += Math.max(4, Math.round(16 * m) + debtTax);
+      }
+      if (mission.humanWall && !mission.wizardDone) k += Math.max(4, Math.round(16 * m) + debtTax);
+      if (!mission.offRepo) {
+        if (mission.multiTicket) {
+          const fanFlat = (hasC('spec_fanout') ? -8 : 0) + (hasC('monorepo_steroids') ? 6 : 0);
+          k += Math.max(4, Math.round(28 * m) + debtTax + fanFlat);
+        } else {
+          const impFlat = (hasC('tdd_seams') ? -6 : 0) + (hasC('glass_cannon_tdd') ? -8 : 0);
+          k += Math.max(4, Math.round(20 * m) + debtTax + impFlat);
+        }
+      }
+      return k;
+    };
+
+    const grillDocsH = hasFastGrill ? 1 : 2;
+    const docsTokens = calcPostTokens(true, false);
+    const docsBoundaryH = docsTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0;
+    const pathDocsH = grillDocsH + docsBoundaryH;
+
+    if (mission.offRepo) {
+      const offTokens = calcPostTokens(hasGlossary, true);
+      grillAndBoundaryH = 1 + (offTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0);
+    } else {
+      const meTokens = calcPostTokens(hasGlossary, true);
+      const meBoundaryH = meTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0;
+      const pathMeH = 1 + meBoundaryH;
+      grillAndBoundaryH = Math.min(pathDocsH, pathMeH);
+    }
+  } else if (mission.bugOnly) {
+    const m = hasGlossary ? 0.75 : 1;
+    const diagK = Math.max(4, Math.round(28 * m) + debtTax + (hasC('glass_cannon_tdd') ? -8 : 0));
+    if (startK + diagK > ZONE_THRESHOLDS.RISK_MAX && !hasFreeBoundary) {
+      grillAndBoundaryH += 1;
+    }
+  }
+
+  let total = h + planAndBuildH + grillAndBoundaryH;
+  if (mission.overtimeGuaranteedEvent) {
+    total += 1;
+  }
+  return total;
+}
+
 export function getCapriceExcludeIds(mission, {
   dailyModId = null,
   startStack = null,
@@ -624,6 +771,11 @@ export function getCapriceExcludeIds(mission, {
   hoursLimit = null,
   hasGlossary = false,
   knownHasFanout = true,
+  chips = [],
+  persona = null,
+  freeActionsCap = Infinity,
+  hasDocsAgents = true,
+  debtCount = 0,
 } = {}) {
   const excludeIds = [];
   const stack = Array.isArray(startStack) ? startStack : (mission && mission.startStack) || [];
@@ -640,7 +792,19 @@ export function getCapriceExcludeIds(mission, {
   ) {
     excludeIds.push('no_compact');
   }
-  if (hLimit <= 6) {
+  const spareThreshold = Math.max(2, Math.round(hLimit * 0.25));
+  const minRequiredHours = estimateMinStageHoursForCaprice(mission, {
+    dailyModId,
+    startStack: stack,
+    hasGlossary,
+    knownHasFanout,
+    chips,
+    persona,
+    freeActionsCap,
+    hasDocsAgents,
+    debtCount,
+  });
+  if (hLimit <= 6 || (hLimit - minRequiredHours) < spareThreshold) {
     excludeIds.push('spare_4h');
   }
   if (hasGlossary || !mission || mission.offRepo || mission.bugOnly || !mission.needsGrill) {
@@ -786,20 +950,46 @@ export function stripRunNodeForState(node) {
   };
 }
 
+const RUN_HAZARD_KEY_MAP = {
+  epicScale: 'runHazard_epicScale',
+  bugActive: 'runHazard_bugActive',
+  mudDebt: 'runHazard_mudDebt',
+  uiFog: 'runHazard_uiFog',
+  humanWall: 'runHazard_humanWall',
+  jargonFog: 'runHazard_jargonFog',
+  externalUnknown: 'runHazard_externalUnknown',
+  backlogChaos: 'runHazard_backlogChaos',
+  stakeholderBlocked: 'runHazard_stakeholderBlocked',
+};
+
+export function extractMissionHazardIds(mission) {
+  if (!mission) return [];
+  const out = [];
+  if (mission.epicScale) out.push('epicScale');
+  if (mission.bugActive) out.push('bugActive');
+  if (mission.mudDebt) out.push('mudDebt');
+  if (mission.uiFog) out.push('uiFog');
+  if (mission.humanWall) out.push('humanWall');
+  if (mission.jargonFog) out.push('jargonFog');
+  if (mission.externalUnknown) out.push('externalUnknown');
+  if (mission.backlogChaos) out.push('backlogChaos');
+  if (mission.stakeholderBlocked) out.push('stakeholderBlocked');
+  return out;
+}
+
 export function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEvent = true } = {}) {
   const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
   const gremlinHours = (S && hasRunChip(S, 'hotfix_gremlin')) ? 1 : 0;
   const forcePushBombHours = (S && S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_force_push')) ? -1 : 0;
   const minH = previewMission.overtimeMinHours || 5;
   const baseBudgetWithoutCarry = previewMission.hoursBudget - (previewMission.bonusHoursCarry || 0);
-  const effectivePersonaHours = (
+  const ot6Floored = Boolean(
     previewMission.overtimeDay >= 6
-    && personaHours > 0
-    && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= minH)
-  )
-    ? 0
-    : personaHours;
-  let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + gremlinHours + forcePushBombHours);
+    && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= minH),
+  );
+  const effectivePersonaHours = (ot6Floored && personaHours > 0) ? 0 : personaHours;
+  const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
+  let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + effectiveGremlinHours + forcePushBombHours);
   if (
     includeEntryEvent
     && previewMission.overtimeGuaranteedEvent
@@ -858,6 +1048,8 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
   const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
   const gremlinHours = (S && hasRunChip(S, 'hotfix_gremlin')) ? 1 : 0;
   let hoursBudget;
+  let hazardIds;
+  let startContextK = 0;
   if (S && S.run && S.run.active) {
     const previewMission = buildRunNodeMission(node, S.seed, TIER_CONFIG[S.tier] || TIER_CONFIG[2], {
       bonusHoursCarry: carryBonus,
@@ -865,13 +1057,22 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
       personaHoursDelta: personaHours,
     });
     hoursBudget = projectNodeEntryHoursBudget(S, previewMission, { includeEntryEvent: isCurrentChoice });
+    hazardIds = extractMissionHazardIds(previewMission);
+    startContextK = (previewMission.startStack || []).reduce((sum, b) => sum + (b.tokensK || 0), 0);
   } else {
     const escalation = getOvertimeEscalation(otDay);
     const minH = escalation.minHours || 5;
     const baseMissionHours = Math.max(minH, def.slotTemplate.hoursBudget - escalation.penalty);
-    const effectivePersonaHours = (otDay >= 6 && personaHours > 0 && baseMissionHours <= minH) ? 0 : personaHours;
-    hoursBudget = Math.max(minH, baseMissionHours + carryBonus + effectivePersonaHours + gremlinHours);
+    const ot6Floored = Boolean(otDay >= 6 && baseMissionHours <= minH);
+    const effectivePersonaHours = (ot6Floored && personaHours > 0) ? 0 : personaHours;
+    const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
+    hoursBudget = Math.max(minH, baseMissionHours + carryBonus + effectivePersonaHours + effectiveGremlinHours);
+    hazardIds = extractMissionHazardIds(def.slotTemplate.flags);
   }
+  const hazards = hazardIds.slice(0, 3).map((hid) => ({
+    id: hid,
+    label: i18nT(resolvedLoc, RUN_HAZARD_KEY_MAP[hid] || 'runHazard_mudDebt'),
+  }));
   return {
     ...cloneData(node),
     dayLabel,
@@ -881,6 +1082,9 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
     rewardLabel,
     hoursBudget,
     hasRetro,
+    hazardIds,
+    hazards,
+    startContextK,
     scenarioTitle: typeof scTitleEntry === 'string' ? scTitleEntry : (node.scenarioTitle || i18nT(resolvedLoc, `runNode_${typeId}_title`)),
     domainLabel: typeof domainEntry === 'string' ? domainEntry : (node.domainLabel || node.domain || ''),
   };
@@ -1047,15 +1251,39 @@ export function makeRunMapMission(day, overtimeDay = 0) {
   };
 }
 
+const OT_EVENT_ROTATION = ['jargon_burst', 'oauth_wall', 'debt_spike', 'ci_flake', 'context_drift', 'scope_creep'];
+
+function recordOvertimeEventHistory(S, evId) {
+  if (!S || !S.run || !evId) return;
+  S.run.lastOvertimeEvent = evId;
+  if (!Array.isArray(S.run.recentOvertimeEvents)) S.run.recentOvertimeEvents = [];
+  S.run.recentOvertimeEvents.push(evId);
+  if (S.run.recentOvertimeEvents.length > 3) {
+    S.run.recentOvertimeEvents = S.run.recentOvertimeEvents.slice(-3);
+  }
+}
+
+function pickRotatedOvertimeEvent(S, eligibleIds, randVal) {
+  if (!Array.isArray(eligibleIds) || eligibleIds.length === 0) return null;
+  const recent = (S && S.run && Array.isArray(S.run.recentOvertimeEvents)) ? S.run.recentOvertimeEvents : [];
+  const lastEv = (S && S.run && S.run.lastOvertimeEvent) || '';
+  let pool = eligibleIds.filter((id) => !recent.includes(id));
+  if (pool.length === 0) pool = eligibleIds.filter((id) => id !== lastEv);
+  if (pool.length === 0) pool = eligibleIds;
+  const r = Number.isFinite(randVal) ? Math.min(0.999999, Math.max(0, randVal)) : 0;
+  return pool[Math.floor(r * pool.length)] || pool[0];
+}
+
 export function applyOvertimeEntryEvent(S, nextMission, { hasChip, consumeSynergyUse }) {
   nextMission.midEventsFired = Array.isArray(nextMission.midEventsFired) ? nextMission.midEventsFired : [];
   if (!getModePolicy(S).hasStageIncidents || !nextMission.overtimeGuaranteedEvent || nextMission.midEventsFired.length !== 0) {
     return;
   }
-  const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
-  const applyOvertimeJargonEntry = () => {
+  const roll = deterministicFloat(S.seed, (nextMission.runDay || S.stage + 1) * 43, (nextMission.overtimeDay || 1) * 19, 89);
+
+  const fireEntryJargon = () => {
     nextMission.midEventsFired.push('jargon_burst');
-    if (S.run) S.run.lastOvertimeEvent = 'jargon_burst';
+    recordOvertimeEventHistory(S, 'jargon_burst');
     if (S.shelf.glossary && hasChip(S, 'fresh_glossary') && consumeSynergyUse(S, 'fresh_glossary')) {
       nextMission.trailEffects = [
         ...(nextMission.trailEffects || []),
@@ -1078,9 +1306,9 @@ export function applyOvertimeEntryEvent(S, nextMission, { hasChip, consumeSynerg
       nextMission.activeMidEvent = stripMidEventForState('jargon_burst', MID_STAGE_EVENTS.jargon_burst);
     }
   };
-  const applyOvertimeOauthEntry = () => {
+  const fireEntryOauth = () => {
     nextMission.midEventsFired.push('oauth_wall');
-    if (S.run) S.run.lastOvertimeEvent = 'oauth_wall';
+    recordOvertimeEventHistory(S, 'oauth_wall');
     nextMission.humanWall = true;
     nextMission.wizardDone = false;
     if (S.hoursLeft <= 2) {
@@ -1089,26 +1317,91 @@ export function applyOvertimeEntryEvent(S, nextMission, { hasChip, consumeSynerg
     }
     nextMission.activeMidEvent = stripMidEventForState('oauth_wall', MID_STAGE_EVENTS.oauth_wall);
   };
+  const fireEntryDebtSpike = () => {
+    nextMission.midEventsFired.push('debt_spike');
+    recordOvertimeEventHistory(S, 'debt_spike');
+    nextMission.mudDebt = true;
+    nextMission.archRefactored = false;
+    nextMission.archCleaned = false;
+    nextMission.activeMidEvent = stripMidEventForState('debt_spike', MID_STAGE_EVENTS.debt_spike);
+  };
+  const fireEntryCiFlake = () => {
+    nextMission.midEventsFired.push('ci_flake');
+    recordOvertimeEventHistory(S, 'ci_flake');
+    nextMission.ciFlakeActive = true;
+    const ciK = (nextMission.overtimeDay || 0) >= 3 ? 16 : 10;
+    S.stack.push({
+      id: `ot-ciflake-${S.stage + 1}`,
+      kind: 'logs',
+      msgKey: 'stack_event_ci_flake',
+      tokensK: ciK,
+      noise: true,
+      jargon: false,
+      ephemeral: true,
+      compacted: false,
+      clarified: false,
+    });
+    nextMission.activeMidEvent = stripMidEventForState('ci_flake', MID_STAGE_EVENTS.ci_flake);
+  };
+  const fireEntryDrift = () => {
+    nextMission.midEventsFired.push('context_drift');
+    recordOvertimeEventHistory(S, 'context_drift');
+    nextMission.contextDriftPenaltyK = (nextMission.overtimeDay || 0) >= 3 ? 20 : 10;
+    nextMission.activeMidEvent = stripMidEventForState('context_drift', MID_STAGE_EVENTS.context_drift);
+  };
+
+  const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
+
+  // Bug-only & Debt-Audit OT nodes are short (2-3 turns) so fire their guaranteed rotated incident right on entry!
   if (nextMission.bugOnly) {
-    if (lastOtEvent === 'jargon_burst' && !nextMission.humanWall) {
-      applyOvertimeOauthEntry();
-    } else {
-      applyOvertimeJargonEntry();
+    if (lastOtEvent !== 'jargon_burst') {
+      fireEntryJargon();
+      return;
     }
-  } else if (lastOtEvent === 'oauth_wall') {
-    if (nextMission.runNodeType !== 'debt_audit' && !nextMission.mudDebt && !nextMission.offRepo) {
-      nextMission.midEventsFired.push('debt_spike');
-      if (S.run) S.run.lastOvertimeEvent = 'debt_spike';
-      nextMission.mudDebt = true;
-      nextMission.archRefactored = false;
-      nextMission.archCleaned = false;
-      nextMission.activeMidEvent = stripMidEventForState('debt_spike', MID_STAGE_EVENTS.debt_spike);
-    } else if (!nextMission.jargonFog || nextMission.jargonCleared) {
-      applyOvertimeJargonEntry();
-    } else if (!nextMission.humanWall && !nextMission.offRepo) {
-      applyOvertimeOauthEntry();
-    }
+    const eligible = ['ci_flake', 'context_drift'];
+    if (!nextMission.humanWall) eligible.push('oauth_wall');
+    const chosen = pickRotatedOvertimeEvent(S, eligible, roll);
+    if (chosen === 'oauth_wall') fireEntryOauth();
+    else if (chosen === 'ci_flake') fireEntryCiFlake();
+    else fireEntryDrift();
+    return;
   }
+
+  if (nextMission.runNodeType === 'debt_audit') {
+    const eligible = ['ci_flake', 'context_drift', 'jargon_burst'];
+    if (!nextMission.humanWall) eligible.push('oauth_wall');
+    const chosen = pickRotatedOvertimeEvent(S, eligible, roll);
+    if (chosen === 'oauth_wall') fireEntryOauth();
+    else if (chosen === 'ci_flake') fireEntryCiFlake();
+    else if (chosen === 'context_drift') fireEntryDrift();
+    else fireEntryJargon();
+    return;
+  }
+
+  // Standard OT nodes: preserve oauth_wall -> debt_spike and debt_spike -> jargon_burst transitions, and rotate across all 6 event types!
+  if (lastOtEvent === 'oauth_wall' && !nextMission.mudDebt && !nextMission.offRepo) {
+    fireEntryDebtSpike();
+    return;
+  }
+  if (lastOtEvent === 'debt_spike') {
+    return;
+  }
+  if (lastOtEvent === 'jargon_burst' && (!Array.isArray(S.run?.recentOvertimeEvents) || S.run.recentOvertimeEvents.length === 0)) {
+    return;
+  }
+  const eligible = OT_EVENT_ROTATION.filter((ev) => {
+    if (ev === 'debt_spike') return !nextMission.mudDebt && !nextMission.offRepo;
+    if (ev === 'oauth_wall') return !nextMission.humanWall && !nextMission.offRepo;
+    if (ev === 'jargon_burst') return !nextMission.jargonFog || nextMission.jargonCleared;
+    if (ev === 'ci_flake') return !nextMission.ciFlakeActive && !nextMission.offRepo;
+    if (ev === 'context_drift') return !(nextMission.contextDriftPenaltyK > 0) && !nextMission.offRepo;
+    if (ev === 'scope_creep') return !nextMission.offRepo;
+    return false;
+  });
+  const chosen = pickRotatedOvertimeEvent(S, eligible, roll);
+  if (chosen === 'debt_spike') fireEntryDebtSpike();
+  else if (chosen === 'ci_flake') fireEntryCiFlake();
+  else if (chosen === 'context_drift') fireEntryDrift();
 }
 
 export function maybeTriggerMidStageEvent(S, lastActionId, {
@@ -1138,7 +1431,6 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   const curseMult = (S.persona && inRun) ? (S.persona.curseMult || 1) : 1;
   const hasPrettyBomb = Boolean(S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_make_pretty'));
   const finalPrettyJargon = Boolean(m.finalStagePrettyJargon);
-  const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
   const maxEvents = m.overtimeMaxEvents || 1;
   const pendingPrettyJargon = Boolean((hasPrettyBomb || finalPrettyJargon) && !m.midEventsFired.includes('jargon_burst'));
   if (m.midEventsFired.length >= maxEvents && !pendingPrettyJargon) return;
@@ -1148,22 +1440,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   const overtimeNeedsEvent = Boolean(m.overtimeGuaranteedEvent && m.midEventsFired.length < maxEvents);
   const hadPriorJargon = Boolean(m.hadJargon || (m.jargonFog && m.jargonCleared));
   const overtimeTightNoExtraJargon = Boolean(hadPriorJargon && m.humanWall && m.uiFog && m.multiTicket && S.hoursLeft <= 5);
-  const overtimeForceJargon = Boolean(
-    overtimeNeedsEvent
-    && !overtimeTightNoExtraJargon
-    && (
-      (m.midEventsFired.length === 0 && (m.humanWall || m.bugOnly || m.offRepo || lastOtEvent === '' || lastOtEvent === 'debt_spike' || lastOtEvent === 'oauth_wall'))
-      || (m.midEventsFired.length === 1 && !m.midEventsFired.includes('jargon_burst'))
-    ),
-  );
-  const dailyStormTrigger = Boolean(
-    dailyMod === 'jargon_storm'
-    && ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX)
-      || (S.shift === 'day' && S.contextK > 85 && S.contextK <= ZONE_THRESHOLDS.RISK_MAX))
-  );
-  const jargonChance = (hasPrettyBomb || finalPrettyJargon)
-    ? 0.95
-    : (dailyMod === 'jargon_storm' ? 0.9 : Math.min(0.85, (inRun ? 0.40 : 0.30) * curseMult));
+
   const emitMidEventTelemetry = (evKey, activeEv) => {
     if (!activeEv) return;
     const eventEntry = {
@@ -1182,16 +1459,10 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     }
   };
 
-  if (
-    (noRng ? finalPrettyJargon : ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger || overtimeForceJargon || hasPrettyBomb || finalPrettyJargon))
-    && known.has('wait-what')
-    && jargonReady
-    && !m.midEventsFired.includes('jargon_burst')
-    && (noRng ? finalPrettyJargon : (overtimeForceJargon || finalPrettyJargon || roll < jargonChance))
-  ) {
+  const triggerJargon = () => {
     m.finalStagePrettyJargon = false;
     m.midEventsFired.push('jargon_burst');
-    if (S.run && m.overtimeGuaranteedEvent) S.run.lastOvertimeEvent = 'jargon_burst';
+    if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'jargon_burst');
     if (S.shelf.glossary && hasChip(S, 'fresh_glossary') && consumeSynergyUse(S, 'fresh_glossary')) {
       recordGuardrailIntercept(S, 'fresh_glossary');
       S.lastBark = barkDesc('matt', 'calm', 'synergy_fresh_glossary_bark');
@@ -1199,7 +1470,6 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
       syncMirrors(S);
       return;
     }
-
     const room = Math.max(0, ZONE_THRESHOLDS.RISK_MAX - S.contextK);
     const addK = Math.min(12, Math.min(room, Math.max(6, 138 - S.contextK)));
     if (addK > 0) {
@@ -1219,33 +1489,11 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
       ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
       : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
     syncMirrors(S);
-    return;
-  }
+  };
 
-  // Non-bomb incidents strictly respect the per-stage maxEvents budget (and never run during _forecastNoRng).
-  if (noRng || m.midEventsFired.length >= maxEvents) return;
-
-  const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
-  const overtimeForceOauth = Boolean(
-    overtimeNeedsEvent
-    && !m.midEventsFired.includes('oauth_wall')
-    && (
-      (m.midEventsFired.length === 0 && lastOtEvent === 'jargon_burst')
-      || (m.midEventsFired.length === 1 && m.midEventsFired[0] !== 'oauth_wall' && (m.overtimeDay || 0) < 5)
-    ),
-  );
-  const oauthChance = Math.min(0.7, (inRun ? 0.22 : 0.14) * curseMult);
-  if (
-    known.has('wizard')
-    && !m.humanWall
-    && !m.bugOnly
-    && !m.offRepo
-    && (m.grilled || m.specDone || (overtimeForceOauth && S.turn >= 1))
-    && !m.midEventsFired.includes('oauth_wall')
-    && (overtimeForceOauth || roll2 < oauthChance)
-  ) {
+  const triggerOauth = () => {
     m.midEventsFired.push('oauth_wall');
-    if (S.run && m.overtimeGuaranteedEvent) S.run.lastOvertimeEvent = 'oauth_wall';
+    if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'oauth_wall');
     m.humanWall = true;
     m.wizardDone = false;
     if (S.hoursLeft <= 2) S.hoursLeft += 1;
@@ -1255,37 +1503,15 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
       ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
       : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
     syncMirrors(S);
-    return;
-  }
+  };
 
-  // M4 Mid-stage events & Overtime Day 5+ 2nd-slot escalations: scope_creep, ci_flake, context_drift
-  // Routed through GAKernel state._rng (tools.rand -> nextStateRand) per Hard Invariant #2.
-  if (m.offRepo || lastActionId === 'arch') return;
-  const overtimeSecondSlot = Boolean(overtimeNeedsEvent && m.midEventsFired.length === 1);
-  const canEvalCiFlake = !m.ciFlakeActive && !m.midEventsFired.includes('ci_flake')
-    && (m.grilled || m.bugOnly || overtimeSecondSlot || (overtimeNeedsEvent && overtimeTightNoExtraJargon && m.midEventsFired.length === 0));
-  const canEvalDrift = !(m.contextDriftPenaltyK > 0) && !m.midEventsFired.includes('context_drift')
-    && (S.contextK >= 35 || overtimeSecondSlot);
-  const canEvalScope = !m.bugOnly && m.grilled && !m.midEventsFired.includes('scope_creep');
-  if (!canEvalCiFlake && !canEvalDrift && !canEvalScope) return;
-  const rollRand = typeof nextRand === 'function' ? nextRand : () => nextStateRand(S);
-  const roll3 = rollRand();
-
-  // 1. ci_flake: CI pipeline flakes mid-stage (+12% review risk until cleared by Subagent or /clear, +10k noisy log)
-  let rollCursor = 0;
-  const ciFlakeChance = Math.min(0.45, (inRun ? 0.13 : 0.10) * curseMult);
-  const overtimePickCiFlake = Boolean(
-    (overtimeSecondSlot && !m.midEventsFired.includes('ci_flake') && (roll3 < 0.34))
-    || (overtimeNeedsEvent && overtimeTightNoExtraJargon && m.midEventsFired.length === 0 && !m.midEventsFired.includes('ci_flake')),
-  );
-  if (
-    canEvalCiFlake
-    && (overtimePickCiFlake || roll3 < rollCursor + ciFlakeChance)
-  ) {
+  const triggerCiFlake = () => {
     m.midEventsFired.push('ci_flake');
+    if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'ci_flake');
     m.ciFlakeActive = true;
     const room = Math.max(0, 138 - S.contextK);
-    const addK = Math.min(10, room);
+    const targetK = (m.overtimeDay || 0) >= 3 ? 16 : 10;
+    const addK = Math.min(targetK, room);
     if (addK >= 6) {
       pushStackBlock(S, {
         kind: 'logs',
@@ -1299,37 +1525,23 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     emitMidEventTelemetry('ci_flake', m.activeMidEvent);
     S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
     syncMirrors(S);
-    return;
-  }
-  if (canEvalCiFlake) rollCursor += ciFlakeChance;
+  };
 
-  // 2. context_drift: Smart Zone narrows by -10k (floor 45k) until /clear or /handoff
-  const driftChance = Math.min(0.42, (inRun ? 0.22 : 0.09) * curseMult);
-  const overtimePickDrift = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('context_drift') && (roll3 >= 0.34 && roll3 < 0.67));
-  if (
-    canEvalDrift
-    && (overtimePickDrift || (roll3 >= rollCursor && roll3 < rollCursor + driftChance))
-  ) {
+  const triggerDrift = () => {
     m.midEventsFired.push('context_drift');
-    m.contextDriftPenaltyK = 10;
+    if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'context_drift');
+    m.contextDriftPenaltyK = (m.overtimeDay || 0) >= 3 ? 20 : 10;
     m.activeMidEvent = stripMidEventForState('context_drift', MID_STAGE_EVENTS.context_drift);
     emitMidEventTelemetry('context_drift', m.activeMidEvent);
     S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
     syncMirrors(S);
-    return;
-  }
-  if (canEvalDrift) rollCursor += driftChance;
+  };
 
-  // 3. scope_creep: Lena drops a rush add-on mid-stage (+10k removable noise; +1 ticket only when hours >= 4 and ticketsDone)
-  const scopeChance = Math.min(0.40, (inRun ? 0.20 : 0.09) * curseMult);
-  const overtimePickScope = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('scope_creep'));
-  if (
-    canEvalScope
-    && (overtimePickScope || (roll3 >= rollCursor && roll3 < rollCursor + scopeChance))
-  ) {
+  const triggerScopeCreep = () => {
     m.midEventsFired.push('scope_creep');
+    if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'scope_creep');
     const room = Math.max(0, 138 - S.contextK);
-    const addK = Math.min(10, room);
+    const addK = Math.min((m.overtimeDay || 0) >= 3 ? 16 : ((m.overtimeDay || 0) >= 2 ? 12 : 10), room);
     if (addK >= 6) {
       pushStackBlock(S, {
         kind: 'logs',
@@ -1339,7 +1551,8 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
         jargon: false,
       });
     }
-    if (m.multiTicket && m.ticketsDone && (m.ticketsRemaining || 0) >= 1 && S.hoursLeft >= 4) {
+    const minHForTicket = (m.overtimeDay || 0) >= 3 ? 2 : ((m.overtimeDay || 0) >= 2 ? 3 : 4);
+    if (m.multiTicket && m.ticketsDone && (m.ticketsRemaining || 0) >= 1 && S.hoursLeft >= minHForTicket) {
       m.ticketsRemaining += 1;
       m.ticketsTotal = (m.ticketsTotal || 2) + 1;
       if (S.shelf && S.shelf.tickets) S.shelf.ticketsTotal = m.ticketsTotal;
@@ -1348,10 +1561,154 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     emitMidEventTelemetry('scope_creep', m.activeMidEvent);
     S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
     syncMirrors(S);
+  };
+
+  // 1. Pretty bomb / finalStagePrettyJargon takes strict priority (also runs during _forecastNoRng for finalPrettyJargon)
+  if (
+    (finalPrettyJargon || (!noRng && hasPrettyBomb && roll < 0.95))
+    && known.has('wait-what')
+    && jargonReady
+    && !m.midEventsFired.includes('jargon_burst')
+  ) {
+    triggerJargon();
+    return;
+  }
+
+  // Non-bomb incidents strictly respect the per-stage maxEvents budget (and never run during _forecastNoRng).
+  if (noRng || m.midEventsFired.length >= maxEvents) return;
+
+  // 2. Overtime guaranteed diversified event rotation (SG-AUD-07: eliminates 85% skew toward jargon/OAuth; keeps offRepo jargon defense-in-depth)
+  if (overtimeNeedsEvent) {
+    if (
+      S.run
+      && S.run.lastOvertimeEvent === 'debt_spike'
+      && m.midEventsFired.length === 0
+      && known.has('wait-what')
+      && jargonReady
+      && !overtimeTightNoExtraJargon
+      && !m.midEventsFired.includes('jargon_burst')
+    ) {
+      triggerJargon();
+      return;
+    }
+    if (
+      S.run
+      && S.run.lastOvertimeEvent === 'jargon_burst'
+      && (!Array.isArray(S.run.recentOvertimeEvents) || S.run.recentOvertimeEvents.length === 0)
+      && m.midEventsFired.length === 0
+      && known.has('wizard')
+      && !m.humanWall
+      && !m.bugOnly
+      && !m.offRepo
+      && !m.midEventsFired.includes('oauth_wall')
+    ) {
+      triggerOauth();
+      return;
+    }
+    const eligibleOt = [];
+    if (known.has('wait-what') && jargonReady && !overtimeTightNoExtraJargon && !m.midEventsFired.includes('jargon_burst')) {
+      eligibleOt.push('jargon_burst');
+    }
+    if (!m.offRepo) {
+      if (known.has('wizard') && !m.humanWall && !m.bugOnly && !m.midEventsFired.includes('oauth_wall') && (m.grilled || m.specDone || S.turn >= 1)) {
+        eligibleOt.push('oauth_wall');
+      }
+      if (!m.ciFlakeActive && !m.midEventsFired.includes('ci_flake')) {
+        eligibleOt.push('ci_flake');
+      }
+      if (!(m.contextDriftPenaltyK > 0) && !m.midEventsFired.includes('context_drift')) {
+        eligibleOt.push('context_drift');
+      }
+      if (!m.bugOnly && !m.midEventsFired.includes('scope_creep')) {
+        eligibleOt.push('scope_creep');
+      }
+    }
+    if (eligibleOt.length > 0) {
+      // On OT6+ 2nd incident slot, prefer time-costing incidents (jargon_burst / oauth_wall) if eligible so late OT stays lethal!
+      if ((m.overtimeDay || 0) >= 6 && m.midEventsFired.length >= 1) {
+        const heavy = eligibleOt.filter((id) => id === 'jargon_burst' || id === 'oauth_wall');
+        if (heavy.length > 0) {
+          const rollRand = typeof nextRand === 'function' ? nextRand : () => nextStateRand(S);
+          const chosenHeavy = pickRotatedOvertimeEvent(S, heavy, rollRand());
+          if (chosenHeavy === 'jargon_burst') { triggerJargon(); return; }
+          if (chosenHeavy === 'oauth_wall') { triggerOauth(); return; }
+        }
+      }
+      const rollRand = typeof nextRand === 'function' ? nextRand : () => nextStateRand(S);
+      const chosenOt = pickRotatedOvertimeEvent(S, eligibleOt, rollRand());
+      if (chosenOt === 'jargon_burst') { triggerJargon(); return; }
+      if (chosenOt === 'oauth_wall') { triggerOauth(); return; }
+      if (chosenOt === 'ci_flake') { triggerCiFlake(); return; }
+      if (chosenOt === 'context_drift') { triggerDrift(); return; }
+      if (chosenOt === 'scope_creep') { triggerScopeCreep(); return; }
+    }
+  }
+
+  // 3. Standard non-Overtime mid-stage incidents (Run Days 1-5 & Daily Grill)
+  const dailyStormTrigger = Boolean(
+    dailyMod === 'jargon_storm'
+    && ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX)
+      || (S.shift === 'day' && S.contextK > 85 && S.contextK <= ZONE_THRESHOLDS.RISK_MAX))
+  );
+  const jargonChance = dailyMod === 'jargon_storm' ? 0.9 : Math.min(0.85, (inRun ? 0.40 : 0.30) * curseMult);
+  if (
+    ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger)
+    && known.has('wait-what')
+    && jargonReady
+    && !m.midEventsFired.includes('jargon_burst')
+    && roll < jargonChance
+  ) {
+    triggerJargon();
+    return;
+  }
+
+  const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
+  const oauthChance = Math.min(0.7, (inRun ? 0.22 : 0.14) * curseMult);
+  if (
+    known.has('wizard')
+    && !m.humanWall
+    && !m.bugOnly
+    && !m.offRepo
+    && (m.grilled || m.specDone)
+    && !m.midEventsFired.includes('oauth_wall')
+    && roll2 < oauthChance
+  ) {
+    triggerOauth();
+    return;
+  }
+
+  // M4 Mid-stage events: scope_creep, ci_flake, context_drift
+  if (m.offRepo || lastActionId === 'arch') return;
+  const canEvalCiFlake = !m.ciFlakeActive && !m.midEventsFired.includes('ci_flake') && (m.grilled || m.bugOnly);
+  const canEvalDrift = !(m.contextDriftPenaltyK > 0) && !m.midEventsFired.includes('context_drift') && S.contextK >= 35;
+  const canEvalScope = !m.bugOnly && m.grilled && !m.midEventsFired.includes('scope_creep');
+  if (!canEvalCiFlake && !canEvalDrift && !canEvalScope) return;
+  const rollRand = typeof nextRand === 'function' ? nextRand : () => nextStateRand(S);
+  const roll3 = rollRand();
+
+  let rollCursor = 0;
+  const ciFlakeChance = Math.min(0.45, (inRun ? 0.13 : 0.10) * curseMult);
+  if (canEvalCiFlake && roll3 < rollCursor + ciFlakeChance) {
+    triggerCiFlake();
+    return;
+  }
+  if (canEvalCiFlake) rollCursor += ciFlakeChance;
+
+  const driftChance = Math.min(0.42, (inRun ? 0.22 : 0.09) * curseMult);
+  if (canEvalDrift && roll3 >= rollCursor && roll3 < rollCursor + driftChance) {
+    triggerDrift();
+    return;
+  }
+  if (canEvalDrift) rollCursor += driftChance;
+
+  const scopeChance = Math.min(0.40, (inRun ? 0.20 : 0.09) * curseMult);
+  if (canEvalScope && roll3 >= rollCursor && roll3 < rollCursor + scopeChance) {
+    triggerScopeCreep();
   }
 }
 
 export function advanceRunStage(S, tookRetro, { onTheEdge = false } = {}, {
+  computeRank,
   withOnTheEdgeStamp,
   getCollectedRetroChipSet,
   totalRetroCount,
@@ -1375,8 +1732,42 @@ export function advanceRunStage(S, tookRetro, { onTheEdge = false } = {}, {
     scenarioId: m.scenarioId,
   });
 
+  // SG-AUD-04: Lock closed-day rank/score/HP snapshot at every closed day boundary (and lock 5-day rank at Day 5).
+  if (typeof computeRank === 'function') {
+    const liveRank = computeRank(S, 'en', { ignoreClosedSnapshot: true });
+    if (r.day === 5 && !r.fiveDayRank) {
+      r.fiveDayRank = {
+        rank: liveRank.rank,
+        score: liveRank.score,
+        repoHealth: S.repoHealth,
+        cappedByHint: Boolean(liveRank.cappedByHint),
+        breakdown: cloneData(liveRank.breakdown || {}),
+        sChecks: cloneData(liveRank.sChecks || {}),
+      };
+    }
+    const RANK_W = { S: 4, A: 3, B: 2, C: 1 };
+    const fiveRank = r.fiveDayRank ? r.fiveDayRank.rank : null;
+    const lockedRank = (fiveRank && (RANK_W[fiveRank] || 0) > (RANK_W[liveRank.rank] || 0))
+      ? fiveRank
+      : liveRank.rank;
+    r.lastClosedSnapshot = {
+      days: r.completedNodes.length,
+      overtimeDays: countClearedOvertimeDays(r),
+      rank: lockedRank,
+      liveRank: liveRank.rank,
+      fiveDayRank: fiveRank,
+      score: liveRank.score,
+      baseScore: S.score || 0,
+      repoHealth: S.repoHealth,
+      cappedByHint: Boolean(lockedRank !== 'S' && liveRank.cappedByHint),
+      breakdown: cloneData(liveRank.breakdown || {}),
+      sChecks: cloneData(liveRank.sChecks || {}),
+    };
+  }
+
   S.mission.retroWindow = false;
   S.mission.retroCleared = false;
+  S.mission.preOt6Rebuild = false;
 
   if (r.day >= 5) {
     r.bossDefeated = true;
@@ -1467,11 +1858,13 @@ export function applyRunMapChoice(S, id, { enterMissionStage, recordOutcome }) {
   });
   enterMissionStage(S, mission, false);
   const nodeDayDesc = getRunDayDescriptor(node.day, S.run.overtimeDay, { isBoss: node.type === 'friday_boss' });
+  const entryEv = mission.activeMidEvent;
   recordOutcome(S, id, true, 'runNodeChosen', msg('stamp_run_node_day', { day: { ...nodeDayDesc, upper: true } }), {
     consequence: mission.intro.textKey ? msg(mission.intro.textKey, mission.intro.textParams) : mission.intro.text,
     speaker: mission.intro.speaker,
     emotion: mission.intro.emotion,
     bark: mission.intro.barkKey ? msg(mission.intro.barkKey, mission.intro.barkParams) : mission.intro.bark,
+    ...(entryEv ? { eventId: entryEv.id, midEventId: entryEv.id } : {}),
   });
 }
 
@@ -1486,17 +1879,21 @@ export function applyRunOvertimeChoice(S, id, {
   if (id === 'finish_run') {
     S.run.phase = 'finished';
     S.epilogue = computeEpilogueArchetype(S);
+    const closedSnap = S.run.lastClosedSnapshot;
+    const rankObj = computeRank(S);
     S.run.record = {
       seed: S.seed,
-      daysCleared: S.run.completedNodes.length,
-      overtimeDays: S.run.overtimeDay,
-      repoHealth: S.repoHealth,
+      daysCleared: closedSnap ? closedSnap.days : S.run.completedNodes.length,
+      overtimeDays: closedSnap ? closedSnap.overtimeDays : S.run.overtimeDay,
+      repoHealth: closedSnap ? closedSnap.repoHealth : S.repoHealth,
       synergies: S.shelf.retroChips.slice(),
       archetype: S.epilogue.id,
-      score: computeRank(S).score,
+      score: closedSnap ? closedSnap.score : rankObj.score,
+      rank: rankObj.rank,
+      fiveDayRank: S.run.fiveDayRank ? S.run.fiveDayRank.rank : rankObj.rank,
     };
     recordOutcome(S, id, true, 'runFinished', msg('stamp_run_finished'), {
-      consequence: msg('notice_run_finished', { days: { unit: 'day', n: S.run.record.daysCleared }, hp: S.repoHealth }),
+      consequence: msg('notice_run_finished', { days: { unit: 'day', n: S.run.record.daysCleared }, hp: S.run.record.repoHealth }),
       speaker: S.epilogue.speaker,
       emotion: S.epilogue.emotion,
       bark: S.epilogue.barkKey ? msg(S.epilogue.barkKey) : S.epilogue.bark,
@@ -1550,6 +1947,7 @@ export default {
   buildRunBossNode,
   buildRunNodeMission,
   stripCapriceForState,
+  estimateMinStageHoursForCaprice,
   pickLenaCaprice,
   getCapriceExcludeIds,
   localizeCaprice,
@@ -1557,6 +1955,7 @@ export default {
   getAvailableDenisHack,
   stripMidEventForState,
   stripRunNodeForState,
+  extractMissionHazardIds,
   projectNodeEntryHoursBudget,
   localizeRunNode,
   localizeRunMapDay,

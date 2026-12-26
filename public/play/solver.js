@@ -72,7 +72,7 @@ function estimateRemainingHours(O) {
   if (!O.configured && (O.multiTicket || O.backlogChaos || O.epicScale)) h += 1;
   if (O.jargonFog && !O.jargonCleared) h += 1;
   if (O.backlogChaos && !O.triaged) h += 1;
-  if (O.bugActive && !O.bugFixed) h += 2;
+  if (O.bugActive && !O.bugFixed) h += hasChip(O, 'glass_cannon_tdd') ? 1 : 2;
   if (O.externalUnknown && !O.researched) h += hasChip(O, 'async_senior') ? 0 : 1;
   if (O.stakeholderBlocked && !O.questionnaireDone) h += 1;
   if (O.epicScale && !O.wayfound) {
@@ -205,21 +205,53 @@ export function chooseOptimalAction(O, legal, opts = {}) {
       }
       const scoreNode = (c) => {
         if (!c) return -999;
+        const ot = O.overtimeDay || 0;
+        const hp = O.repoHealth ?? 100;
+        const maxSlots = O.maxRetroSlots || (O.personaId === 'lena' ? 5 : 4);
+        const needChips = (O.retroCount || 0) < maxSlots;
+        const hasHaz = (id) => Array.isArray(c.hazardIds) && c.hazardIds.includes(id);
+        let sc = 0;
+
         if (c.type === 'debt_audit') {
-          if ((O.unresolvedDebt || 0) > 0 || (O.repoHealth ?? 100) <= 75) return 100;
-          if ((O.overtimeDay || 0) >= 3 && (O.repoHealth ?? 100) <= 88) return 90;
-          return 45;
+          if ((O.denisBombsCount || 0) > 0 || (O.unrehabilitatedHacks || 0) > 0) sc += 140;
+          else if ((O.unresolvedDebt || 0) > 0) sc += 125;
+          else if (hp <= 82) sc += 110;
+          else if (ot >= 3 && hp <= 92) sc += 98;
+          else if (ot === 0 && needChips) sc += 96;
+          else sc += 74;
+        } else if (c.type === 'prod_bug') {
+          if (ot >= 2) sc += 98;
+          else if (O.runDay === 4) sc += (O.personaId === 'lena' && needChips ? 72 : 120);
+          else if (ot === 1) sc += 84;
+          else if (O.personaId === 'matt' || (O.personaId === 'lena' && needChips)) sc += (needChips ? 70 : 95);
+          else sc += (O.runDay === 1 ? 82 : (needChips ? 88 : 102));
+        } else if (c.type === 'product_feature') {
+          if (ot >= 4) sc += 45;
+          else if (ot >= 1) sc += 64;
+          else if (O.personaId === 'matt' || (O.personaId === 'lena' && needChips)) sc += (needChips ? 96 : 60);
+          else sc += (!O.glossary && (O.runDay || 1) === 1 ? 99 : (needChips ? 78 : 55));
+          if (hasHaz('uiFog') && !hasChip(O, 'handoff_relay') && ot >= 2) sc -= 18;
+          if (hasHaz('humanWall') && !hasChip(O, 'auto_wizard') && ot >= 3) sc -= 12;
+        } else if (c.type === 'wayfinder_epic') {
+          if (ot >= 2) sc += 10;
+          else if (ot === 1) sc += 32;
+          else if (O.personaId === 'matt') sc += 45;
+          else if (O.runDay === 4) sc += (hp >= 90 && (c.hoursBudget || 12) >= 12 ? 72 : 40);
+          else sc += (needChips && hp >= 85 ? 98 : 52);
+        } else {
+          sc += 30;
         }
-        if (c.type === 'prod_bug') {
-          if ((O.overtimeDay || 0) >= 2) return 70;
-          return (O.runDay === 4) ? 80 : 55;
+
+        // Factor projected budget & hazard synergies
+        if (typeof c.hoursBudget === 'number' && ot >= 2) {
+          sc += Math.min(12, c.hoursBudget * 2);
         }
-        if (c.type === 'product_feature') return (O.retroCount || 0) < 4 ? 75 : 50;
-        if (c.type === 'wayfinder_epic') {
-          if ((O.overtimeDay || 0) >= 3) return 20;
-          return (O.retroCount || 0) < 4 ? 65 : 35;
-        }
-        return 30;
+        if (hasHaz('bugActive') && hasChip(O, 'glass_cannon_tdd')) sc += 16;
+        if (hasHaz('uiFog') && hasChip(O, 'handoff_relay')) sc += 12;
+        if (hasHaz('externalUnknown') && hasChip(O, 'async_senior')) sc += 10;
+        if (hasHaz('jargonFog') && O.glossary && hasChip(O, 'fresh_glossary')) sc += 8;
+        if (O.personaId === 'denis' && c.type === 'debt_audit' && hp < 95) sc += 25;
+        return sc;
       };
       const s0 = scoreNode(choices[0]);
       const s1 = scoreNode(choices[1]);
@@ -307,9 +339,15 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     }
     if (O.retroCleared) return pick(has(legalIds, 'retro-log') ? 'retro-log' : 'clear');
     const hp = policy.hasRepoHealth ? (O.repoHealth ?? O.stability ?? 100) : 100;
-    const maxSlots = O.personaId === 'lena' ? 5 : 4;
-    if ((O.retroCount || 0) >= maxSlots) {
-      if (policy.hasRepoHealth && hp <= 80 && has(legalIds, 'retro-salvage-heal')) return 'retro-salvage-heal';
+    const maxSlots = O.maxRetroSlots || (O.personaId === 'lena' ? 5 : 4);
+    const zeroHourOnlyChips = new Set(['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact']);
+    const hasReplaceableZeroHourChip = Boolean(
+      (O.preOt6Rebuild || (O.overtimeDay || 0) >= 5)
+      && Array.isArray(O.retroChips)
+      && O.retroChips.some((cid) => zeroHourOnlyChips.has(cid)),
+    );
+    if ((O.retroCount || 0) >= maxSlots && !hasReplaceableZeroHourChip) {
+      if (policy.hasRepoHealth && (hp <= 80 || (O.denisBombsCount || 0) > 0) && has(legalIds, 'retro-salvage-heal')) return 'retro-salvage-heal';
       if (has(legalIds, 'retro-salvage-hours')) return 'retro-salvage-hours';
     }
     if (mode === 'realistic') {
@@ -328,32 +366,70 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     }
     const choices = Array.isArray(O.retroChoices) ? O.retroChoices : [];
     const slots = ['retro-a', 'retro-b', 'retro-c'];
+    const otDay = O.overtimeDay || 0;
+    const preOt6 = Boolean(O.preOt6Rebuild || otDay >= 5);
     const chipScore = (cid) => {
       if (CURSED_RETRO_SET.has(cid)) {
         if (mode === 'cautious') return -50;
-        if (cid === 'yolo_deploy' && hp <= 75) return -30;
-        if (cid === 'iron_lint' && O.dailyModifierId === 'single_implement' && !hasChip(O, 'quick_clear')) return -40;
-        if (cid === 'iron_lint') return (O.dailyModifierId === 'strict_review' ? 50 : (mode === 'risky' ? 20 : -5));
-        if (cid === 'hotfix_gremlin') return mode === 'risky' ? 35 : 5;
-        if (cid === 'monorepo_steroids') return O.dailyModifierId === 'single_implement' ? -50 : (mode === 'risky' ? 40 : 12);
-        if (cid === 'async_senior') return (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent' ? -30 : 10);
-        if (cid === 'blitz_grill') return (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'friday_95k' ? -25 : (mode === 'risky' ? 35 : 14));
-        if (cid === 'glass_cannon_tdd') return (O.dailyModifierId === 'strict_review' ? -30 : (mode === 'risky' ? 28 : 16));
+        // Keep Daily Grill tight_clock / friday_95k safe (0 regressions to 365/365 Daily)
+        if (O.dailyActive && (O.dailyModifierId === 'tight_clock' || O.dailyModifierId === 'friday_95k')) {
+          return cid === 'iron_lint' ? -5 : 10;
+        }
+        if (cid === 'yolo_deploy') {
+          if (hp <= 75) return -30;
+          if (preOt6 || otDay >= 1 || O.personaId === 'lena' || O.dailyModifierId === 'narrow_smart') return 42;
+          return mode === 'risky' ? 38 : 31;
+        }
+        if (cid === 'iron_lint') {
+          if (O.dailyModifierId === 'single_implement' && !hasChip(O, 'quick_clear')) return -40;
+          if (O.dailyModifierId === 'strict_review') return 54;
+          if (hasChip(O, 'quick_clear') || hasChip(O, 'smart_compact')) return 46;
+          if (O.personaId === 'denis' && (O.overtimeDay || 0) === 0) return 30;
+          return mode === 'risky' ? 32 : 14;
+        }
+        if (cid === 'hotfix_gremlin') {
+          if (preOt6) return -10;
+          if (O.personaId === 'matt') return 47;
+          if (O.personaId === 'lena') return 18;
+          if (hasChip(O, 'subagent_pool') || hasChip(O, 'quick_clear')) return 40;
+          return mode === 'risky' ? 42 : 30;
+        }
+        if (cid === 'monorepo_steroids') {
+          if (O.dailyModifierId === 'single_implement' || preOt6) return -50;
+          if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 44;
+          return mode === 'risky' ? 42 : 32;
+        }
+        if (cid === 'async_senior') {
+          if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent' || preOt6) return -30;
+          if (O.personaId === 'matt' && !hasChip(O, 'subagent_pool')) return 43;
+          if (!hasChip(O, 'subagent_pool') && O.personaId !== 'lena') return 36;
+          return 18;
+        }
+        if (cid === 'blitz_grill') {
+          if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'friday_95k') return -25;
+          if (O.personaId === 'matt') return 20;
+          return mode === 'risky' ? 48 : 45;
+        }
+        if (cid === 'glass_cannon_tdd') {
+          if (O.dailyModifierId === 'strict_review') return -30;
+          if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 44;
+          return mode === 'risky' ? 40 : 35;
+        }
         return 0;
       }
       const weights = {
-        quick_clear: O.dailyModifierId === 'clear_tax' ? 56 : 48,
-        subagent_pool: O.dailyModifierId === 'heavy_logs' ? 58 : 46,
-        double_review: 44,
-        spec_fanout: 42,
-        clean_pr: 40,
-        prompt_cache: 39,
-        deep_modules: 38,
-        tdd_seams: 36,
-        handoff_relay: 35,
-        smart_compact: (O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 34,
-        auto_wizard: 30,
-        fresh_glossary: 28,
+        quick_clear: preOt6 ? 12 : (O.dailyModifierId === 'clear_tax' ? 56 : 48),
+        subagent_pool: preOt6 ? 26 : (O.dailyModifierId === 'heavy_logs' ? 58 : 46),
+        double_review: preOt6 ? 50 : 44,
+        spec_fanout: preOt6 ? 48 : 42,
+        clean_pr: preOt6 ? 48 : 40,
+        prompt_cache: preOt6 ? 46 : 39,
+        deep_modules: preOt6 ? 46 : 38,
+        tdd_seams: preOt6 ? 48 : 36,
+        handoff_relay: preOt6 ? 24 : 35,
+        smart_compact: preOt6 ? 22 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 34),
+        auto_wizard: preOt6 ? 10 : 30,
+        fresh_glossary: preOt6 ? 34 : 28,
       };
       return weights[cid] ?? 20;
     };
@@ -421,6 +497,15 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     if (realisticRoll < 36 && has(legalIds, 'denis_hack') && hrsLeft >= 5 && (O.repoHealth ?? 100) > 25) {
       return 'denis_hack';
     }
+    if (
+      O.runActive
+      && has(legalIds, 'wait')
+      && hrsLeft >= 2
+      && (O.runDay || 0) >= 3
+      && realisticRoll >= (O.personaId === 'matt' ? 94 : 93)
+    ) {
+      return 'wait';
+    }
   }
   const realisticLax = mode === 'realistic' && (
     hrsLeft >= 6
@@ -444,7 +529,7 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     }
 
     // 2. Proactive Day Shift protection against noisySpec & jargon_storm (> safePlanMax)
-    if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax) {
+    if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax && !hasChip(O, 'yolo_deploy')) {
       const capriceNoCompact = O.caprice && O.caprice.id === 'no_compact';
       if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH) {
         return 'subagent';

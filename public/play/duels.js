@@ -275,6 +275,22 @@ function normalizeDuelObject(obj) {
 /**
  * Create a language-agnostic v2 duel payload from game state S or ViewModel.
  */
+function getRunClosedSnapshot(stateOrView) {
+  const run = stateOrView && stateOrView.run;
+  if (!run || !run.active || !run.lastClosedSnapshot) return null;
+  const snap = run.lastClosedSnapshot;
+  const completedCount = Array.isArray(run.completedNodes) ? run.completedNodes.length : 0;
+  if (snap.days !== completedCount) return null;
+  const st = typeof stateOrView.status === 'string' ? stateOrView.status : inferDuelStatus(stateOrView);
+  const stoppedOrClosed = st === 'won'
+    || st === 'lost'
+    || run.phase === 'finished'
+    || run.phase === 'overtime_choice'
+    || Boolean(run.overtimeStopped);
+  if (!stoppedOrClosed) return null;
+  return snap;
+}
+
 export function createDuelPayload(stateOrView, opts = {}) {
   if (!stateOrView || typeof stateOrView !== 'object') return null;
   const isDaily = Boolean(stateOrView.daily && stateOrView.daily.active);
@@ -283,17 +299,20 @@ export function createDuelPayload(stateOrView, opts = {}) {
 
   const isRawState = Boolean(stateOrView.mission && !stateOrView.resources);
   const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : computeRank;
+  const closedSnap = isRun ? getRunClosedSnapshot(stateOrView) : null;
   const rankObj = isRawState ? rankFn(stateOrView, 'en') : stateOrView.rank;
   const rawScore = Number(
-    (rankObj && rankObj.score)
+    (closedSnap && closedSnap.score)
+    ?? (rankObj && rankObj.score)
     ?? (stateOrView.campaign && stateOrView.campaign.score)
     ?? stateOrView.score
     ?? 0,
   );
   const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(MAX_DUEL_SCORE, Math.round(rawScore))) : 0;
-  const rank = sanitizeDuelRank((rankObj && rankObj.rank) || 'A') || 'A';
+  const rank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (rankObj && rankObj.rank) || 'A') || 'A';
   const rawHp = Number(
-    (stateOrView.resources && stateOrView.resources.repoHealth)
+    (closedSnap && closedSnap.repoHealth)
+    ?? (stateOrView.resources && stateOrView.resources.repoHealth)
     ?? stateOrView.repoHealth
     ?? 100,
   );
@@ -332,7 +351,7 @@ export function createDuelPayload(stateOrView, opts = {}) {
     mode: 'run',
     seed: stateOrView.run.seed ?? stateOrView.seed,
     personaId: (stateOrView.persona && stateOrView.persona.id) || 'default',
-    days: Array.isArray(stateOrView.run.completedNodes) ? stateOrView.run.completedNodes.length : 0,
+    days: closedSnap ? closedSnap.days : (Array.isArray(stateOrView.run.completedNodes) ? stateOrView.run.completedNodes.length : 0),
     score,
     rank,
     hp,
@@ -508,9 +527,10 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
   const loc = ensureLocale(locale);
   const view = resolveDuelView(stateOrView, loc, opts) || {};
   const isRun = Boolean(view.run && view.run.active);
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const closedSnap = isRun ? getRunClosedSnapshot(view) : null;
+  const myScore = Math.round((closedSnap && closedSnap.score) ?? (view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
   if (isRun) {
-    const myDays = Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0;
+    const myDays = closedSnap ? closedSnap.days : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0);
     return i18nT(loc, 'duelShareRun', {
       seed: view.run.seed,
       days: formatUnit(loc, 'day', myDays),
@@ -559,15 +579,16 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
   const DUEL_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
   const won = view.status === 'won';
   const isRun = Boolean(view.run && view.run.active);
+  const closedSnap = isRun ? getRunClosedSnapshot(view) : null;
   const validFinish = won || Boolean(
     isRun && (view.run.victoryLocked || view.run.overtimeStopped || view.run.bossDefeated),
   );
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const myScore = Math.round((closedSnap && closedSnap.score) ?? (view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
   const myDays = isRun
-    ? (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0)
+    ? (closedSnap ? closedSnap.days : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0))
     : ((view.daily && view.daily.stagesCleared) || 0);
-  const myRank = sanitizeDuelRank((view.rank && view.rank.rank) || 'C') || 'C';
-  const myHp = Math.round((view.resources && view.resources.repoHealth) ?? 0);
+  const myRank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (view.rank && view.rank.rank) || 'C') || 'C';
+  const myHp = Math.round((closedSnap && closedSnap.repoHealth) ?? (view.resources && view.resources.repoHealth) ?? 0);
   const myMoves = Math.max(0, Math.round(Number(
     (stateOrView && typeof stateOrView.turn === 'number' ? stateOrView.turn : undefined)
     ?? (view.daily && view.daily.moves)

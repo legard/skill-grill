@@ -184,6 +184,15 @@ export function renderRunMap(view, ctx) {
     sub.className = 'run-node-sub';
     sub.textContent = node.subtitle || '';
 
+    const hazList = Array.isArray(node.hazards) ? node.hazards : [];
+    const hazRow = hazList.length > 0 ? document.createElement('div') : null;
+    if (hazRow) {
+      hazRow.className = 'run-node-hazards';
+      hazRow.innerHTML =
+        `<span class="run-hazards-label">${escapeHtml(t('runNodeHazardsLabel'))}</span>`
+        + hazList.map((h) => `<span class="run-hazard-pill">${escapeHtml(h.label)}</span>`).join('');
+    }
+
     const trade = document.createElement('div');
     trade.className = 'run-trade-rows';
     trade.innerHTML =
@@ -197,7 +206,8 @@ export function renderRunMap(view, ctx) {
     btn.textContent = `${t('runChooseNode')} (${idx + 1})`;
     btn.addEventListener('click', () => stepAction(actId));
 
-    body.append(head, sub, trade, btn);
+    if (hazRow) body.append(head, sub, hazRow, trade, btn);
+    else body.append(head, sub, trade, btn);
     card.append(banner, body);
     ui.runForkGrid.appendChild(card);
   });
@@ -302,8 +312,11 @@ export function renderOvertimeModal(view, ctx) {
     ? t('overtimeContinueTitle', { n: run.day })
     : t('overtimeTitle');
   ui.overtimeDesc.textContent = t('overtimeDesc');
+  const lockedRankGlyph = (run.fiveDayRank && run.fiveDayRank.rank) || (view.rank && view.rank.rank) || '';
   if (ui.overtimeLockedNote) {
-    ui.overtimeLockedNote.textContent = t('overtimeVictoryLockedNote');
+    ui.overtimeLockedNote.textContent = lockedRankGlyph
+      ? t('overtimeVictoryLockedNoteRank', { rank: lockedRankGlyph })
+      : t('overtimeVictoryLockedNote');
   }
   if (ui.overtimePreview) {
     const preview = run.nextOvertimePreview;
@@ -317,9 +330,15 @@ export function renderOvertimeModal(view, ctx) {
       ui.overtimePreview.innerHTML = '';
     }
   }
+  const snapHp = (run.lastClosedSnapshot && typeof run.lastClosedSnapshot.repoHealth === 'number')
+    ? run.lastClosedSnapshot.repoHealth
+    : resources.repoHealth;
   ui.overtimeTally.innerHTML =
     `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(currentLocale, 'day', (run.completedNodes || []).length))}</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${resources.repoHealth}%</strong></div>`
+    + (lockedRankGlyph
+      ? `<div class="tally-item">${escapeHtml(t('tallyFiveDayRankLocked'))}<strong>${escapeHtml(lockedRankGlyph)}</strong></div>`
+      : '')
+    + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${snapHp}%</strong></div>`
     + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`
     + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`;
   ui.overtimeFinishBtn.textContent = t('overtimeFinishBtn');

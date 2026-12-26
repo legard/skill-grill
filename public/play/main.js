@@ -6680,6 +6680,18 @@ function syncMilestoneRecords(view) {
       showTrophyToast('run_winner');
       syncUnseenTrophiesUI();
     }
+    const lockedFiveDayS = Boolean(
+      (view.run.fiveDayRank && view.run.fiveDayRank.rank === 'S')
+      || (view.rank && view.rank.rank === 'S'),
+    );
+    if (lockedFiveDayS && unlockTrophy('s_rank')) {
+      newlyEarned.push('s_rank');
+      if (!lastRunEarnedTrophies.includes('s_rank')) {
+        lastRunEarnedTrophies.push('s_rank');
+      }
+      showTrophyToast('s_rank');
+      syncUnseenTrophiesUI();
+    }
     const clearedDays = Math.max(5, Number(view.run.daysCleared) || 0, completedCount);
     if (!updateRunRecord(view.run, true, { countRunFinish: true, minDays: clearedDays })) {
       outcomePersistenceFailed = true;

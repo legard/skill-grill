@@ -1142,6 +1142,9 @@ export function getMaxRetroSlots(S) {
 
 export function getEffectiveSmartMax(S) {
   let maxK = (S && S.mission && S.mission.smartZoneOverride) || ZONE_THRESHOLDS.SMART_MAX;
+  if (S && S.persona && S.run && S.run.active && (S.run.overtimeDay || 0) > 0 && S.persona.smartZoneBonusK && maxK < ZONE_THRESHOLDS.SMART_MAX) {
+    maxK = Math.min(ZONE_THRESHOLDS.SMART_MAX, maxK + Number(S.persona.smartZoneBonusK));
+  }
   if (S && hasChip(S, 'async_senior')) maxK = Math.max(45, maxK - 15);
   if (S && S.mission && S.mission.contextDriftPenaltyK > 0) {
     maxK = Math.max(45, maxK - S.mission.contextDriftPenaltyK);
@@ -1182,14 +1185,16 @@ export function getDebtTaxK(S) {
 }
 
 export function getRetroSalvageHealPct(S) {
-  const mult = (S && S.mission && Number.isFinite(S.mission.healMult)) ? S.mission.healMult : 1;
-  return Math.round(15 * mult);
+  const missionMult = (S && S.mission && Number.isFinite(S.mission.healMult)) ? S.mission.healMult : 1;
+  const personaMult = (S && S.persona && S.run && S.run.active && Number.isFinite(S.persona.healMult)) ? S.persona.healMult : 1;
+  return Math.max(1, Math.round(15 * missionMult * personaMult));
 }
 
 export function applyHeal(S, rawAmount) {
   if (!S || rawAmount <= 0 || !getModePolicy(S).hasRepoHealth) return 0;
-  const mult = (S.mission && Number.isFinite(S.mission.healMult)) ? S.mission.healMult : 1;
-  const delta = Math.round(rawAmount * mult);
+  const missionMult = (S.mission && Number.isFinite(S.mission.healMult)) ? S.mission.healMult : 1;
+  const personaMult = (S.persona && S.run && S.run.active && Number.isFinite(S.persona.healMult)) ? S.persona.healMult : 1;
+  const delta = Math.round(rawAmount * missionMult * personaMult);
   if (delta <= 0) return 0;
   const before = S.repoHealth;
   S.repoHealth = clamp(S.repoHealth + delta, 0, S.maxRepoHealth);
@@ -1324,12 +1329,15 @@ function pushStackBlock(S, { kind, label, msgKey, msgParams, tokensK, noise = fa
   syncMirrors(S);
 }
 
-function trimStackToCap(S, cap) {
+function trimStackToCap(S, cap, { preservePrefixes = [] } = {}) {
   let total = S.stack.reduce((sum, b) => sum + b.tokensK, 0);
   if (total <= cap) return;
   let excess = total - cap;
   for (let i = 0; i < S.stack.length && excess > 0; i++) {
     const b = S.stack[i];
+    if (preservePrefixes.length > 0 && typeof b.id === 'string' && preservePrefixes.some((p) => b.id.startsWith(p))) {
+      continue;
+    }
     if (b.tokensK > 4) {
       const cut = Math.min(b.tokensK - 4, excess);
       b.tokensK -= cut;
@@ -1891,6 +1899,9 @@ function stripPersonaForState(p) {
     startChips: Array.isArray(p.startChips) ? p.startChips.slice() : [],
     curseMult: p.curseMult,
     ...(p.standardsRiskPenalty ? { standardsRiskPenalty: p.standardsRiskPenalty } : {}),
+    ...(Number.isFinite(p.healMult) ? { healMult: p.healMult } : {}),
+    ...(p.smartZoneBonusK ? { smartZoneBonusK: p.smartZoneBonusK } : {}),
+    ...(p.retroOnAllRunDays ? { retroOnAllRunDays: true } : {}),
     ...(p.fastGrill ? { fastGrill: true } : {}),
     ...(p.noDenisHacks ? { noDenisHacks: true } : {}),
     ...(p.startScopeBloatedK ? { startScopeBloatedK: p.startScopeBloatedK } : {}),
@@ -2288,6 +2299,7 @@ export function hourCost(S, actionId) {
     if (hasQuick && freeOk) return 0;
   }
   if (actionId === 'subagent' && hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0 && freeOk) return 0;
+  if (!isCampaignRetroMode(S) && actionId === 'diagnose' && hasChip(S, 'glass_cannon_tdd')) return 1;
   if (actionId === 'grill' && ((S.persona && S.persona.fastGrill && S.run && S.run.active) || hasChip(S, 'blitz_grill'))) return 1;
 
   if (S.mission?.graph && ['implement','implement-spec'].includes(actionId)) {
@@ -2355,6 +2367,7 @@ function workTokens(S, actionId) {
   if (base === 0) return 0;
   if (actionId === 'wait-what') return base; // Honest fixed +6k plain-language re-pitch
   if (actionId === 'subagent') {
+    if (hasChip(S, 'async_senior')) return 0;
     if (hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0) return 0;
     return base; // Unified +4k everywhere!
   }
@@ -2371,7 +2384,7 @@ function workTokens(S, actionId) {
     flat -= 8;
   }
   if (actionId === 'implement-spec' && hasChip(S, 'monorepo_steroids')) flat += 8;
-  if ((actionId === 'grill' || (actionId === 'to-spec' && canUseFreeAction(S))) && hasChip(S, 'blitz_grill')) flat += 10;
+  if (actionId === 'to-spec' && canUseFreeAction(S) && hasChip(S, 'blitz_grill')) flat += 10;
   if (hasChip(S, 'yolo_deploy') && S.contextK > getEffectiveSmartMax(S)) flat -= 6;
 
   // Tech debt tax (halved by deep_modules synergy, zeroed permanently by archDebtCleared!)
@@ -2519,6 +2532,7 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   }
   if (S.persona && S.persona.standardsRiskPenalty && S.run && S.run.active) {
     standardsRisk += Number(S.persona.standardsRiskPenalty);
+    if ((m.overtimeDay || 0) >= 4) standardsRisk += 15;
   }
 
   let risk = standardsRisk + specRisk;
@@ -2769,9 +2783,21 @@ function pickRetroChoices(S) {
   }
   const personaChoices = (S.persona && Number(S.persona.retroOptions)) || 2;
   const capriceChoices = (S.mission && S.mission.capriceDone) ? 3 : 2;
-  const wantCount = Math.min(3, Math.max(2, personaChoices, capriceChoices));
+  const rareChoices = (S.mission && (S.mission.rareRetroReward || S.mission.preOt6Rebuild)) ? 3 : 2;
+  const wantCount = Math.min(3, Math.max(2, personaChoices, capriceChoices, rareChoices));
   const available = getEligibleRetroUpgrades(S);
   const salt = (S.stage + 1) * 43 + ((S.run && S.run.day) || 0) * 19 + (S.stagesCleared || 0) * 11;
+
+  // SG-AUD-07: Pre-OT6 rebuild window (end of OT5 / Day 10) prioritizes guardrails that remain active when freeActionsCap = 0!
+  if (S.mission && S.mission.preOt6Rebuild && S.run && S.run.active) {
+    const zeroHourOnly = new Set(['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids']);
+    const owned = new Set((S.shelf && S.shelf.retroChips) || []);
+    const ot6PoolAll = RETRO_UPGRADES.filter((u) => !owned.has(u.id) && !zeroHourOnly.has(u.id));
+    const ot6Fresh = available.filter((u) => !zeroHourOnly.has(u.id));
+    const source = ot6Fresh.length >= 3 ? ot6Fresh : (ot6PoolAll.length > 0 ? ot6PoolAll : available);
+    const shuffled = shuffleDeterministic(source, S.seed, salt + 61);
+    return shuffled.slice(0, Math.min(3, shuffled.length)).map((u) => u.id);
+  }
 
   // Daily Grill: guarantee 1 compatible Risky Guardrail + 1..2 normal guardrails (context-prioritized for Stage 2)
   if (S.daily && S.daily.active) {
@@ -5016,18 +5042,18 @@ function enterMissionStage(S, nextMission, tookRetro) {
   S.nextStageBonusHours = 0;
   const minH = nextMission.overtimeMinHours || 5;
   const baseBudgetWithoutCarry = nextMission.hoursBudget - (nextMission.bonusHoursCarry || 0);
-  // In OT6+, when a node is already clamped to the Overtime floor (4h), positive personaHours (+1h Denis) does not lift above floor
-  const effectivePersonaHours = (
+  // In OT6+, when a node is already clamped to the Overtime floor (4h), positive personaHours (+1h Denis)
+  // and hotfix_gremlin (+1h) do NOT bypass the Overtime floor (SG-AUD-08).
+  const ot6Floored = Boolean(
     nextMission.overtimeDay >= 6
-    && personaHours > 0
-    && (nextMission.overtimeFloored || baseBudgetWithoutCarry <= minH)
-  )
-    ? 0
-    : personaHours;
-  S.hoursLimit = Math.max(minH, nextMission.hoursBudget + carryBonus + effectivePersonaHours + gremlinHours + forcePushBombHours);
+    && (nextMission.overtimeFloored || baseBudgetWithoutCarry <= minH),
+  );
+  const effectivePersonaHours = (ot6Floored && personaHours > 0) ? 0 : personaHours;
+  const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
+  S.hoursLimit = Math.max(minH, nextMission.hoursBudget + carryBonus + effectivePersonaHours + effectiveGremlinHours + forcePushBombHours);
   S.hoursLeft = S.hoursLimit;
 
-  if (hasChip(S, 'hotfix_gremlin')) {
+  if (effectiveGremlinHours > 0) {
     markSynergyTriggered(S, 'hotfix_gremlin');
   }
   if (hasChip(S, 'async_senior')) {
@@ -5086,13 +5112,15 @@ function enterMissionStage(S, nextMission, tookRetro) {
     ];
   }
 
-  // Overtime 3-way event rotation on entry: debt_spike (non-debt_audit, non-bugOnly) or bugOnly guaranteed event
+  // Overtime diversified event rotation on entry (bugOnly, debt_audit, debt_spike/ci_flake/context_drift)
   applyOvertimeEntryEvent(S, nextMission, { hasChip, consumeSynergyUse });
 
-  trimStackToCap(S, nextMission.overtimeDay > 0 ? 138 : 124);
   const hasLenaScope = Boolean(S.persona && S.persona.startScopeBloatedK && S.run && S.run.active);
-  const hasGremlin = hasChip(S, 'hotfix_gremlin');
+  const applyGremlinPenalty = effectiveGremlinHours > 0;
   const hasCopyBomb = Boolean(getModePolicy(S).hasDenisShortcuts && S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_copypaste'));
+  // Cap base stack before pushing cursed/persona blocks; reserve 14k headroom for hotfix_gremlin so it NEVER bypasses its +14k penalty while respecting 138k max start stack (SG-AUD-08)!
+  const baseCap = nextMission.overtimeDay > 0 ? 138 : 124;
+  trimStackToCap(S, applyGremlinPenalty ? Math.min(baseCap, 138 - 14) : baseCap);
   if (hasLenaScope) {
     S.stack.push({
       id: `lena-scope-${S.stage + 1}`,
@@ -5106,7 +5134,7 @@ function enterMissionStage(S, nextMission, tookRetro) {
       clarified: false,
     });
   }
-  if (hasGremlin) {
+  if (applyGremlinPenalty) {
     S.stack.push({
       id: `gremlin-noise-${S.stage + 1}`,
       kind: 'task',
@@ -5132,9 +5160,9 @@ function enterMissionStage(S, nextMission, tookRetro) {
       clarified: false,
     });
   }
-  if (hasLenaScope || hasGremlin || hasCopyBomb) {
-    const postCap = (nextMission.overtimeDay > 0 || hasGremlin || hasCopyBomb) ? 138 : 134;
-    trimStackToCap(S, postCap);
+  if (hasLenaScope || applyGremlinPenalty || hasCopyBomb) {
+    const postCap = (nextMission.overtimeDay > 0 || applyGremlinPenalty || hasCopyBomb) ? 138 : 134;
+    trimStackToCap(S, postCap, { preservePrefixes: applyGremlinPenalty ? ['gremlin-noise-'] : [] });
   }
 
   // Round 11 (Q5-A / Q12-A): Optional 1-line Lena Caprice on Act 2-3 / Free Run / Daily
@@ -5162,6 +5190,11 @@ function enterMissionStage(S, nextMission, tookRetro) {
       hoursLimit: S.hoursLimit,
       hasGlossary: Boolean(S.shelf && S.shelf.glossary),
       knownHasFanout: knownSkills(nextMission.num || 1, S).has('implement-spec'),
+      chips: (S.shelf && S.shelf.retroChips) || [],
+      persona: S.persona || null,
+      freeActionsCap: nextMission.freeActionsCap,
+      hasDocsAgents: Boolean(S.shelf && S.shelf.docsAgents),
+      debtCount: getActiveDebtCount(S),
     });
     nextMission.caprice = pickLenaCaprice(S.seed, S.stage + 3, nextMission.num || 1, { excludeIds });
   } else {
@@ -5195,6 +5228,7 @@ function advanceStage(S, tookRetro, { onTheEdge = false } = {}) {
   // --- Run mode branching progression ---
   if (S.run && S.run.active) {
     advanceRunStage(S, tookRetro, { onTheEdge }, {
+      computeRank,
       withOnTheEdgeStamp,
       getCollectedRetroChipSet,
       totalRetroCount: RETRO_UPGRADES.length,
@@ -5421,6 +5455,16 @@ function completeMissionRelease(S, actionId, {
       applyHeal(S, m.runNodeType === 'debt_audit' ? 15 : 10);
       if (getModePolicy(S).hasRankAndScore) S.score += 30;
       debtOutcome = 'cleared';
+      // SG-AUD-08: In Free Run, clean /improve-codebase-architecture defuses 1 Denis Time Bomb
+      // and rehabilitates 1 Denis Hack (restoring S-rank eligibility once all hacks are repaid!).
+      if (S.run && S.run.active) {
+        if (S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.length > 0) {
+          S.shelf.denisBombs.shift();
+        }
+        if ((S.trail.denisHacksUsed || 0) > (S.trail.denisHacksRehabilitated || 0)) {
+          S.trail.denisHacksRehabilitated = (S.trail.denisHacksRehabilitated || 0) + 1;
+        }
+      }
       // Ticket 05: Clean debt_audit entry with 0 prior debt grants 1 repo guardrail (or +1h if all 4 owned or slots full)
       if (m.debtAuditCleanEntry && S.run && S.run.active) {
         const repoPool = ['deep_modules', 'tdd_seams', 'double_review', 'clean_pr'];
@@ -5572,7 +5616,8 @@ function completeMissionRelease(S, actionId, {
     && !m.stageReviewBounced
     && (m.stageTornadoHits || 0) === 0
     && !m.denisHackUsedThisStage;
-  const stagePts = 100 + 15 * Math.max(0, S.hoursLeft) + (cleanStage ? 40 : 0);
+  const epicBonus = (m.runNodeType === 'wayfinder_epic' && cleanStage) ? 55 : 0;
+  const stagePts = 100 + 15 * Math.max(0, S.hoursLeft) + (cleanStage ? 40 : 0) + epicBonus;
   if (getModePolicy(S).hasRankAndScore) S.score += stagePts;
 
   let cascade;
@@ -5603,8 +5648,13 @@ function completeMissionRelease(S, actionId, {
     return;
   }
 
+  const isPreOt6Rebuild = Boolean(S.run && S.run.active && S.run.overtimeDay === 5);
+  if (isPreOt6Rebuild) {
+    m.preOt6Rebuild = true;
+  }
+
   const allChipsCollected = getCollectedRetroChipSet(S).size >= RETRO_UPGRADES.length;
-  if (S.run && S.run.active && S.run.day > 5 && allChipsCollected) {
+  if (S.run && S.run.active && S.run.day > 5 && allChipsCollected && !isPreOt6Rebuild) {
     recordOutcome(S, actionId, true, 'runOvertimeCleared', withOnTheEdgeStamp(S, msg('stamp_overtime_day_cleared', { n: S.run.day }), onTheEdge), {
       consequence: msg('notice_overtime_all_chips'),
       speaker: 'lena',
@@ -5675,7 +5725,7 @@ function completeMissionRelease(S, actionId, {
     return;
   }
 
-  if (m.grantsChip === false && !isCampaignRetroMode(S)) {
+  if (m.grantsChip === false && !isCampaignRetroMode(S) && !isPreOt6Rebuild) {
     const isForcePushClose = denisHackId === 'hack_force_push';
     recordOutcome(
       S,
@@ -6921,6 +6971,7 @@ function startRunState(seed, _tools, options = {}) {
     },
     trail: {
       unresolvedDebt: persona.startDebt ? 1 : 0,
+      denisHacksRehabilitated: 0,
     },
     run: {
       active: true,
@@ -6932,8 +6983,11 @@ function startRunState(seed, _tools, options = {}) {
       overtimeDay: 0,
       isOvertime: false,
       bossDefeated: false,
+      fiveDayRank: null,
+      lastClosedSnapshot: null,
       bonusHoursCarry: 0,
       lastOvertimeEvent: '',
+      recentOvertimeEvents: [],
       usedScenarioIds: [],
       mapDays: [
         { day: 1, overtimeDay: 0, choices: fork1, chosenNodeId: null, completed: false },
@@ -7563,6 +7617,14 @@ function applyRetroAction(S, act) {
     if (campaignRetro) return;
     const healPct = getRetroSalvageHealPct(S);
     applyHeal(S, 15);
+    if (S.run && S.run.active) {
+      if (S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.length > 0) {
+        S.shelf.denisBombs.shift();
+      }
+      if (S.trail && (S.trail.denisHacksUsed || 0) > (S.trail.denisHacksRehabilitated || 0)) {
+        S.trail.denisHacksRehabilitated = (S.trail.denisHacksRehabilitated || 0) + 1;
+      }
+    }
     recordOutcome(S, id, true, 'retroSalvaged', msg('stamp_retro_salvage_heal', { pct: healPct }), {
       consequence: msg('notice_retro_salvage_heal', { pct: healPct }),
       speaker: 'matt',
@@ -7601,7 +7663,13 @@ function applyRetroAction(S, act) {
       S.shelf.retroChips.push(chipObj.id);
       return null;
     }
-    const explicitSlot = Number.isInteger(act.replaceSlot) ? act.replaceSlot : 0;
+    let defaultSlot = 0;
+    if (!Number.isInteger(act.replaceSlot) && S.run && S.run.active && (S.run.overtimeDay || 0) >= 5) {
+      const zeroHourDependent = new Set(['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact']);
+      const idxZero = S.shelf.retroChips.findIndex((cid) => zeroHourDependent.has(cid));
+      if (idxZero >= 0) defaultSlot = idxZero;
+    }
+    const explicitSlot = Number.isInteger(act.replaceSlot) ? act.replaceSlot : defaultSlot;
     const slotIdx = clamp(explicitSlot, 0, S.shelf.retroChips.length - 1);
     const replacedId = S.shelf.retroChips[slotIdx];
     S.shelf.retroChips[slotIdx] = chipObj.id;
@@ -9228,7 +9296,10 @@ function applyAction(S, act) {
       S.shelf.adrCount += 1;
       S.trail.skippedGlossary = false;
       pushStackBlock(S, { kind: 'grill', msgKey: 'stack_arch_plan', tokensK: cost, noise: false });
-      if (S.contextK > getEffectiveSmartMax(S)) m.noisySpec = true;
+      if (S.contextK > getEffectiveSmartMax(S)) {
+        if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
+        else m.noisySpec = true;
+      }
       if (m.auth) agreePolicy(S);
       recordOutcome(S, id, true, 'archGrilledIntoFlow', msg('stamp_arch_grilled'), {
         consequence: msg(hasAccessTicket(S) ? 'authMattReady' : 'notice_arch_grilled'),
@@ -9246,7 +9317,10 @@ function applyAction(S, act) {
       S.shelf.adrCount += 1;
       S.trail.skippedGlossary = false;
       pushStackBlock(S, { kind: 'grill', msgKey: 'stack_grill_docs', tokensK: cost, noise: false });
-      if (S.contextK > getEffectiveSmartMax(S)) m.noisySpec = true;
+      if (S.contextK > getEffectiveSmartMax(S)) {
+        if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
+        else m.noisySpec = true;
+      }
       const grillBarkKeys = ['bark_grill_docs_0', 'bark_grill_docs_1', 'bark_grill_docs_2'];
       const checkout = m.tutorial && m.scenarioId === 'pay-checkout-setup';
       const resultKey = checkout
@@ -9340,7 +9414,10 @@ function applyAction(S, act) {
       S.trail.grillMeUsed += 1;
       if (!S.shelf.glossary) S.trail.skippedGlossary = true;
       pushStackBlock(S, { kind: 'grill', msgKey: 'stack_grill_me', tokensK: cost, noise: false, ephemeral: true });
-      if (S.contextK > getEffectiveSmartMax(S)) m.noisySpec = true;
+      if (S.contextK > getEffectiveSmartMax(S)) {
+        if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
+        else m.noisySpec = true;
+      }
       const hasGlossAlready = Boolean(S.shelf && S.shelf.glossary);
       recordOutcome(S, id, true, 'grillMeStackOnly', msg('stamp_grill_me_done'), {
         consequence: msg(hasGlossAlready ? 'notice_grill_me_has_gloss' : 'notice_grill_me_no_gloss'),
@@ -9442,7 +9519,10 @@ function applyAction(S, act) {
       m.planningInWindow = true;
       S.shelf.spec = true;
       pushStackBlock(S, { kind: 'spec', msgKey: 'stack_spec_done', tokensK: cost, noise: false });
-      if (S.contextK > getEffectiveSmartMax(S)) m.noisySpec = true;
+      if (S.contextK > getEffectiveSmartMax(S)) {
+        if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
+        else m.noisySpec = true;
+      }
       const specBarkKeys = ['bark_spec_0', 'bark_spec_1', 'bark_spec_2'];
       recordOutcome(S, id, true, 'specDone', msg('stamp_spec_done'), {
         consequence: msg(S.project && m.noisySpec ? 'specNoiseSaved' : 'notice_spec_done'),
@@ -9482,7 +9562,10 @@ function applyAction(S, act) {
       S.shelf.ticketsTotal = m.ticketsTotal;
       S.shelf.ticketsDoneCount = m.graph?.jobs.length || 0;
       pushStackBlock(S, { kind: 'tickets', msgKey: 'stack_tickets_graph', msgParams: { count: { unit: 'ticket', n: m.ticketsTotal } }, tokensK: cost, noise: false });
-      if (S.contextK > getEffectiveSmartMax(S)) m.noisySpec = true;
+      if (S.contextK > getEffectiveSmartMax(S)) {
+        if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
+        else m.noisySpec = true;
+      }
       const isDecoy = m.denisDecoy === 'triage-own-tickets';
       const decoyBarkKeys = ['bark_tickets_decoy_0', 'bark_tickets_decoy_1', 'bark_tickets_decoy_2'];
       const cleanBarkKeys = ['bark_tickets_clean_0', 'bark_tickets_clean_1', 'bark_tickets_clean_2'];
@@ -10422,10 +10505,31 @@ export function observe(S) {
     runPhase: S.run ? S.run.phase : 'stage',
     runDay: S.run ? S.run.day : 0,
     overtimeDay: S.run ? S.run.overtimeDay : 0,
-    runChoices: (S.run && Array.isArray(S.run.currentChoices)) ? S.run.currentChoices.map((c) => ({ type: c.type, scenarioId: c.scenarioId })) : [],
+    runChoices: (S.run && S.run.phase === 'map' && Array.isArray(S.run.currentChoices))
+      ? S.run.currentChoices.map((c) => {
+          const locNode = localizeRunNode(c, 'en', S, {
+            isCurrentChoice: true,
+            collectedChipCount: getCollectedRetroChipSet(S).size,
+            totalRetroCount: RETRO_UPGRADES.length,
+            eligibleRetroCount: getEligibleRetroUpgrades(S).length,
+          });
+          return {
+            type: c.type,
+            scenarioId: c.scenarioId,
+            hoursBudget: locNode ? locNode.hoursBudget : 8,
+            hasRetro: Boolean(locNode && locNode.hasRetro),
+            hazardIds: (locNode && Array.isArray(locNode.hazardIds)) ? locNode.hazardIds : [],
+            startContextK: (locNode && locNode.startContextK) || 0,
+          };
+        })
+      : [],
     dailyActive: Boolean(S.daily && S.daily.active),
     dailyModifierId: S.daily && S.daily.modifier ? S.daily.modifier.id : null,
     personaId: (S.persona && S.persona.id) || 'default',
+    maxRetroSlots: getMaxRetroSlots(S),
+    denisBombsCount: (S.shelf && Array.isArray(S.shelf.denisBombs)) ? S.shelf.denisBombs.length : 0,
+    unrehabilitatedHacks: Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)),
+    preOt6Rebuild: Boolean(m && m.preOt6Rebuild),
     boss,
     totalStages: S.totalStages,
     stagesCleared: S.stagesCleared,
@@ -11297,6 +11401,8 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
       bossDefeated: runVictoryLocked,
       victoryLocked: runVictoryLocked,
       overtimeStopped: runOvertimeStopped,
+      fiveDayRank: S.run && S.run.fiveDayRank ? clone(S.run.fiveDayRank) : null,
+      lastClosedSnapshot: S.run && S.run.lastClosedSnapshot ? clone(S.run.lastClosedSnapshot) : null,
       bonusHoursCarry: S.run && S.run.active
         ? Math.max(0, (S.run.bonusHoursCarry || 0) + (S.nextStageBonusHours || 0))
         : 0,
