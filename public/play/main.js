@@ -27,7 +27,8 @@ import GAME_RULES, {
   migrateTrophyIds,
   parseDuelFromSearch,
 } from './rules.js';
-import { ACTS, COMIC_STRIPS, SCENARIO_POOL, STAGE_SLOTS, applyDailyOutcome, getDailyInfo, normalizeDailyDate, parseStrictDailyDate, recomputeDailyStats } from './scenarios.js';
+import { ACTS, COMIC_STRIPS, SCENARIO_POOL, STAGE_SLOTS } from './scenarios.js';
+import { applyDailyOutcome, getDailyInfo, normalizeDailyDate, parseStrictDailyDate, recomputeDailyStats } from './daily.js';
 import {
   CASCADE_ONLY_SKILL_IDS,
   DEFAULT_CODEX_SEEN,
@@ -46,6 +47,7 @@ import {
   canShowCodexForecast,
   buildUnifiedActionForecast,
   getHandForecastMap,
+  clearForecastCache,
 } from './codex.js';
 import {
   renderRunMap as renderRunMapUi,
@@ -5395,11 +5397,14 @@ function buildDenisHackDisclosurePayload(hack) {
   const rows = [
     { label: t('cardInfoWhen'), text: hack.bombDesc || t('learn_denis_hack_when') },
   ];
-  if (hack.isFinalStage) {
-    const finalDescKey = hack.finalStageEffect === 'noise'
-      ? 'denisHackFinalStageDesc_noise'
-      : (hack.finalStageEffect === 'jargon' ? 'denisHackFinalStageDesc_jargon' : 'denisHackFinalStageDesc');
-    rows.push({ label: t('denisHackFinalStageLabel'), text: t(finalDescKey) });
+  if (hack.isFinalStage && hack.finalStageEffect !== 'none') {
+    const riskPct = Number(hack.finalStageRiskPct || 25);
+    const finalDescText = hack.finalStageEffect === 'noise'
+      ? t('denisHackFinalStageDesc_noise')
+      : (hack.finalStageEffect === 'jargon'
+        ? t('denisHackFinalStageDesc_jargon')
+        : (riskPct === 25 ? t('denisHackFinalStageDesc') : t('denisHackFinalStageDesc_pct', { pct: riskPct })));
+    rows.push({ label: t('denisHackFinalStageLabel'), text: finalDescText });
   }
   rows.push({ label: t('cardInfoNot'), text: t('learn_denis_hack_not') });
   return {
@@ -6587,19 +6592,20 @@ function completeAcceptedStep(payload, uiCtx = null) {
   const earnedTrophiesThisTurn = pendingTurnTrophyIds.slice();
   pendingTurnTrophyIds = [];
 
-  const turnEvents = (uiCtx && Array.isArray(S.events))
-    ? S.events.slice(Math.max(0, Math.min(uiCtx.prevEventsLen || 0, S.events.length)))
-    : [];
+  // recordOutcome replaces S.events each turn (with optional mid-stage event appended),
+  // so S.events already contains only the current turn's events across stage transitions.
+  const turnEvents = (uiCtx && Array.isArray(S.events)) ? S.events : [];
   const capriceEvent = turnEvents.find((ev) => ev && ev.capriceCompleted) || null;
   const capriceCompletedNow = Boolean(
     capriceEvent || (uiCtx && S.stage === prevStage && !uiCtx.prevCapriceDone && S.mission && S.mission.capriceDone),
   );
   const capriceIdNow = (capriceEvent && capriceEvent.capriceId)
-    || (S.mission && S.mission.caprice && S.mission.caprice.id)
+    || (S.stage === prevStage && S.mission && S.mission.caprice && S.mission.caprice.id)
     || '';
-  const capriceTitleNow = (view.mission && view.mission.caprice && view.mission.caprice.title)
+  const capriceTitleNow = (capriceIdNow ? t(`caprice_${capriceIdNow}_title`) : '')
     || (uiCtx && uiCtx.prevCapriceTitle)
-    || (capriceIdNow ? t(`caprice_${capriceIdNow}_title`) : '');
+    || (view.mission && view.mission.caprice && view.mission.caprice.title)
+    || '';
   const midStageEventEntry = turnEvents.find((ev) => ev && (ev.kind === 'midStageEvent' || ev.midEventId || ev.eventId)) || null;
   const activeMidEvent = view.mission && view.mission.activeMidEvent ? view.mission.activeMidEvent : null;
   const midStageEventId = (midStageEventEntry && (midStageEventEntry.eventId || midStageEventEntry.midEventId))
@@ -6915,7 +6921,6 @@ function stepAction(actIdOrObj, extra = null) {
     prevSceneIds,
     prevBossPhase,
     prevBossSuper,
-    prevEventsLen: Array.isArray(prevS.events) ? prevS.events.length : 0,
     prevCapriceDone: Boolean(prevS.mission && prevS.mission.capriceDone),
     prevCapriceTitle: (prevView.mission && prevView.mission.caprice && prevView.mission.caprice.title) || '',
     prevMidEventId: (prevS.mission && prevS.mission.activeMidEvent && prevS.mission.activeMidEvent.id) || null,
@@ -10987,11 +10992,14 @@ function renderDeck(view) {
       const tornadoBadge = willTornado
         ? `<span class="c-pill pill-tornado">⚡ ${escapeHtml(t('riskTornadoBadge'))}</span>`
         : '';
-      const finalWarnKey = hack.finalStageEffect === 'noise'
-        ? 'denisHackFinalStageWarn_noise'
-        : (hack.finalStageEffect === 'jargon' ? 'denisHackFinalStageWarn_jargon' : 'denisHackFinalStageWarn');
-      const finalStageBadge = hack.isFinalStage
-        ? `<span class="c-pill pill-tornado dh-final-warn">⚠ ${escapeHtml(t(finalWarnKey))}</span>`
+      const finalRiskPct = Number(hack.finalStageRiskPct || 25);
+      const finalWarnText = hack.finalStageEffect === 'noise'
+        ? t('denisHackFinalStageWarn_noise')
+        : (hack.finalStageEffect === 'jargon'
+          ? t('denisHackFinalStageWarn_jargon')
+          : (finalRiskPct === 25 ? t('denisHackFinalStageWarn') : t('denisHackFinalStageWarn_pct', { pct: finalRiskPct })));
+      const finalStageBadge = (hack.isFinalStage && hack.finalStageEffect !== 'none')
+        ? `<span class="c-pill pill-tornado dh-final-warn">⚠ ${escapeHtml(finalWarnText)}</span>`
         : '';
       const badgesHtml = `<span class="dh-badges">${hpBadge}${noSBadge}${finalStageBadge}${tornadoBadge}</span>`;
       const hackAria = t('denisHackBtnAria', { cmd: hack.cmd, title: hack.title, key: 'D' });
@@ -13285,6 +13293,7 @@ window.addEventListener('keydown', (e) => {
 
 kernel.on((ev, payload) => {
   if (ev === 'reset' || ev === 'restore') {
+    clearForecastCache(GAME_RULES);
     bookHistory.length = 0;
     bookPage = 'catalog';
     clearPendingAudioCues();

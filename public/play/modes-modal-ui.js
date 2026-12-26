@@ -2,7 +2,7 @@
 // and mode launch/entry helpers. Zero circular imports with main.js.
 
 import { PERSONAS } from './rules.js';
-import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate } from './scenarios.js';
+import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate } from './daily.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
 
 export const PERSONA_AVATARS = {

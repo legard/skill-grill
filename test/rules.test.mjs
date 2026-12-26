@@ -31088,13 +31088,11 @@ test('M4: 3 new Daily Modifiers (heavy_logs, clear_tax, no_subagent) and 365-day
   for (let dayIdx = 0; dayIdx < 365; dayIdx++) {
     const dateStr = new Date(startUtc + dayIdx * 86400000).toISOString().slice(0, 10);
 
-    // Every rolling 7-day Archive window across all 365 days displays 7 distinct modifiers!
-    if (dayIdx >= 7) {
-      const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
-      assert.equal(archive.length, 7);
-      const distinct = new Set(archive.map((e) => e.modifierId));
-      assert.equal(distinct.size, 7, `${dateStr}: 7-day Archive must have 7 distinct modifiers, got ${archive.map((e) => e.modifierId).join(',')}`);
-    }
+    // Every rolling 7-day Archive window across all 365 days (including Jan 1-7 pre-epoch lookbacks) displays 7 distinct modifiers!
+    const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
+    assert.equal(archive.length, 7);
+    const distinct = new Set(archive.map((e) => e.modifierId));
+    assert.equal(distinct.size, 7, `${dateStr}: 7-day Archive must have 7 distinct modifiers, got ${archive.map((e) => e.modifierId).join(',')}`);
 
     const info = getDailyInfo(dateStr, 'en');
     const modId = info.modifier.id;
@@ -31630,4 +31628,240 @@ test('Orca Review R1-F4: M4 mid-stage incident rolls route through GAKernel stat
   }
   assert.ok(triggeredState, 'Expected a state._rng value that triggers ci_flake');
   assert.ok(calmState, 'Expected a state._rng value that triggers no M4 incident');
+});
+
+test('Orca Review R2-F1 & R3-F1: buildDeadline simulates real applyAction for yolo_deploy cost shift and clear-unlocked hack_force_push', () => {
+  // 1. R2-F1 unedited replay: Daily 2026-09-14 (single_implement + yolo_deploy, 18 HP, 139k, 3h, 2 tickets)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-09-14');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets', 'to-tickets', 'to-tickets',
+      'clear', 'to-tickets', 'denis_hack', 'implement', 'retro-a',
+      'wait-what', 'grill-me', 'to-spec', 'to-tickets', 'wizard', 'wait', 'wait', 'wait',
+    ], 'R2-F1 Daily 2026-09-14 setup');
+
+    const st = api.state();
+    assert.equal(st.repoHealth, 18, 'Expected 18 HP before rescue');
+    assert.equal(st.contextK, 139, 'Expected 139k context before rescue');
+    assert.equal(st.hoursLeft, 3, 'Expected 3h left before rescue');
+    assert.equal(st.mission.ticketsRemaining, 2, 'Expected 2 tickets remaining');
+
+    const dl = buildDeadline(st);
+    assert.ok(dl && dl.fatal === false, `Expected nonfatal simulated rescue, got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, 'clear', 'Must reject lethal hack_ts_ignore (yolo_deploy discount expires) and pick clear -> hack_force_push');
+
+    const hint2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hint2.blocked, false, 'Ask Matt L2 must stay unblocked');
+    assert.equal(hint2.actionId, 'clear', 'Ask Matt L2 must recommend clear first');
+
+    // Follow recommendations through the winning last move (clear -> denis_hack -> implement -> review_fix)
+    assert.equal(api.step(hint2.actionId), true);
+    const afterClearHint = requestHint(api.state(), 'en', { level: 2 });
+    assert.equal(afterClearHint.blocked, false);
+    assert.equal(afterClearHint.actionId, 'denis_hack', 'After clear, Ask Matt must recommend hack_force_push');
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    assert.equal(api.status(), 'won', 'Following simulated rescue must win Daily 2026-09-14');
+    assert.equal(api.state().repoHealth, 6, 'Expected winning finish at 6 HP');
+  }
+
+  // 2. R3-F1 unedited replay: Daily 2026-09-14 (13 HP, 144k, 3h, 2 tickets)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-09-14');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+      'compact', 'wait-what', 'implement', 'to-tickets', 'denis_hack', 'implement', 'review_push', 'retro-a',
+      'wait-what', 'handoff', 'grill-me', 'to-spec', 'to-tickets', 'wait', 'wait', 'wait',
+    ], 'R3-F1 Daily 2026-09-14 setup');
+
+    const st = api.state();
+    assert.equal(st.repoHealth, 13, 'Expected 13 HP before rescue');
+    assert.equal(st.contextK, 144, 'Expected 144k context before rescue');
+    assert.equal(st.hoursLeft, 3, 'Expected 3h left before rescue');
+    assert.equal(st.mission.ticketsRemaining, 2, 'Expected 2 tickets remaining');
+
+    const dl = buildDeadline(st);
+    assert.ok(dl && dl.fatal === false, `Expected nonfatal clear->force_push rescue, got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, 'clear');
+
+    const hint1 = requestHint(st, 'en', { level: 1 });
+    assert.equal(hint1.blocked, false, 'Ask Matt L1 must stay unblocked');
+    const hint2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hint2.blocked, false, 'Ask Matt L2 must stay unblocked');
+    assert.equal(hint2.actionId, 'clear');
+
+    assert.equal(api.step('clear'), true);
+    assert.equal(requestHint(api.state(), 'en', { level: 2 }).actionId, 'denis_hack');
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    assert.equal(api.status(), 'won', 'Following R3-F1 rescue route must win Daily 2026-09-14');
+    assert.equal(api.state().repoHealth, 1, 'Expected winning finish at 1 HP');
+  }
+});
+
+test('Orca Review R1-F5..R1-F10: force-push single outcome, final-stage risk accuracy, forecast fingerprint, caprice events, no_subagent advice & Jan 1-7 Archive', () => {
+  // R1-F5: Non-closing and closing hack_force_push emit single outcomes with hack_force_push telemetry (never denisHackOffRepo)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-01');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'compact', 'to-spec', 'to-tickets', 'clear',
+    ], 'R1-F5 force-push setup');
+    if (api.state().mission?.humanWall && !api.state().mission?.wizardDone) {
+      assert.equal(api.step('wizard'), true, 'Clear oauth_wall if triggered so hack_force_push is exposed');
+      if (api.state().contextK > 45) assert.equal(api.step('clear'), true);
+    }
+    const twoTicketsSnap = api.snapshot();
+
+    // 1. Non-closing force-push (ticketsRemaining 2 -> 1)
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const prevGoodNonClose = api.state().goodMoves;
+    const prevSaltNonClose = api.state().handSalt;
+    assert.equal(api.step('denis_hack'), true);
+    const afterNonClose = api.state();
+    assert.equal(afterNonClose.mission.ticketsRemaining, 1);
+    assert.equal(afterNonClose.mission.retroWindow, false);
+    assert.equal(afterNonClose.goodMoves, prevGoodNonClose + 1);
+    assert.equal(afterNonClose.handSalt, prevSaltNonClose + 1);
+    assert.equal(afterNonClose.lastNotice, 'denisHackApplied');
+    assert.equal(afterNonClose.events[0]?.denisHackId, 'hack_force_push');
+    assert.equal(afterNonClose.events[0]?.denisBombArmed, true);
+
+    // 2. Closing force-push (ticketsRemaining 1 -> 0, opens retroWindow)
+    api.restore(twoTicketsSnap);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) assert.equal(api.step('review_fix'), true);
+    assert.equal(api.state().mission.ticketsRemaining, 1);
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const before = api.state();
+    const prevGood = before.goodMoves;
+    const prevSalt = before.handSalt;
+    assert.equal(api.step('denis_hack'), true);
+    const after = api.state();
+    assert.equal(after.mission.retroWindow, true, 'Closing force-push on stage 1 must open retroWindow');
+    assert.equal(after.goodMoves, prevGood + 1, 'Closing force-push must increment goodMoves exactly once');
+    assert.equal(after.handSalt, prevSalt + 1, 'Closing force-push must increment handSalt exactly once');
+    assert.equal(after.lastNotice, 'denisHackApplied', 'Closing force-push must not emit denisHackOffRepo');
+    assert.equal(after.events[0]?.denisHackId, 'hack_force_push', 'Final event must preserve denisHackId');
+    assert.equal(after.events[0]?.denisBombArmed, true, 'Final event must preserve denisBombArmed');
+    const vmEn = getViewModel(after, 'en');
+    assert.match(vmEn.feedback.stamp, /GIT PUSH -F/i);
+    assert.doesNotMatch(vmEn.feedback.stamp, /PITCH SKIPPED/i);
+    assert.match(vmEn.feedback.consequence, /−1h/i);
+  }
+
+  // R1-F6: Final-stage hack_skip_tests & hack_force_push preview/notice match actual +20% (and 0% when closing last ticket)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-02');
+    stepAllViaKernel(api, ['arch', 'subagent', 'grill', 'implement', 'retro-b'], 'R1-F6 skip-tests final stage setup');
+    const vmBefore = getViewModel(api.state(), 'en');
+    assert.equal(vmBefore.denisHack?.id, 'hack_skip_tests');
+    assert.equal(vmBefore.denisHack?.isFinalStage, true);
+    assert.equal(vmBefore.denisHack?.finalStageEffect, 'risk');
+    assert.equal(vmBefore.denisHack?.finalStageRiskPct, 20, 'Final-stage hack_skip_tests must advertise +20% risk, not +25%');
+    assert.equal(api.step('denis_hack'), true);
+    const vmAfter = getViewModel(api.state(), 'en');
+    assert.match(vmAfter.feedback.consequence, /\+20%/);
+    assert.doesNotMatch(vmAfter.feedback.consequence, /\+25%/);
+  }
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-05');
+    let guard = 0;
+    while (api.status() === 'playing' && guard++ < 60) {
+      const st = api.state();
+      if (st.mission?.retroWindow) {
+        assert.equal(api.step('retro-c'), true);
+        continue;
+      }
+      if (st.stagesCleared === 1 && st.mission?.ticketsDone && st.mission?.ticketsRemaining === 2) {
+        break;
+      }
+      const act = chooseAction({}, { observation: observe(st), legal: publicLegal(api) });
+      assert.equal(api.step(act), true);
+    }
+    const vmTwo = getViewModel(api.state(), 'en');
+    assert.equal(vmTwo.denisHack?.id, 'hack_force_push');
+    assert.equal(vmTwo.denisHack?.isFinalStage, true);
+    assert.equal(vmTwo.denisHack?.finalStageEffect, 'risk');
+    assert.equal(vmTwo.denisHack?.finalStageRiskPct, 20, 'Non-closing final-stage hack_force_push must advertise +20%');
+
+    // Close 1 ticket cleanly so 1 ticket remains -> closing force-push must suppress upcoming-review warning
+    assert.equal(api.step('clear'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    while (api.state().hoursLeft > 3) {
+      assert.equal(api.step('wait'), true);
+    }
+    const vmOne = getViewModel(api.state(), 'en');
+    assert.equal(vmOne.denisHack?.id, 'hack_force_push');
+    assert.equal(vmOne.denisHack?.finalStageEffect, 'none', 'Closing final-stage hack_force_push must suppress upcoming-review warning');
+    assert.equal(vmOne.denisHack?.finalStageRiskPct, 0);
+  }
+
+  // R1-F7: Forecast cache fingerprint invalidates when ciFlakeActive or contextDriftPenaltyK changes at the same stepSeq/turn
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-01');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'compact', 'to-spec', 'to-tickets', 'clear',
+    ], 'R1-F7 forecast cache setup');
+    if (api.state().mission?.humanWall && !api.state().mission?.wizardDone) {
+      assert.equal(api.step('wizard'), true);
+      if (api.state().contextK > 45) assert.equal(api.step('clear'), true);
+    }
+    CODEX_MOD.clearForecastCache(GAME_RULES);
+    const snapClean = api.snapshot();
+    const fClean = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapClean, 'implement', { locale: 'en' });
+    const fpClean = CODEX_MOD.getForecastStateFingerprint(snapClean);
+
+    const snapFlake = structuredClone(snapClean);
+    snapFlake.mission.ciFlakeActive = true;
+    const fpFlake = CODEX_MOD.getForecastStateFingerprint(snapFlake);
+    assert.notEqual(fpFlake, fpClean, 'ciFlakeActive must change forecast fingerprint');
+    const fFlake = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapFlake, 'implement', { locale: 'en' });
+    assert.equal(fFlake.preview.reviewRisk, getReviewRisk(snapFlake, 'implement'), 'Cached forecast must reflect ciFlakeActive risk immediately');
+    assert.ok(fFlake.preview.reviewRisk > fClean.preview.reviewRisk, 'ciFlakeActive must raise forecast reviewRisk');
+  }
+
+  // R1-F8: main.js reads current-turn S.events directly (no prevEventsLen slice that drops caprice cues on stage transitions)
+  {
+    const mainSrc = readFileSync(new URL('../public/play/main.js', import.meta.url), 'utf8');
+    assert.equal(/S\.events\.slice\([^)]*prevEventsLen/.test(mainSrc), false, 'main.js must not slice S.events by prevEventsLen');
+  }
+
+  // R1-F9: no_subagent Daily modifier never recommends Subagent after premature /clear
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-02-02');
+    assert.equal(api.state().daily?.modifier?.id, 'no_subagent');
+    assert.equal(api.legalActions().some((a) => a.id === 'subagent'), false);
+    assert.equal(api.step('clear'), true);
+    const vm = getViewModel(api.state(), 'en');
+    assert.doesNotMatch(vm.feedback.consequence, /subagent/i, 'no_subagent must not advise offloading to Subagent');
+    assert.doesNotMatch(vm.feedback.bark?.text || '', /subagent/i, 'no_subagent bark must not advise Subagent');
+  }
+
+  // R1-F10: Jan 1-7 pre-epoch Daily Archive windows all have 7/7 distinct modifiers
+  for (let d = 1; d <= 7; d += 1) {
+    const dateStr = `2026-01-0${d}`;
+    const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
+    assert.equal(archive.length, 7);
+    assert.equal(
+      new Set(archive.map((e) => e.modifierId)).size,
+      7,
+      `${dateStr} Archive must contain 7/7 distinct modifiers`,
+    );
+  }
 });

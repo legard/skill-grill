@@ -10,7 +10,7 @@ import GAME_RULES, {
   getActiveSynergies,
   getModePolicy,
 } from './rules.js';
-import { getDailyInfo } from './scenarios.js';
+import { getDailyInfo } from './daily.js';
 import { buildTomorrowPlan, getCodexCardArtPath } from './codex.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
 

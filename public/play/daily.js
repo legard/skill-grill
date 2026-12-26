@@ -100,12 +100,15 @@ export function normalizeDailyDate(dateStr) {
   return parseStrictDailyDate(dateStr) || '2026-12-08';
 }
 
-export function getDailyDayNumber(dateStr) {
+function getDailyEpochOffsetDays(dateStr) {
   const norm = normalizeDailyDate(dateStr);
   const m = norm.match(DAILY_DATE_RE);
   const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const diffDays = Math.floor((utc - DAILY_EPOCH_UTC_MS) / 86400000);
-  return Math.max(1, diffDays + 1);
+  return Math.floor((utc - DAILY_EPOCH_UTC_MS) / 86400000);
+}
+
+export function getDailyDayNumber(dateStr) {
+  return Math.max(1, getDailyEpochOffsetDays(dateStr) + 1);
 }
 
 /**
@@ -160,10 +163,13 @@ export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
   const loc = ensureLocale(locale);
   const norm = normalizeDailyDate(dateStr);
   const seed = dateToDailySeed(norm);
-  const dayNumber = getDailyDayNumber(norm);
+  const offsetDays = getDailyEpochOffsetDays(norm);
+  const dayNumber = Math.max(1, offsetDays + 1);
   const rand = makeDeterministicRand(seed, 707);
 
-  const modId = DAILY_ROTATION[(dayNumber - 1) % DAILY_ROTATION.length];
+  const rotLen = DAILY_ROTATION.length;
+  const rotIdx = ((offsetDays % rotLen) + rotLen) % rotLen;
+  const modId = DAILY_ROTATION[rotIdx];
   const modifier = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
   const localizedMod = {
     id: modifier.id,

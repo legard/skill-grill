@@ -4288,6 +4288,168 @@ function getPendingBuildGuaranteedHpLoss(S, choice = null) {
   };
 }
 
+function simulateDenisRescue(S, choice) {
+  const policy = getModePolicy(S);
+  if (!policy.hasDenisShortcuts || S._deadlineSimulating) return null;
+  const startStage = S.stage;
+  const startStagesCleared = S.stagesCleared || 0;
+  const startRunDay = (S.run && S.run.day) || 0;
+  const startHours = S.hoursLeft;
+
+  const isFinishedAndAlive = (st) => {
+    if (!st) return false;
+    if (status(st) === 'lost') return false;
+    if (policy.hasRepoHealth && st.repoHealth <= 0) return false;
+    if (status(st) === 'won') return true;
+    if (st.stage !== startStage || (st.stagesCleared || 0) !== startStagesCleared) return true;
+    if (st.mission && st.mission.retroWindow) return true;
+    if (st.run && st.run.active && (st.run.phase !== 'stage' || (st.run.day || 0) !== startRunDay)) return true;
+    return false;
+  };
+
+  const stepSim = (st, actId) => {
+    if (!st || status(st) !== 'playing') return false;
+    if (!legalActionIds(st).includes(actId)) return false;
+    const prevTurn = st.turn || 0;
+    const prevHours = st.hoursLeft;
+    const prevCtx = st.contextK;
+    const prevTickets = st.mission ? st.mission.ticketsRemaining : 0;
+    const prevPending = Boolean(st.mission && st.mission.pendingReviewChoice);
+    const prevHack = Boolean(st.mission && st.mission.denisHackUsedThisStage);
+    const stepH = actId === 'review_fix'
+      ? (st.mission?.pendingReviewChoice?.fixHours ?? 1)
+      : hourCost(st, actId);
+    applyAction(st, { id: actId });
+    st._simSpentHours = (st._simSpentHours || 0) + stepH;
+    if (status(st) === 'lost') return false;
+    if (policy.hasRepoHealth && st.repoHealth <= 0) return false;
+    if (isFinishedAndAlive(st)) return true;
+    if (st.ok === false) return false;
+    if (
+      (st.turn || 0) === prevTurn
+      && st.hoursLeft === prevHours
+      && st.contextK === prevCtx
+      && (st.mission ? st.mission.ticketsRemaining : 0) === prevTickets
+      && Boolean(st.mission && st.mission.pendingReviewChoice) === prevPending
+      && Boolean(st.mission && st.mission.denisHackUsedThisStage) === prevHack
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const root = clone(S);
+  root._forecastNoRng = true;
+  root._deadlineSimulating = true;
+  root._simSpentHours = 0;
+  if (choice) {
+    root.mission.pendingReviewChoice = clone(choice);
+    if (!stepSim(root, 'review_fix')) return null;
+    if (isFinishedAndAlive(root)) {
+      return {
+        requiredHours: Math.max(0, root._simSpentHours || 0),
+        firstAction: null,
+        usedFan: false,
+        hpLeft: Number(root.repoHealth || 0),
+      };
+    }
+  } else if (root.mission && root.mission.pendingReviewChoice) {
+    root.mission.pendingReviewChoice = null;
+  }
+
+  let best = null;
+  const consider = (endState, firstAction, usedFan, priority) => {
+    if (!isFinishedAndAlive(endState)) return;
+    const requiredHours = Math.max(0, endState._simSpentHours || 0);
+    if (requiredHours > startHours) return;
+    const hpLeft = Number(endState.repoHealth || 0);
+    if (
+      !best
+      || requiredHours < best.requiredHours
+      || (requiredHours === best.requiredHours && hpLeft > best.hpLeft)
+      || (requiredHours === best.requiredHours && hpLeft === best.hpLeft && priority < best.priority)
+    ) {
+      best = { requiredHours, firstAction, usedFan, hpLeft, priority };
+    }
+  };
+
+  const tryCleanFinish = (afterHack, firstAction, priority) => {
+    if (isFinishedAndAlive(afterHack)) {
+      consider(afterHack, firstAction, true, priority);
+      return;
+    }
+    // 1. Direct fan-out (/implement-spec)
+    {
+      const st = clone(afterHack);
+      if (stepSim(st, 'implement-spec')) consider(st, firstAction, true, priority);
+    }
+    // 2. /clear -> /implement-spec
+    if (afterHack.contextK > 0 || afterHack.mission?.implementDirtyInWindow || afterHack.mission?.windowCompacted) {
+      const st = clone(afterHack);
+      if (stepSim(st, 'clear') && stepSim(st, 'implement-spec')) consider(st, firstAction, true, priority);
+    }
+    // 3. /subagent -> /implement-spec
+    if (legalActionIds(afterHack).includes('subagent')) {
+      const st = clone(afterHack);
+      if (stepSim(st, 'subagent') && stepSim(st, 'implement-spec')) consider(st, firstAction, true, priority);
+    }
+    // 4 & 5. Serial /implement loop (with and without a proactive leading /clear to avoid Risk Zone / compacted damage)
+    for (const forceLeadingClear of [false, true]) {
+      const st = clone(afterHack);
+      if (forceLeadingClear) {
+        if (!(st.contextK > 0 || st.mission?.implementDirtyInWindow || st.mission?.windowCompacted)) continue;
+        if (!stepSim(st, 'clear')) continue;
+      }
+      let ok = true;
+      for (let guard = 0; guard < 12 && !isFinishedAndAlive(st); guard += 1) {
+        const mm = st.mission;
+        const needClear = Boolean(
+          mm
+          && (mm.implementDirtyInWindow || st.contextK + tokenCost(st, 'implement') > ZONE_THRESHOLDS.RISK_MAX),
+        );
+        if (needClear) {
+          if (!stepSim(st, 'clear')) { ok = false; break; }
+        } else if (!stepSim(st, 'implement')) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) consider(st, firstAction, false, priority);
+    }
+  };
+
+  const isRescueHack = (st) => {
+    const h = getAvailableDenisHack(st);
+    return Boolean(h && (h.id === 'hack_ts_ignore' || h.id === 'hack_force_push'));
+  };
+
+  // Opening A: immediate Denis Shortcut
+  if (isRescueHack(root)) {
+    const st = clone(root);
+    if (stepSim(st, 'denis_hack')) {
+      tryCleanFinish(st, 'denis_hack', 0);
+    }
+  }
+
+  // Opening B: clean /clear first, then fresh Denis Shortcut (may switch hack_ts_ignore -> hack_force_push)
+  if (root.contextK > 0 || root.mission?.implementDirtyInWindow || root.mission?.windowCompacted) {
+    const st = clone(root);
+    if (stepSim(st, 'clear') && isRescueHack(st) && stepSim(st, 'denis_hack')) {
+      tryCleanFinish(st, 'clear', 1);
+    }
+  }
+
+  // Opening C: /subagent first, then fresh Denis Shortcut (offloads heavy noise, may switch available hack)
+  if (legalActionIds(root).includes('subagent')) {
+    const st = clone(root);
+    if (stepSim(st, 'subagent') && isRescueHack(st) && stepSim(st, 'denis_hack')) {
+      tryCleanFinish(st, 'subagent', 2);
+    }
+  }
+
+  return best;
+}
+
 // Minimum remaining build time. Count mandatory rework, never assume a random bounce.
 // Pending review still owns its ticket until finishPendingBuild runs.
 export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
@@ -4318,14 +4480,12 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
     && !(S.daily?.active && S.daily.modifier?.id === 'single_implement');
   let fan = Infinity;
   let fanFirst = 'implement-spec';
-  let fanCost = 0;
-  let fanRework = 0;
   const fitsFan = (k) => k + tokenCost({ ...S, contextK: k }, 'implement-spec') <= ZONE_THRESHOLDS.RISK_MAX;
   if (canFan) {
-    fanCost = hourCost(S, 'implement-spec');
+    const fanCost = hourCost(S, 'implement-spec');
     const conflict = policy.focusedTable && !choice && !m.reviewBouncedOnce
       && getD4CompromiseFactors(S).length && !hasContractReview(S);
-    fanRework = conflict ? integrationFix(m, getSynergyUsesLeft(S, 'spec_fanout') > 0) : 0;
+    const fanRework = conflict ? integrationFix(m, getSynergyUsesLeft(S, 'spec_fanout') > 0) : 0;
     fan = fanCost + mismatch + fanRework;
     if (!fitsFan(S.contextK)) {
       fanFirst = 'clear';
@@ -4351,153 +4511,19 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
   let requiredHours = cleanRequiredHours;
   let rescueAction = null;
 
-  // If no clean path beats the deadline, check whether a legal Denis Shortcut
-  // (hack_ts_ignore offloading heavy noise at 0h, or hack_force_push closing 1 ticket at 0h)
-  // can rescue the turn without fatal Repo Health loss and unlock a legal finish.
-  if (remaining > 0 && cleanRequiredHours > S.hoursLeft && left >= 1) {
-    const hackState = choice
-      ? {
-        ...S,
-        hoursLeft: left,
-        mission: {
-          ...m,
-          pendingReviewChoice: null,
-          ticketsRemaining: remaining,
-          implementDirtyInWindow: dirty,
-        },
-      }
-      : S;
-    const availHack = getAvailableDenisHack(hackState);
-    const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
-    const hpAfterPending = S.repoHealth - pendingHpLoss;
-    const riskPerBuild = hasChip(hackState, 'yolo_deploy') ? 10 : 5;
-    const smartMax = getEffectiveSmartMax(hackState);
-    const hasCompactedPenalty = Boolean(
-      m.windowCompacted
-      && !m.offRepo
-      && !hasChip(hackState, 'smart_compact')
-      && !hasChip(hackState, 'iron_lint')
-    );
-    const debtCloseHpLoss = getDebtSettlementHpLoss(hackState);
-    const followupBuildHpLoss = (routeKind, startK, ticketsLeft, clearsCount, clearsBeforeFirst) => {
-      if (!policy.hasRepoHealth || ticketsLeft <= 0) return 0;
-      const compactedHp = (hasCompactedPenalty && clearsCount === 0) ? 4 : 0;
-      let riskHp = 0;
-      if (routeKind === 'fan') {
-        const fanStartK = clearsBeforeFirst ? 0 : startK;
-        const fanEndK = fanStartK + tokenCost({ ...hackState, contextK: fanStartK }, 'implement-spec');
-        if (fanEndK > smartMax) riskHp += riskPerBuild;
-      } else {
-        const impK = tokenCost(hackState, 'implement');
-        let k = clearsBeforeFirst ? 0 : startK;
-        for (let t = 0; t < ticketsLeft; t += 1) {
-          k += impK;
-          if (k > smartMax) riskHp += riskPerBuild;
-          if (t < ticketsLeft - 1 && !manualBuild(S) && !m.graph) k = 0;
-        }
-      }
-      return riskHp + compactedHp + debtCloseHpLoss;
-    };
-    if (availHack && availHack.id === 'hack_ts_ignore') {
-      const hackH = hourCost(hackState, 'denis_hack');
-      const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
-      const hpAfterHack = hpAfterPending - hackHpLoss;
-      const hackSurvivable = !policy.hasRepoHealth || hpAfterHack > 0;
-      const firstNoise = (S.stack || []).find((b) => b.noise && !b.jargon);
-      if (hackSurvivable && firstNoise) {
-        const afterHackK = Math.max(0, S.contextK - firstNoise.tokensK);
-        let hackFan = Infinity;
-        if (canFan && fitsFan(afterHackK)) {
-          const fanFollowupHp = followupBuildHpLoss('fan', afterHackK, remaining, 0, false);
-          if (!policy.hasRepoHealth || hpAfterHack > fanFollowupHp) {
-            hackFan = hackH + Math.max(1, fanCost + mismatch + fanRework);
-          }
-        }
-        let hackSerial = Infinity;
-        if (!dirty && needsClear && afterHackK + tokenCost(S, 'implement') <= ZONE_THRESHOLDS.RISK_MAX) {
-          const hackClears = m.graph ? 0 : (manualBuild(S) ? 0 : Math.max(0, remaining - 1));
-          const serialFollowupHp = followupBuildHpLoss('serial', afterHackK, remaining, hackClears, false);
-          if (!policy.hasRepoHealth || hpAfterHack > serialFollowupHp) {
-            const serialBody = (m.graph ? remaining : remaining * hourCost(S, 'implement'))
-              + mismatch
-              + (hackClears ? clearH + (hackClears - 1) * repeatClear : 0);
-            hackSerial = hackH + Math.max(1, serialBody);
-          }
-        }
-        const hackBest = Math.min(hackSerial, hackFan);
-        if (Number.isFinite(hackBest)) {
-          const hackRequired = fix + Math.max(1, hackBest);
-          if (hackRequired <= S.hoursLeft) {
-            requiredHours = hackRequired;
-            rescueAction = 'denis_hack';
-            if (hackFan <= hackSerial) {
-              fanFirst = 'denis_hack';
-            } else {
-              serial = hackSerial;
-            }
-          }
-        }
-      }
-    } else if (availHack && availHack.id === 'hack_force_push') {
-      const hackH = hourCost(hackState, 'denis_hack');
-      const hackAddK = tokenCost(hackState, 'denis_hack');
-      const afterHackK = S.contextK + hackAddK;
-      if (afterHackK <= ZONE_THRESHOLDS.RISK_MAX) {
-        const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
-        const hpAfterHack = hpAfterPending - hackHpLoss;
-        const hackSurvivable = !policy.hasRepoHealth || hpAfterHack > 0;
-        if (hackSurvivable) {
-          const remAfter = Math.max(0, remaining - 1);
-          let hackTotal = Infinity;
-          if (remAfter === 0) {
-            hackTotal = hackH;
-          } else {
-            const needClearAfter = dirty || (afterHackK + tokenCost(S, 'implement') > ZONE_THRESHOLDS.RISK_MAX);
-            const clearsAfter = (manualBuild(S) ? 0 : Math.max(0, remAfter - 1)) + Number(needClearAfter);
-            let serialAfter = Infinity;
-            const serialHp = followupBuildHpLoss('serial', afterHackK, remAfter, clearsAfter, needClearAfter);
-            if (!policy.hasRepoHealth || hpAfterHack > serialHp) {
-              serialAfter = remAfter * hourCost(S, 'implement') + mismatch
-                + (clearsAfter ? clearH + (clearsAfter - 1) * repeatClear : 0);
-            } else if (!needClearAfter) {
-              const clearClears = clearsAfter + 1;
-              const clearSerialHp = followupBuildHpLoss('serial', afterHackK, remAfter, clearClears, true);
-              if (hpAfterHack > clearSerialHp) {
-                serialAfter = remAfter * hourCost(S, 'implement') + mismatch
-                  + clearH + (clearClears - 1) * repeatClear;
-              }
-            }
-            let fanAfter = Infinity;
-            if (canFan && (!policy.focusedTable || remAfter >= 2)) {
-              const directFanFits = fitsFan(afterHackK);
-              if (directFanFits) {
-                const directFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 0, false);
-                if (!policy.hasRepoHealth || hpAfterHack > directFanHp) {
-                  fanAfter = fanCost + mismatch + fanRework;
-                } else {
-                  const clearFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 1, true);
-                  if (hpAfterHack > clearFanHp) {
-                    fanAfter = clearH + Math.max(1, fanCost + mismatch + fanRework);
-                  }
-                }
-              } else {
-                const clearFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 1, true);
-                if (!policy.hasRepoHealth || hpAfterHack > clearFanHp) {
-                  fanAfter = clearH + Math.max(1, fanCost + mismatch + fanRework);
-                }
-              }
-            }
-            const bestAfter = Math.min(serialAfter, fanAfter);
-            if (Number.isFinite(bestAfter)) {
-              hackTotal = hackH + Math.max(1, bestAfter);
-            }
-          }
-          const hackRequired = fix + hackTotal;
-          if (Number.isFinite(hackRequired) && hackRequired <= S.hoursLeft) {
-            requiredHours = hackRequired;
-            rescueAction = 'denis_hack';
-            fanFirst = 'denis_hack';
-          }
+  // If no clean path beats the deadline, simulate bounded Denis Shortcut rescue openings
+  // through real applyAction (_forecastNoRng) so token discounts, Risk-Zone damage,
+  // compacted/debt penalties, and clear-unlocked hack switches always match live execution.
+  if (policy.hasDenisShortcuts && !S._deadlineSimulating && remaining > 0 && cleanRequiredHours > S.hoursLeft && left >= 1) {
+    const rescue = simulateDenisRescue(S, choice);
+    if (rescue && rescue.requiredHours <= S.hoursLeft) {
+      requiredHours = rescue.requiredHours;
+      rescueAction = choice ? null : rescue.firstAction;
+      if (rescue.firstAction) {
+        if (rescue.usedFan) {
+          fanFirst = rescue.firstAction;
+        } else {
+          serial = Math.min(serial, Math.max(0, rescue.requiredHours - fix));
         }
       }
     }
@@ -5538,10 +5564,13 @@ function completeMissionRelease(S, actionId, {
   bugOnlyFinish = false,
   offRepoFinish = false,
   denisHackFinish = false,
+  denisHackId = null,
+  denisHackOnFinalStage = false,
   riskyBuild = false,
   reviewClean = true,
   fixedReview = false,
 } = {}) {
+  const denisHackMeta = denisHackId ? { denisHackId, denisBombArmed: true } : {};
   const m = S.mission;
   if (!offRepoFinish) m.prMerged = true;
   if (riskyBuild) m.riskyBuild = true;
@@ -5732,6 +5761,7 @@ function completeMissionRelease(S, actionId, {
       cascade,
       subagents,
       ...capriceMeta,
+      ...denisHackMeta,
     });
     advanceStage(S, false, { onTheEdge });
     return;
@@ -5747,6 +5777,7 @@ function completeMissionRelease(S, actionId, {
       cascade,
       subagents,
       ...capriceMeta,
+      ...denisHackMeta,
     });
     advanceStage(S, false, { onTheEdge });
     return;
@@ -5775,6 +5806,7 @@ function completeMissionRelease(S, actionId, {
       cascade,
       subagents,
       ...capriceMeta,
+      ...denisHackMeta,
     });
     advanceStage(S, false, { onTheEdge });
     return;
@@ -5808,17 +5840,28 @@ function completeMissionRelease(S, actionId, {
   }
 
   if (m.grantsChip === false && !isCampaignRetroMode(S)) {
-    recordOutcome(S, actionId, true, bugOnlyFinish ? 'bugFixedRetro' : 'prMergedSingle', msg(bugOnlyFinish ? 'stamp_bug_closed_retro' : 'stamp_tdd_branch_ready'), {
-      consequence: msg(bugOnlyFinish ? 'notice_close_bug_only' : 'notice_close_single'),
-      speaker: 'lena',
-      emotion: 'happy',
-      bark: msg('bark_close_fallback_0'),
-      cascade,
-      subagents,
-      riskyBuild,
-      onTheEdge,
-      ...capriceMeta,
-    });
+    const isForcePushClose = denisHackId === 'hack_force_push';
+    recordOutcome(
+      S,
+      actionId,
+      true,
+      isForcePushClose ? 'denisHackApplied' : (bugOnlyFinish ? 'bugFixedRetro' : 'prMergedSingle'),
+      msg(isForcePushClose ? 'stamp_hack_force_push' : (bugOnlyFinish ? 'stamp_bug_closed_retro' : 'stamp_tdd_branch_ready')),
+      {
+        consequence: msg(isForcePushClose
+          ? (denisHackOnFinalStage ? 'notice_hack_final_stage_force_push_close' : 'notice_hack_force_push')
+          : (bugOnlyFinish ? 'notice_close_bug_only' : 'notice_close_single')),
+        speaker: isForcePushClose ? 'denis' : 'lena',
+        emotion: isForcePushClose ? 'cocky' : 'happy',
+        bark: msg(isForcePushClose ? 'denisHack_hack_force_push_bark' : 'bark_close_fallback_0'),
+        cascade,
+        subagents,
+        riskyBuild,
+        onTheEdge,
+        ...capriceMeta,
+        ...denisHackMeta,
+      },
+    );
     advanceStage(S, false);
     return;
   }
@@ -5843,6 +5886,8 @@ function completeMissionRelease(S, actionId, {
         bark: msg('bark_all_chips_collected'),
         cascade,
         subagents,
+        ...capriceMeta,
+        ...denisHackMeta,
       });
     } else {
       if (getModePolicy(S).hasRankAndScore) S.score += 25;
@@ -5860,6 +5905,8 @@ function completeMissionRelease(S, actionId, {
         bark: msg('bark_retro_debt_locked'),
         cascade,
         subagents,
+        ...capriceMeta,
+        ...denisHackMeta,
       });
     }
     advanceStage(S, false, { onTheEdge });
@@ -5873,22 +5920,27 @@ function completeMissionRelease(S, actionId, {
     S.trail.retroFirstStage = Number(m.num || (S.stage + 1) || 1);
   }
 
-  const notice = denisHackFinish
-    ? 'denisHackOffRepo'
-    : (offRepoFinish
-      ? 'grillMeOffRepo'
-      : (bugOnlyFinish
-        ? 'bugFixedRetro'
-        : (subagents >= 3 ? 'prMergedParallel' : 'prMergedSingle')));
-  const stamp = denisHackFinish
-    ? msg('stamp_hack_make_pretty_off_repo')
-    : (offRepoFinish
-      ? msg('stamp_grill_me_off_repo')
-      : (onTheEdge
-        ? msg('stamp_on_the_edge')
+  const isForcePushClose = denisHackId === 'hack_force_push';
+  const notice = isForcePushClose
+    ? 'denisHackApplied'
+    : (denisHackFinish
+      ? 'denisHackOffRepo'
+      : (offRepoFinish
+        ? 'grillMeOffRepo'
         : (bugOnlyFinish
-          ? msg('stamp_bug_closed_retro')
-          : (m.publishPr ? msg('stamp_tdd_review_pr') : msg('stamp_tdd_branch_ready')))));
+          ? 'bugFixedRetro'
+          : (subagents >= 3 ? 'prMergedParallel' : 'prMergedSingle'))));
+  const stamp = isForcePushClose
+    ? msg('stamp_hack_force_push')
+    : (denisHackFinish
+      ? msg('stamp_hack_make_pretty_off_repo')
+      : (offRepoFinish
+        ? msg('stamp_grill_me_off_repo')
+        : (onTheEdge
+          ? msg('stamp_on_the_edge')
+          : (bugOnlyFinish
+            ? msg('stamp_bug_closed_retro')
+            : (m.publishPr ? msg('stamp_tdd_review_pr') : msg('stamp_tdd_branch_ready'))))));
 
   // Round 11 (Q3-A): Reactive table-memory team barks driven by S.trail & S.repoHealth!
   const pickReactiveCloseBark = () => {
@@ -5924,7 +5976,9 @@ function completeMissionRelease(S, actionId, {
   };
 
   let consequence;
-  if (denisHackFinish) {
+  if (isForcePushClose) {
+    consequence = msg(denisHackOnFinalStage ? 'notice_hack_final_stage_force_push_close' : 'notice_hack_force_push');
+  } else if (denisHackFinish) {
     consequence = msg('notice_hack_make_pretty_off_repo');
   } else if (offRepoFinish) {
     consequence = msg('notice_grill_me_off_repo');
@@ -5948,11 +6002,13 @@ function completeMissionRelease(S, actionId, {
     consequence = msg('notice_close_single');
   }
 
-  const barkObj = denisHackFinish
-    ? barkDesc('denis', 'cocky', 'bark_hack_make_pretty_off_repo')
-    : (offRepoFinish
-      ? barkDesc('matt', 'approve', 'bark_grill_me_off_repo')
-      : (pickReactiveCloseBark() || synBark));
+  const barkObj = isForcePushClose
+    ? barkDesc('denis', 'cocky', 'denisHack_hack_force_push_bark')
+    : (denisHackFinish
+      ? barkDesc('denis', 'cocky', 'bark_hack_make_pretty_off_repo')
+      : (offRepoFinish
+        ? barkDesc('matt', 'approve', 'bark_grill_me_off_repo')
+        : (pickReactiveCloseBark() || synBark)));
 
   recordOutcome(S, actionId, true, notice, stamp, {
     consequence,
@@ -5964,6 +6020,7 @@ function completeMissionRelease(S, actionId, {
     riskyBuild,
     onTheEdge,
     ...capriceMeta,
+    ...denisHackMeta,
   });
 }
 
@@ -8039,7 +8096,7 @@ function applyAction(S, act) {
         S.shelf.prototypeBranch = true;
       }
       recordOutcome(S, id, true, 'denisHackApplied', msg('stamp_hack_skip_tests'), {
-        consequence: msg(onFinalStage ? 'notice_hack_final_stage' : 'notice_hack_skip_tests'),
+        consequence: msg(onFinalStage ? 'notice_hack_final_stage_pct' : 'notice_hack_skip_tests', onFinalStage ? { pct: 20 } : undefined),
         speaker: 'denis',
         emotion: 'cocky',
         bark: msg('denisHack_hack_skip_tests_bark'),
@@ -8054,22 +8111,21 @@ function applyAction(S, act) {
       if (cost > 0) {
         pushStackBlock(S, { kind: 'noise', msgKey: 'stack_hack_force_push', tokensK: cost, noise: true });
       }
-      if (onFinalStage) {
-        m.finalStageDenisHackRisk = (m.finalStageDenisHackRisk || 0) + 20;
-      }
       const remBefore = Math.max(1, m.ticketsRemaining || 1);
       m.ticketsRemaining = Math.max(0, remBefore - 1);
+      if (onFinalStage && m.ticketsRemaining > 0) {
+        m.finalStageDenisHackRisk = (m.finalStageDenisHackRisk || 0) + 20;
+      }
       if (S.shelf.tickets) S.shelf.ticketsDoneCount = Math.min(S.shelf.ticketsTotal || 2, (S.shelf.ticketsDoneCount || 0) + 1);
       if (m.ticketsRemaining <= 0) {
-        recordOutcome(S, id, true, 'denisHackApplied', msg('stamp_hack_force_push'), {
-          consequence: msg(onFinalStage ? 'notice_hack_final_stage_force_push' : 'notice_hack_force_push'),
-          speaker: 'denis',
-          emotion: 'cocky',
-          bark: msg('denisHack_hack_force_push_bark'),
+        completeMissionRelease(S, id, {
+          baseScore: 30,
+          diffBonus: 4,
+          reviewClean: false,
+          denisHackFinish: true,
           denisHackId: hack.id,
-          denisBombArmed: true,
+          denisHackOnFinalStage: onFinalStage,
         });
-        completeMissionRelease(S, 'implement', { baseScore: 30, diffBonus: 4, reviewClean: false, denisHackFinish: true });
       } else {
         recordOutcome(S, id, true, 'denisHackApplied', msg('stamp_hack_force_push'), {
           consequence: msg(onFinalStage ? 'notice_hack_final_stage_force_push' : 'notice_hack_force_push'),
@@ -8284,7 +8340,8 @@ function applyAction(S, act) {
         bark: msg('bark_clear_too_early'),
       });
     } else if (prevK >= 50) {
-      const subagentFits = !getModePolicy(S).projectHistory && hadHeavyNoise && knownSkills(m.num || 1, S).has('subagent');
+      const noSubagentMod = Boolean(S.daily && S.daily.active && S.daily.modifier && S.daily.modifier.id === 'no_subagent');
+      const subagentFits = !getModePolicy(S).projectHistory && !noSubagentMod && hadHeavyNoise && knownSkills(m.num || 1, S).has('subagent');
       const minK = getCompactMinK(S);
       const noCompactMod = Boolean(S.daily && S.daily.active && S.daily.modifier && S.daily.modifier.id === 'no_compact');
       const compactFits = !subagentFits && !noCompactMod && hasOpenWork(S) && prevK >= minK && knownSkills(m.num || 1, S).has('compact');
@@ -11218,13 +11275,31 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
     denisHack: denisHack
       ? (() => {
         const immediateHpLoss = getDenisHackImmediateHpLoss(S, denisHack);
+        const closesStageImmediately = (
+          (denisHack.id === 'hack_force_push' && (m.ticketsRemaining || 1) <= 1)
+          || (denisHack.id === 'hack_ts_ignore' && Boolean(m.bugOnly) && (!m.humanWall || m.wizardDone))
+          || (denisHack.id === 'hack_copypaste' && Boolean(m.bugOnly) && m.bugFixed && m.humanWall && !m.wizardDone)
+          || ((denisHack.id === 'hack_make_pretty' || denisHack.id === 'hack_copypaste') && Boolean(m.offRepo))
+        );
         let finalStageEffect = 'risk';
+        let finalStageRiskPct = 0;
         if (onFinalStage) {
-          const jargonAlreadyFired = Array.isArray(m.midEventsFired) && m.midEventsFired.includes('jargon_burst');
-          if (denisHack.id === 'hack_copypaste' && S.contextK + 18 <= 138) {
-            finalStageEffect = 'noise';
-          } else if (denisHack.id === 'hack_make_pretty' && (!m.jargonFog || m.jargonCleared) && !jargonAlreadyFired) {
-            finalStageEffect = 'jargon';
+          if (closesStageImmediately) {
+            finalStageEffect = 'none';
+            finalStageRiskPct = 0;
+          } else {
+            const jargonAlreadyFired = Array.isArray(m.midEventsFired) && m.midEventsFired.includes('jargon_burst');
+            if (denisHack.id === 'hack_copypaste' && S.contextK + 18 <= 138) {
+              finalStageEffect = 'noise';
+            } else if (denisHack.id === 'hack_make_pretty' && (!m.jargonFog || m.jargonCleared) && !jargonAlreadyFired) {
+              finalStageEffect = 'jargon';
+            } else if (denisHack.id === 'hack_force_push' || denisHack.id === 'hack_skip_tests') {
+              finalStageEffect = 'risk';
+              finalStageRiskPct = 20;
+            } else {
+              finalStageEffect = 'risk';
+              finalStageRiskPct = 25;
+            }
           }
         }
         return {
@@ -11233,7 +11308,7 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
           capsRankBelowS: true,
           isFinalStage: onFinalStage,
           finalStageEffect,
-          finalStageRiskPct: onFinalStage && finalStageEffect === 'risk' ? 25 : 0,
+          finalStageRiskPct,
         };
       })()
       : null,
