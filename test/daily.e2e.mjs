@@ -519,10 +519,34 @@ export async function dailyShareCardAndReleasePass(browser) {
         window.__copiedTexts = [];
         window.__capturedPng = null;
         window.__capturedFilename = null;
+        window.__canvasDraws = [];
+        window.__fontLoads = [];
         Object.defineProperty(navigator, 'clipboard', {
           configurable: true,
           value: { writeText: async (text) => { window.__copiedTexts.push(String(text)); } },
         });
+        if (document.fonts && typeof document.fonts.load === 'function') {
+          const origLoad = document.fonts.load.bind(document.fonts);
+          document.fonts.load = (...args) => {
+            window.__fontLoads.push({ spec: String(args[0] || ''), drawCountAtLoad: window.__canvasDraws.length });
+            return origLoad(...args);
+          };
+        }
+        const origFillText = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+          if (this.canvas && this.canvas.width === 760 && this.canvas.height === 440) {
+            const width = this.measureText(String(text || '')).width;
+            window.__canvasDraws.push({
+              text: String(text || ''),
+              x,
+              y,
+              width,
+              font: this.font,
+              textAlign: this.textAlign,
+            });
+          }
+          return origFillText.call(this, text, x, y, maxWidth);
+        };
         const origCreate = URL.createObjectURL.bind(URL);
         URL.createObjectURL = (blob) => {
           if (blob && blob.type === 'image/png') {
@@ -572,18 +596,51 @@ export async function dailyShareCardAndReleasePass(browser) {
       assert.equal(copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
 
       // Export 760x440 PNG Release Pass
+      await page.evaluate(() => {
+        window.__canvasDraws = [];
+        window.__fontLoads = [];
+      });
       await page.click('#end-share-png-btn');
       await page.waitForFunction(() => window.__capturedPng !== null);
       const pngRes = await page.evaluate(() => ({
         png: window.__capturedPng,
         filename: window.__capturedFilename,
         btnText: document.getElementById('end-share-png-btn')?.textContent?.trim() || '',
+        draws: window.__canvasDraws,
+        fontLoads: window.__fontLoads,
       }));
       assert.deepEqual(pngRes.png.sig, [137, 80, 78, 71, 13, 10, 26, 10], `${lang}: Release Pass must be a valid PNG`);
       assert.equal(pngRes.png.width, 760, `${lang}: Release Pass PNG width must be 760`);
       assert.equal(pngRes.png.height, 440, `${lang}: Release Pass PNG height must be 440`);
       assert.ok(pngRes.png.size > 4000, `${lang}: Release Pass PNG unexpectedly small (${pngRes.png.size} bytes)`);
       assert.equal(pngRes.filename, 'skill-grill-pass.png', `${lang}: Release Pass filename mismatch`);
+      assert.ok(pngRes.draws.length >= 6, `${lang}: expected Release Pass canvas fillText calls, got ${pngRes.draws.length}`);
+      assert.equal(
+        pngRes.draws.some((d) => /IBM Plex Mono/i.test(d.font)),
+        false,
+        `${lang}: Release Pass canvas must never reference nonexistent IBM Plex Mono`,
+      );
+      assert.ok(
+        pngRes.draws.some((d) => /JetBrains Mono/i.test(d.font) && /PingFang SC/i.test(d.font)),
+        `${lang}: Release Pass mono text must use JetBrains Mono + shared CJK fallback stack`,
+      );
+      assert.ok(
+        pngRes.draws.some((d) => /Oswald/i.test(d.font) && /PingFang SC/i.test(d.font)),
+        `${lang}: Release Pass display text must use Oswald + shared CJK fallback stack`,
+      );
+      assert.ok(
+        pngRes.draws.some((d) => /Onest/i.test(d.font) && /PingFang SC/i.test(d.font)),
+        `${lang}: Release Pass UI text must use Onest + shared CJK fallback stack`,
+      );
+      assert.ok(
+        pngRes.fontLoads.some((l) => /JetBrains Mono/i.test(l.spec) && l.drawCountAtLoad === 0),
+        `${lang}: Release Pass must request JetBrains Mono font readiness before drawing`,
+      );
+      for (const d of pngRes.draws) {
+        if (d.textAlign === 'left') {
+          assert.ok(d.x + d.width <= 746, `${lang}: Release Pass text "${d.text}" clipped past right frame (${d.x + d.width}px)`);
+        }
+      }
       if (lang === 'en') {
         assert.ok(pngRes.btnText.includes('Release Pass ready'), `EN PNG ready button mismatch: ${pngRes.btnText}`);
       } else if (lang === 'zh') {
@@ -597,7 +654,264 @@ export async function dailyShareCardAndReleasePass(browser) {
       await ctx.close();
     }
   }
-  console.log('✓ daily-share-and-release-pass (EN/ZH/RU spoiler-free Share Card copy + 760x440 Canvas PNG Release Pass)');
+
+  // Deep Canvas checks: document.fonts.ready gate, CJK/EN/RU Intl.Segmenter wrapping, and 4/5/7 synergy pills + "+N" overflow badge
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=zh&fast=1`,
+      extraInit: () => {
+        window.__capturedBlobs = [];
+        const origCreate = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = (blob) => {
+          if (blob && blob.type === 'image/png') {
+            window.__capturedBlobs.push(blob);
+          }
+          return origCreate(blob);
+        };
+        const origClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+          if (this.download) return;
+          return origClick.apply(this, arguments);
+        };
+      },
+    });
+    try {
+      const results = await page.evaluate(async () => {
+        const endUi = await import('/end-modal-ui.js');
+        const rules = await import('/rules.js');
+        const i18n = await import('/i18n/index.js');
+
+        // 1. Verify document.fonts.ready is awaited BEFORE the first canvas fillText call
+        let fontsReadyResolved = false;
+        let firstDrawSawFontsReady = null;
+        const origFillText = CanvasRenderingContext2D.prototype.fillText;
+        const realFonts = document.fonts;
+        const deferredReady = new Promise((resolve) => {
+          setTimeout(() => {
+            fontsReadyResolved = true;
+            resolve(realFonts);
+          }, 35);
+        });
+        Object.defineProperty(document, 'fonts', {
+          configurable: true,
+          get: () => ({
+            load: (spec) => realFonts.load(spec),
+            ready: deferredReady,
+          }),
+        });
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+          if (this.canvas && this.canvas.width === 760 && this.canvas.height === 440 && firstDrawSawFontsReady === null) {
+            firstDrawSawFontsReady = fontsReadyResolved;
+          }
+          return origFillText.call(this, text, x, y, maxWidth);
+        };
+        try {
+          const sampleView = rules.getViewModel(window.__GA__.state(), 'zh');
+          await endUi.generateAndShareResultPng(sampleView, 'zh');
+        } finally {
+          CanvasRenderingContext2D.prototype.fillText = origFillText;
+          delete document.fonts;
+        }
+
+        // 2. Verify CJK (zh), EN, and RU Intl.Segmenter wrapping on real Canvas 2D metrics
+        const probeCanvas = document.createElement('canvas');
+        probeCanvas.width = 760;
+        probeCanvas.height = 440;
+        const pctx = probeCanvas.getContext('2d');
+        const rootStyles = window.getComputedStyle(document.documentElement);
+        const uiFont = rootStyles.getPropertyValue('--ga-ui-font').trim();
+        const monoFont = rootStyles.getPropertyValue('--ga-mono-font').trim();
+        pctx.font = `600 14.5px ${uiFont}`;
+
+        const zhNoSpaces = '每日词条：严格模式要求每次构建后必须通过更严苛的审查清单并且保持零债务';
+        const zhLinesFit = endUi.wrapCanvasText(pctx, zhNoSpaces, 340, 2, 'zh');
+        const zhLinesOverflow = endUi.wrapCanvasText(pctx, `${zhNoSpaces}以及完整覆盖核心边界与回归测试`, 240, 2, 'zh');
+        const zhSlash = '词条：“严格 /implement-spec 每次构建必须先过审查清单再提交上线”';
+        const zhSlashLines = endUi.wrapCanvasText(pctx, zhSlash, 260, 2, 'zh');
+        const enText = 'Modifier: Strict /code-review requires every /implement-spec build to stay cleanly inside the smart zone';
+        const enLines = endUi.wrapCanvasText(pctx, enText, 360, 2, 'en');
+        const ruText = 'Модификатор: строгий /code-review требует прогонять каждый /implement-spec без долгов и переполнения';
+        const ruLines = endUi.wrapCanvasText(pctx, ruText, 380, 2, 'ru');
+
+        const measureLines = (lines) => lines.map((line) => ({
+          line,
+          width: Math.ceil(pctx.measureText(line).width),
+        }));
+
+        // 3. Verify 4, 5, and 10 synergies in EN/ZH/RU with real Release Pass PNG export + zero clipping
+        const allSynergyIds = [
+          'tdd_seams',
+          'double_review',
+          'subagent_pool',
+          'deep_modules',
+          'spec_fanout',
+          'monorepo_steroids',
+          'async_senior',
+          'yolo_deploy',
+          'fresh_glossary',
+          'smart_compact',
+        ];
+        const synergyChecks = [];
+
+        for (const loc of ['en', 'zh', 'ru']) {
+          await i18n.loadLocale(loc);
+          for (const count of [4, 5, 10]) {
+            const runState = rules.default.makeRunState(4242, { rand: () => 0.5 }, { personaId: 'matt', locale: loc });
+            runState.shelf.retroChips = allSynergyIds.slice(0, count);
+            runState.run.completedNodes = [0, 1, 2, 3, 4];
+            runState.status = 'won';
+            const runView = rules.getViewModel(runState, loc);
+
+            const labels = runView.synergies.map((s) => s.name);
+            const layout = endUi.layoutSynergyPills(pctx, labels, {
+              maxWidth: 484,
+              maxRows: 2,
+              fontFamily: uiFont,
+              locale: loc,
+            });
+
+            const draws = [];
+            const prevFill = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+              if (this.canvas && this.canvas.width === 760 && this.canvas.height === 440) {
+                draws.push({
+                  text: String(text || ''),
+                  x,
+                  y,
+                  width: this.measureText(String(text || '')).width,
+                  font: this.font,
+                  textAlign: this.textAlign,
+                });
+              }
+              return prevFill.call(this, text, x, y, maxWidth);
+            };
+            const beforeBlobs = window.__capturedBlobs.length;
+            let status;
+            try {
+              status = await endUi.generateAndShareResultPng(runView, loc);
+            } finally {
+              CanvasRenderingContext2D.prototype.fillText = prevFill;
+            }
+            const blob = window.__capturedBlobs[beforeBlobs];
+            const buf = blob ? await blob.arrayBuffer() : new ArrayBuffer(0);
+            const bytes = new Uint8Array(buf);
+            const dv = new DataView(buf);
+
+            synergyChecks.push({
+              loc,
+              count,
+              status,
+              pngWidth: bytes.length >= 24 ? dv.getUint32(16, false) : 0,
+              pngHeight: bytes.length >= 24 ? dv.getUint32(20, false) : 0,
+              pngSize: bytes.length,
+              labelsCount: labels.length,
+              visibleSynergyCount: layout.visibleSynergyCount,
+              overflowCount: layout.overflowCount,
+              rowCount: layout.rowCount,
+              maxPillRight: Math.max(0, ...layout.pills.map((p) => p.x + p.width)),
+              pillTexts: layout.pills.map((p) => p.text),
+              drawnTexts: draws.map((d) => d.text),
+              detailDrawsOutOfBounds: draws.filter((d) => (
+                d.textAlign === 'left'
+                && d.y >= 202
+                && d.y <= 344
+                && (d.x < 50 || d.x + d.width > 540)
+              )),
+              anyIBM: draws.some((d) => /IBM Plex Mono/i.test(d.font)),
+              hasJetBrains: draws.some((d) => /JetBrains Mono/i.test(d.font)),
+            });
+          }
+        }
+
+        return {
+          uiFont,
+          monoFont,
+          firstDrawSawFontsReady,
+          zhLinesFit: measureLines(zhLinesFit),
+          zhLinesOverflow: measureLines(zhLinesOverflow),
+          zhSlashLines: measureLines(zhSlashLines),
+          enLines: measureLines(enLines),
+          ruLines: measureLines(ruLines),
+          synergyChecks,
+        };
+      });
+
+      // Assert font tokens & document.fonts.ready gate
+      assert.match(results.monoFont, /JetBrains Mono/i, `tokens.css --ga-mono-font must use JetBrains Mono: ${results.monoFont}`);
+      assert.match(results.monoFont, /PingFang SC/i, `tokens.css --ga-mono-font must include CJK fallback: ${results.monoFont}`);
+      assert.equal(results.firstDrawSawFontsReady, true, 'generateAndShareResultPng must await document.fonts.ready before drawing');
+
+      // Assert CJK zh wrapping without premature truncation & kinsoku hygiene
+      assert.equal(results.zhLinesFit.length, 2, `zh text should wrap across 2 lines: ${JSON.stringify(results.zhLinesFit)}`);
+      assert.equal(results.zhLinesFit.join('').includes('…'), false, `zh text that fits 2 lines must not prematurely truncate: ${JSON.stringify(results.zhLinesFit)}`);
+      for (const item of results.zhLinesFit) {
+        assert.ok(item.width <= 340, `zh wrapped line "${item.line}" (${item.width}px) exceeded 340px`);
+      }
+      assert.equal(/^[,.;:!?，。、；：！？）》」』】]/.test(results.zhLinesFit[1].line), false, `zh line 2 must not start with closing punctuation: "${results.zhLinesFit[1].line}"`);
+
+      assert.equal(results.zhLinesOverflow.length, 2, 'overflowing zh text must cap at maxLines=2');
+      assert.ok(results.zhLinesOverflow[1].line.endsWith('…'), `overflowing zh line 2 must end with ellipsis: "${results.zhLinesOverflow[1].line}"`);
+      for (const item of results.zhLinesOverflow) {
+        assert.ok(item.width <= 240, `overflowing zh line "${item.line}" (${item.width}px) exceeded 240px`);
+      }
+
+      assert.ok(
+        results.zhSlashLines.some((item) => item.line.includes('/implement-spec')),
+        `zh wrapping must keep /implement-spec intact: ${JSON.stringify(results.zhSlashLines)}`,
+      );
+      assert.ok(
+        results.enLines.some((item) => item.line.includes('/code-review')),
+        `en wrapping must keep /code-review intact: ${JSON.stringify(results.enLines)}`,
+      );
+      assert.ok(
+        results.ruLines.some((item) => item.line.includes('/code-review')),
+        `ru wrapping must keep /code-review intact: ${JSON.stringify(results.ruLines)}`,
+      );
+      for (const item of results.enLines) assert.ok(item.width <= 360, `en wrapped line exceeded 360px: ${JSON.stringify(item)}`);
+      for (const item of results.ruLines) assert.ok(item.width <= 380, `ru wrapped line exceeded 380px: ${JSON.stringify(item)}`);
+
+      // Assert 4/5/7 synergy pills + explicit "+N" overflow badge across EN/ZH/RU
+      for (const c of results.synergyChecks) {
+        const tag = `${c.loc}/${c.count}syn`;
+        assert.equal(c.status, 'downloaded', `${tag}: generateAndShareResultPng must succeed`);
+        assert.equal(c.pngWidth, 760, `${tag}: PNG width must be 760`);
+        assert.equal(c.pngHeight, 440, `${tag}: PNG height must be 440`);
+        assert.ok(c.pngSize > 4000, `${tag}: PNG unexpectedly small (${c.pngSize} bytes)`);
+        assert.equal(c.anyIBM, false, `${tag}: must never reference IBM Plex Mono`);
+        assert.equal(c.hasJetBrains, true, `${tag}: must render mono line with JetBrains Mono`);
+        assert.ok(c.rowCount >= 1 && c.rowCount <= 2, `${tag}: pills must fit within 2 rows, got ${c.rowCount}`);
+        assert.ok(c.maxPillRight <= 484, `${tag}: pills overflowed 484px box (${c.maxPillRight}px)`);
+        assert.deepEqual(c.detailDrawsOutOfBounds, [], `${tag}: detail text clipped outside card: ${JSON.stringify(c.detailDrawsOutOfBounds)}`);
+        assert.equal(c.visibleSynergyCount + c.overflowCount, c.count, `${tag}: visible + overflow must equal total synergies (no silent drops)`);
+
+        if (c.loc === 'zh') {
+          assert.match(c.pillTexts.join(' '), HAN_RE, `${tag}: zh synergy pills must render Simplified Chinese`);
+        } else if (c.loc === 'ru') {
+          assert.match(c.pillTexts.join(' '), CYRILLIC_RE, `${tag}: ru synergy pills must render Cyrillic`);
+        } else {
+          assert.equal(CYRILLIC_RE.test(c.pillTexts.join(' ')), false, `${tag}: en synergy pills must not leak Cyrillic`);
+          assert.equal(HAN_RE.test(c.pillTexts.join(' ')), false, `${tag}: en synergy pills must not leak Han characters`);
+        }
+
+        if (c.count <= 5) {
+          assert.equal(c.overflowCount, 0, `${tag}: all ${c.count} synergies must render cleanly without overflow, got pills=${JSON.stringify(c.pillTexts)}`);
+          assert.equal(c.visibleSynergyCount, c.count, `${tag}: all ${c.count} pills must be visible`);
+        } else {
+          assert.ok(c.overflowCount >= 1, `${tag}: ${c.count} synergies must trigger explicit +N overflow badge, got pills=${JSON.stringify(c.pillTexts)}`);
+          const expectedBadge = `+${c.overflowCount}`;
+          assert.ok(c.pillTexts.includes(expectedBadge), `${tag}: pill layout must include explicit "${expectedBadge}" badge`);
+          assert.ok(c.drawnTexts.includes(expectedBadge), `${tag}: canvas must draw explicit "${expectedBadge}" badge`);
+        }
+      }
+
+      await assertLayoutHygiene(page, 'daily-release-pass-deep-checks', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'zh', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+  console.log('✓ daily-share-and-release-pass (EN/ZH/RU Share Card + 760x440 Canvas PNG, JetBrains Mono + CJK wrap + 4/5/10 synergy pills)');
 }
 
 // 5. Mobile (390x844) Daily Grill Table, 7-day Archive in Modes Modal, End Modal + EN/ZH/RU layout hygiene

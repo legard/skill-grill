@@ -7,13 +7,322 @@ import GAME_RULES, {
   buildDailyShareText,
   buildDuelVerdictData,
   buildReleasePassData,
+  getActiveSynergies,
   getModePolicy,
 } from './rules.js';
 import { getDailyInfo } from './scenarios.js';
 import { buildTomorrowPlan, getCodexCardArtPath } from './codex.js';
 import { formatUnit } from './i18n/plural.js';
 
-export function fitCanvasText(ctx, text, maxWidth, { weight = 700, maxSize = 24, minSize = 12, family = 'system-ui, sans-serif' } = {}) {
+const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
+const HAN_CHAR_RE = /\p{Script=Han}/u;
+const NON_LINE_START_PUNCT_RE = /^[,.;:!?%)\]}，。、；：！？）》」』】％…·—–”’»]+$/u;
+const NON_LINE_END_PUNCT_RE = /^[([{（《「『【«“‘/#]+$/u;
+const LATIN_CYRILLIC_WORD_RE = /^[\p{Script=Latin}\p{Script=Cyrillic}\d_]+$/u;
+const LATIN_CYRILLIC_END_RE = /[\p{Script=Latin}\p{Script=Cyrillic}\d_]$/u;
+const INTRA_WORD_JOINER_RE = /^[-./:#]$/;
+
+function resolveSegmenterLocale(str, locale) {
+  const norm = String(locale || '').toLowerCase();
+  if (norm === 'zh' || norm.startsWith('zh-')) return 'zh-CN';
+  if (HAN_CHAR_RE.test(str)) return 'zh-CN';
+  if (norm === 'ru' || norm.startsWith('ru-')) return 'ru';
+  return 'en';
+}
+
+function splitGraphemes(str, locale = 'en') {
+  const input = String(str || '');
+  if (!input) return [];
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    try {
+      const seg = new Intl.Segmenter(locale || 'en', { granularity: 'grapheme' });
+      return Array.from(seg.segment(input), (s) => s.segment);
+    } catch {
+      // Fall through to code-point split
+    }
+  }
+  return Array.from(input);
+}
+
+function truncateWithEllipsis(ctx, text, maxWidth, locale = 'en') {
+  const ellipsis = '…';
+  const graphemes = splitGraphemes(String(text || '').trimEnd(), locale);
+  while (graphemes.length > 1 && ctx.measureText(`${graphemes.join('').trimEnd()}${ellipsis}`).width > maxWidth) {
+    graphemes.pop();
+  }
+  return `${graphemes.join('').trimEnd()}${ellipsis}`;
+}
+
+function tokenizeCanvasText(str, segLocale) {
+  let raw;
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    try {
+      const segmenter = new Intl.Segmenter(segLocale, { granularity: 'word' });
+      raw = Array.from(segmenter.segment(str), (s) => s.segment);
+    } catch {
+      raw = null;
+    }
+  }
+  if (!raw) {
+    raw = str.match(/\s+|[A-Za-z0-9\u0400-\u04FF]+|[\u3400-\u9FFF\uF900-\uFAFF]|./gu) || [str];
+  }
+
+  const tokens = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const seg = raw[i];
+    if (!seg) continue;
+    if (/^\s+$/.test(seg)) {
+      if (tokens.length > 0 && tokens[tokens.length - 1] !== ' ') {
+        tokens.push(' ');
+      }
+      continue;
+    }
+
+    const prevIdx = tokens.length - 1;
+    const prev = prevIdx >= 0 ? tokens[prevIdx] : '';
+
+    if (prev && prev !== ' ') {
+      // Attach to preceding opener (e.g. '(', '“', '/', '#') or hyphenated slash prefix ('Auto-/')
+      if (NON_LINE_END_PUNCT_RE.test(prev.slice(-1))) {
+        tokens[prevIdx] += seg;
+        continue;
+      }
+      // Attach closing punctuation / separators to preceding token (kinsoku-safe)
+      if (NON_LINE_START_PUNCT_RE.test(seg)) {
+        tokens[prevIdx] += seg;
+        continue;
+      }
+      // Keep compound Latin/Cyrillic tokens intact (e.g. /implement-spec, CLAUDE.md, 10/10, Auto-/wizard)
+      if (INTRA_WORD_JOINER_RE.test(seg) && LATIN_CYRILLIC_END_RE.test(prev)) {
+        const next = raw[i + 1] || '';
+        if (next && (LATIN_CYRILLIC_WORD_RE.test(next) || next === '/')) {
+          tokens[prevIdx] += seg + next;
+          i += 1;
+          continue;
+        }
+      }
+    }
+
+    tokens.push(seg);
+  }
+  return tokens;
+}
+
+function readCssFontVar(styles, prop, fallback, cjkFallback) {
+  if (!styles) return fallback;
+  const raw = styles.getPropertyValue(prop).trim();
+  if (!raw) return fallback;
+  if (!raw.includes('var(')) return raw;
+  return raw.replace(/var\(--ga-cjk-fallback\)/g, cjkFallback);
+}
+
+async function ensureCanvasFontsReady(fontSpecs = [], sampleText = '') {
+  const fonts = typeof document !== 'undefined' ? document.fonts : null;
+  if (!fonts) return;
+  try {
+    if (typeof fonts.load === 'function' && fontSpecs.length > 0) {
+      await Promise.allSettled(fontSpecs.map((spec) => (
+        sampleText ? fonts.load(spec, sampleText) : fonts.load(spec)
+      )));
+    }
+    if (fonts.ready && typeof fonts.ready.then === 'function') {
+      await fonts.ready;
+    }
+  } catch {
+    // Ignore FontFaceSet failures in restricted or synthetic DOM environments
+  }
+}
+
+function resolveReleasePassSynergies(pass, view) {
+  if (pass?.mode !== 'run' && pass?.mode !== 'campaign') return [];
+  const fromPass = Array.isArray(pass?.synergyLabels)
+    ? pass.synergyLabels
+    : (Array.isArray(pass?.synergies) ? pass.synergies : null);
+  if (fromPass && fromPass.length > 0) {
+    return fromPass
+      .map((item) => (typeof item === 'string'
+        ? item
+        : (item?.name || item?.label || item?.envFile || CAMPAIGN_RETRO_FILE_BY_ID[item?.id] || '')))
+      .map((s) => String(s).trim())
+      .filter(Boolean);
+  }
+
+  const sourceList = Array.isArray(view?.synergies) && (!view.locale || view.locale === pass.locale)
+    ? view.synergies
+    : (view && Array.isArray(view.shelf?.retroChips)
+      ? getActiveSynergies(view, pass.locale)
+      : (Array.isArray(view?.synergies) ? view.synergies : []));
+
+  return sourceList
+    .map((item) => {
+      if (!item) return '';
+      if (typeof item === 'string') return item;
+      if (pass.mode === 'campaign') {
+        return item.envFile || CAMPAIGN_RETRO_FILE_BY_ID[item.id] || item.name || '';
+      }
+      return item.name || '';
+    })
+    .map((s) => String(s).trim())
+    .filter(Boolean);
+}
+
+function extractSynergySectionHeader(detailsLine1) {
+  const raw = String(detailsLine1 || '').trim();
+  if (!raw) return '';
+  const colonIdx = raw.search(/[:：]/);
+  const prefix = colonIdx > 0 ? raw.slice(0, colonIdx).trim() : '';
+  const parenMatch = raw.match(/(?:\([^()]*\d[^()]*\)|（[^（）]*\d[^（）]*）)\s*$/u);
+  const suffix = parenMatch ? parenMatch[0].trim() : '';
+  if (prefix && suffix) {
+    return suffix.startsWith('（') ? `${prefix}${suffix}` : `${prefix} ${suffix}`;
+  }
+  return prefix || suffix;
+}
+
+function packSynergyPillsPass(ctx, labels, {
+  maxWidth,
+  maxRows,
+  fontSize,
+  fontFamily,
+  padX,
+  gapX,
+  pillHeight,
+  maxPillWidth,
+  locale,
+}) {
+  ctx.font = `700 ${fontSize}px ${fontFamily}`;
+  const placed = [];
+  let row = 0;
+  let cursorX = 0;
+  const effectiveCap = Math.min(maxWidth, maxPillWidth);
+
+  for (let i = 0; i < labels.length; i += 1) {
+    const rawLabel = String(labels[i] || '').trim();
+    if (!rawLabel) continue;
+    const maxTextW = Math.max(24, effectiveCap - padX * 2);
+    const text = ctx.measureText(rawLabel).width <= maxTextW
+      ? rawLabel
+      : truncateWithEllipsis(ctx, rawLabel, maxTextW, resolveSegmenterLocale(rawLabel, locale));
+    const width = Math.min(effectiveCap, Math.ceil(ctx.measureText(text).width) + padX * 2);
+
+    if (cursorX > 0 && cursorX + gapX + width > maxWidth) {
+      row += 1;
+      cursorX = 0;
+    }
+    if (row >= maxRows) break;
+    const x = cursorX > 0 ? cursorX + gapX : 0;
+    placed.push({ text, x, row, width, isOverflow: false });
+    cursorX = x + width;
+  }
+
+  let overflowCount = labels.length - placed.length;
+  let overflowPill = null;
+
+  if (overflowCount > 0) {
+    while (overflowCount <= labels.length) {
+      const badgeText = `+${overflowCount}`;
+      const badgeWidth = Math.ceil(ctx.measureText(badgeText).width) + padX * 2;
+      const lastPill = placed[placed.length - 1] || null;
+      const lastRow = lastPill ? lastPill.row : 0;
+      const lastEnd = lastPill ? (lastPill.x + lastPill.width) : 0;
+
+      if (lastEnd === 0) {
+        overflowPill = { text: badgeText, x: 0, row: lastRow, width: badgeWidth, isOverflow: true };
+        break;
+      }
+      if (lastEnd + gapX + badgeWidth <= maxWidth) {
+        overflowPill = { text: badgeText, x: lastEnd + gapX, row: lastRow, width: badgeWidth, isOverflow: true };
+        break;
+      }
+      if (lastRow + 1 < maxRows) {
+        overflowPill = { text: badgeText, x: 0, row: lastRow + 1, width: badgeWidth, isOverflow: true };
+        break;
+      }
+      if (placed.length === 0) {
+        overflowPill = { text: badgeText, x: 0, row: 0, width: Math.min(maxWidth, badgeWidth), isOverflow: true };
+        break;
+      }
+      placed.pop();
+      overflowCount = labels.length - placed.length;
+    }
+  }
+
+  const allPills = overflowPill ? [...placed, overflowPill] : placed;
+  const rowCount = allPills.reduce((acc, pill) => Math.max(acc, pill.row + 1), 0);
+
+  return {
+    pills: allPills,
+    visibleSynergyCount: placed.length,
+    overflowCount,
+    rowCount,
+    fontSize,
+    padX,
+    gapX,
+    pillHeight,
+  };
+}
+
+export function layoutSynergyPills(ctx, labels, {
+  maxWidth = 484,
+  maxRows = 2,
+  fontFamily = 'system-ui, sans-serif',
+  locale = 'en',
+} = {}) {
+  const cleanLabels = (Array.isArray(labels) ? labels : [])
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+  if (cleanLabels.length === 0) {
+    return {
+      pills: [],
+      visibleSynergyCount: 0,
+      overflowCount: 0,
+      rowCount: 0,
+      fontSize: 12,
+      padX: 8,
+      gapX: 6,
+      pillHeight: 24,
+    };
+  }
+
+  const normal = packSynergyPillsPass(ctx, cleanLabels, {
+    maxWidth,
+    maxRows,
+    fontSize: 12,
+    fontFamily,
+    padX: 8,
+    gapX: 6,
+    pillHeight: 24,
+    maxPillWidth: cleanLabels.length >= 4 ? 280 : maxWidth,
+    locale,
+  });
+
+  if (normal.overflowCount === 0) return normal;
+
+  const compact = packSynergyPillsPass(ctx, cleanLabels, {
+    maxWidth,
+    maxRows,
+    fontSize: 11,
+    fontFamily,
+    padX: 6,
+    gapX: 5,
+    pillHeight: 22,
+    maxPillWidth: cleanLabels.length >= 4 ? 264 : maxWidth,
+    locale,
+  });
+
+  if (compact.visibleSynergyCount > normal.visibleSynergyCount || compact.overflowCount < normal.overflowCount) {
+    return compact;
+  }
+  return normal;
+}
+
+export function fitCanvasText(ctx, text, maxWidth, {
+  weight = 700,
+  maxSize = 24,
+  minSize = 12,
+  family = 'system-ui, sans-serif',
+  locale = 'en',
+} = {}) {
   const str = String(text || '');
   let size = maxSize;
   while (size > minSize) {
@@ -23,74 +332,83 @@ export function fitCanvasText(ctx, text, maxWidth, { weight = 700, maxSize = 24,
   }
   ctx.font = `${weight} ${size}px ${family}`;
   if (ctx.measureText(str).width <= maxWidth) return str;
-  const ellipsis = '…';
-  let trimmed = str;
-  while (trimmed.length > 1 && ctx.measureText(trimmed + ellipsis).width > maxWidth) {
-    trimmed = trimmed.slice(0, -1);
-  }
-  return `${trimmed.trimEnd()}${ellipsis}`;
+  return truncateWithEllipsis(ctx, str, maxWidth, resolveSegmenterLocale(str, locale));
 }
 
-export function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
-  const str = String(text || '').trim();
+export function wrapCanvasText(ctx, text, maxWidth, maxLines = 2, locale = 'en') {
+  const str = String(text || '').replace(/\s+/g, ' ').trim();
   if (!str) return [''];
   if (ctx.measureText(str).width <= maxWidth) return [str];
 
-  const words = str.split(/\s+/);
+  const segLocale = resolveSegmenterLocale(str, locale);
+  const tokens = tokenizeCanvasText(str, segLocale);
   const lines = [];
   let current = '';
+  let pendingSpace = false;
 
-  const pushTruncated = (line) => {
-    let out = line;
-    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
-      out = out.slice(0, -1);
-    }
-    lines.push(`${out.trimEnd()}…`);
-  };
-
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token === ' ') {
+      if (current) pendingSpace = true;
       continue;
     }
+
+    const sep = current && pendingSpace ? ' ' : '';
+    const candidate = current ? `${current}${sep}${token}` : token;
+
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+      pendingSpace = false;
+      continue;
+    }
+
     if (current) {
       if (lines.length === maxLines - 1) {
-        pushTruncated(candidate);
+        const rest = tokens.slice(i).join('').trim();
+        lines.push(truncateWithEllipsis(ctx, `${current}${sep}${rest}`, maxWidth, segLocale));
         return lines;
       }
-      lines.push(current);
-      current = word;
-    } else {
-      // Single long unbroken token (e.g. emoji move strip)
-      if (lines.length === maxLines - 1) {
-        pushTruncated(word);
-        return lines;
+      lines.push(current.trimEnd());
+      current = '';
+      pendingSpace = false;
+      i -= 1;
+      continue;
+    }
+
+    if (lines.length === maxLines - 1) {
+      const rest = tokens.slice(i).join('').trim();
+      lines.push(truncateWithEllipsis(ctx, rest, maxWidth, segLocale));
+      return lines;
+    }
+
+    const graphemes = splitGraphemes(token, segLocale);
+    let chunk = '';
+    let consumed = 0;
+    for (let g = 0; g < graphemes.length; g += 1) {
+      const nextChunk = chunk + graphemes[g];
+      if (ctx.measureText(nextChunk).width <= maxWidth) {
+        chunk = nextChunk;
+        consumed = g + 1;
+      } else {
+        break;
       }
-      let chunk = '';
-      for (const ch of Array.from(word)) {
-        if (ctx.measureText(chunk + ch).width <= maxWidth) {
-          chunk += ch;
-        } else {
-          break;
-        }
-      }
-      if (!chunk) chunk = Array.from(word)[0] || '';
-      lines.push(chunk);
-      current = word.slice(chunk.length);
+    }
+    if (consumed === 0) {
+      chunk = graphemes[0] || '';
+      consumed = 1;
+    }
+    lines.push(chunk);
+    const remainder = graphemes.slice(consumed).join('');
+    if (remainder) {
+      tokens[i] = remainder;
+      i -= 1;
     }
   }
+
   if (current) {
-    if (lines.length >= maxLines) {
-      lines[maxLines - 1] = fitCanvasText(ctx, `${lines[maxLines - 1]} ${current}`, maxWidth);
-    } else if (ctx.measureText(current).width > maxWidth) {
-      pushTruncated(current);
-    } else {
-      lines.push(current);
-    }
+    lines.push(current.trimEnd());
   }
-  return lines.slice(0, maxLines);
+  return lines.length ? lines.slice(0, maxLines) : [''];
 }
 
 export async function generateAndShareResultPng(view, locale) {
@@ -101,9 +419,34 @@ export async function generateAndShareResultPng(view, locale) {
   if (!ctx) return 'failed';
 
   const pass = buildReleasePassData(view, locale);
-  const displayFont = '"Oswald", system-ui, sans-serif';
-  const uiFont = '"Onest", system-ui, -apple-system, sans-serif';
-  const monoFont = '"IBM Plex Mono", ui-monospace, monospace';
+  const passLocale = pass.locale || locale || 'en';
+  const synergyLabels = resolveReleasePassSynergies(pass, view);
+  const rootStyles = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+    ? window.getComputedStyle(document.documentElement)
+    : null;
+  const cjkFallback = readCssFontVar(rootStyles, '--ga-cjk-fallback', FALLBACK_CJK_STACK, FALLBACK_CJK_STACK);
+  const displayFont = readCssFontVar(rootStyles, '--ga-font', `"Oswald", ${cjkFallback}, system-ui, sans-serif`, cjkFallback);
+  const uiFont = readCssFontVar(rootStyles, '--ga-ui-font', `"Onest", ${cjkFallback}, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`, cjkFallback);
+  const monoFont = readCssFontVar(rootStyles, '--ga-mono-font', `"JetBrains Mono", ${cjkFallback}, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`, cjkFallback);
+
+  const fontSampleText = [
+    pass.header,
+    pass.stampValue,
+    pass.stampLabel,
+    pass.title,
+    pass.subtitle,
+    pass.detailsLine1,
+    pass.detailsLine2,
+    pass.footer,
+    ...synergyLabels,
+  ].filter(Boolean).join(' ');
+
+  await ensureCanvasFontsReady([
+    `700 30px ${displayFont}`,
+    `600 16px ${uiFont}`,
+    `700 14px ${uiFont}`,
+    `700 14px ${monoFont}`,
+  ], fontSampleText);
 
   // Hybrid F flat Bold Comic Release Pass card (strict 760x440)
   ctx.fillStyle = '#fffdf4';
@@ -135,6 +478,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 30,
     minSize: 18,
     family: displayFont,
+    locale: passLocale,
   });
   ctx.fillText(headerText, 36, 61);
 
@@ -167,6 +511,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 48,
     minSize: 26,
     family: displayFont,
+    locale: passLocale,
   });
   ctx.fillText(stampMainText, -2, 12);
   ctx.fillStyle = '#241f3a';
@@ -175,6 +520,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 12,
     minSize: 9,
     family: uiFont,
+    locale: passLocale,
   });
   ctx.fillText(stampSub, -2, 36);
   ctx.restore();
@@ -187,6 +533,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 28,
     minSize: 18,
     family: displayFont,
+    locale: passLocale,
   });
   ctx.fillText(titleText, 36, 136);
 
@@ -196,6 +543,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 16,
     minSize: 12,
     family: uiFont,
+    locale: passLocale,
   });
   ctx.fillText(subText, 36, 172);
 
@@ -208,23 +556,85 @@ export async function generateAndShareResultPng(view, locale) {
   ctx.fillRect(36, 202, 516, 142);
   ctx.strokeRect(36, 202, 516, 142);
 
-  ctx.font = `600 14.5px ${uiFont}`;
-  const lines1 = wrapCanvasText(ctx, pass.detailsLine1, 484, 2);
-  const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2);
-  const lineH = 22;
-  let cursorY = lines1.length + lines2.length <= 2 ? 250 : 234;
+  if (synergyLabels.length > 0) {
+    const sectionHeader = extractSynergySectionHeader(pass.detailsLine1);
+    if (sectionHeader) {
+      ctx.fillStyle = '#4b3d63';
+      const headerLabel = fitCanvasText(ctx, sectionHeader, 484, {
+        weight: 700,
+        maxSize: 11.5,
+        minSize: 10,
+        family: uiFont,
+        locale: passLocale,
+      });
+      ctx.fillText(headerLabel, 52, 222);
+    }
 
-  ctx.fillStyle = '#241f3a';
-  for (const ln of lines1) {
-    ctx.fillText(ln, 52, cursorY);
-    cursorY += lineH;
-  }
-  cursorY += lines1.length + lines2.length <= 2 ? 16 : 12;
-  ctx.fillStyle = '#20584d';
-  ctx.font = `700 14px ${monoFont}`;
-  for (const ln of lines2) {
-    ctx.fillText(ln, 52, cursorY);
-    cursorY += lineH;
+    const layout = layoutSynergyPills(ctx, synergyLabels, {
+      maxWidth: 484,
+      maxRows: 2,
+      fontFamily: uiFont,
+      locale: passLocale,
+    });
+    const rowGap = 6;
+    const pillsTopY = sectionHeader ? (layout.rowCount <= 1 ? 236 : 231) : 220;
+    const rowStep = layout.pillHeight + rowGap;
+
+    ctx.save();
+    ctx.font = `700 ${layout.fontSize}px ${uiFont}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const pill of layout.pills) {
+      const px = 52 + pill.x;
+      const py = pillsTopY + pill.row * rowStep;
+      // Flat comic pill shadow
+      ctx.fillStyle = '#241f3a';
+      ctx.fillRect(px + 2, py + 2, pill.width, layout.pillHeight);
+      // Pill body
+      ctx.fillStyle = pill.isOverflow ? '#842950' : '#fffdf4';
+      ctx.strokeStyle = '#241f3a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(px, py, pill.width, layout.pillHeight);
+      ctx.strokeRect(px, py, pill.width, layout.pillHeight);
+      // Pill label
+      ctx.fillStyle = pill.isOverflow ? '#ffe174' : '#241f3a';
+      ctx.fillText(pill.text, px + layout.padX, py + layout.pillHeight / 2 + 0.5);
+    }
+    ctx.restore();
+
+    const pillsBottomY = pillsTopY + layout.rowCount * layout.pillHeight + Math.max(0, layout.rowCount - 1) * rowGap;
+    ctx.fillStyle = '#20584d';
+    ctx.font = `700 13.5px ${monoFont}`;
+    const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2, passLocale);
+    const lineH = 18;
+    let cursorY = lines2.length <= 1
+      ? Math.min(324, Math.max(pillsBottomY + 24, 314))
+      : Math.min(312, pillsBottomY + 20);
+    for (const ln of lines2) {
+      ctx.fillText(ln, 52, cursorY);
+      cursorY += lineH;
+    }
+  } else {
+    ctx.font = `600 14.5px ${uiFont}`;
+    const lines1 = wrapCanvasText(ctx, pass.detailsLine1, 484, 2, passLocale);
+    ctx.font = `700 14px ${monoFont}`;
+    const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2, passLocale);
+    const lineH = 22;
+    let cursorY = lines1.length + lines2.length <= 2 ? 250 : 234;
+
+    ctx.fillStyle = '#241f3a';
+    ctx.font = `600 14.5px ${uiFont}`;
+    for (const ln of lines1) {
+      ctx.fillText(ln, 52, cursorY);
+      cursorY += lineH;
+    }
+    cursorY += lines1.length + lines2.length <= 2 ? 16 : 12;
+    ctx.fillStyle = '#20584d';
+    ctx.font = `700 14px ${monoFont}`;
+    for (const ln of lines2) {
+      ctx.fillText(ln, 52, cursorY);
+      cursorY += lineH;
+    }
   }
 
   // Clean bottom footer strip
@@ -238,6 +648,7 @@ export async function generateAndShareResultPng(view, locale) {
     maxSize: 13.5,
     minSize: 11,
     family: uiFont,
+    locale: passLocale,
   });
   ctx.fillText(footerText, 36, 405);
 
