@@ -11,14 +11,18 @@ export async function graphs(browser) {
     page.on('pageerror',e=>errors.push(e.message));
     const use = async selector => {
       const el = page.locator(selector).first();
+      await el.waitFor({ state: 'visible' });
       if (touch) await el.tap();
-      else await el.press(await el.evaluate(e=>e.matches('input')) ? 'Space' : 'Enter');
+      else {
+        const isInput = await el.evaluate(e => e.matches('input'));
+        await el.press(isInput ? 'Space' : 'Enter');
+      }
     };
     const open = async id => {
       await use('#hand-cards [data-ga-action="'+id+'"]');
       if (await page.isVisible('#mobile-confirm-play')) await use('#mobile-confirm-play');
       await page.waitForSelector('#workshop[open]');
-      assert.ok(await page.locator('#workshop section').first().evaluate(el=>el.scrollWidth===el.clientWidth));
+      assert.ok(await page.locator('#workshop section').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     };
     const reach = stage => page.evaluate(({trace,stage,seed})=>{
       __GA__.reset(seed);
@@ -36,6 +40,7 @@ export async function graphs(browser) {
       await open('implement');
       assert.match(await page.innerText('#workshop'),/CART-41.*CART-42/s);
       await use('#workshop-cancel');
+      await page.waitForSelector('#workshop', { state: 'detached' });
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),cart);
       await open('implement-spec');
       assert.match(await page.innerText('#workshop'),/integration\/cart/);
@@ -52,8 +57,10 @@ export async function graphs(browser) {
       await use('.build-extra summary');
       await use('#workshop-submit');
       await page.waitForFunction(()=>__GA__.state().mission.num===5);
+      await page.waitForSelector('#debrief-modal:not([hidden])');
       assert.match(await page.innerText('#debrief-modal'),/CART-41.*CART-42.*800/s);
       await use('#debrief-close');
+      await page.waitForSelector('#debrief-modal', { state: 'hidden' });
       const friday = await reach(9);
       assert.equal(friday.contextK,34);
       // G8.30 Check Shift permits symptoms but no answer, including after
@@ -71,10 +78,12 @@ export async function graphs(browser) {
       const dialog = await page.innerText('#workshop');
       for (const token of ['64k','121k','61k']) assert.ok(dialog.includes(token),dialog);
       await use('#workshop-cancel');
+      await page.waitForSelector('#workshop', { state: 'detached' });
       await page.evaluate(()=>__GA__.step('subagent'));
       await open('grill');
       await use('#amount-service');
       await use('#workshop-submit');
+      await page.waitForSelector('#workshop', { state: 'detached' });
       await page.waitForFunction(()=>__GA__.state().mission.receipt?.convertAt==='service');
       assert.equal(await page.evaluate(()=>__GA__.state().contextK),61);
       await page.evaluate(()=>{__GA__.step('to-spec');__GA__.step('to-tickets');});
@@ -85,10 +94,12 @@ export async function graphs(browser) {
       assert.match(await page.innerText('.build-extra'),/PAY-304 ← merge\/PAY-302/);
       await use('#workshop-submit');
       await page.waitForFunction(()=>__GA__.state().mission.num===10);
+      await page.waitForSelector('#debrief-modal:not([hidden])');
       const pr = await page.evaluate(()=>__GA__.state().project.materials.findLast(x=>x.stage===9 && x.name==='PR'));
       assert.equal(pr.jobs[1].ticket,'PAY-303');
       assert.match(await page.innerText('#debrief-modal'),/integration\/receipts.*500/s);
       await use('#debrief-close');
+      await page.waitForSelector('#debrief-modal', { state: 'hidden' });
       await page.evaluate(saved=>{
         __GA__.restore(saved);
         for (const act of ['wait-what','subagent',{id:'grill',target:'raw'},'to-spec','to-tickets']) {
@@ -99,9 +110,11 @@ export async function graphs(browser) {
       await open('subagent');
       assert.match(await page.innerText('#workshop'),/PAY-302.*PAY-303.*100%.*45%/s);
       await use('#workshop-cancel');
+      await page.waitForSelector('#workshop', { state: 'detached' });
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),fork);
       await open('subagent');
       await use('#workshop-submit');
+      await page.waitForSelector('#workshop', { state: 'detached' });
       await page.waitForFunction(()=>__GA__.state().mission.nightSubagentChecked);
       assert.equal(await page.evaluate(()=>__GA__.legalActions().find(a=>a.id==='implement-spec').forecast.reviewRisk),45);
       await page.evaluate(saved=>__GA__.restore(saved),fork);

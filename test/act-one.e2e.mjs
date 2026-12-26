@@ -29,7 +29,8 @@ export async function actOne(browser) {
       await page.waitForFunction(() => window.__GA_READY__);
       if (await page.locator('#comic-skip').isVisible()) await page.click('#comic-skip');
       const choose = async selector => {
-        const el = page.locator(selector);
+        const el = page.locator(selector).first();
+        await el.waitFor({ state: 'visible' });
         if (touch) await el.tap();
         else await el.press('Enter');
       };
@@ -71,6 +72,7 @@ export async function actOne(browser) {
       const lastBuild=await page.evaluate(()=>__GA__.snapshot());
       await play('implement');
       const result = page.locator('#debrief-modal.is-stage-result');
+      await result.waitFor({ state: 'visible' });
       assert.match(await result.innerText(),/\/implement-spec/);
       assert.ok(await result.locator('[disabled]').count());
       const log=(await result.textContent()).replaceAll('\u00a0',' ');
@@ -86,6 +88,7 @@ export async function actOne(browser) {
       await choose('[data-sample=diagnose]');
       assert.equal(await page.evaluate(()=>__GA__.state().project.checkoutSample),undefined);
       await choose('#debrief-close');
+      await page.waitForSelector('#debrief-modal', { state: 'hidden' });
       // Stage 2 opener Office Scene (glued hooks-mail) opens on first entry and closes cleanly
       await page.waitForSelector('#scene-modal:not([hidden])');
       assert.equal(await page.getAttribute('#scene-modal', 'data-scene-id'), 'hooks-mail');
@@ -109,11 +112,13 @@ export async function actOne(browser) {
       }
       await page.evaluate(save=>__GA__.restore(save),lastBuild);
       await play('implement');
+      await result.waitFor({ state: 'visible' });
       const story=result.locator('details.result-story');
       assert.equal(await story.getAttribute('open'),null);
       await choose('.result-story summary');
       assert.match(await story.innerText(),/implement-spec/);
       await choose('#debrief-close');
+      await page.waitForSelector('#debrief-modal', { state: 'hidden' });
       // Stage 2 repeat entry auto-skips already-seen hooks-mail scene via skill-grill-replay-v1
       assert.equal(await page.isVisible('#scene-modal'), false);
       await play('triage');
@@ -123,9 +128,11 @@ export async function actOne(browser) {
       await advance(['implement','clear']);
       assert.match(await build.innerText(),/HOOKS-202/);
       await play('implement');
+      await result.waitFor({ state: 'visible' });
       assert.match(await result.innerText(),/needs-info/);
       await resultContrast(result);
       await choose('#debrief-close');
+      await page.waitForSelector('#debrief-modal', { state: 'hidden' });
       // Stage 3 opener Office Scene (flaky-intro) opens on first entry
       await page.waitForSelector('#scene-modal:not([hidden])');
       assert.equal(await page.getAttribute('#scene-modal', 'data-scene-id'), 'flaky-intro');
@@ -152,9 +159,14 @@ export async function actOne(browser) {
       }
       const afterDiagnosis = await page.evaluate(()=>__GA__.snapshot());
       await choose('#diagnosis-proof');
+      await page.waitForSelector('#project-journal[open]');
       assert.match(await page.innerText('#project-body'),/E42.*event_id/s);
       assert.match(await page.textContent('#project-body'),/Денис|Denis/);
-      await choose('#project-close');
+      const projectClose = page.locator('#project-close');
+      await projectClose.waitFor({ state: 'visible' });
+      if (touch) await projectClose.tap();
+      else await projectClose.click();
+      await page.waitForSelector('#project-journal:not([open])', { state: 'attached' });
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),afterDiagnosis);
       assert.equal(afterDiagnosis.contextK,62);
       if (width===390) {

@@ -2,29 +2,20 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { BASE_URL, createGamePage } from './e2e-helper.mjs';
+import {
+  BASE_URL,
+  CYRILLIC_RE,
+  HAN_RE,
+  assertLayoutHygiene,
+  openModePage as openDailyPage,
+  parseE2eArgs as parseArgs,
+  switchLocale,
+  withSuiteArtifacts,
+} from './e2e-helper.mjs';
 import { DAILY_MODIFIERS, getDailyInfo, observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
 
-const CYRILLIC_RE = /[А-Яа-яЁё]/;
-const HAN_RE = /\p{Script=Han}/u;
 const FIXED_DAILY_DATE = '2026-06-15';
-
-function parseArgs(argv = process.argv.slice(2)) {
-  let filter = '';
-  let smokeOnly = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--smoke') {
-      smokeOnly = true;
-    } else if (arg.startsWith('--filter=')) {
-      filter = arg.slice('--filter='.length).trim();
-    } else if (arg === '--filter' && argv[i + 1]) {
-      filter = String(argv[++i]).trim();
-    }
-  }
-  return { filter, smokeOnly };
-}
 
 function addDaysUtc(dateStr, deltaDays) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -43,116 +34,7 @@ function findDateForModifier(modId, startDate = '2026-01-01', maxScanDays = 60) 
   throw new Error(`Could not find a calendar date for daily modifier "${modId}" within ${maxScanDays} days of ${startDate}`);
 }
 
-async function openDailyPage(browser, {
-  url,
-  viewport = { width: 1280, height: 800 },
-  mobile = false,
-  meta = null,
-  dailyHistory = null,
-  extraInit = null,
-} = {}) {
-  const ctxOpts = mobile
-    ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-    : {};
-  const { ctx, page } = await createGamePage(browser, viewport, ctxOpts);
-  const consoleErrors = [];
-  const pageErrors = [];
-  const failedResources = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-  page.on('pageerror', (err) => {
-    pageErrors.push(err?.message || String(err));
-  });
-  page.on('response', (res) => {
-    if (res.url().startsWith(BASE_URL) && res.status() >= 400) {
-      failedResources.push(`${res.status()} ${res.url()}`);
-    }
-  });
-
-  await page.addInitScript(({ seedMeta, seedDaily }) => {
-    localStorage.setItem('skill_grill_tour_seen_v1', '1');
-    if (!localStorage.getItem('skill-grill-meta-v1')) {
-      const baseMeta = {
-        seenSideModeBridge: ['run', 'daily', 'boss'],
-        ...(seedMeta || {}),
-      };
-      localStorage.setItem('skill-grill-meta-v1', JSON.stringify(baseMeta));
-    }
-    if (seedDaily && !localStorage.getItem('skill-grill-daily-history-v1')) {
-      localStorage.setItem('skill-grill-daily-history-v1', JSON.stringify(seedDaily));
-    }
-  }, { seedMeta: meta, seedDaily: dailyHistory });
-
-  if (typeof extraInit === 'function') {
-    await page.addInitScript(extraInit);
-  }
-
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__GA_READY__ === true);
-  await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
-    const comic = document.getElementById('comic-overlay');
-    if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
-  });
-  await page.evaluate(() => document.fonts?.ready);
-  return { ctx, page, consoleErrors, pageErrors, failedResources };
-}
-
-async function assertLayoutHygiene(page, label, {
-  consoleErrors,
-  pageErrors,
-  failedResources,
-  expectedLang = null,
-  checkLangPurity = false,
-} = {}) {
-  const metrics = await page.evaluate(async () => {
-    const imgs = [...document.querySelectorAll('img')].filter((img) => {
-      const style = window.getComputedStyle(img);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-      const rect = img.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    });
-    await Promise.all(imgs.map((img) => (
-      img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })
-    )));
-    const brokenImages = imgs
-      .filter((img) => !img.complete || img.naturalWidth === 0)
-      .map((img) => img.getAttribute('src') || '(no-src)');
-    return {
-      lang: document.documentElement.lang,
-      innerWidth: window.innerWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-      brokenImages,
-      bodyText: document.body.innerText || '',
-    };
-  });
-
-  if (expectedLang) {
-    assert.equal(metrics.lang, expectedLang, `${label}: expected lang=${expectedLang}, got ${metrics.lang}`);
-  }
-  assert.deepEqual(consoleErrors, [], `${label}: console errors: ${consoleErrors.join('; ')}`);
-  assert.deepEqual(pageErrors, [], `${label}: page errors: ${pageErrors.join('; ')}`);
-  assert.deepEqual(failedResources, [], `${label}: failed resources: ${failedResources.join('; ')}`);
-  assert.deepEqual(metrics.brokenImages, [], `${label}: broken visible images: ${metrics.brokenImages.join(', ')}`);
-  assert.equal(metrics.overflowPx, 0, `${label}: horizontal overflow ${metrics.overflowPx}px (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`);
-  if (checkLangPurity && expectedLang === 'zh') {
-    assert.match(metrics.bodyText, HAN_RE, `${label}: zh UI must render Simplified Chinese`);
-  }
-  if (checkLangPurity && expectedLang === 'en') {
-    assert.equal(CYRILLIC_RE.test(metrics.bodyText), false, `${label}: en UI leaked Cyrillic`);
-  }
-}
-
-async function switchLocale(page, targetLang, switcherSelector = '[data-ga-locale-switch]') {
-  const btn = page.locator(`${switcherSelector} [data-lang-opt="${targetLang}"]`).first();
-  await btn.click();
-  await page.waitForFunction((l) => document.documentElement.lang === l, targetLang);
-}
-
-async function playDailyToEnd(page, { maxSteps = 120 } = {}) {
+async function playDailyToEnd(page, { maxSteps = 120, onStep = null } = {}) {
   for (let i = 0; i < maxSteps; i += 1) {
     const snap = await page.evaluate(() => {
       const debrief = document.getElementById('debrief-modal');
@@ -165,6 +47,7 @@ async function playDailyToEnd(page, { maxSteps = 120 } = {}) {
     });
     if (snap.status !== 'playing') return snap;
     assert.ok(snap.legal && snap.legal.length > 0, `No legal actions in Daily Grill at step ${i}`);
+    if (typeof onStep === 'function') await onStep(snap, i);
     const actionId = chooseOptimalAction(observe(snap.state), snap.legal, { mode: 'optimal' });
     assert.ok(actionId, `Solver returned null action at step ${i}`);
     const ok = await page.evaluate((id) => Boolean(window.__GA__.step(id)), actionId);
@@ -203,10 +86,14 @@ export async function dailySmoke(browser) {
   console.log('✓ daily-smoke (1280x800 Daily Grill banner -> move -> EN/ZH/RU hygiene, 0 errors)');
 }
 
-// 1. Daily Grill across all 8+ DAILY_MODIFIERS (banner, live rule invariant, full completion, EN/ZH/RU hygiene)
+// 1. Daily Grill across ALL 11 DAILY_MODIFIERS (banner, positive+negative live rule invariants on a.id, full completion, EN/ZH/RU hygiene)
 export async function dailyModifiersMatrix(browser) {
-  assert.ok(DAILY_MODIFIERS.length >= 8, `Expected at least 8 DAILY_MODIFIERS, got ${DAILY_MODIFIERS.length}`);
+  assert.equal(DAILY_MODIFIERS.length, 11, `Expected all 11 DAILY_MODIFIERS, got ${DAILY_MODIFIERS.length}`);
   const langs = ['en', 'zh', 'ru'];
+  let sawCompactEnabledControl = false;
+  let sawImplementSpecEnabledControl = false;
+  let sawSubagentEnabledControl = false;
+  let sawStandardClearCostControl = false;
 
   for (let i = 0; i < DAILY_MODIFIERS.length; i += 1) {
     const mod = DAILY_MODIFIERS[i];
@@ -230,31 +117,152 @@ export async function dailyModifiersMatrix(browser) {
       assert.equal(live.state.daily.modifier.id, mod.id, `${mod.id}: active modifier id mismatch`);
       assert.ok(live.banner.includes(info.modifier.title), `${mod.id} (${lang}): banner "${live.banner}" missing localized title "${info.modifier.title}"`);
 
-      // Verify modifier-specific gameplay invariant on initial stage state
+      // Verify legal actions are action objects with string .id
+      assert.ok(live.legal.length > 0 && live.legal.every((a) => typeof a?.id === 'string'), `${mod.id}: legalActions must return action objects with string id`);
+      const hasAction = (legal, id) => legal.some((a) => a.id === id);
+      const findAction = (legal, id) => legal.find((a) => a.id === id);
+
+      if (mod.id !== 'no_compact' && hasAction(live.legal, 'compact')) sawCompactEnabledControl = true;
+      if (mod.id !== 'no_subagent' && hasAction(live.legal, 'subagent')) sawSubagentEnabledControl = true;
+      if (mod.id !== 'clear_tax' && findAction(live.legal, 'clear')?.hours === 1) sawStandardClearCostControl = true;
+
+      // Verify modifier-specific gameplay invariant (positive + negative assertions on action objects)
       if (mod.id === 'friday_95k') {
         assert.ok(live.state.contextK >= 104, `friday_95k must start >= 104k, got ${live.state.contextK}k`);
+        assert.equal(hasAction(live.legal, 'compact'), true, 'friday_95k positive control: /compact must be legal at >=104k');
       } else if (mod.id === 'denis_mud') {
         assert.equal(live.state.mission.mudDebt, true, 'denis_mud must enable mission.mudDebt');
       } else if (mod.id === 'no_compact') {
-        assert.equal(live.legal.includes('compact'), false, 'no_compact must disable /compact');
+        assert.equal(hasAction(live.legal, 'compact'), false, 'no_compact must disable /compact on initial legalActions');
+        // Verify /compact stays illegal even when contextK is in compactable Risk Zone (95k), and step('compact') is rejected
+        const compactCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const probe = structuredClone(orig);
+          probe.contextK = 95;
+          probe.tokens = 95;
+          probe.stack = [{ id: 'probe-1', kind: 'task', msgKey: 'stack_daily_friday_95k', tokensK: 95, noise: false, jargon: false, ephemeral: true, compacted: false, clarified: false }];
+          window.__GA__.restore(probe);
+          const blockedLegal = window.__GA__.legalActions().some((a) => a.id === 'compact');
+          const blockedStep = Boolean(window.__GA__.step('compact'));
+          // Positive control: removing modifier on same 95k probe re-enables /compact
+          const unblocked = structuredClone(probe);
+          unblocked.daily.modifier = { id: 'friday_95k', title: 'control' };
+          window.__GA__.restore(unblocked);
+          const allowedLegal = window.__GA__.legalActions().some((a) => a.id === 'compact');
+          window.__GA__.restore(orig);
+          return { blockedLegal, blockedStep, allowedLegal };
+        });
+        assert.equal(compactCheck.blockedLegal, false, 'no_compact must omit action with a.id === "compact" even at 95k');
+        assert.equal(compactCheck.blockedStep, false, 'no_compact must reject window.__GA__.step("compact")');
+        assert.equal(compactCheck.allowedLegal, true, 'no_compact positive control: same 95k state without no_compact must offer a.id === "compact"');
       } else if (mod.id === 'single_implement') {
-        assert.equal(live.legal.includes('implement-spec'), false, 'single_implement must disable /implement-spec');
+        assert.equal(hasAction(live.legal, 'implement-spec'), false, 'single_implement must disable /implement-spec on initial legalActions');
+        // Positive & negative control when ticketsDone is true on multiTicket stage
+        const specCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const probe = structuredClone(orig);
+          probe.mission.multiTicket = true;
+          probe.mission.grilled = true;
+          probe.mission.specDone = true;
+          probe.mission.ticketsDone = true;
+          probe.mission.humanWall = false;
+          probe.mission.jargonFog = false;
+          probe.mission.bugActive = false;
+          probe.mission.externalUnknown = false;
+          probe.mission.backlogChaos = false;
+          probe.mission.epicScale = false;
+          probe.mission.uiFog = false;
+          window.__GA__.restore(probe);
+          const blockedIds = window.__GA__.legalActions().map((a) => a.id);
+          const blockedStep = Boolean(window.__GA__.step('implement-spec'));
+          const unblocked = structuredClone(probe);
+          unblocked.daily.modifier = { id: 'friday_95k', title: 'control' };
+          window.__GA__.restore(unblocked);
+          const allowedIds = window.__GA__.legalActions().map((a) => a.id);
+          window.__GA__.restore(orig);
+          return {
+            blockedHasSpec: blockedIds.includes('implement-spec'),
+            blockedHasSingle: blockedIds.includes('implement'),
+            blockedStep,
+            allowedHasSpec: allowedIds.includes('implement-spec'),
+          };
+        });
+        assert.equal(specCheck.blockedHasSpec, false, 'single_implement must omit a.id === "implement-spec" even with ticketsDone=true');
+        assert.equal(specCheck.blockedHasSingle, true, 'single_implement must keep single a.id === "implement" legal');
+        assert.equal(specCheck.blockedStep, false, 'single_implement must reject step("implement-spec")');
+        assert.equal(specCheck.allowedHasSpec, true, 'single_implement positive control: same ticketsDone state without single_implement must offer a.id === "implement-spec"');
       } else if (mod.id === 'jargon_storm') {
         assert.equal(live.state.mission.jargonFog, true, 'jargon_storm must enable mission.jargonFog');
-      } else if (mod.id === 'narrow_smart') {
-        assert.equal(live.state.mission.smartZoneOverride, 80, 'narrow_smart must set smartZoneOverride=80');
+        assert.ok(live.state.stack.some((b) => b.jargon), 'jargon_storm must place a jargon block on the stack');
       } else if (mod.id === 'tight_clock') {
         assert.ok(live.state.hoursLimit >= 5, `tight_clock hoursLimit floor must be >= 5, got ${live.state.hoursLimit}`);
+        assert.equal(live.state.mission.hoursBudget, live.state.hoursLimit, 'tight_clock hoursLimit must match reduced mission.hoursBudget');
+      } else if (mod.id === 'narrow_smart') {
+        assert.equal(live.state.mission.smartZoneOverride, 80, 'narrow_smart must set smartZoneOverride=80');
       } else if (mod.id === 'strict_review') {
         assert.equal(live.state.mission.strictReview, true, 'strict_review must set mission.strictReview=true');
+      } else if (mod.id === 'heavy_logs') {
+        const logBlock = live.state.stack.find((b) => b.msgKey === 'stack_daily_heavy_logs');
+        assert.ok(logBlock && logBlock.kind === 'logs' && logBlock.noise === true && logBlock.tokensK >= 18,
+          `heavy_logs must inject >=18k noisy logs block, got ${JSON.stringify(logBlock)}`);
+        assert.equal(hasAction(live.legal, 'subagent'), true, 'heavy_logs positive control: /subagent must be available to offload logs');
+      } else if (mod.id === 'clear_tax') {
+        assert.equal(live.state.mission.clearTax, true, 'clear_tax must set mission.clearTax=true');
+        const clearAction = findAction(live.legal, 'clear');
+        assert.ok(clearAction, 'clear_tax must expose a.id === "clear"');
+        assert.equal(clearAction.hours, 2, `clear_tax must price /clear at 2h, got ${clearAction.hours}h`);
+      } else if (mod.id === 'no_subagent') {
+        assert.equal(hasAction(live.legal, 'subagent'), false, 'no_subagent must omit a.id === "subagent"');
+        const subagentCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const blockedStep = Boolean(window.__GA__.step('subagent'));
+          const probe = structuredClone(orig);
+          probe.daily.modifier = { id: 'heavy_logs', title: 'control' };
+          window.__GA__.restore(probe);
+          const allowedLegal = window.__GA__.legalActions().some((a) => a.id === 'subagent');
+          window.__GA__.restore(orig);
+          return { blockedStep, allowedLegal };
+        });
+        assert.equal(subagentCheck.blockedStep, false, 'no_subagent must reject step("subagent")');
+        assert.equal(subagentCheck.allowedLegal, true, 'no_subagent positive control: same state without no_subagent must offer a.id === "subagent"');
+      } else {
+        assert.fail(`Unhandled DAILY_MODIFIERS id in E2E matrix: ${mod.id}`);
       }
 
       await assertLayoutHygiene(page, `daily-mod-${mod.id}-${lang}-table`, {
         consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
       });
 
-      const finalSnap = await playDailyToEnd(page);
+      let sawSingleImplementTicketsReady = false;
+      const finalSnap = await playDailyToEnd(page, {
+        onStep: (snap) => {
+          const ids = snap.legal.map((a) => a.id);
+          if (mod.id === 'no_compact') {
+            assert.equal(ids.includes('compact'), false, 'no_compact must never offer a.id === "compact" during play');
+          }
+          if (mod.id === 'no_subagent') {
+            assert.equal(ids.includes('subagent'), false, 'no_subagent must never offer a.id === "subagent" during play');
+          }
+          if (mod.id === 'single_implement') {
+            assert.equal(ids.includes('implement-spec'), false, 'single_implement must never offer a.id === "implement-spec" during play');
+            if (snap.state.mission?.multiTicket && snap.state.mission?.ticketsDone && ids.includes('implement')) {
+              sawSingleImplementTicketsReady = true;
+            }
+          } else if (ids.includes('implement-spec')) {
+            sawImplementSpecEnabledControl = true;
+          }
+          if (mod.id !== 'no_compact' && ids.includes('compact')) {
+            sawCompactEnabledControl = true;
+          }
+          if (mod.id !== 'no_subagent' && ids.includes('subagent')) {
+            sawSubagentEnabledControl = true;
+          }
+        },
+      });
       assert.equal(finalSnap.status, 'won', `${mod.id} (${dateStr}): optimal solver must win Daily Grill`);
+      if (mod.id === 'single_implement') {
+        assert.equal(sawSingleImplementTicketsReady, true, 'single_implement must reach ticketsDone multi-ticket build using single /implement');
+      }
       await page.waitForSelector('#end:not([hidden])');
       await assertLayoutHygiene(page, `daily-mod-${mod.id}-${lang}-end`, {
         consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
@@ -263,7 +271,12 @@ export async function dailyModifiersMatrix(browser) {
       await ctx.close();
     }
   }
-  console.log(`✓ daily-modifiers-matrix (all ${DAILY_MODIFIERS.length} modifiers verified & won across EN/ZH/RU)`);
+
+  assert.equal(sawCompactEnabledControl, true, 'Positive control: /compact must be offered on non-no_compact Daily dates');
+  assert.equal(sawImplementSpecEnabledControl, true, 'Positive control: /implement-spec must be offered on non-single_implement Daily dates');
+  assert.equal(sawSubagentEnabledControl, true, 'Positive control: /subagent must be offered on non-no_subagent Daily dates');
+  assert.equal(sawStandardClearCostControl, true, 'Positive control: /clear must cost 1h on non-clear_tax Daily dates');
+  console.log(`✓ daily-modifiers-matrix (all ${DAILY_MODIFIERS.length} modifiers verified with positive+negative a.id checks & won across EN/ZH/RU)`);
 }
 
 // 2. 7-Day Daily Archive browsing, distinct modifiers, locked vs unlocked states, and launching a past date
@@ -1336,7 +1349,7 @@ export async function dailyE2eSuite(browser, options = {}) {
 
   assert.ok(targets.length > 0, `No daily.e2e suites matched filter "${filter}"`);
   for (const suite of targets) {
-    await suite.fn(browser);
+    await withSuiteArtifacts(suite.name, () => suite.fn(browser));
   }
   return targets.length;
 }
