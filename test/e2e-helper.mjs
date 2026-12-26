@@ -326,11 +326,21 @@ export async function assertLayoutHygiene(page, label, {
   checkLangPurity = false,
 } = {}) {
   const metrics = await page.evaluate(async () => {
+    const activeModal = document.querySelector('#end:not([hidden]), #modes-modal:not([hidden]), #codex-modal:not([hidden]), #guide-modal:not([hidden]), #trophies-modal:not([hidden]), #levels-modal:not([hidden])');
     const imgs = [...document.querySelectorAll('img')].filter((img) => {
       const style = window.getComputedStyle(img);
       if (style.display === 'none' || style.visibility === 'hidden') return false;
       const rect = img.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      if (img.loading === 'lazy') {
+        const inViewport = rect.bottom > 0
+          && rect.top < window.innerHeight
+          && rect.right > 0
+          && rect.left < window.innerWidth;
+        if (!inViewport) return false;
+        if (activeModal && !activeModal.contains(img)) return false;
+      }
+      return true;
     });
     await Promise.all(imgs.map((img) => {
       if (img.complete) return Promise.resolve();

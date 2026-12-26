@@ -217,7 +217,12 @@ export async function partner(browser) {
       await use('#end-desk');
       assert.match(await page.innerText('#desk-object'),/остановка|stop/i);
       await use('#desk-close');
+      await page.waitForSelector('#desk-close', { state: 'hidden' });
+      const epBtn = page.locator('#end-epilogue-comic-btn');
+      await epBtn.waitFor({ state: 'visible' });
+      await epBtn.scrollIntoViewIfNeeded();
       await use('#end-epilogue-comic-btn');
+      await page.waitForSelector('#comic-overlay:not([hidden])');
       assert.match(await page.textContent('#comic-panels'),/текст|notice/);
       await use('#comic-skip');
       assert.deepEqual(errors,[]);

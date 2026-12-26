@@ -1488,7 +1488,7 @@ export function renderEndModal(view, ctx) {
     if (lastRunEarnedTrophies.length > 0) {
       ui.endTrophiesBox.hidden = false;
       const itemsHtml = lastRunEarnedTrophies.map((id) => (
-        `<li class="end-trophy-item"><span class="end-trophy-lead"><img class="end-trophy-art" src="assets/trophies/${escapeHtml(id)}.webp" alt="" loading="lazy" decoding="async" width="24" height="24"><strong>${escapeHtml(t(`trophy_${id}_title`))}</strong></span><span class="end-trophy-reward">— ${escapeHtml(t(`trophy_${id}_reward`))}</span></li>`
+        `<li class="end-trophy-item"><span class="end-trophy-lead"><img class="end-trophy-art" src="assets/trophies/${escapeHtml(id)}.webp" alt="" decoding="async" width="24" height="24"><strong>${escapeHtml(t(`trophy_${id}_title`))}</strong></span><span class="end-trophy-reward">— ${escapeHtml(t(`trophy_${id}_reward`))}</span></li>`
       )).join('');
       ui.endTrophiesBox.innerHTML =
         `<div class="end-trophies-head">`
