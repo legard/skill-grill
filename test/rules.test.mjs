@@ -3,7 +3,7 @@ import { releaseLesson } from '../public/play/release.js';
 import { churnQuestions, packageSizes } from '../public/play/workshops.js';
 import { deskFrame } from '../public/play/desk.js';
 import test from 'node:test';
-import { currentRoute, groups, pilot, confirmations, couponReview, mergeMastery, lessons, lessonReview, lessonForCard, couponAvailable } from '../public/play/guide.js';
+import { currentRoute, groups, pilot, confirmations, couponReview, mergeMastery, masteryStageIdForState, isValidMasteryStage, createGuideCopy, lessons, lessonReview, lessonForCard, couponAvailable } from '../public/play/guide.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -55,6 +55,7 @@ import {
   SYNERGIES,
   ZONE_THRESHOLDS,
   buildDailyShareText,
+  buildDeadline,
   buildDuelBannerData,
   buildDuelUrl,
   buildDuelVerdictData,
@@ -65,6 +66,7 @@ import {
   dateToDailySeed,
   decodeDuelPayload,
   encodeDuelPayload,
+  getAvailableDenisHack,
   getContextZone,
   getDailyInfo,
   getDebtTaxK,
@@ -802,17 +804,17 @@ test('Ticket 03 (Slice 2): All 4 Tactical Dilemmas and all 15 Retro Chips render
     assert.notEqual(dEn.title, dRu.title, `EN dilemma ${dEn.id} title must differ from RU`);
   }
 
-  // Test all 15 Retro Chips (10 standard + 5 cursed) in both synergies and mission.retroChoices
+  // Test all 19 Retro Chips (12 standard + 7 cursed) in both synergies and mission.retroChoices
   const allChipIds = RETRO_UPGRADES.map((u) => u.id);
-  assert.equal(allChipIds.length, 15);
+  assert.equal(allChipIds.length, 19);
   stDil.shelf.retroChips = allChipIds.slice();
   stDil.mission.retroWindow = true;
   stDil.mission.retroChoices = allChipIds.slice();
 
   const vmChipsRu = getViewModel(stDil, 'ru');
   const vmChipsEn = getViewModel(stDil, 'en');
-  assert.equal(vmChipsEn.synergies.length, 15);
-  assert.equal(vmChipsEn.mission.retroChoices.length, 15);
+  assert.equal(vmChipsEn.synergies.length, 19);
+  assert.equal(vmChipsEn.mission.retroChoices.length, 19);
   for (const list of [vmChipsEn.synergies, vmChipsEn.mission.retroChoices]) {
     for (const chip of list) {
       assert.ok(chip.name && !cyrillicRe.test(chip.name), `EN chip ${chip.id} name leaked Cyrillic: ${chip.name}`);
@@ -1328,22 +1330,24 @@ test('Honest /wayfinder: multi-session arc on Shelf (chart -> /clear -> pick bra
   assert.equal(api.state().ok, false);
   assert.equal(api.state().lastNotice, 'wayfinderNeedClear');
 
-  // Clear -> open branch picker -> resolve branch 1
+  // Clear -> direct frontier branch cards in hand (no blocking modal!) -> resolve branch 1
   api.step('clear');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().contextK, 0);
   assert.ok(api.state().shelf.wayfinderMap, 'wayfinderMap survives /clear on Shelf');
-  api.step('wayfinder');
-  assert.equal(api.state().ok, true);
-  assert.ok(api.state().mission.pendingWayfinderChoice, 'wayfinder opens branch picker with >=2 open branches');
+  assert.equal(Boolean(api.state().mission.pendingWayfinderChoice), false, 'directWayfinderBranchCards avoids blocking modal');
+  const directLegal1 = api.legalActions().map((a) => a.id);
+  assert.ok(directLegal1.includes('wayfinder_pick_wf-1') && directLegal1.includes('wayfinder_pick_wf-2'), `Expected direct wayfinder branch cards in hand, got ${directLegal1}`);
   api.step('wayfinder_pick_wf-1');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().shelf.wayfinderMap.resolved, 2);
   assert.equal(api.state().mission.wayfound, false);
 
-  // Clear -> resolve last branch -> map cleared!
+  // Clear -> resolve last branch directly from hand -> map cleared!
   api.step('clear');
-  api.step('wayfinder');
+  const directLegal2 = api.legalActions().map((a) => a.id);
+  assert.ok(directLegal2.includes('wayfinder_pick_wf-2'), `Expected final direct branch card in hand, got ${directLegal2}`);
+  api.step('wayfinder_pick_wf-2');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().shelf.wayfinderMap.resolved, 3);
   assert.equal(api.state().mission.wayfound, true);
@@ -1559,8 +1563,8 @@ test('Editorial gate: strict character budgets, valid cast emotions, zero calque
     assert.ok(CAST_EMOTIONS[ep.speaker].includes(ep.emotion), `Invalid epilogue emotion ${ep.speaker}:${ep.emotion}`);
   }
 
-  // Check all 10 synergies & mid-stage events
-  assert.equal(SYNERGIES.length, 15);
+  // Check all 19 synergies & mid-stage events
+  assert.equal(SYNERGIES.length, 19);
   for (const syn of SYNERGIES) {
     assert.ok(syn.bark.text.length <= 45, `Synergy bark > 45 (${syn.bark.text.length}): ${syn.id}`);
     assert.ok(CAST_EMOTIONS[syn.bark.speaker].includes(syn.bark.emotion), `Invalid synergy emotion: ${syn.id}`);
@@ -2169,14 +2173,15 @@ test('Round 07 Daily Grill Auto-Solver: beats ALL 365 calendar days of 2026 (all
     );
   }
 
+  const minPerMod = Math.floor(365 / DAILY_MODIFIERS.length);
   for (const mod of DAILY_MODIFIERS) {
-    assert.ok(modCounts[mod.id] >= 45, `Modifier ${mod.id} should appear evenly (~45-46 times/year), got ${modCounts[mod.id]}`);
+    assert.ok(modCounts[mod.id] >= minPerMod, `Modifier ${mod.id} should appear evenly (>=${minPerMod} times/year), got ${modCounts[mod.id]}`);
   }
 });
 
 test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries, editorial budgets & tailored recommendations', () => {
-  // 1. Check all 8 daily modifiers editorial budgets
-  assert.equal(DAILY_MODIFIERS.length, 8);
+  // 1. Check all 11 daily modifiers editorial budgets
+  assert.equal(DAILY_MODIFIERS.length, 11);
   for (const mod of DAILY_MODIFIERS) {
     assert.ok(mod.title.length <= 40, `Daily modifier title > 40 (${mod.title.length}): ${mod.title}`);
     assert.ok(mod.desc.length <= 110, `Daily modifier desc > 110 (${mod.desc.length}): ${mod.desc}`);
@@ -4162,7 +4167,7 @@ test('Ticket 05 (Slice 2): Daily Grill (all 6 modifiers + share card RU/EN) & al
     const info = getDailyInfo(dateStr);
     if (!modDateMap.has(info.modifier.id)) modDateMap.set(info.modifier.id, dateStr);
   }
-  assert.equal(modDateMap.size, 8, 'Must locate all 8 Daily Grill modifiers in Jan 2026');
+  assert.equal(modDateMap.size, DAILY_MODIFIERS.length, `Must locate all ${DAILY_MODIFIERS.length} Daily Grill modifiers in Jan 2026`);
 
   for (const [modId, dateStr] of modDateMap.entries()) {
     const infoRu = getDailyInfo(dateStr, 'ru');
@@ -8822,8 +8827,16 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
 
   // 2. Automated zero-dead-key gate (F14): derive dynamic keys strictly from exported runtime IDs (no broad wildcards!)
   const codeSources = [
+    readFileSync(new URL('../landing.js', gameDir), 'utf8'),
     readFileSync(new URL('index.html', gameDir), 'utf8'),
     readFileSync(new URL('main.js', gameDir), 'utf8'),
+    readFileSync(new URL('run-map-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('end-modal-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('domain-core.js', gameDir), 'utf8'),
+    readFileSync(new URL('run.js', gameDir), 'utf8'),
+    readFileSync(new URL('daily.js', gameDir), 'utf8'),
+    readFileSync(new URL('duels.js', gameDir), 'utf8'),
     readFileSync(new URL('rules.js', gameDir), 'utf8'),
     readFileSync(new URL('scenarios.js', gameDir), 'utf8'),
     readFileSync(new URL('codex.js', gameDir), 'utf8'),
@@ -9527,7 +9540,7 @@ test('Orca Review F8, F9, F10, F11 & F12: 3-chip /retro copy, actual resource-co
   assert.notEqual(afterDebtOt.lastNotice, 'runOvertimeCleared', 'F4 debt-blocked: 14/15 must NOT trigger runOvertimeCleared all-15 bonus');
   assert.equal(afterDebtOt.lastNotice, 'retroDebtLocked', 'F4 debt-blocked: 14/15 debt-blocked empty offer must trigger retroDebtLocked');
   assert.equal(afterDebtOt.repoHealth, 60, `F4 debt-blocked: must get 0 passive auto-heal (60), got ${afterDebtOt.repoHealth}`);
-  assert.equal(afterDebtOt.shelf.collectedRetroChips.length, 14, 'F4 debt-blocked: collection remains 14/15');
+  assert.equal(afterDebtOt.shelf.collectedRetroChips.length, RETRO_UPGRADES.length - 1, 'F4 debt-blocked: collection remains (N-1)/N');
   assert.equal(afterDebtOt.run.phase, 'overtime_choice', 'F4 debt-blocked: must transition cleanly to overtime_choice with zero deadlock');
   const legalAfterDebtOt = api.legalActions().map((a) => a.id);
   assert.ok(legalAfterDebtOt.includes('finish_run') && legalAfterDebtOt.includes('enter_overtime'),
@@ -10868,46 +10881,45 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   assert.equal(api.state().ok, false);
   assert.equal(api.state().lastNotice, 'wayfinderNeedClear');
 
-  // Clear -> /wayfinder opens frontier branch picker modal
+  // Clear -> direct frontier branch cards in hand (no blocking modal!)
   api.step('clear');
-  api.step('wayfinder');
   const sPick = api.state();
   assert.equal(sPick.ok, true);
-  assert.ok(sPick.mission.pendingWayfinderChoice, 'Calling /wayfinder with >=2 open branches must open pendingWayfinderChoice');
+  assert.equal(Boolean(sPick.mission.pendingWayfinderChoice), false, 'roguelite_v1 directWayfinderBranchCards must NOT open blocking pendingWayfinderChoice');
   const legalPick = Array.from(api.legalActions().map((a) => a.id));
-  assert.deepEqual(legalPick, ['wayfinder_pick_wf-1', 'wayfinder_pick_wf-2']);
+  assert.ok(legalPick.includes('wayfinder_pick_wf-1') && legalPick.includes('wayfinder_pick_wf-2'), `Expected direct branch cards in legal actions, got ${legalPick}`);
 
   const vmPickRu = getViewModel(sPick, 'ru');
   const vmPickEn = getViewModel(sPick, 'en');
-  assert.ok(vmPickRu.mission.pendingWayfinderChoice);
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options.length, 2);
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options[0].type, 'grilling');
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options[0].hasFogLink, true);
-  assert.equal(cyrillicRe.test(vmPickEn.mission.pendingWayfinderChoice.title), false);
-  assert.equal(cyrillicRe.test(vmPickEn.mission.pendingWayfinderChoice.prompt), false);
-  for (const opt of vmPickEn.mission.pendingWayfinderChoice.options) {
-    assert.equal(cyrillicRe.test(opt.title), false, `EN branch option leaked Cyrillic: ${opt.title}`);
+  const ruBranches = vmPickRu.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  const enBranches = vmPickEn.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  assert.equal(ruBranches.length, 2);
+  assert.equal(ruBranches[0].branchType, 'grilling');
+  assert.equal(ruBranches[0].hasFogLink, true);
+  for (const b of enBranches) {
+    assert.equal(cyrillicRe.test(b.label), false, `EN branch card label leaked Cyrillic: ${b.label}`);
+    assert.equal(cyrillicRe.test(b.branchTitle || ''), false, `EN branch title leaked Cyrillic: ${b.branchTitle}`);
   }
 
-  // Pick key branch wf-1 -> resolves branch, records decision, lifts Fog of War -> Out of Scope with +1h saved!
+  // Pick key branch wf-1 directly -> resolves branch, records decision, lifts Fog of War -> Out of Scope with +1h saved!
   const hoursBeforePick = sPick.hoursLeft;
   api.step('wayfinder_pick_wf-1');
   const sAfter1 = api.state();
   assert.equal(sAfter1.ok, true);
-  assert.equal(sAfter1.mission.pendingWayfinderChoice, null);
+  assert.equal(Boolean(sAfter1.mission.pendingWayfinderChoice), false);
   assert.equal(sAfter1.shelf.wayfinderMap.resolved, 2);
   assert.equal(sAfter1.shelf.wayfinderMap.decisionsSoFar.length, 2);
   assert.equal(sAfter1.shelf.wayfinderMap.fogOfWar[0].status, 'out_of_scope', 'Fog of War item must graduate to out_of_scope');
   assert.ok(sAfter1.shelf.wayfinderMap.outOfScope.some((o) => o.id === 'fog-1' && o.fromFog === true), 'Graduated Fog item must appear in outOfScope');
-  assert.equal(sAfter1.hoursLeft, hoursBeforePick + 1, 'Lifting Fog of War into Out of Scope must save +1 hour');
+  assert.equal(sAfter1.hoursLeft, hoursBeforePick, 'Direct wayfinder_pick costs 1h and lifts Fog of War for +1h net 0h');
   assert.equal(sAfter1.shelf.wayfinderMap.hoursSavedTotal, 1);
 
-  // Clear -> /wayfinder resolves last remaining branch directly -> map cleared -> direct /implement (inplace, no /to-spec!)
+  // Clear -> resolve last remaining branch directly -> map cleared -> direct /implement (inplace, no /to-spec!)
   api.step('clear');
-  api.step('wayfinder');
+  api.step('wayfinder_pick_wf-2');
   const sDone7 = api.state();
   assert.equal(sDone7.ok, true);
-  assert.equal(sDone7.mission.pendingWayfinderChoice, null);
+  assert.equal(Boolean(sDone7.mission.pendingWayfinderChoice), false);
   assert.equal(sDone7.shelf.wayfinderMap.resolved, 3);
   assert.equal(sDone7.shelf.wayfinderMap.decisionsSoFar.length, 3);
   assert.equal(sDone7.mission.wayfound, true);
@@ -10921,7 +10933,7 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   if (api.state().mission.pendingReviewChoice) api.step('review_fix');
   assert.equal(api.state().mission.retroWindow, true, 'Stage 7 inplace /implement completes directly into /retro');
 
-  // 2. roguelite_v1 Stage 10 (pay-friday-boss, destination: spec) uses the exact same live modal cycle and exits to /to-spec
+  // 2. roguelite_v1 Stage 10 (pay-friday-boss, destination: spec) uses direct branch cards in hand and exits to /to-spec
   jumpRogueliteStage(api, 11, 9);
   api.step('subagent');
   if (api.state().mission.jargonFog && !api.state().mission.jargonCleared) api.step('wait-what');
@@ -10929,13 +10941,13 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   if (api.state().mission.stakeholderBlocked && !api.state().mission.questionnaireDone) api.step('questionnaire');
   api.step('wayfinder');
   api.step('clear');
-  api.step('wayfinder');
-  assert.ok(api.state().mission.pendingWayfinderChoice, 'Stage 10 must also offer frontier branch picker');
+  const legal10 = api.legalActions().map((a) => a.id);
+  assert.ok(legal10.includes('wayfinder_pick_wf-1') && legal10.includes('wayfinder_pick_wf-2'), 'Stage 10 must deal direct branch cards in hand');
   const h10 = api.state().hoursLeft;
   api.step('wayfinder_pick_wf-1');
-  assert.equal(api.state().hoursLeft, h10 + 1, 'Stage 10 Fog of War graduation also saves +1h');
+  assert.equal(api.state().hoursLeft, h10, 'Stage 10 direct pick (-1h) + Fog of War graduation (+1h) nets 0h');
   api.step('clear');
-  api.step('wayfinder');
+  api.step('wayfinder_pick_wf-2');
   assert.equal(api.state().mission.wayfound, true);
   assert.equal(api.state().mission.multiTicket, true);
   assert.ok(api.legalActions().some((a) => a.id === 'to-spec'), 'Stage 10 spec exit must lead to /to-spec');
@@ -12135,7 +12147,7 @@ test('Ticket 04 (Slice 2): Daily Grill no_compact modifier never collides with L
     );
   }
 
-  assert.ok(noCompactDays >= 45, `Expected >= 45 no_compact days in 2026, got ${noCompactDays}`);
+  assert.ok(noCompactDays >= Math.floor(365 / DAILY_MODIFIERS.length), `Expected >= ${Math.floor(365 / DAILY_MODIFIERS.length)} no_compact days in 2026, got ${noCompactDays}`);
 });
 
 test('Ticket 04 (Slice 3): Lena Stretch Goal description omits /retro bonus on Daily Stage 2, Free Run Friday Boss, and Lena persona (RU + EN)', () => {
@@ -13572,17 +13584,18 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.equal(en.wf_choice_fog_hint, 'Lifts Fog of War (+1 h)');
   assert.equal(/Decisions so far/i.test(ru.notice_wayfinder_pick), false, `RU notice_wayfinder_pick must not leak EN: ${ru.notice_wayfinder_pick}`);
 
-  // Live view-model exposes localized typeLabel on shelf tickets and pendingWayfinderChoice options (roguelite_v1)
+  // Live view-model exposes localized typeLabel on shelf tickets and direct branch cards (roguelite_v1)
   const { api } = loadKernel();
-  jumpRogueliteStage(api, 11, 6); // Stage 7 roguelite_v1 (modal wayfinder)
+  jumpRogueliteStage(api, 11, 6); // Stage 7 roguelite_v1 (direct wayfinder branch cards)
   api.step('wayfinder');
   api.step('clear');
-  api.step('wayfinder');
   const vmRu = getViewModel(api.state(), 'ru');
   const vmEn = getViewModel(api.state(), 'en');
-  assert.ok(vmRu.mission.pendingWayfinderChoice && vmRu.mission.pendingWayfinderChoice.options.length >= 2);
-  const ruTypes = vmRu.mission.pendingWayfinderChoice.options.map((o) => o.typeLabel);
-  const enTypes = vmEn.mission.pendingWayfinderChoice.options.map((o) => o.typeLabel);
+  const ruBranchCards = vmRu.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  const enBranchCards = vmEn.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  assert.ok(ruBranchCards.length >= 2 && enBranchCards.length >= 2);
+  const ruTypes = ruBranchCards.map((o) => o.branchTypeLabel);
+  const enTypes = enBranchCards.map((o) => o.branchTypeLabel);
   assert.ok(ruTypes.every((lbl) => ['исследование', 'прожарка', 'макет', 'задача'].includes(lbl)), `RU option typeLabels must be localized: ${JSON.stringify(ruTypes)}`);
   assert.ok(enTypes.every((lbl) => ['research', 'grilling', 'prototype', 'task'].includes(lbl)), `EN option typeLabels must be canonical: ${JSON.stringify(enTypes)}`);
   const wfShelfRu = vmRu.shelf.find((i) => i.id === 'wayfinder-map');
@@ -13716,7 +13729,7 @@ test('UI Clarity T03 (Slice 4): Daily Grill card copy & wins display, honest Dai
   const gameDir = new URL('../public/play/', import.meta.url);
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const modesUiSrc = readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8');
 
   // 1. Archive progress clarifies different dates + streak vs wins legend exists in RU & EN
   assert.match(ru.modesDailyArchiveProgress, /разные даты/i, `RU archive progress must mention different dates: ${ru.modesDailyArchiveProgress}`);
@@ -13725,7 +13738,7 @@ test('UI Clarity T03 (Slice 4): Daily Grill card copy & wins display, honest Dai
   assert.ok(typeof en.modesDailyStreakLegend === 'string' && en.modesDailyStreakLegend.length > 0, 'EN modesDailyStreakLegend must exist');
   assert.match(ru.modesDailyStreakLegend, /Серия.*Архив|Архив.*Серия/i, `RU legend must contrast Streak vs Archive Wins: ${ru.modesDailyStreakLegend}`);
   assert.match(en.modesDailyStreakLegend, /Streak.*Archive|Archive.*Streak/i, `EN legend must contrast Streak vs Archive Wins: ${en.modesDailyStreakLegend}`);
-  assert.ok(mainSrc.includes('dailyInfo.modifier.desc'), 'renderModesModal must render dailyInfo.modifier.desc');
+  assert.ok(modesUiSrc.includes('dailyInfo.modifier.desc'), 'renderModesModal must render dailyInfo.modifier.desc');
 
   // 2. Daily Duel loss verdict is honest even when player score > colleague target
   const { api } = loadKernel();
@@ -14641,9 +14654,17 @@ test('Balance T01 Slice 4: Denis Shortcuts (priority, HP, bombs, final-stage), L
   const startState = (seed) => makeRogueliteStageState(seed, 0);
   const applyAction = (S, id) => GAME_RULES.apply(S, { id });
 
-  // 1. Preserve existing IDs (ADR 0007)
-  assert.deepEqual(DENIS_HACKS.map((h) => h.id), ['hack_ts_ignore', 'hack_copypaste', 'hack_make_pretty'], 'DENIS_HACKS IDs must be preserved');
-  assert.deepEqual(LENA_CAPRICES.map((c) => c.id), ['no_compact', 'spare_4h', 'clean_smart', 'zero_mistakes'], 'LENA_CAPRICES IDs must be preserved');
+  // 1. Preserve existing IDs (ADR 0007) + M4 additions
+  assert.deepEqual(
+    DENIS_HACKS.map((h) => h.id),
+    ['hack_ts_ignore', 'hack_copypaste', 'hack_make_pretty', 'hack_skip_tests', 'hack_force_push'],
+    'DENIS_HACKS IDs must be preserved with M4 additions',
+  );
+  assert.deepEqual(
+    LENA_CAPRICES.map((c) => c.id),
+    ['no_compact', 'spare_4h', 'clean_smart', 'zero_mistakes', 'glossary_first', 'no_risk_build', 'single_clear_cap'],
+    'LENA_CAPRICES IDs must be preserved with M4 additions',
+  );
 
   // 2. Denis Hack priority: bug > external/wall > !grilled/!spec > heavy noise >= 18k near smartMax
   {
@@ -15252,9 +15273,10 @@ test('Balance T02 (Slice 5): Dark Matt 7-point CI gate (>=50 seeds × Normal & C
     assert.equal(r.cappedByHint, useL2);
   }
 
-  // Verify main.js UI wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
+  // Verify main.js & end-modal-ui.js UI wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
   const mainSrc = readFileSync(new URL('../public/play/main.js', import.meta.url), 'utf8');
-  assert.ok(mainSrc.includes("t('boss_tally_rank')"), 'main.js must render boss_tally_rank on boss end screen');
+  const endModalUiSrc = readFileSync(new URL('../public/play/end-modal-ui.js', import.meta.url), 'utf8');
+  assert.ok(endModalUiSrc.includes("t('boss_tally_rank')"), 'end-modal-ui.js must render boss_tally_rank on boss end screen');
   assert.ok(mainSrc.includes("t('discRankBossFormulaText'"), 'main.js must render boss rank formula in disclosure popover');
   assert.ok(mainSrc.includes("t('bossAskBotRevealBtn')"), 'main.js must render L1->L2 reveal label on boss hint button');
   assert.ok(mainSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'main.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');
@@ -16109,7 +16131,7 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
     'clean_pr', 'quick_clear', 'fresh_glossary', 'smart_compact', 'spec_fanout',
     'yolo_deploy', 'monorepo_steroids', 'async_senior', 'iron_lint', 'hotfix_gremlin',
   ];
-  assert.equal(RETRO_UPGRADES.length, 15, 'RETRO_UPGRADES must have exactly 15 entries');
+  assert.equal(RETRO_UPGRADES.length, 19, 'RETRO_UPGRADES must have 19 entries (15 preserved + 4 M4)');
   const actualIds = RETRO_UPGRADES.map((u) => u.id);
   for (const id of expectedIds) {
     assert.ok(actualIds.includes(id), `RETRO_UPGRADES must preserve ID ${id}`);
@@ -16138,8 +16160,8 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
   // 3. Free Run deck memory S.shelf.offeredRetroIds: prefers unseen guardrails until pool exhausted, then cycles
   startRun(api, 43);
   const seenAcrossRounds = new Set();
-  // Simulate 7 consecutive /retro offers without taking any chips (using retro-skip) -> 14 distinct offers out of 15!
-  for (let round = 0; round < 7; round++) {
+  // Simulate 9 consecutive /retro offers without taking any chips -> 18 distinct offers out of 19!
+  for (let round = 0; round < 9; round++) {
     const st = api.state();
     st.run.phase = 'stage';
     st.run.day = 2; // non-boss day so /retro window opens
@@ -16193,14 +16215,14 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
       assert.ok(stRetro.shelf.offeredRetroIds.includes(cid), `round ${round}: ${cid} must be recorded in offeredRetroIds`);
     }
   }
-  assert.equal(seenAcrossRounds.size, 14, '7 rounds of 2 offers must surface 14 distinct guardrails via offeredRetroIds');
+  assert.equal(seenAcrossRounds.size, 18, '9 rounds of 2 offers must surface 18 distinct guardrails via offeredRetroIds');
 
-  // 8th round: only 1 unseen left -> must include the 15th unseen guardrail + 1 cycled guardrail
+  // 10th round: only 1 unseen left -> must include the 19th unseen guardrail + 1 cycled guardrail
   const st8 = api.state();
   st8.run.phase = 'stage';
   st8.run.day = 2;
-  st8.stage = 7;
-  st8.stagesCleared = 7;
+  st8.stage = 9;
+  st8.stagesCleared = 9;
   st8.mission.retroWindow = false;
   st8.mission.reviewBouncedOnce = true;
   st8.stack = [];
@@ -16211,7 +16233,7 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
   const choices8 = api.state().mission.retroChoices;
   assert.equal(choices8.length, 2);
   const unseenInRound8 = choices8.filter((cid) => !seenAcrossRounds.has(cid));
-  assert.equal(unseenInRound8.length, 1, '8th round must include the remaining 15th unseen guardrail');
+  assert.equal(unseenInRound8.length, 1, '10th round must include the remaining 19th unseen guardrail');
 });
 
 test('Balance T04 (Slice 4): RU/EN Guardrail copy, fallbacks, discDebtRiskRowIronLint, and notice_compact_smart match spec 4.3 with zero Avoid terms', () => {
@@ -16274,14 +16296,17 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
     'denis_mud',
     'narrow_smart',
     'single_implement',
-    'jargon_storm',
-    'strict_review',
     'no_compact',
+    'strict_review',
+    'jargon_storm',
     'tight_clock',
+    'heavy_logs',
+    'clear_tax',
+    'no_subagent',
   ];
 
-  // 1. All 8 modifiers present (6 preserved + 2 new) within editorial budgets
-  assert.equal(DAILY_MODIFIERS.length, 8);
+  // 1. All 11 modifiers present (8 preserved + 3 M4) within editorial budgets
+  assert.equal(DAILY_MODIFIERS.length, 11);
   for (const id of EXPECTED_ROTATION) {
     const mod = DAILY_MODIFIERS.find((m) => m.id === id);
     assert.ok(mod, `Missing DAILY_MODIFIERS entry: ${id}`);
@@ -16289,7 +16314,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
     assert.ok(mod.desc.length <= 110, `Modifier ${id} desc > 110: ${mod.desc}`);
   }
 
-  // 2. Across all 365 dates of 2026: exact DAILY_ROTATION[(dayNumber - 1) % 8], 0 repeats in any 7-day rolling window,
+  // 2. Across all 365 dates of 2026: exact DAILY_ROTATION[(dayNumber - 1) % 11], 0 repeats in any 7-day rolling window,
   //    generator compatibility filters, and zero hidden +h gifts / start trims
   const startUtc = Date.UTC(2026, 0, 1);
   const tierCfg = { totalStages: 2, budgetBonus: 0 };
@@ -16298,7 +16323,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
   for (let dayIdx = 0; dayIdx < 365; dayIdx++) {
     const dateStr = new Date(startUtc + dayIdx * 86400000).toISOString().slice(0, 10);
     const { info, queue } = buildDailyQueue(dateStr, tierCfg);
-    const expectedModId = EXPECTED_ROTATION[(info.dayNumber - 1) % 8];
+    const expectedModId = EXPECTED_ROTATION[(info.dayNumber - 1) % EXPECTED_ROTATION.length];
     assert.equal(info.modifier.id, expectedModId, `${dateStr} (day #${info.dayNumber}): expected ${expectedModId}, got ${info.modifier.id}`);
     yearModIds.push(info.modifier.id);
 
@@ -16444,7 +16469,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
   // 5. jargon_storm triggers jargon_burst on Day Shift step above 85k (even while <= 100k Smart Zone)
   {
     let triggeredAbove85InSmart = false;
-    for (let day = 5; day <= 365 && !triggeredAbove85InSmart; day += 8) {
+    for (let day = 7; day <= 365 && !triggeredAbove85InSmart; day += 11) {
       const dateStr = new Date(startUtc + (day - 1) * 86400000).toISOString().slice(0, 10);
       const { api } = loadKernel();
       startDaily(api, dateStr);
@@ -17910,9 +17935,10 @@ test('Balance T08 (Slice 5): Level 1 CI Gate — Daily Grill (365 calendar dates
   assert.equal(opt.wins, 365, `Daily Grill optimal must win 365/365, got ${opt.wins}/365`);
   const optSPct = (opt.sRanks / 365) * 100;
   assert.ok(optSPct >= 70, `Daily Grill optimal yearly S-rate must be >= 70%, got ${optSPct.toFixed(1)}%`);
+  const minModDays = Math.floor(365 / DAILY_MODIFIERS.length);
   for (const m of DAILY_MODIFIERS) {
     const st = opt.byMod[m.id];
-    assert.ok(st.n >= 40, `Modifier ${m.id} must appear evenly across 365 days, got n=${st.n}`);
+    assert.ok(st.n >= minModDays, `Modifier ${m.id} must appear evenly across 365 days (>=${minModDays}), got n=${st.n}`);
     assert.equal(st.wins, st.n, `Modifier ${m.id} optimal must win 100%, got ${st.wins}/${st.n}`);
     const modSPct = (st.sRanks / st.n) * 100;
     assert.ok(modSPct >= 60, `Modifier ${m.id} optimal S-rate must be >= 60%, got ${modSPct.toFixed(1)}%`);
@@ -18088,7 +18114,8 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   const wonBehindVerdict = buildDuelVerdictData(duelTarget, wonBehindDailyView, 'ru');
   assert.equal(wonBehindVerdict.visible, true);
   assert.equal(wonBehindVerdict.validFinish, true, 'Honest Daily Grill finish behind on score must still set validFinish=true');
-  assert.match(mainSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'main.js must gate duel_challenger on verdict.validFinish');
+  const endModalUiSrc = readFileSync(new URL('../public/play/end-modal-ui.js', import.meta.url), 'utf8');
+  assert.match(endModalUiSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'end-modal-ui.js must gate duel_challenger on verdict.validFinish');
 
   // 3. overtime_8: mid-run unlock in syncMilestoneRecords on completedNodes.length >= 8
   assert.match(mainSrc, /overtime8MilestoneRecorded/, 'main.js must track overtime8MilestoneRecorded independently of fridayMilestoneRecorded');
@@ -19220,11 +19247,11 @@ test('Visual Redesign Ticket 03: all 20 side-screen/Codex WebPs (12 trophies + 5
   }
   verifyAsset('boundaries/continue.webp', { kind: 'ui', w: 480, h: 270, maxBytes: 30 * 1024 });
 
-  // Complete 106-WebP pack (41 base + 65 catalog) + total catalog weight budget
+  // Complete 115-WebP pack (41 base + 74 catalog) + total catalog weight budget
   const allWebps = manifest.assets.filter((a) => a.path.endsWith('.webp'));
-  assert.equal(allWebps.length, 106, `Expected 106 WebPs (41 base + 65 catalog), got ${allWebps.length}`);
+  assert.equal(allWebps.length, 115, `Expected 115 WebPs (41 base + 74 catalog), got ${allWebps.length}`);
   const redesignWebps = allWebps.filter((a) => /^(cards|boundaries|trophies|run-map|arena)\//.test(a.path));
-  assert.equal(redesignWebps.length, 65, `Expected 65 catalog WebPs, got ${redesignWebps.length}`);
+  assert.equal(redesignWebps.length, 74, `Expected 74 catalog WebPs, got ${redesignWebps.length}`);
   const redesignBytes = redesignWebps.reduce((sum, a) => sum + readFileSync(path.join(assetsDir, a.path)).length, 0);
   assert.ok(
     redesignBytes <= 2250 * 1024,
@@ -19543,7 +19570,7 @@ test('Visual Redesign Ticket 06 (Slice 2): two-world desktop DOM, data-ga-goal i
 test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes data-primary from choose_node_0, binds 5 run-map WebPs, collapses week in Overtime, and keeps Class B build tray', () => {
   const gameDir = path.resolve(new URL('../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const runMapUiSrc = readFileSync(path.join(gameDir, 'run-map-ui.js'), 'utf8');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -19554,10 +19581,10 @@ test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes dat
   assert.ok(otIdx > 0 && forkIdx > otIdx && buildIdx > forkIdx, 'index.html must order #run-map-overtime-strip < #run-fork-grid < #run-map-build-bar');
 
   // 2. renderRunMap must NOT set data-primary on choose_node_0 (equal-weight tactical fork)
-  const fnStart = mainSrc.indexOf('function renderRunMap(');
-  const fnEnd = mainSrc.indexOf('function renderReviewChoiceModal(');
-  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderRunMap must exist in main.js');
-  const fnBody = mainSrc.slice(fnStart, fnEnd);
+  const fnStart = runMapUiSrc.indexOf('export function renderRunMap(');
+  const fnEnd = runMapUiSrc.indexOf('export function renderOvertimeModal(');
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderRunMap must exist in run-map-ui.js');
+  const fnBody = runMapUiSrc.slice(fnStart, fnEnd);
   assert.equal(/dataset\.primary\s*=/.test(fnBody), false, 'renderRunMap must NOT assign data-primary to choose_node_0');
   assert.equal(/setAttribute\(\s*['"]data-primary['"]/.test(fnBody), false, 'renderRunMap must NOT setAttribute data-primary');
 
@@ -19671,10 +19698,10 @@ test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trop
   assert.ok(codexFnBody.includes('loading="lazy"'), 'renderCodexModal mini-art must set loading="lazy"');
 
   // 4. renderModesModal uses 4 existing 768x432 cutscene panels (loading="lazy") and 4 Persona mini-portraits
-  const modesFnStart = mainSrc.indexOf('function renderModesModal(');
-  const modesFnEnd = mainSrc.indexOf('function renderTrophiesModal(', modesFnStart);
-  assert.ok(modesFnStart > 0 && modesFnEnd > modesFnStart);
-  const modesFnBody = mainSrc.slice(modesFnStart, modesFnEnd);
+  const modesUiSrc = readFileSync(path.join(gameDir, 'modes-modal-ui.js'), 'utf8');
+  const modesFnStart = modesUiSrc.indexOf('export function renderModesModal(');
+  assert.ok(modesFnStart > 0, 'renderModesModal must exist in modes-modal-ui.js');
+  const modesFnBody = modesUiSrc.slice(modesFnStart);
   for (const panel of [
     'assets/cutscenes/strip_act1_open-p1.webp',
     'assets/cutscenes/strip_act3_wayfinder-p1.webp',
@@ -19685,7 +19712,7 @@ test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trop
     assert.ok(existsSync(path.join(gameDir, panel)), `Cutscene panel must exist on disk: ${panel}`);
   }
   assert.ok(modesFnBody.includes('loading="lazy"'), 'renderModesModal cutscene panels must set loading="lazy"');
-  assert.ok(modesFnBody.includes('assets/characters/'), 'renderModesModal must render Persona mini-portraits from assets/characters/');
+  assert.ok(modesUiSrc.includes('assets/characters/'), 'modes-modal-ui.js must render Persona mini-portraits from assets/characters/');
 });
 
 test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single portrait (zero duplicate Matt), Rank stamp in header, single-row .end-actions, and Hybrid F 760x440 Release Pass PNG', () => {
@@ -19725,20 +19752,20 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   assert.equal(tpBody.includes('portrait-frame'), false, 'renderTomorrowPlanInto must NOT create a duplicate .portrait-frame');
 
   // 3. renderEndModal updates #end-rank-stamp, #end-head-metrics, and toggles .is-boss-defeat / .is-boss-win
-  const remStart = mainSrc.indexOf('function renderEndModal(');
-  const remEnd = mainSrc.indexOf('function hasBlockingModalOpen(', remStart);
-  assert.ok(remStart > 0 && remEnd > remStart);
-  const remBody = mainSrc.slice(remStart, remEnd);
+  const endUiSrc = readFileSync(path.join(gameDir, 'end-modal-ui.js'), 'utf8');
+  const remStart = endUiSrc.indexOf('function setEndHeadSummary(');
+  assert.ok(remStart > 0, 'end-modal-ui.js must define setEndHeadSummary & renderEndModal');
+  const remBody = endUiSrc.slice(remStart);
   assert.ok(remBody.includes('endRankStamp'), 'renderEndModal must update ui.endRankStamp');
   assert.ok(remBody.includes('endHeadMetrics'), 'renderEndModal must update ui.endHeadMetrics');
   assert.ok(remBody.includes('is-boss-defeat'), 'renderEndModal must toggle .is-boss-defeat for Dark Matt defeat single-column collapse');
   assert.ok(remBody.includes('is-boss-win'), 'renderEndModal must toggle .is-boss-win for Dark Matt victory');
 
   // 4. Release Pass PNG keeps exact 760x440 dimensions and uses Hybrid F fonts (Oswald + Onest)
-  const pngStart = mainSrc.indexOf('async function generateAndShareResultPng(');
-  const pngEnd = mainSrc.indexOf('function markStageCleared(', pngStart);
+  const pngStart = endUiSrc.indexOf('export async function generateAndShareResultPng(');
+  const pngEnd = endUiSrc.indexOf('export function updateEndScrollHint(', pngStart);
   assert.ok(pngStart > 0 && pngEnd > pngStart);
-  const pngBody = mainSrc.slice(pngStart, pngEnd);
+  const pngBody = endUiSrc.slice(pngStart, pngEnd);
   assert.match(pngBody, /canvas\.width\s*=\s*760\s*;/, 'Release Pass PNG must keep canvas.width = 760');
   assert.match(pngBody, /canvas\.height\s*=\s*440\s*;/, 'Release Pass PNG must keep canvas.height = 440');
   assert.ok(pngBody.includes('Oswald'), 'Release Pass PNG must use Oswald display font');
@@ -20248,7 +20275,7 @@ test('Visual Redesign Ticket 08 (Slice 2): main.js replaces always-spinning rend
   // 3. __GA_ART_STAGE__ synced via syncArtStageSnapshot in syncDOM and resize listener (not inside rAF)
   assert.ok(mainSrc.includes('function syncArtStageSnapshot('), 'main.js must define syncArtStageSnapshot()');
   const syncDomStart = mainSrc.indexOf('function syncDOM(');
-  const syncDomEnd = mainSrc.indexOf('const RUN_MAP_ART_TYPES', syncDomStart);
+  const syncDomEnd = mainSrc.indexOf('function renderRunMap(', syncDomStart);
   assert.ok(syncDomStart > 0 && syncDomEnd > syncDomStart);
   assert.ok(mainSrc.slice(syncDomStart, syncDomEnd).includes('syncArtStageSnapshot('), 'syncDOM() must call syncArtStageSnapshot()');
 
@@ -22877,7 +22904,7 @@ test('Ship Week v2 T01 (Slice 1): S.mode, MODE_POLICIES, getModePolicy(S), and b
     declarativeForecast: false,
     retroMode: 'roguelite_slots',
     twoStepDiagnose: false,
-    directWayfinderBranchCards: false,
+    directWayfinderBranchCards: true,
     epilogueMode: 'roguelite_4_archetypes',
     steppedAct2Badges: false,
   };
@@ -29979,4 +30006,1862 @@ test('Stage Clarity post-review fixes: RU Dossier localization, Stage 8 oral /gr
   assert.doesNotMatch(ru.relConfirmStage, spoilerRe, 'RU relConfirmStage must not spoil requires_action / 2-click answer');
   assert.doesNotMatch(en.relConfirmStage, spoilerRe, 'EN relConfirmStage must not spoil requires_action / 2-click answer');
   assert.ok(ru.relConfirm && en.relConfirm, 'relConfirm remains live for post-decision confirmation displays');
+});
+
+test('M2a: zero-DOM extracted module boundaries (domain-core.js, run.js, daily.js, duels.js) & re-export identity', async () => {
+  const [DOMAIN_CORE, RUN_MOD, DAILY_MOD, DUELS_MOD, SOLVER_MOD] = await Promise.all([
+    import('../public/play/domain-core.js'),
+    import('../public/play/run.js'),
+    import('../public/play/daily.js'),
+    import('../public/play/duels.js'),
+    import('../public/play/solver.js'),
+  ]);
+
+  // 1. Single source of truth for MODE_POLICIES & getModePolicy across domain-core and rules
+  assert.strictEqual(RULES_MOD.MODE_POLICIES, DOMAIN_CORE.MODE_POLICIES);
+  assert.strictEqual(RULES_MOD.getModePolicy, DOMAIN_CORE.getModePolicy);
+  assert.strictEqual(RULES_MOD.resolveMode, DOMAIN_CORE.resolveMode);
+  assert.strictEqual(RULES_MOD.ZONE_THRESHOLDS, DOMAIN_CORE.ZONE_THRESHOLDS);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 3 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v3);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 2 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v2);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'run' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'daily' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'boss' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
+
+  // Solver handles observations without O.policy via shared domain-core getModePolicy
+  const obsAct = SOLVER_MOD.chooseOptimalAction(
+    { mode: 'run', runActive: true, runPhase: 'map', runDay: 1, runChoices: [{ type: 'prod_bug' }, { type: 'debt_audit' }], repoHealth: 60, unresolvedDebt: 1 },
+    ['choose_node_0', 'choose_node_1'],
+  );
+  assert.equal(obsAct, 'choose_node_1');
+
+  // 2. PRNG / FNV-1a determinism
+  assert.equal(DOMAIN_CORE.fnv1a32('2026-12-08'), DOMAIN_CORE.fnv1a32('2026-12-08'));
+  assert.notEqual(DOMAIN_CORE.fnv1a32('2026-12-08'), DOMAIN_CORE.fnv1a32('2026-12-09'));
+  const rA = DOMAIN_CORE.makeDeterministicRand(42, 7);
+  const rB = DOMAIN_CORE.makeDeterministicRand(42, 7);
+  assert.deepEqual([rA(), rA(), rA()], [rB(), rB(), rB()]);
+  assert.deepEqual(
+    DOMAIN_CORE.shuffleDeterministic([1, 2, 3, 4, 5], 99, 11),
+    DOMAIN_CORE.shuffleDeterministic([1, 2, 3, 4, 5], 99, 11),
+  );
+
+  // 3. run.js boundary & re-export identity
+  assert.strictEqual(SCENARIOS_MOD.RUN_NODE_TYPES, RUN_MOD.RUN_NODE_TYPES);
+  assert.strictEqual(SCENARIOS_MOD.MID_STAGE_EVENTS, RUN_MOD.MID_STAGE_EVENTS);
+  assert.strictEqual(SCENARIOS_MOD.DENIS_HACKS, RUN_MOD.DENIS_HACKS);
+  assert.strictEqual(SCENARIOS_MOD.LENA_CAPRICES, RUN_MOD.LENA_CAPRICES);
+  assert.strictEqual(SCENARIOS_MOD.buildRunDayFork, RUN_MOD.buildRunDayFork);
+  assert.strictEqual(SCENARIOS_MOD.buildRunNodeMission, RUN_MOD.buildRunNodeMission);
+  assert.strictEqual(RULES_MOD.countClearedOvertimeDays, RUN_MOD.countClearedOvertimeDays);
+  assert.strictEqual(RULES_MOD.isFreeRunVictoryLocked, RUN_MOD.isFreeRunVictoryLocked);
+  const fork = RUN_MOD.buildRunDayFork(7, 1, [], 0, { locale: 'en' });
+  assert.equal(fork.length, 2);
+  assert.equal(RUN_MOD.getOvertimeSmartMax(2), 80);
+
+  // 4. daily.js boundary & re-export identity
+  assert.strictEqual(SCENARIOS_MOD.DAILY_MODIFIERS, DAILY_MOD.DAILY_MODIFIERS);
+  assert.strictEqual(SCENARIOS_MOD.getDailyInfo, DAILY_MOD.getDailyInfo);
+  assert.strictEqual(SCENARIOS_MOD.buildDailyArchiveEntries, DAILY_MOD.buildDailyArchiveEntries);
+  assert.strictEqual(SCENARIOS_MOD.buildDailyQueue, DAILY_MOD.buildDailyQueue);
+  assert.equal(DAILY_MOD.DAILY_ROTATION.length, DAILY_MOD.DAILY_MODIFIERS.length);
+  const archive = DAILY_MOD.buildDailyArchiveEntries('2026-06-15', {}, 'en', 7);
+  assert.equal(archive.length, 7);
+  assert.equal(new Set(archive.map((e) => e.modifierId)).size, 7);
+
+  // 5. duels.js boundary & re-export identity
+  assert.strictEqual(RULES_MOD.DUEL_PAYLOAD_VERSION, DUELS_MOD.DUEL_PAYLOAD_VERSION);
+  assert.strictEqual(RULES_MOD.encodeDuelPayload, DUELS_MOD.encodeDuelPayload);
+  assert.strictEqual(RULES_MOD.decodeDuelPayload, DUELS_MOD.decodeDuelPayload);
+  assert.strictEqual(RULES_MOD.buildDuelBannerData, DUELS_MOD.buildDuelBannerData);
+  assert.strictEqual(RULES_MOD.buildDuelVerdictData, DUELS_MOD.buildDuelVerdictData);
+  const encoded = DUELS_MOD.encodeDuelPayload({
+    v: DUELS_MOD.DUEL_PAYLOAD_VERSION,
+    ruleset: DUELS_MOD.DUEL_RULESET_VERSION,
+    mode: 'daily',
+    date: '2026-06-15',
+    score: 210,
+    rank: 'S',
+    hp: 100,
+    moves: 11,
+  });
+  const decoded = DUELS_MOD.decodeDuelPayload(encoded);
+  assert.equal(decoded.mode, 'daily');
+  assert.equal(decoded.date, '2026-06-15');
+  assert.equal(decoded.score, 210);
+});
+
+test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-RNG-spoiling, and run/daily Codex support', () => {
+  CODEX_MOD.clearForecastCache();
+
+  // 1. Run mode: cache hits avoid repeated rulesApi.apply, live S/_rng never mutates, and invalidation works
+  const { api } = loadKernel();
+  api.restore(GAME_RULES.makeRunState(11, { rand: () => 0.5 }, { personaId: 'default' }));
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, api.state(), 'clear'), false, 'Run map phase must not show Codex live forecast');
+
+  assert.equal(api.step('choose_node_0'), true);
+  const runStageState = api.state();
+  const snapBefore = JSON.stringify(runStageState);
+  const legalIds = GAME_RULES.actions(runStageState).map((a) => a.id);
+  const probeActId = legalIds.find((id) => !['wait', 'denis_hack'].includes(id));
+  assert.ok(probeActId, 'Expected a legal stage action in Run mode');
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, runStageState, probeActId), true, 'Run stage must support Codex live forecast');
+
+  let applyCount = 0;
+  const spyRules = {
+    ...GAME_RULES,
+    apply(state, act) {
+      applyCount += 1;
+      return GAME_RULES.apply(state, act);
+    },
+  };
+
+  const fc1 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  assert.ok(fc1 && fc1.preview && fc1.badge && fc1.tooltip && fc1.codex);
+  assert.equal(applyCount, 1, 'First forecast call computes once');
+  assert.equal(JSON.stringify(runStageState), snapBefore, 'Forecast must never mutate live state or _rng');
+
+  // Repeated calls for badge, tooltip, hover, and Codex must hit cache (0 additional apply calls!)
+  const p2 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  const fc2 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  assert.equal(applyCount, 1, 'Repeated forecast calls on identical state/locale/action must hit cache');
+  assert.deepEqual(fc2.preview, fc1.preview);
+  assert.deepEqual(p2, fc1.preview);
+  assert.equal(fc1.badge.afterK, fc1.preview.nextK, 'Badge afterK must match preview.nextK');
+  assert.equal(fc1.badge.afterZone, fc1.preview.zone, 'Badge afterZone must match preview.zone');
+  assert.equal(fc1.codex.available, true, 'Run stage unified forecast must enable Codex book-forecast');
+  assert.equal(fc1.codex.text, fc1.tooltip.text, 'Codex book-forecast text must share tooltip source of truth');
+
+  // Mutating caller's returned preview must NOT corrupt cache
+  p2.nextK = 9999;
+  p2.removedIds.push('corrupted');
+  const p3 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  assert.equal(p3.nextK, fc1.preview.nextK, 'Cached forecast must be isolated from caller mutations');
+  assert.equal(p3.removedIds.includes('corrupted'), false);
+
+  // Cache invalidates on locale change and state mutation
+  const fcZh = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'zh' });
+  assert.equal(applyCount, 2, 'Different locale computes a separate cache entry');
+  assert.equal(fcZh.locale, 'zh');
+
+  const mutatedState = structuredClone(runStageState);
+  mutatedState.hoursLeft = Math.max(1, mutatedState.hoursLeft - 1);
+  assert.notEqual(
+    CODEX_MOD.getForecastStateFingerprint(mutatedState),
+    CODEX_MOD.getForecastStateFingerprint(runStageState),
+    'State fingerprint must change when hoursLeft mutates even without stepSeq increment',
+  );
+  CODEX_MOD.predictActionContextPreview(spyRules, mutatedState, probeActId, 'en');
+  assert.equal(applyCount, 3, 'Mutated state must invalidate cache');
+
+  // 2. Daily mode: live Codex forecast & batch hand forecast map across EN / ZH / RU
+  const dailyState = GAME_RULES.makeDailyState('2026-06-15', { rand: () => 0.5 });
+  const dailyLegal = GAME_RULES.actions(dailyState).map((a) => a.id);
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, dailyState, dailyLegal[0]), true, 'Daily stage must support Codex live forecast');
+  const handMap = CODEX_MOD.getHandForecastMap(GAME_RULES, dailyState, dailyLegal, { locale: 'ru' });
+  assert.ok(Object.keys(handMap).length >= 3, 'getHandForecastMap must return forecasts for legal actions');
+  for (const [aid, entry] of Object.entries(handMap)) {
+    assert.equal(entry.mode, 'daily');
+    assert.equal(entry.rngSafe, true);
+    assert.equal(entry.badge.afterK, entry.preview.nextK, `Daily ${aid} badge/preview parity`);
+    assert.equal(entry.codex.available, true, `Daily ${aid} Codex forecast available`);
+    assert.ok(entry.codex.text.length > 0, `Daily ${aid} Codex forecast text non-empty`);
+  }
+
+  // 3. Non-RNG-spoiling guarantee in roguelite_v1:
+  // Construct a Run/Roguelite state where /implement has nonzero reviewRisk AND real apply() WOULD bounce;
+  // forecast must still report reviewRisk > 0 without pre-rolling/spoiling the bounce!
+  let foundBouncingRoll = false;
+  for (let seed = 1; seed <= 60 && !foundBouncingRoll; seed += 1) {
+    const st = makeRogueliteStageState(seed, 4);
+    st.turn = 2;
+    st.hoursLeft = 8;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.bugActive = false;
+    st.mission.bugFixed = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.offRepo = false;
+    st.mission.multiTicket = false;
+    st.mission.grilled = true;
+    st.mission.grillSource = 'shelf';
+    st.shelf.glossary = true;
+    st.stack = [{ id: 'risk-pad', kind: 'task', label: 'Work', tokensK: 96, noise: false, jargon: false }];
+    st.contextK = 96;
+    st.tokens = 96;
+    st.mission.strictReview = true;
+    const risk = GAME_RULES.getReviewRisk(st, 'implement');
+    if (risk <= 0 || risk >= 100) continue;
+
+    const realClone = structuredClone(st);
+    const legalAct = GAME_RULES.actions(realClone).find((a) => a.id === 'implement');
+    if (!legalAct) continue;
+    GAME_RULES.apply(realClone, { ...legalAct });
+    if (realClone.mission.pendingReviewChoice) {
+      foundBouncingRoll = true;
+      const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, 'implement', { locale: 'en' });
+      assert.ok(fc && fc.preview);
+      assert.equal(fc.rngSafe, true);
+      assert.equal(fc.preview.reviewRisk, risk, 'Forecast must report honest probabilistic reviewRisk');
+      assert.equal(fc.preview.lastNotice !== 'reviewDefect', true, 'RNG-safe forecast must NOT spoil probabilistic review bounce');
+      assert.equal(fc.preview.stageChanged, true, 'Without spoiling random bounce, stage-finishing /implement forecasts stage completion cleanly');
+    }
+  }
+  assert.equal(foundBouncingRoll, true, 'Must test at least one seed where real /implement roll bounces in roguelite_v1');
+
+  // 4. Boss mode & retroWindow must disable Codex live forecast
+  const bossState = GAME_RULES.makeBossState(1, { rand: () => 0.5 });
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, bossState), false, 'Boss mode must not show Codex live forecast');
+  const retroState = structuredClone(dailyState);
+  retroState.mission.retroWindow = true;
+  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, retroState), false, 'Retro window must not show Codex live forecast');
+
+  // 5. Stage-transitioning Risk-Zone roguelite build (`stageChanged && !sameBoard`) must NEVER
+  // clobber unified badge/tooltip/Codex with 0k Run Map reset or green relief (`badge.isRelief: true`)
+  {
+    const { api: runApi } = loadKernel();
+    runApi.restore(GAME_RULES.makeRunState(42, { rand: () => 0.5 }, { personaId: 'default' }));
+    const choices = runApi.state().run.currentChoices || [];
+    const debtIdx = choices.findIndex((c) => c.type === 'debt_audit');
+    const bugIdx = choices.findIndex((c) => c.type === 'prod_bug');
+    const pickIdx = debtIdx >= 0 ? debtIdx : (bugIdx >= 0 ? bugIdx : 0);
+    assert.equal(runApi.step(pickIdx === 1 ? 'choose_node_1' : 'choose_node_0'), true);
+    const st = runApi.state();
+    // Prepare a clean finishing build at 95k so +cost crosses 100k into Risk Zone and transitions to Day 2 Map
+    st.hoursLeft = 6;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.backlogChaos = false;
+    st.mission.triaged = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.multiTicket = false;
+    st.mission.grantsChip = false;
+    st.stack = [{ id: 'pad-95', kind: 'task', label: 'Task context', tokensK: 95, noise: false, jargon: false }];
+    st.contextK = 95;
+    st.tokens = 95;
+
+    let finAct = 'implement';
+    if (st.mission.bugOnly) {
+      st.mission.bugActive = true;
+      st.mission.bugFixed = false;
+      finAct = 'diagnose';
+    } else {
+      st.mission.bugActive = false;
+      st.mission.bugFixed = true;
+      st.mission.grilled = true;
+      st.mission.grillSource = 'shelf';
+      st.shelf.glossary = true;
+    }
+
+    const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, finAct, { locale: 'en' });
+    assert.ok(fc && fc.preview, `Expected forecast for finishing ${finAct}`);
+    assert.equal(fc.preview.stageChanged, true, 'Finishing build transitions to next Run day');
+    assert.equal(fc.preview.sameBoard, false, 'Finishing build leaves current board');
+    assert.equal(fc.preview.nextRunPhase, 'map', 'Day 1 finishing build transitions to Run Map');
+    assert.ok(fc.preview.rawNextK > 100 && fc.preview.rawNextK <= 145, `Expected Risk-Zone rawNextK, got ${fc.preview.rawNextK}`);
+    assert.equal(fc.preview.buildNextK, fc.preview.rawNextK, 'buildNextK must preserve pre-transition build context');
+    assert.equal(fc.preview.buildZone, 'risk', 'buildZone must reflect Risk Zone');
+    assert.equal(fc.badge.afterK, fc.preview.rawNextK, 'badge.afterK must match pre-transition Risk-Zone K (not 0k Map reset)');
+    assert.equal(fc.badge.afterZone, 'risk', 'badge.afterZone must be risk');
+    assert.equal(fc.badge.isRelief, false, 'Risk-Zone positive-cost build must NEVER be classified as relief');
+    assert.match(fc.tooltip.text, new RegExp(`95k → ${fc.preview.rawNextK}k`), `Tooltip must show true build K, got: ${fc.tooltip.text}`);
+    assert.doesNotMatch(fc.tooltip.text, /Smart Zone/i, `Risk-Zone build tooltip must NOT say Smart Zone: ${fc.tooltip.text}`);
+    assert.equal(fc.codex.text, fc.tooltip.text, 'Codex book-forecast must share corrected tooltip text');
+    assert.equal(fc.codex.zone, fc.tooltip.zone, 'Codex zone must match tooltip zone');
+  }
+
+  // 6. Fingerprint covers diagnoseRedTestReady, compactedCount, and stack block materialId
+  {
+    const baseFp = CODEX_MOD.getForecastStateFingerprint(dailyState);
+    const sDiag = structuredClone(dailyState);
+    sDiag.mission.diagnoseRedTestReady = !sDiag.mission.diagnoseRedTestReady;
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sDiag), baseFp, 'Fingerprint must react to diagnoseRedTestReady');
+
+    const sComp = structuredClone(dailyState);
+    sComp.compactedCount = (sComp.compactedCount || 0) + 1;
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sComp), baseFp, 'Fingerprint must react to compactedCount');
+
+    const sMat = structuredClone(dailyState);
+    if (!Array.isArray(sMat.stack) || sMat.stack.length === 0) {
+      sMat.stack = [{ id: 'm1', kind: 'task', tokensK: 10 }];
+    }
+    const matFpBefore = CODEX_MOD.getForecastStateFingerprint(sMat);
+    sMat.stack[0].materialId = 'mat-42';
+    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sMat), matFpBefore, 'Fingerprint must react to stack block materialId');
+  }
+});
+
+test('M3: buildDeadline() & requestHint() honor 0h monorepo_steroids finish and denis_hack rescue while keeping genuine fatal deadlines', () => {
+  const makeNightShiftMultiTicketState = ({
+    seed = 77,
+    personaId = 'default',
+    retroChips = [],
+    hoursLeft = 1,
+    repoHealth = 80,
+    stack = [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    ticketsRemaining = 2,
+    dailyModId = null,
+    denisHackUsedThisStage = false,
+  } = {}) => {
+    const { api } = loadKernel();
+    if (dailyModId) {
+      startDaily(api, '2026-01-06');
+    } else {
+      startRun(api, seed, { personaId });
+      assert.equal(api.step('choose_node_0'), true);
+    }
+    const st = api.state();
+    if (dailyModId) {
+      st.daily.modifier = { id: dailyModId, title: dailyModId, desc: dailyModId };
+      st.mission.dailyModifierId = dailyModId;
+    }
+    st.shelf.retroChips = retroChips.slice();
+    st.shelf.docsAgents = true;
+    st.shelf.glossary = true;
+    st.synergyState = { usesThisStage: {}, triggeredThisStep: [], triggeredThisStage: [], freeActionsUsedThisStage: 0 };
+    st.mission.multiTicket = true;
+    st.mission.bugOnly = false;
+    st.mission.offRepo = false;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.backlogChaos = false;
+    st.mission.triaged = true;
+    st.mission.bugActive = false;
+    st.mission.bugFixed = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.handoffExternal = false;
+    st.mission.handoffExternalDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.mudDebt = false;
+    st.mission.archRefactored = true;
+    st.mission.grilled = true;
+    st.mission.grillSource = 'docs';
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.ticketsTotal = Math.max(2, ticketsRemaining);
+    st.mission.ticketsRemaining = ticketsRemaining;
+    st.mission.implementDirtyInWindow = false;
+    st.mission.pendingReviewChoice = null;
+    st.mission.pendingGlossaryChoice = null;
+    st.mission.pendingWayfinderChoice = null;
+    st.mission.retroWindow = false;
+    st.mission.freeActionsUsed = 0;
+    st.mission.freeActionsCap = null;
+    st.mission.denisHackUsedThisStage = denisHackUsedThisStage;
+    st.mission.reviewBouncedOnce = true; // deterministic clean finish when executing the recommended rescue
+    st.stack = stack.map((b) => ({ ...b }));
+    st.contextK = st.stack.reduce((sum, b) => sum + b.tokensK, 0);
+    st.tokens = st.contextK;
+    st.hoursLeft = hoursLeft;
+    st.repoHealth = repoHealth;
+    api.restore(st);
+    return api;
+  };
+
+  // 1. monorepo_steroids makes /implement-spec cost 0h -> not false-fatal, and requestHint returns actionable hint
+  {
+    // 1a. Direct 0h check (immediate 0h legal finish must report requiredHours === 0 and fatal === false)
+    const apiZero = makeNightShiftMultiTicketState({
+      seed: 101,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 0,
+      stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    });
+    const stZero = apiZero.state();
+    assert.equal(hourCost(stZero, 'implement-spec'), 0);
+    assert.ok(legalActionIds(stZero).includes('implement-spec'), '0h /implement-spec must be legal at 0h left');
+    const dlZero = RULES_MOD.buildDeadline(stZero);
+    assert.ok(dlZero, 'buildDeadline must evaluate multiTicket build phase');
+    assert.equal(dlZero.fatal, false, '0h /implement-spec under monorepo_steroids must NOT declare false-fatal deadline');
+    assert.equal(dlZero.requiredHours, 0);
+    assert.equal(dlZero.fanFirst, 'implement-spec');
+
+    const hintZeroL1 = requestHint(stZero, 'en', { level: 1 });
+    assert.equal(hintZeroL1.blocked, false, 'Ask Matt L1 must not be blocked when 0h /implement-spec can finish');
+    assert.notEqual(hintZeroL1.deadline, true);
+    assert.equal(hintZeroL1.canRevealDirect, true);
+
+    const hintZeroL2 = requestHint(stZero, 'en', { level: 2 });
+    assert.equal(hintZeroL2.blocked, false, 'Ask Matt L2 must not be blocked when 0h /implement-spec can finish');
+    assert.notEqual(hintZeroL2.deadline, true);
+    assert.equal(hintZeroL2.actionId, 'implement-spec');
+
+    // 1b. Live playable 1h stage with dirty window (serial needs 2h > 1h) -> 0h /implement-spec wins spending 0h
+    const apiLive = makeNightShiftMultiTicketState({
+      seed: 101,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 1,
+      ticketsRemaining: 1,
+      stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    });
+    const stLive = apiLive.state();
+    stLive.mission.implementDirtyInWindow = true;
+    apiLive.restore(stLive);
+    const dlLive = RULES_MOD.buildDeadline(apiLive.state());
+    assert.equal(dlLive.fatal, false);
+    assert.equal(dlLive.requiredHours, 0);
+    assert.equal(dlLive.fanoutOnly, true);
+    assert.equal(requestHint(apiLive.state(), 'en', { level: 2 }).actionId, 'implement-spec');
+    assert.equal(apiLive.step('implement-spec'), true);
+    assert.notEqual(apiLive.state().lastCause, 'deadline', 'Executing 0h /implement-spec must not lose on deadline');
+    assert.notEqual(GAME_RULES.status(apiLive.state()), 'lost');
+  }
+
+  // 2. monorepo_steroids with !fits(contextK) at 1h left and 1h /clear (no denis_hack) IS genuinely fatal
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 102,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 1,
+      stack: [{ id: 'core', kind: 'task', label: 'Heavy task', tokensK: 135, noise: false, jargon: false }],
+    });
+    const st = api.state();
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, true, '1h /clear before 0h /implement-spec at 1h left drops hoursLeft to 0 -> genuinely fatal');
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, true);
+    assert.equal(hintL2.deadline, true);
+    assert.equal(hintL2.actionId, null);
+  }
+
+  // 3. denis_hack (hack_ts_ignore, 0h) rescues fan-out at 1h left when heavy noise pushes /implement-spec past 145k
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 103,
+      hoursLeft: 1,
+      repoHealth: 80,
+      stack: [
+        { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+        { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+      ],
+    });
+    const st = api.state();
+    assert.equal(RULES_MOD.getAvailableDenisHack(st)?.id, 'hack_ts_ignore');
+    assert.ok(legalActionIds(st).includes('denis_hack'), 'denis_hack must be legal');
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, false, 'Legal survivable hack_ts_ignore rescue must NOT be flagged fatal');
+    assert.equal(dl.requiredHours, 1);
+    assert.equal(dl.rescueAction, 'denis_hack');
+    assert.equal(dl.fanFirst, 'denis_hack');
+
+    const hintL1 = requestHint(st, 'en', { level: 1 });
+    assert.equal(hintL1.blocked, false);
+    assert.notEqual(hintL1.deadline, true);
+    assert.equal(hintL1.canRevealDirect, true);
+
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, false);
+    assert.notEqual(hintL2.deadline, true);
+    assert.equal(hintL2.actionId, 'denis_hack');
+
+    // Executing denis_hack -> implement-spec genuinely rescues and clears the stage
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.state().hoursLeft, 1);
+    assert.equal(api.state().contextK, 114);
+    assert.equal(requestHint(api.state(), 'en', { level: 2 }).actionId, 'implement-spec');
+    assert.equal(api.step('implement-spec'), true);
+    assert.notEqual(api.state().lastCause, 'deadline');
+    assert.notEqual(GAME_RULES.status(api.state()), 'lost');
+  }
+
+  // 4. denis_hack rescues serial final ticket under single_implement Daily modifier at 1h left
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 104,
+      dailyModId: 'single_implement',
+      ticketsRemaining: 1,
+      hoursLeft: 1,
+      repoHealth: 80,
+      stack: [
+        { id: 'core', kind: 'task', label: 'Task', tokensK: 112, noise: false, jargon: false },
+        { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 26, noise: true, jargon: false },
+      ],
+    });
+    const st = api.state();
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, false, 'hack_ts_ignore removing overflow noise rescues 1-ticket serial /implement at 1h');
+    assert.equal(dl.rescueAction, 'denis_hack');
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, false);
+    assert.equal(hintL2.actionId, 'denis_hack');
+  }
+
+  // 5. Genuine fatal deadlines remain fatal when denis_hack cannot rescue (fatal HP, Persona Matt, already used, or no noise)
+  {
+    const fatalCases = [
+      {
+        label: 'fatal Repo Health (<=10 HP)',
+        opts: {
+          repoHealth: 10,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'Persona Matt (noDenisHacks)',
+        opts: {
+          personaId: 'matt',
+          repoHealth: 80,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'denisHackUsedThisStage already true',
+        opts: {
+          denisHackUsedThisStage: true,
+          repoHealth: 80,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'no heavy noise block to offload',
+        opts: {
+          repoHealth: 80,
+          stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 138, noise: false, jargon: false }],
+        },
+      },
+    ];
+    for (const tc of fatalCases) {
+      const api = makeNightShiftMultiTicketState({ seed: 105, hoursLeft: 1, ...tc.opts });
+      const st = api.state();
+      const dl = RULES_MOD.buildDeadline(st);
+      assert.equal(dl.fatal, true, `${tc.label}: deadline must remain fatal`);
+      const hintL2 = requestHint(st, 'en', { level: 2 });
+      assert.equal(hintL2.blocked, true, `${tc.label}: Ask Matt must report deadline block`);
+      assert.equal(hintL2.deadline, true, `${tc.label}: Ask Matt must flag deadline: true`);
+      assert.equal(hintL2.actionId, null, `${tc.label}: Ask Matt must not suggest an action on genuine fatal deadline`);
+    }
+  }
+});
+
+test('M3: spare_4h caprice is excluded on short run days (Persona Matt / hLimit <= 6) and Overtime days (hLimit <= 6)', async () => {
+  const RUN_MOD = await import('../public/play/run.js');
+
+  // 1. Direct getCapriceExcludeIds contract regardless of dailyModId
+  assert.ok(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 6 }, { dailyModId: null, hoursLimit: 6 }).includes('spare_4h'),
+    'hLimit === 6 without dailyModId must exclude spare_4h',
+  );
+  assert.ok(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 5 }, { dailyModId: null, hoursLimit: 5 }).includes('spare_4h'),
+    'hLimit === 5 without dailyModId must exclude spare_4h',
+  );
+  assert.equal(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 7 }, { dailyModId: null, hoursLimit: 7 }).includes('spare_4h'),
+    false,
+    'hLimit === 7 should still allow spare_4h',
+  );
+
+  // 2. Live Run Mode with Persona Matt (hoursDelta: -1) across 60 seeds
+  let mattShortDaysSeen = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    for (const choiceAct of ['choose_node_0', 'choose_node_1']) {
+      const { api } = loadKernel();
+      startRun(api, seed, { personaId: 'matt' });
+      assert.equal(api.step(choiceAct), true);
+      const st = api.state();
+      if (st.hoursLimit <= 6) {
+        mattShortDaysSeen += 1;
+        assert.notEqual(
+          st.mission.caprice && st.mission.caprice.id,
+          'spare_4h',
+          `Persona Matt seed=${seed} ${choiceAct} (${st.mission.runNodeType}, ${st.hoursLimit}h) must never receive spare_4h caprice`,
+        );
+      }
+    }
+  }
+  assert.ok(mattShortDaysSeen > 0, 'Test must cover Persona Matt short days (hoursLimit <= 6)');
+
+  // 3. Live Overtime days (overtimeDay = 1..6) across seeds where hLimit <= 6
+  let overtimeShortDaysSeen = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    for (const otDay of [1, 2, 3, 4, 5, 6]) {
+      const dayNum = 5 + otDay;
+      const fork = buildRunDayFork(seed, dayNum, [], otDay, { locale: 'en' });
+      for (const node of fork) {
+        const { api } = loadKernel();
+        startRun(api, seed, { personaId: seed % 2 === 0 ? 'matt' : 'default' });
+        const st = api.state();
+        st.run.day = dayNum;
+        st.run.overtimeDay = otDay;
+        st.run.isOvertime = true;
+        st.run.bossDefeated = true;
+        st.run.phase = 'map';
+        st.run.currentChoices = fork;
+        api.restore(st);
+        const pickAct = node.choiceIndex === 1 ? 'choose_node_1' : 'choose_node_0';
+        assert.equal(api.step(pickAct), true);
+        const loaded = api.state();
+        if (loaded.hoursLimit <= 6) {
+          overtimeShortDaysSeen += 1;
+          assert.notEqual(
+            loaded.mission.caprice && loaded.mission.caprice.id,
+            'spare_4h',
+            `Overtime OT${otDay} seed=${seed} (${node.type}, ${loaded.hoursLimit}h) must never receive spare_4h caprice`,
+          );
+        }
+      }
+    }
+  }
+  assert.ok(overtimeShortDaysSeen > 20, `Expected substantial Overtime hLimit <= 6 coverage, saw ${overtimeShortDaysSeen}`);
+});
+
+test('M3: buildReleasePassData() returns all 4–5+ unlocked synergies without silent .slice(0, 3) truncation', () => {
+  const cyrillicRe = /[А-Яа-яЁё]/;
+  const fiveChips = ['quick_clear', 'smart_compact', 'tdd_seams', 'spec_fanout', 'monorepo_steroids'];
+  const fourChips = ['quick_clear', 'double_review', 'clean_pr', 'iron_lint'];
+
+  // 1. Persona Lena 5-slot Run across en / zh / ru + cross-locale ViewModel parity
+  {
+    const { api } = loadKernel();
+    startRun(api, 404, { personaId: 'lena' });
+    const st = api.state();
+    st.repoHealth = 92;
+    st.score = 2240;
+    st.shelf.retroChips = fiveChips.slice();
+    st.run.completedNodes = [
+      { day: 1, overtimeDay: 0, nodeId: 'n1', type: 'prod_bug', scenarioId: 'pay-double-charge' },
+      { day: 2, overtimeDay: 0, nodeId: 'n2', type: 'debt_audit', scenarioId: 'db-legacy-monolith' },
+      { day: 3, overtimeDay: 0, nodeId: 'n3', type: 'product_feature', scenarioId: 'cart-oneclick-ui' },
+      { day: 4, overtimeDay: 0, nodeId: 'n4', type: 'wayfinder_epic', scenarioId: 'pay-v2-wayfinder' },
+      { day: 5, overtimeDay: 0, nodeId: 'n5', type: 'friday_boss', scenarioId: 'pay-friday-release' },
+    ];
+
+    for (const loc of ['en', 'zh', 'ru']) {
+      const pass = buildReleasePassData(st, loc);
+      assert.equal(pass.mode, 'run');
+      assert.equal(Array.isArray(pass.synergies), true, `${loc}: pass.synergies must be an array`);
+      assert.equal(pass.synergies.length, 5, `${loc}: all 5 synergies must be preserved without .slice(0, 3)`);
+      assert.deepEqual(pass.synergies.map((s) => s.id), fiveChips);
+      for (const s of pass.synergies) {
+        assert.equal(typeof s.name, 'string');
+        assert.ok(s.name.length > 0, `${loc}: synergy ${s.id} name must be non-empty`);
+        assert.equal(typeof s.cursed, 'boolean');
+        assert.equal(typeof s.rarity, 'string');
+        assert.ok(
+          pass.detailsLine1.includes(s.name),
+          `${loc}: detailsLine1 must include all 5 chips including ${s.name}, got: ${pass.detailsLine1}`,
+        );
+      }
+      assert.equal(pass.synergies.find((s) => s.id === 'monorepo_steroids').cursed, true);
+      assert.equal(pass.synergies.find((s) => s.id === 'quick_clear').cursed, false);
+    }
+
+    const passEn = buildReleasePassData(st, 'en');
+    const passEnFromEnView = buildReleasePassData(getViewModel(st, 'en'), 'en');
+    const passEnFromRuView = buildReleasePassData(getViewModel(st, 'ru'), 'en');
+    assert.deepEqual(passEnFromEnView, passEn, 'ViewModel and raw state must produce identical pass data');
+    assert.deepEqual(passEnFromRuView, passEn, 'Cross-locale RU ViewModel must re-localize all 5 synergies to EN');
+    assert.equal(cyrillicRe.test(JSON.stringify(passEnFromRuView)), false, 'EN pass from RU view must have 0 Cyrillic');
+  }
+
+  // 2. Standard 4-slot Run preserves all 4 synergies
+  {
+    const { api } = loadKernel();
+    startRun(api, 405, { personaId: 'default' });
+    const st = api.state();
+    st.shelf.retroChips = fourChips.slice();
+    const pass = buildReleasePassData(st, 'en');
+    assert.equal(pass.synergies.length, 4);
+    assert.deepEqual(pass.synergies.map((s) => s.id), fourChips);
+    for (const s of pass.synergies) {
+      assert.ok(pass.detailsLine1.includes(s.name), `4-slot run detailsLine1 must include ${s.name}`);
+    }
+  }
+
+  // 3. Campaign exposes all guardrail files in synergies, and Boss exposes []
+  {
+    const { api } = loadKernel();
+    api.reset(11);
+    const campSt = api.state();
+    campSt.stagesCleared = 10;
+    campSt.shelf.retroChips = fourChips.slice();
+    const campPass = buildReleasePassData(campSt, 'en');
+    assert.equal(campPass.synergies.length, 4);
+    for (const s of campPass.synergies) {
+      assert.ok(campPass.detailsLine1.includes(s.name), `Campaign detailsLine1 must include ${s.name}`);
+    }
+
+    const bossSt = { _rng: 55, seed: 55, turn: 0, log: [], ...GAME_RULES.makeBossState(55, { rand: () => 0.5 }) };
+    const bossPass = buildReleasePassData(bossSt, 'en');
+    assert.deepEqual(bossPass.synergies, []);
+  }
+});
+
+// =========================================================================
+// Wave M4: Direct Wayfinder Cards, New Upgrades/Caprices/Hacks/Events/Daily Modifiers
+// =========================================================================
+
+test('M4: directWayfinderBranchCards is enabled in roguelite_v1 across Free Run and Daily Grill without blocking modal', () => {
+  assert.equal(GAME_RULES.MODE_POLICIES.roguelite_v1.directWayfinderBranchCards, true);
+  let runWayfinderDirectHits = 0;
+  let dailyWayfinderDirectHits = 0;
+
+  // 1. Free Run multi-seed check (35 seeds): every wayfinder_epic resolves via direct hand cards, never pendingWayfinderChoice
+  for (let s = 1; s <= 35; s++) {
+    const seed = 8100 + s * 17;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 260) {
+      const st = api.state();
+      assert.equal(Boolean(st.mission.pendingWayfinderChoice), false, `Run seed ${seed}: must never open blocking pendingWayfinderChoice`);
+      const legal = publicLegal(api);
+      if (legal.some((a) => a.id.startsWith('wayfinder_pick_'))) {
+        runWayfinderDirectHits += 1;
+        const vm = getViewModel(st, 'en');
+        const skillIds = vm.actions.skills.map((a) => a.id);
+        assert.ok(skillIds.some((id) => id.startsWith('wayfinder_pick_')), `Run seed ${seed}: direct wayfinder branch card must appear in vm.actions.skills`);
+        assert.equal(skillIds.includes('wayfinder'), false, `Run seed ${seed}: generic wayfinder card must not duplicate direct branch cards`);
+      }
+      const act = chooseAction({ targetOvertimeDays: 0 }, { observation: observe(st), legal });
+      assert.equal(api.step(act), true, `Run seed ${seed}: failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `Run seed ${seed} must win cleanly`);
+  }
+  assert.ok(runWayfinderDirectHits >= 10, `Expected >= 10 direct wayfinder branch plays in Free Run, got ${runWayfinderDirectHits}`);
+
+  // 2. Daily Grill multi-date check (45 dates): every wayfinder_epic stage uses direct branch cards with zero blocking modal
+  const startUtc = Date.UTC(2026, 2, 1);
+  for (let i = 0; i < 45; i++) {
+    const dateStr = new Date(startUtc + i * 86400000).toISOString().slice(0, 10);
+    const { api } = loadKernel();
+    startDaily(api, dateStr);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 150) {
+      const st = api.state();
+      assert.equal(Boolean(st.mission.pendingWayfinderChoice), false, `Daily ${dateStr}: must never open blocking pendingWayfinderChoice`);
+      const legal = publicLegal(api);
+      if (legal.some((a) => a.id.startsWith('wayfinder_pick_'))) {
+        dailyWayfinderDirectHits += 1;
+      }
+      const act = chooseAction({}, { observation: observe(st), legal });
+      assert.equal(api.step(act), true, `Daily ${dateStr}: failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `Daily ${dateStr} must win cleanly`);
+  }
+  assert.ok(dailyWayfinderDirectHits >= 8, `Expected >= 8 direct wayfinder branch plays in Daily Grill, got ${dailyWayfinderDirectHits}`);
+});
+
+test('M4: 4 new /retro upgrades (prompt_cache, handoff_relay, blitz_grill, glass_cannon_tdd) mechanics and 35-seed isolated simulation', () => {
+  const newIds = ['prompt_cache', 'handoff_relay', 'blitz_grill', 'glass_cannon_tdd'];
+  for (const id of newIds) {
+    const def = RETRO_UPGRADES.find((u) => u.id === id);
+    assert.ok(def, `RETRO_UPGRADES must contain ${id}`);
+  }
+  assert.equal(RETRO_UPGRADES.find((u) => u.id === 'blitz_grill').cursed, true);
+  assert.equal(RETRO_UPGRADES.find((u) => u.id === 'glass_cannon_tdd').cursed, true);
+
+  // Unit mechanics check
+  const { api } = loadKernel();
+  // 1. prompt_cache: -8k on 1st planning skill, -6% [Spec] risk on clean SPEC
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseGrillK = GAME_RULES.tokenCost(api.state(), 'grill');
+  const sPc = api.state();
+  sPc.shelf.retroChips = ['prompt_cache'];
+  api.restore(sPc);
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'grill'), Math.max(4, baseGrillK - 8), 'prompt_cache must shave 8k off first planning skill');
+
+  // 2. handoff_relay: 1st /handoff 0h, caps at 30k, /prototype & /wayfinder -6k
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseProtoK = GAME_RULES.tokenCost(api.state(), 'prototype');
+  const sHr = api.state();
+  sHr.shelf.retroChips = ['handoff_relay'];
+  api.restore(sHr);
+  assert.equal(hourCost(api.state(), 'handoff'), 0, 'handoff_relay makes first /handoff cost 0h');
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'prototype'), Math.max(4, baseProtoK - 6), 'handoff_relay shaves 6k off /prototype');
+  api.step('handoff');
+  assert.ok(api.state().contextK <= 30, `handoff_relay must cap stack at <=30k, got ${api.state().contextK}`);
+
+  // 3. blitz_grill: /grill 1h (+10k), /to-spec 0h (+10k)
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseToSpecK = GAME_RULES.tokenCost(api.state(), 'to-spec');
+  const sBg = api.state();
+  sBg.shelf.retroChips = ['blitz_grill'];
+  api.restore(sBg);
+  assert.equal(hourCost(api.state(), 'grill'), 1, 'blitz_grill makes /grill-with-docs cost 1h');
+  assert.equal(hourCost(api.state(), 'to-spec'), 0, 'blitz_grill makes /to-spec cost 0h');
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'to-spec'), baseToSpecK + 10, 'blitz_grill adds +10k to /to-spec');
+
+  // 4. glass_cannon_tdd: /implement & /diagnose -8k and -12% risk, review_fix +1h, review_push +10%
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseImpK = GAME_RULES.tokenCost(api.state(), 'implement');
+  const sGc = api.state();
+  sGc.shelf.retroChips = ['glass_cannon_tdd'];
+  api.restore(sGc);
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'implement'), Math.max(4, baseImpK - 8), 'glass_cannon_tdd shaves 8k off /implement');
+
+  // 5. 35-seed isolated multi-seed simulation for each of the 4 new upgrades
+  const makeLcg = (seed) => {
+    let w = (seed >>> 0) || 42;
+    return { rand() { w = (Math.imul(w, 1664525) + 1013904223) >>> 0; return w / 4294967296; } };
+  };
+  for (const cid of newIds) {
+    let triggeredSeeds = 0;
+    let maxOt = 0;
+    let wins5d = 0;
+    for (let s = 1; s <= 35; s++) {
+      const seed = 9100 + s * 41;
+      const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: 'default' });
+      S.shelf.retroChips = [cid];
+      S.shelf.collectedRetroChips = [cid];
+      S.turn = 0;
+      let steps = 0;
+      let triggered = false;
+      while (GAME_RULES.status(S) === 'playing' && steps++ < 450) {
+        if (S.mission && S.mission.debtAuditCleanEntry) S.mission.debtAuditCleanEntry = false;
+        const O = observe(S);
+        const l = legalActionIds(S);
+        if (!l.length) break;
+        const act = O.retroWindow
+          ? (l.includes('clear') ? 'clear' : l[0])
+          : policyChooseOptimalAction(O, l, { mode: 'optimal', targetOvertimeDays: 20 });
+        GAME_RULES.apply(S, { id: act });
+        S.turn += 1;
+        if (S.synergyState?.triggeredThisStep?.includes(cid)) triggered = true;
+      }
+      if (triggered) triggeredSeeds += 1;
+      if (S.run.bossDefeated) {
+        wins5d += 1;
+        maxOt = Math.max(maxOt, Math.max(0, (S.run.completedNodes || []).length - 5));
+      }
+    }
+    assert.ok(triggeredSeeds >= 25, `Isolated ${cid} must trigger reliably (>=25/35), got ${triggeredSeeds}/35`);
+    assert.ok(wins5d >= 33, `Isolated ${cid} must preserve >=94% 5d winrate, got ${wins5d}/35`);
+    assert.ok(maxOt <= 15, `Isolated ${cid} must stay within Overtime ceiling <= 15d, got ${maxOt}d`);
+  }
+});
+
+test('M4: 3 new Lena Caprices (glossary_first, no_risk_build, single_clear_cap) exclusions, completion & 40-seed simulation', async () => {
+  const RUN_MOD = await import('../public/play/run.js');
+  const newCapIds = ['glossary_first', 'no_risk_build', 'single_clear_cap'];
+  for (const cid of newCapIds) {
+    const cap = LENA_CAPRICES.find((c) => c.id === cid);
+    assert.ok(cap, `LENA_CAPRICES must contain ${cid}`);
+    assert.ok(cap.bonusScore >= 40 && cap.bonusScore <= 80, `Caprice ${cid} bonusScore must be in 40..80`);
+  }
+
+  // Verify clean exclusions
+  const exOffRepo = RUN_MOD.getCapriceExcludeIds({ offRepo: true, needsGrill: true, startStack: [] }, { hoursLimit: 6 });
+  assert.ok(exOffRepo.includes('glossary_first') && exOffRepo.includes('no_risk_build'));
+  const exHasGloss = RUN_MOD.getCapriceExcludeIds({ offRepo: false, bugOnly: false, needsGrill: true, startStack: [] }, { hasGlossary: true, hoursLimit: 10 });
+  assert.ok(exHasGloss.includes('glossary_first'), 'glossary_first must be excluded when GLOSSARY.md is already owned');
+  const exWayfinder = RUN_MOD.getCapriceExcludeIds({ epicScale: true, multiTicket: true, startStack: [] }, { hoursLimit: 12 });
+  assert.ok(exWayfinder.includes('single_clear_cap'), 'single_clear_cap must be excluded on wayfinder_epic stages');
+  const exSingleImpl = RUN_MOD.getCapriceExcludeIds({ multiTicket: true, startStack: [] }, { dailyModId: 'single_implement', hoursLimit: 12 });
+  assert.ok(exSingleImpl.includes('single_clear_cap'), 'single_clear_cap must be excluded under single_implement');
+
+  // 40-seed simulation confirming all 3 new caprices roll and complete cleanly with capriceCompleted event metadata
+  const seen = Object.fromEntries(newCapIds.map((id) => [id, 0]));
+  const done = Object.fromEntries(newCapIds.map((id) => [id, 0]));
+  let telemetryHits = 0;
+
+  for (let s = 1; s <= 40; s++) {
+    const seed = 7200 + s * 29;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    const countedStages = new Set();
+    while (api.status() === 'playing' && steps++ < 260) {
+      const st = api.state();
+      const capId = st.mission?.caprice?.id;
+      const stageKey = `${st.run.day}-${st.stage}`;
+      if (capId && newCapIds.includes(capId) && !countedStages.has(stageKey)) {
+        countedStages.add(stageKey);
+        seen[capId] += 1;
+      }
+      const act = chooseAction({ targetOvertimeDays: 0 }, { observation: observe(st), legal: publicLegal(api) });
+      api.step(act);
+      const after = api.state();
+      const ev = Array.isArray(after.events) ? after.events.find((e) => e && e.capriceCompleted) : null;
+      if (ev && newCapIds.includes(ev.capriceId)) {
+        done[ev.capriceId] += 1;
+        telemetryHits += 1;
+      }
+    }
+  }
+  for (const cid of newCapIds) {
+    assert.ok(seen[cid] >= 3, `Caprice ${cid} must appear across 40 seeds, got ${seen[cid]}`);
+    assert.ok(done[cid] >= 1, `Caprice ${cid} must be achievable by optimal solver, got ${done[cid]}/${seen[cid]}`);
+  }
+  assert.ok(telemetryHits >= 3, `Expected capriceCompleted telemetry hits >= 3, got ${telemetryHits}`);
+});
+
+test('M4: 2 new Denis Hacks (hack_skip_tests, hack_force_push), honest buildDeadline rescue & 30-seed risky 0% S simulation', () => {
+  // 1. hack_skip_tests: bypasses mudDebt/backlogChaos/uiFog, costs 0h +4k -10% HP, adds +10% review risk & +8% push damage
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 31, 5, { runDay: 2 }); // mudDebt stage, grilled=true
+    const avail = GAME_RULES.getAvailableDenisHack(api.state());
+    assert.equal(avail?.id, 'hack_skip_tests', 'mudDebt stage with grilled=true must offer hack_skip_tests');
+    assert.equal(hourCost(api.state(), 'denis_hack'), 0);
+    assert.equal(GAME_RULES.tokenCost(api.state(), 'denis_hack'), 4);
+    const hpBefore = api.state().repoHealth;
+    api.step('denis_hack');
+    const after = api.state();
+    assert.equal(after.ok, true);
+    assert.equal(after.mission.archRefactored, true);
+    assert.ok(after.shelf.denisBombs.includes('hack_skip_tests'));
+    assert.ok(after.repoHealth < hpBefore, 'hack_skip_tests must deal immediate Repo Health damage');
+    assert.equal(after.events[0].denisHackId, 'hack_skip_tests');
+    assert.equal(after.events[0].denisBombArmed, true);
+  }
+
+  // 2. hack_force_push: available on multi-ticket Night Shift crunch, honest buildDeadline rescue (fatal: false, rescueAction: 'denis_hack')
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 33, 3, { runDay: 3 });
+    const st = api.state();
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.grilled = true;
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.multiTicket = true;
+    st.mission.ticketsTotal = 2;
+    st.mission.ticketsRemaining = 2;
+    st.mission.implementDirtyInWindow = true; // serial needs clear(1h)+imp(1h)+clear(1h)+imp(1h) = 4h; daily single_implement disables fan-out
+    st.daily = { active: true, dateStr: '2026-01-04', dayNumber: 4, modifier: { id: 'single_implement' } };
+    st.run.active = false;
+    st.stack = [{ id: 't1', kind: 'task', tokensK: 40, noise: false, jargon: false }];
+    st.contextK = 40;
+    st.hoursLeft = 2; // clean serial needs 4h, but hack_force_push (0h, +6k) closes 1 ticket -> clear (1h) + implement (1h) = 2h!
+    st.repoHealth = 80;
+    api.restore(st);
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const dl = RULES_MOD.buildDeadline(api.state());
+    assert.equal(dl.fatal, false, 'hack_force_push rescue must prevent false-fatal deadline');
+    assert.equal(dl.rescueAction, 'denis_hack', 'buildDeadline must surface denis_hack rescueAction');
+    assert.equal(GAME_RULES.recommendAction(api.state(), legalActionIds(api.state())), 'denis_hack');
+    api.step('denis_hack');
+    const after = api.state();
+    assert.equal(after.mission.ticketsRemaining, 1, 'hack_force_push must close 1 ticket immediately at 0h');
+    assert.equal(after.hoursLeft, 2, 'hack_force_push costs 0h');
+    assert.ok(after.shelf.denisBombs.includes('hack_force_push'));
+    assert.equal(after.events[0].denisHackId, 'hack_force_push');
+  }
+
+  // 3. 30-seed risky simulation: Denis Hacks used and ALWAYS yield 0% S-rank
+  let hackRuns = 0;
+  let hackSRanks = 0;
+  const hacksSeen = new Set();
+  for (let s = 1; s <= 30; s++) {
+    const seed = 6500 + s * 31;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 260) {
+      const act = chooseAction({ mode: 'risky', targetOvertimeDays: 0 }, { observation: observe(api.state()), legal: publicLegal(api) });
+      api.step(act);
+      for (const b of (api.state().shelf.denisBombs || [])) hacksSeen.add(b);
+    }
+    if ((api.state().trail.denisHacksUsed || 0) > 0) {
+      hackRuns += 1;
+      if (api.status() === 'won' && GAME_RULES.computeRank(api.state(), 'en').rank === 'S') hackSRanks += 1;
+    }
+  }
+  assert.ok(hackRuns >= 20, `Risky policy should use Denis Hacks in >=20/30 runs, got ${hackRuns}`);
+  assert.equal(hackSRanks, 0, 'Denis Hack runs must NEVER receive S rank');
+  assert.ok(hacksSeen.size >= 3, `Expected diverse Denis Hacks triggered across 30 risky runs, got ${[...hacksSeen].join(', ')}`);
+});
+
+test('M4: 3 new Mid-Stage Events (scope_creep, ci_flake, context_drift) expose eventId metadata, zero slash spoilers, and trigger in 40-seed simulation', () => {
+  const newEvIds = ['scope_creep', 'ci_flake', 'context_drift'];
+  const slashCmdRe = /\/(setup|wait-what|triage|research|grill-me|grill-with-docs|grill|to-spec|to-tickets|handoff|prototype|implement-spec|implement|code-review|compact|clear|retro|wayfinder|wizard|questionnaire|arch-review|improve-codebase-architecture|diagnosing-bugs|subagent)\b/i;
+
+  for (const evId of newEvIds) {
+    assert.ok(MID_STAGE_EVENTS[evId], `MID_STAGE_EVENTS must define ${evId}`);
+    for (const loc of ['en', 'zh', 'ru']) {
+      const pack = getLocalePack(loc);
+      assert.equal(slashCmdRe.test(pack[`midEvent_${evId}_text`]), false, `${loc} midEvent_${evId}_text must not spoil slash commands`);
+      assert.equal(slashCmdRe.test(pack[`midEvent_${evId}_bark`]), false, `${loc} midEvent_${evId}_bark must not spoil slash commands`);
+    }
+  }
+
+  // Mechanical checks for ci_flake (+12% risk cleared by subagent/clear) and context_drift (-10k Smart Zone cleared by clear)
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 47, 3, { runDay: 2 });
+    const st = api.state();
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.uiFog = false;
+    st.mission.prototypeReturned = true;
+    st.mission.grilled = true;
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.mudDebt = false;
+    st.mission.archRefactored = true;
+    st.shelf.glossary = true;
+    st.stack = [{ id: 'b1', kind: 'task', tokensK: 40, noise: false, jargon: false }];
+    st.contextK = 40;
+    const baseRisk = getReviewRisk(st, 'implement');
+    st.mission.ciFlakeActive = true;
+    assert.equal(getReviewRisk(st, 'implement'), baseRisk + 12, 'ci_flake must add +12% review risk');
+    st.mission.contextDriftPenaltyK = 10;
+    assert.equal(GAME_RULES.getEffectiveSmartMax(st), 90, 'context_drift must shrink Smart Zone by 10k');
+    api.restore(st);
+    api.step('clear');
+    assert.equal(api.state().mission.ciFlakeActive, false, '/clear must clear ciFlakeActive');
+    assert.equal(api.state().mission.contextDriftPenaltyK, 0, '/clear must clear contextDriftPenaltyK');
+  }
+
+  // 40-seed simulation confirming all 3 new events fire with clean eventId metadata and zero deadlocks
+  const firedCounts = Object.fromEntries(newEvIds.map((id) => [id, 0]));
+  let vmEventIdVerified = 0;
+  for (let s = 1; s <= 40; s++) {
+    const seed = 7600 + s * 37;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 350) {
+      const act = chooseAction({ targetOvertimeDays: 2 }, { observation: observe(api.state()), legal: publicLegal(api) });
+      assert.equal(api.step(act), true);
+      const st = api.state();
+      const activeEv = st.mission?.activeMidEvent;
+      if (activeEv && newEvIds.includes(activeEv.eventId)) {
+        firedCounts[activeEv.eventId] += 1;
+        const vm = getViewModel(st, 'en');
+        assert.equal(vm.mission.activeMidEvent.eventId, activeEv.eventId, 'getViewModel activeMidEvent must expose eventId');
+        assert.ok(Array.isArray(st.events) && st.events.some((e) => e.eventId === activeEv.eventId), 'S.events must expose eventId');
+        vmEventIdVerified += 1;
+      }
+    }
+  }
+  for (const evId of newEvIds) {
+    assert.ok(firedCounts[evId] >= 3, `Mid-stage event ${evId} must trigger across 40 seeds, got ${firedCounts[evId]}`);
+  }
+  assert.ok(vmEventIdVerified >= 9, `Expected >= 9 eventId verifications, got ${vmEventIdVerified}`);
+});
+
+test('M4: 3 new Daily Modifiers (heavy_logs, clear_tax, no_subagent) and 365-day rolling 7-day Archive distinctness', () => {
+  const newMods = ['heavy_logs', 'clear_tax', 'no_subagent'];
+  for (const id of newMods) {
+    assert.ok(DAILY_MODIFIERS.some((m) => m.id === id), `DAILY_MODIFIERS must contain ${id}`);
+  }
+
+  const startUtc = Date.UTC(2026, 0, 1);
+  const stats = Object.fromEntries(newMods.map((id) => [id, { n: 0, wins: 0, sRanks: 0 }]));
+
+  for (let dayIdx = 0; dayIdx < 365; dayIdx++) {
+    const dateStr = new Date(startUtc + dayIdx * 86400000).toISOString().slice(0, 10);
+
+    // Every rolling 7-day Archive window across all 365 days (including Jan 1-7 pre-epoch lookbacks) displays 7 distinct modifiers!
+    const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
+    assert.equal(archive.length, 7);
+    const distinct = new Set(archive.map((e) => e.modifierId));
+    assert.equal(distinct.size, 7, `${dateStr}: 7-day Archive must have 7 distinct modifiers, got ${archive.map((e) => e.modifierId).join(',')}`);
+
+    const info = getDailyInfo(dateStr, 'en');
+    const modId = info.modifier.id;
+    if (!stats[modId]) continue;
+    stats[modId].n += 1;
+
+    const { api } = loadKernel();
+    startDaily(api, dateStr);
+    if (modId === 'heavy_logs') {
+      assert.ok(api.state().stack.some((b) => b.msgKey === 'stack_daily_heavy_logs' && b.noise === true), `${dateStr}: heavy_logs must inject removable noise log block`);
+    }
+    if (modId === 'clear_tax') {
+      assert.equal(hourCost(api.state(), 'clear'), 2, `${dateStr}: clear_tax must set /clear cost to 2h`);
+    }
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 150) {
+      const legal = publicLegal(api);
+      if (modId === 'no_subagent') {
+        assert.equal(legal.some((a) => a.id === 'subagent'), false, `${dateStr}: no_subagent must disable subagent`);
+      }
+      const act = chooseAction({}, { observation: observe(api.state()), legal });
+      assert.equal(api.step(act), true, `${dateStr} (${modId}): failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `${dateStr} (${modId}) must be won by optimal solver`);
+    stats[modId].wins += 1;
+    if (GAME_RULES.computeRank(api.state(), 'en').rank === 'S') {
+      stats[modId].sRanks += 1;
+    }
+  }
+
+  for (const id of newMods) {
+    const st = stats[id];
+    assert.ok(st.n >= 33, `New daily modifier ${id} must appear >=33 times/year, got ${st.n}`);
+    assert.equal(st.wins, st.n, `New daily modifier ${id} must have 100% optimal winrate`);
+    const sPct = (st.sRanks / st.n) * 100;
+    assert.ok(sPct >= 60, `New daily modifier ${id} S-rate must be >= 60%, got ${sPct.toFixed(1)}%`);
+  }
+});
+
+test('M5: lessonReview supports mode=run (including Overtime) and mode=daily without Ship Week stage 1..10 restriction', () => {
+  // 1. Run logs where all days share stageNum: 10 segment cleanly across stage completions & distinct titles
+  const runDay1Miss = { stageNum: 10, stageTitle: { key: 'sc_a_title' }, ok: false, action: 'implement', notice: 'needSpecFirst' };
+  const runDay1Clear = { stageNum: 10, stageTitle: { key: 'sc_a_title' }, ok: true, action: 'implement', notice: 'prMergedSingle' };
+  const runDay2Miss = { stageNum: 10, stageTitle: { key: 'sc_b_title' }, ok: false, action: 'implement', notice: 'needSpecFirst' };
+  const runOtDay6Miss = { stageNum: 10, stageTitle: { key: 'sc_ot6_title' }, ok: false, action: 'implement', notice: 'tacticalTornado' };
+  const runOtExplicitStage = { stageNum: 11, ok: false, action: 'compact', notice: 'compactCollapseFatal' };
+  const runOtDayOnly = { day: 6, ok: false, action: 'implement-spec', notice: 'reviewPushFatal' };
+
+  assert.equal(lessonReview([runDay1Miss]).id, 'to-spec');
+  assert.equal(lessonReview([runDay1Miss, runDay1Miss]).id, 'retro', 'Repeated mistake in same Run day escalates to retro');
+  assert.equal(
+    lessonReview([runDay1Miss, runDay1Clear, runDay2Miss]).id,
+    'to-spec',
+    'Mistake on Day 2 after Day 1 completion must NOT falsely escalate to retro even when both have stageNum: 10',
+  );
+  assert.deepEqual(
+    lessonReview([runDay1Miss, runDay1Clear, runOtDay6Miss]),
+    { id: 'clear', stage: 10, index: 2 },
+    'Overtime Day 6 Tactical Tornado maps to clear lesson',
+  );
+  assert.deepEqual(
+    lessonReview([runOtExplicitStage]),
+    { id: 'compact', stage: 11, index: 0 },
+    'Stage numbers > 10 (Overtime) are accepted by lessonReview',
+  );
+  assert.deepEqual(
+    lessonReview([runOtDayOnly]),
+    { id: 'implement-spec', stage: 6, index: 0 },
+    'Entries keyed by day instead of stageNum are accepted by lessonReview',
+  );
+
+  // 2. Real headless Run (including Overtime Day 6) and Daily Grill runLog integration
+  {
+    const { api } = loadKernel();
+    startRun(api, 42);
+    assert.equal(api.step('choose_node_0'), true);
+    const legalIds = new Set(publicLegal(api).map((a) => a.id));
+    let triggered = false;
+    for (const act of ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'compact', 'clear']) {
+      if (!legalIds.has(act)) continue;
+      const snap = api.snapshot();
+      api.step(act);
+      const rev = lessonReview(api.state().runLog);
+      if (rev) {
+        assert.ok(Object.hasOwn(lessons, rev.id), `Expected valid lesson id, got ${rev.id}`);
+        assert.equal(rev.index, api.state().runLog.length - 1);
+        triggered = true;
+        break;
+      }
+      api.restore(snap);
+    }
+    assert.equal(triggered, true, 'Real Run Day 1 mistake must produce a lessonReview record');
+  }
+
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-06-15');
+    const legalIds = new Set(publicLegal(api).map((a) => a.id));
+    let triggered = false;
+    for (const act of ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'compact', 'clear']) {
+      if (!legalIds.has(act)) continue;
+      const snap = api.snapshot();
+      api.step(act);
+      const rev = lessonReview(api.state().runLog);
+      if (rev) {
+        assert.ok(Object.hasOwn(lessons, rev.id), `Expected valid lesson id for Daily, got ${rev.id}`);
+        triggered = true;
+        break;
+      }
+      api.restore(snap);
+    }
+    assert.equal(triggered, true, 'Real Daily Grill Stage 1 mistake must produce a lessonReview record');
+  }
+});
+
+test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work across campaign, run (Overtime) and daily', () => {
+  // 1. Validation & deterministic merge/sort of campaign + run + daily mastery tokens
+  assert.equal(isValidMasteryStage(1), true);
+  assert.equal(isValidMasteryStage(10), true);
+  assert.equal(isValidMasteryStage(11), false);
+  assert.equal(isValidMasteryStage('3'), false);
+  assert.equal(isValidMasteryStage('run:d1'), true);
+  assert.equal(isValidMasteryStage('run:d6'), true);
+  assert.equal(isValidMasteryStage('run:d0'), false);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s1'), true);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s2'), true);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s3'), false);
+
+  const merged = mergeMastery(
+    5,
+    { generation: 5, skills: { clear: { applied: ['run:d6', 2, 'run:d1', '3', 11], solo: ['run:d6', 'run:d1'] } } },
+    { generation: 5, skills: { clear: { applied: ['daily:2026-06-15:s2', 'daily:2026-06-15:s1', 'run:d1'], solo: ['daily:2026-06-15:s1'] } } },
+    { generation: 4, skills: { clear: { applied: ['run:d2'], solo: ['run:d2'] } } },
+  );
+  assert.deepEqual(merged.skills.clear, {
+    applied: [2, 'run:d1', 'run:d6', 'daily:2026-06-15:s1', 'daily:2026-06-15:s2'],
+    solo: ['run:d1', 'run:d6', 'daily:2026-06-15:s1'],
+  });
+
+  // 2. confirmations() segments Run days & Daily stages cleanly (no Day 1 bleed into Day 2) and handles dailyWon / runBossCleared / runOvertimeCleared
+  const okEv = (action, notice, extra = {}) => ({ action, notice, stageNum: 10, ok: true, usedDirectHint: false, ...extra });
+  const runLog = [
+    okEv('grill', 'grillDocsDone', { stageTitle: { key: 'sc_d1' } }),
+    okEv('to-spec', 'specDone', { stageTitle: { key: 'sc_d1' } }),
+    okEv('clear', 'clearClean', { stageTitle: { key: 'sc_d1' } }),
+    okEv('implement', 'prMergedSingle', { stageTitle: { key: 'sc_d1' } }),
+  ];
+  assert.deepEqual(confirmations(runLog, { stageId: 'run:d1' }), [
+    { id: 'clear', stage: 'run:d1', solo: true },
+    { id: 'grill', stage: 'run:d1', solo: true },
+  ]);
+  const runDay2NoGrill = [
+    ...runLog,
+    okEv('diagnose', 'bugFixedInWindow', { stageTitle: { key: 'sc_d2' } }),
+    okEv('implement', 'runBossCleared', { stageTitle: { key: 'sc_d2' } }),
+  ];
+  assert.deepEqual(
+    confirmations(runDay2NoGrill, { stageId: 'run:d5' }),
+    [],
+    'Day 5 without its own /grill or /clear must not inherit Day 1 credits despite identical stageNum: 10',
+  );
+  const dailyLog = [
+    okEv('grill', 'grillDocsDone'),
+    okEv('to-tickets', 'ticketsDone'),
+    okEv('clear', 'clearClean'),
+    okEv('implement-spec', 'dailyWon'),
+  ];
+  assert.deepEqual(confirmations(dailyLog, { stageId: 'daily:2026-06-15:s2' }), [
+    { id: 'clear', stage: 'daily:2026-06-15:s2', solo: true },
+    { id: 'grill', stage: 'daily:2026-06-15:s2', solo: true },
+  ]);
+
+  // 3. masteryStageIdForState resolves exact tokens for Run (including post-map/Overtime), Daily (Stage 1 & 2), and null for Boss
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'stage', day: 3 }, runLog: [] }), 'run:d3');
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'map', day: 3, completedNodes: [{ day: 2 }] }, runLog: [] }), 'run:d2');
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'overtime_choice', day: 6, completedNodes: [{ day: 6 }] }, runLog: [] }), 'run:d6');
+  assert.equal(masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 0, stagesCleared: 0, runLog: [] }), 'daily:2026-06-15:s1');
+  assert.equal(
+    masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 1, stagesCleared: 1, mission: { retroWindow: false }, runLog: [okEv('implement', 'prMergedSingle')] }),
+    'daily:2026-06-15:s1',
+  );
+  assert.equal(
+    masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 1, stagesCleared: 2, mission: { retroWindow: false }, runLog: [okEv('implement', 'dailyWon')] }),
+    'daily:2026-06-15:s2',
+  );
+  assert.equal(masteryStageIdForState({ boss: { active: true } }), null);
+
+  // 4. Localized book.status & book.review output across EN/ZH/RU never leaks raw slugs or ISO dates
+  const esc = (s) => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const profileRun = mergeMastery(1, { generation: 1, skills: { clear: { applied: ['run:d1', 'run:d6'], solo: ['run:d1', 'run:d6'] } } });
+  const profileDaily = mergeMastery(1, { generation: 1, skills: { grill: { applied: ['daily:2026-06-15:s1', 'daily:2026-06-15:s2'], solo: ['daily:2026-06-15:s1', 'daily:2026-06-15:s2'] } } });
+  for (const loc of ['en', 'zh', 'ru']) {
+    const tLoc = (key, vars) => i18nT(loc, key, vars);
+    const guideUi = createGuideCopy(tLoc, esc);
+    const runStatus = guideUi.status('clear', true, profileRun);
+    const dailyStatus = guideUi.status('grill', true, profileDaily);
+    assert.equal(runStatus.label, i18nT(loc, 'bookMastered'));
+    assert.equal(dailyStatus.label, i18nT(loc, 'bookMastered'));
+    assert.equal(/run:d/.test(runStatus.why), false, `${loc}: runStatus leaked raw token: ${runStatus.why}`);
+    assert.equal(/daily:|\d{4}-\d{2}-\d{2}/.test(dailyStatus.why), false, `${loc}: dailyStatus leaked raw token/ISO: ${dailyStatus.why}`);
+    const cards = CODEX_MOD.getCodex(loc).cards;
+    const revHtml = guideUi.review({ id: 'clear', stage: 10, index: 0 }, cards, { actionCmd: '/clear', consequence: 'test' }, 'OAuth Callback');
+    assert.ok(revHtml.includes('OAuth Callback'), `${loc}: custom stageLabel must render in book.review`);
+    assert.equal(/Stage 10|Этап\s*10|第\s*10\s*关/.test(revHtml), false, `${loc}: book.review must not fall back to Stage 10 when stageLabel is supplied`);
+  }
+});
+
+test('Orca Review R1-F1: buildDeadline() and requestHint() use exact Denis Hack HP loss (incl. close costs) and unblock Daily 2026-06-07 force-push win', () => {
+  const { api } = loadKernel();
+
+  // 1. Exact Daily 2026-06-07 replay from R1 review: 14 HP, 1h, 1 dirty ticket, hack_force_push wins at 2 HP
+  startDaily(api, '2026-06-07');
+  const replay = [
+    'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+    'implement', 'compact', 'implement', 'wait-what', 'denis_hack', 'implement', 'retro-b',
+    'research', 'wait-what', 'research', 'questionnaire', 'wizard', 'wayfinder',
+    'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'handoff', 'prototype', 'handoff', 'to-spec', 'to-tickets', 'implement', 'wait', 'wait',
+  ];
+  stepAllViaKernel(api, replay, 'R1-F1 Daily 2026-06-07 replay');
+  const stReplay = api.state();
+  assert.equal(stReplay.repoHealth, 14, 'Expected 14 HP at Daily 2026-06-07 decision point');
+  assert.equal(stReplay.hoursLeft, 1, 'Expected 1h left at Daily 2026-06-07 decision point');
+  assert.equal(getAvailableDenisHack(stReplay)?.id, 'hack_force_push');
+  const dlReplay = buildDeadline(stReplay);
+  assert.equal(dlReplay.fatal, false, `buildDeadline must not mark survivable 14 HP force push fatal: ${JSON.stringify(dlReplay)}`);
+  assert.equal(dlReplay.rescueAction, 'denis_hack');
+  const hintReplay = requestHint(stReplay, 'en', 1);
+  assert.equal(hintReplay.blocked, false, `requestHint must not block winnable force push: ${JSON.stringify(hintReplay)}`);
+  assert.equal(hintReplay.actionId, 'denis_hack');
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.status(), 'won', 'Executing hack_force_push must immediately win the Daily');
+  assert.equal(api.state().repoHealth, 2, 'hack_force_push must subtract exactly 12 HP (14 -> 2)');
+
+  // 2. Exact survival boundaries for hack_force_push (raw 12 HP + optional 4 HP windowCompacted close cost)
+  for (const { hp, compacted, expectFatal, label } of [
+    { hp: 13, compacted: false, expectFatal: false, label: '13 HP clean force-push survives at 1 HP' },
+    { hp: 12, compacted: false, expectFatal: true, label: '12 HP clean force-push is fatal (0 HP)' },
+    { hp: 17, compacted: true, expectFatal: false, label: '17 HP compacted final force-push survives (17 - 12 - 4 = 1 HP)' },
+    { hp: 16, compacted: true, expectFatal: true, label: '16 HP compacted final force-push is fatal (16 - 12 - 4 = 0 HP)' },
+  ]) {
+    const probe = structuredClone(stReplay);
+    probe.repoHealth = hp;
+    probe.mission.windowCompacted = compacted;
+    const dl = buildDeadline(probe);
+    assert.equal(dl.fatal, expectFatal, `${label}: got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, expectFatal ? null : 'denis_hack', `${label}: rescueAction mismatch`);
+  }
+
+  // 3. Pending intermediate review_fix followed by closing hack_force_push accounts for post-fix remaining=1 close cost
+  const pendingProbe = structuredClone(stReplay);
+  pendingProbe.hoursLeft = 2;
+  pendingProbe.mission.ticketsRemaining = 2;
+  pendingProbe.mission.windowCompacted = true;
+  pendingProbe.mission.pendingReviewChoice = {
+    fixHours: 1,
+    sourceAction: 'implement',
+    sourceMeta: { multiTicketTicketOnly: true, riskyBuild: false },
+  };
+  pendingProbe.repoHealth = 17;
+  assert.equal(buildDeadline(pendingProbe).fatal, false, '17 HP survives 1h review_fix + closing compacted force-push (12 + 4)');
+  pendingProbe.repoHealth = 16;
+  assert.equal(buildDeadline(pendingProbe).fatal, true, '16 HP dies on closing compacted force-push after review_fix');
+
+  // 4. Exact survival boundaries for hack_ts_ignore (both Smart-Zone follow-up and Risk-Zone follow-up with live outcomes)
+  startRun(api, 7, { personaId: 'default' });
+  api.step('choose_node_0');
+  const tsProbe = api.state();
+  tsProbe.hoursLeft = 1;
+  tsProbe.mission.multiTicket = true;
+  tsProbe.mission.specDone = true;
+  tsProbe.mission.ticketsDone = true;
+  tsProbe.mission.ticketsRemaining = 1;
+  tsProbe.mission.implementDirtyInWindow = false;
+  tsProbe.mission.bugOnly = false;
+  tsProbe.mission.offRepo = false;
+  tsProbe.mission.grilled = true;
+  tsProbe.mission.humanWall = false;
+  tsProbe.mission.jargonFog = false;
+  tsProbe.mission.mudDebt = false;
+  tsProbe.mission.backlogChaos = false;
+  tsProbe.mission.uiFog = false;
+  tsProbe.mission.epicScale = false;
+  tsProbe.mission.windowCompacted = false;
+  tsProbe.mission.denisHackUsedThisStage = false;
+  tsProbe.mission.reviewBouncedOnce = true;
+  // 4a. Smart-Zone follow-up: 60k noise + 75k spec -> after hack_ts_ignore: 75k + 20k = 95k (Smart Zone, 0 followup dmg)
+  tsProbe.stack = [
+    { id: 'noise-heavy', kind: 'logs', msgKey: 'comp_stale-logs_block', tokensK: 60, noise: true, jargon: false },
+    { id: 'spec-core', kind: 'spec', msgKey: 'stack_spec', tokensK: 75, noise: false, jargon: false },
+  ];
+  tsProbe.contextK = 135;
+  assert.equal(getAvailableDenisHack(tsProbe)?.id, 'hack_ts_ignore');
+  tsProbe.repoHealth = 11;
+  assert.equal(buildDeadline(tsProbe).fatal, false, '11 HP survives 10 HP hack_ts_ignore + Smart-Zone implement (0 followup dmg)');
+  assert.equal(buildDeadline(tsProbe).rescueAction, 'denis_hack');
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.state().repoHealth, 1, 'Smart-Zone follow-up after 11 HP hack_ts_ignore finishes at 1 HP');
+  tsProbe.repoHealth = 10;
+  assert.equal(buildDeadline(tsProbe).fatal, true, '10 HP dies immediately on hack_ts_ignore');
+
+  // 4b. Risk-Zone follow-up: 50k noise + 85k spec -> after hack_ts_ignore: 85k + 20k = 105k (Risk Zone, -5 HP followup dmg)
+  tsProbe.stack = [
+    { id: 'noise-heavy', kind: 'logs', msgKey: 'comp_stale-logs_block', tokensK: 50, noise: true, jargon: false },
+    { id: 'spec-core', kind: 'spec', msgKey: 'stack_spec', tokensK: 85, noise: false, jargon: false },
+  ];
+  tsProbe.contextK = 135;
+  tsProbe.repoHealth = 15;
+  assert.equal(buildDeadline(tsProbe).fatal, true, '15 HP must be fatal for 10 HP hack_ts_ignore + 5 HP Risk-Zone implement');
+  assert.equal(buildDeadline(tsProbe).rescueAction, null);
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'lost', '15 HP Risk-Zone follow-up loses at 0 HP');
+  tsProbe.repoHealth = 16;
+  assert.equal(buildDeadline(tsProbe).fatal, false, '16 HP survives 10 HP hack_ts_ignore + 5 HP Risk-Zone implement at 1 HP');
+  assert.equal(buildDeadline(tsProbe).rescueAction, 'denis_hack');
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.state().repoHealth, 1, '16 HP Risk-Zone follow-up completes stage at 1 HP');
+
+  // 5. R2-F1 unedited Daily 2026-06-07 two-ticket compacted replay: 15 HP and 16 HP lose to -4 HP compactCollapseFatal; 17 HP wins at 1 HP
+  startDaily(api, '2026-06-07');
+  const twoTicketReplay = [
+    'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+    'implement', 'compact', 'wait', 'wait-what', 'denis_hack', 'implement', 'retro-b',
+    'research', 'wait-what', 'research', 'questionnaire', 'wizard', 'wayfinder',
+    'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'handoff', 'prototype', 'handoff', 'to-spec', 'to-tickets', 'handoff', 'handoff', 'compact',
+  ];
+  stepAllViaKernel(api, twoTicketReplay, 'R2-F1 Daily 2026-06-07 two-ticket compacted replay');
+  const stTwoTicket = api.state();
+  assert.equal(stTwoTicket.repoHealth, 15, 'Expected 15 HP at R2-F1 decision point');
+  assert.equal(stTwoTicket.hoursLeft, 1);
+  assert.equal(stTwoTicket.mission.ticketsRemaining, 2);
+  assert.equal(stTwoTicket.mission.windowCompacted, true);
+  assert.equal(getAvailableDenisHack(stTwoTicket)?.id, 'hack_force_push');
+
+  // At 15 HP (unedited replay): fatal=true, Ask Matt blocked
+  assert.equal(buildDeadline(stTwoTicket).fatal, true, 'R2-F1: 15 HP non-closing force push + compacted implement (12 + 4 = 16 HP) must be fatal');
+  assert.equal(buildDeadline(stTwoTicket).rescueAction, null);
+  const hint15 = requestHint(stTwoTicket, 'en', 1);
+  assert.equal(hint15.blocked, true, `R2-F1: Ask Matt must block guaranteed loss at 15 HP, got ${JSON.stringify(hint15)}`);
+  assert.equal(hint15.actionId, null);
+
+  // Exact 16 HP vs 17 HP boundary with live final outcomes
+  const st16 = structuredClone(stTwoTicket);
+  st16.repoHealth = 16;
+  assert.equal(buildDeadline(st16).fatal, true, 'R2-F1: 16 HP non-closing force push + 4 HP compact close must be fatal');
+  assert.equal(buildDeadline(st16).rescueAction, null);
+  assert.equal(requestHint(st16, 'en', 1).blocked, true);
+  api.restore(structuredClone(st16));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'lost', '16 HP non-closing force push + implement must lose on compactCollapseFatal');
+  assert.equal(api.state().lastNotice, 'compactCollapseFatal');
+
+  const st17 = structuredClone(stTwoTicket);
+  st17.repoHealth = 17;
+  assert.equal(buildDeadline(st17).fatal, false, 'R2-F1: 17 HP survives 12 HP force push + 4 HP compact close at 1 HP');
+  assert.equal(buildDeadline(st17).rescueAction, 'denis_hack');
+  const hint17 = requestHint(st17, 'en', 1);
+  assert.equal(hint17.blocked, false);
+  assert.equal(hint17.actionId, 'denis_hack');
+  api.restore(structuredClone(st17));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'won', '17 HP non-closing force push + implement must win at 1 HP');
+  assert.equal(api.state().repoHealth, 1);
+});
+
+test('Orca Review R1-F2: non-logged Run transitions never duplicate mastery evidence and 300-entry runLog cap preserves monotonic logSeq', () => {
+  const { api } = loadKernel();
+  startRun(api, 1, { personaId: 'default' });
+  stepAllViaKernel(api, [
+    'choose_node_0', 'wayfinder', 'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'to-spec', 'to-tickets', 'clear', 'implement-spec',
+  ], 'R1-F2 Run seed 1 Day 1');
+  if (api.legalActions().some((a) => a.id === 'review_fix')) {
+    assert.equal(api.step('review_fix'), true);
+  }
+
+  const afterDay1 = api.state();
+  assert.equal(afterDay1.mission.retroWindow, true, 'Day 1 must reach /retro window');
+  assert.equal(afterDay1.runLogAddedLastStep, true, 'Day 1 finishing move must append a fresh runLog entry');
+  const seqAfterDay1 = afterDay1.runLogSeq;
+  assert.ok(seqAfterDay1 > 0);
+  assert.equal(afterDay1.runLog.at(-1).masteryStage, 'run:d1', 'Day 1 decision must be stamped with run:d1');
+  const day1Credits = confirmations(afterDay1.runLog);
+  assert.deepEqual(day1Credits, [{ id: 'clear', stage: 'run:d1', solo: true }]);
+
+  // retro-a, choose_node_1 (now Day 2!), and wait must NOT append runLog or award run:d2
+  assert.equal(api.step('retro-a'), true);
+  const afterRetro = api.state();
+  assert.equal(afterRetro.runLogAddedLastStep, false, 'retro-a must not mark runLogAddedLastStep');
+  assert.equal(afterRetro.runLogSeq, seqAfterDay1);
+  assert.deepEqual(confirmations(afterRetro.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  assert.equal(api.step('choose_node_1'), true);
+  const afterNode2 = api.state();
+  assert.equal(afterNode2.run.day, 2);
+  assert.equal(afterNode2.runLogAddedLastStep, false, 'choose_node_1 must not mark runLogAddedLastStep');
+  assert.equal(afterNode2.runLogSeq, seqAfterDay1);
+  assert.equal(afterNode2.runLog.at(-1).masteryStage, 'run:d1', 'Last log entry retains its originating run:d1 stage');
+  assert.deepEqual(confirmations(afterNode2.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  assert.equal(api.step('wait'), true);
+  const afterWait = api.state();
+  assert.equal(afterWait.runLogAddedLastStep, false, 'wait must not mark runLogAddedLastStep');
+  assert.equal(afterWait.runLogSeq, seqAfterDay1);
+  assert.deepEqual(confirmations(afterWait.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  // 300-entry runLog cap: monotonic logSeq still distinguishes fresh vs stale decisions
+  const capped = structuredClone(afterNode2);
+  capped.runLog = Array.from({ length: 300 }, (_, i) => ({
+    action: 'grill', ok: true, rolledBack: false, usedDirectHint: false,
+    notice: 'grillDocsDone', stageNum: 10, logSeq: i + 1, masteryStage: 'run:d1',
+  }));
+  capped.runLogSeq = 300;
+  api.restore(capped);
+  const move = api.legalActions().find((a) => !['wait', 'denis_hack'].includes(a.id))?.id;
+  assert.ok(move, 'Day 2 must have a legal gameplay move');
+  assert.equal(api.step(move), true);
+  const afterCappedMove = api.state();
+  assert.equal(afterCappedMove.runLog.length, 300, 'runLog stays capped at 300 entries');
+  assert.equal(afterCappedMove.runLogAddedLastStep, true);
+  assert.equal(afterCappedMove.runLogSeq, 301, 'runLogSeq advances monotonically past 300');
+  assert.equal(afterCappedMove.runLog.at(-1).logSeq, 301);
+  assert.equal(afterCappedMove.runLog.at(-1).masteryStage, 'run:d2');
+});
+
+test('Orca Review R1-F3: carried hack_make_pretty bomb cannot let ordinary incidents bypass per-stage maxEvents budget', () => {
+  // 1. Exact Run seed 11 risky policy replay from R1 review
+  const { api } = loadKernel();
+  startRun(api, 11, { personaId: 'default' });
+  for (let i = 0; i < 180 && api.status() === 'playing'; i += 1) {
+    const st = api.state();
+    const m = st.mission;
+    if (m && Array.isArray(m.midEventsFired)) {
+      const maxEvents = m.overtimeMaxEvents || 1;
+      const nonJargon = m.midEventsFired.filter((id) => id !== 'jargon_burst');
+      assert.ok(
+        nonJargon.length <= maxEvents,
+        `Step ${i} Day ${st.run?.day}: non-jargon incidents [${nonJargon}] exceeded maxEvents=${maxEvents} (all=[${m.midEventsFired}])`,
+      );
+      const hasPrettyBomb = Boolean(st.shelf?.denisBombs?.includes('hack_make_pretty'));
+      const allowedCap = hasPrettyBomb ? maxEvents + 1 : maxEvents;
+      assert.ok(
+        m.midEventsFired.length <= allowedCap,
+        `Step ${i} Day ${st.run?.day}: total incidents [${m.midEventsFired}] exceeded allowedCap=${allowedCap}`,
+      );
+    }
+    const choice = chooseAction(
+      { mode: 'risky', targetOvertimeDays: 1 },
+      { observation: observe(st), legal: api.legalActions() },
+    );
+    if (!choice || !api.step(choice)) break;
+  }
+
+  // 2. Direct unit check: maxEvents=1 with hack_make_pretty after jargon_burst blocks all further incidents;
+  //    and Overtime maxEvents=2 with hack_make_pretty blocks a 3rd ordinary incident.
+  for (const { maxEvents, alreadyFired } of [
+    { maxEvents: 1, alreadyFired: ['jargon_burst'] },
+    { maxEvents: 2, alreadyFired: ['jargon_burst', 'ci_flake'] },
+  ]) {
+    startRun(api, 11, { personaId: 'default' });
+    api.step('choose_node_0');
+    const probe = api.state();
+    probe.shelf.denisBombs = ['hack_make_pretty'];
+    probe.mission.overtimeMaxEvents = maxEvents;
+    probe.mission.midEventsFired = alreadyFired.slice();
+    probe.mission.jargonFog = false;
+    probe.mission.jargonCleared = true;
+    probe.mission.grilled = true;
+    probe.contextK = 90;
+    probe._rng = 1; // deterministic low roll if evaluated
+    api.restore(probe);
+    const legal = api.legalActions().map((a) => a.id);
+    const stepId = legal.find((id) => ['to-spec', 'to-tickets', 'grill', 'research', 'questionnaire'].includes(id));
+    if (stepId) {
+      api.step(stepId);
+      assert.deepEqual(
+        Array.from(api.state().mission.midEventsFired),
+        alreadyFired,
+        `maxEvents=${maxEvents} with spent jargon_burst must not fire extra incidents`,
+      );
+    }
+  }
+});
+
+test('Orca Review R1-F4: M4 mid-stage incident rolls route through GAKernel state._rng while forecasts never advance _rng', () => {
+  const { api } = loadKernel();
+  startRun(api, 1, { personaId: 'default' });
+  stepAllViaKernel(api, [
+    'choose_node_0', 'wayfinder', 'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+  ], 'R1-F4 setup before to-spec');
+
+  const baseSnap = api.snapshot();
+  const rngBefore = baseSnap._rng;
+
+  // 1. Unified forecast MUST NOT advance S._rng
+  const preview = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, baseSnap, 'to-spec', { locale: 'en' });
+  assert.ok(preview && preview.rngSafe === true);
+  assert.equal(baseSnap._rng, rngBefore, 'Forecast must never mutate or advance state._rng');
+
+  // 2. Live kernel step advances state._rng and is 100% deterministic under snapshot/restore
+  assert.equal(api.step('to-spec'), true);
+  const afterLive = api.state();
+  assert.notEqual(afterLive._rng, rngBefore, 'Live step evaluating M4 incident roll must advance GAKernel state._rng');
+
+  api.restore(baseSnap);
+  assert.equal(api.step('to-spec'), true);
+  assert.deepEqual(
+    { rng: api.state()._rng, mid: api.state().mission.midEventsFired },
+    { rng: afterLive._rng, mid: afterLive.mission.midEventsFired },
+    'Restoring snapshot must replay identical _rng and incident outcome',
+  );
+
+  // 3. Changing state._rng on restored snapshot governs whether M4 incident triggers
+  let triggeredState = null;
+  let calmState = null;
+  for (let probeRng = 1; probeRng <= 200 && (!triggeredState || !calmState); probeRng += 1) {
+    const modSnap = structuredClone(baseSnap);
+    modSnap._rng = Math.imul(probeRng, 2654435761) >>> 0;
+    api.restore(modSnap);
+    api.step('to-spec');
+    const st = api.state();
+    if (st.mission.midEventsFired.includes('ci_flake') && !triggeredState) triggeredState = st;
+    if (st.mission.midEventsFired.length === 0 && !calmState) calmState = st;
+  }
+  assert.ok(triggeredState, 'Expected a state._rng value that triggers ci_flake');
+  assert.ok(calmState, 'Expected a state._rng value that triggers no M4 incident');
+});
+
+test('Orca Review R2-F1 & R3-F1: buildDeadline simulates real applyAction for yolo_deploy cost shift and clear-unlocked hack_force_push', () => {
+  // 1. R2-F1 unedited replay: Daily 2026-09-14 (single_implement + yolo_deploy, 18 HP, 139k, 3h, 2 tickets)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-09-14');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets', 'to-tickets', 'to-tickets',
+      'clear', 'to-tickets', 'denis_hack', 'implement', 'retro-a',
+      'wait-what', 'grill-me', 'to-spec', 'to-tickets', 'wizard', 'wait', 'wait', 'wait',
+    ], 'R2-F1 Daily 2026-09-14 setup');
+
+    const st = api.state();
+    assert.equal(st.repoHealth, 18, 'Expected 18 HP before rescue');
+    assert.equal(st.contextK, 139, 'Expected 139k context before rescue');
+    assert.equal(st.hoursLeft, 3, 'Expected 3h left before rescue');
+    assert.equal(st.mission.ticketsRemaining, 2, 'Expected 2 tickets remaining');
+
+    const dl = buildDeadline(st);
+    assert.ok(dl && dl.fatal === false, `Expected nonfatal simulated rescue, got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, 'clear', 'Must reject lethal hack_ts_ignore (yolo_deploy discount expires) and pick clear -> hack_force_push');
+
+    const hint2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hint2.blocked, false, 'Ask Matt L2 must stay unblocked');
+    assert.equal(hint2.actionId, 'clear', 'Ask Matt L2 must recommend clear first');
+
+    // Follow recommendations through the winning last move (clear -> denis_hack -> implement -> review_fix)
+    assert.equal(api.step(hint2.actionId), true);
+    const afterClearHint = requestHint(api.state(), 'en', { level: 2 });
+    assert.equal(afterClearHint.blocked, false);
+    assert.equal(afterClearHint.actionId, 'denis_hack', 'After clear, Ask Matt must recommend hack_force_push');
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    assert.equal(api.status(), 'won', 'Following simulated rescue must win Daily 2026-09-14');
+    assert.equal(api.state().repoHealth, 6, 'Expected winning finish at 6 HP');
+  }
+
+  // 2. R3-F1 unedited replay: Daily 2026-09-14 (13 HP, 144k, 3h, 2 tickets)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-09-14');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+      'compact', 'wait-what', 'implement', 'to-tickets', 'denis_hack', 'implement', 'review_push', 'retro-a',
+      'wait-what', 'handoff', 'grill-me', 'to-spec', 'to-tickets', 'wait', 'wait', 'wait',
+    ], 'R3-F1 Daily 2026-09-14 setup');
+
+    const st = api.state();
+    assert.equal(st.repoHealth, 13, 'Expected 13 HP before rescue');
+    assert.equal(st.contextK, 144, 'Expected 144k context before rescue');
+    assert.equal(st.hoursLeft, 3, 'Expected 3h left before rescue');
+    assert.equal(st.mission.ticketsRemaining, 2, 'Expected 2 tickets remaining');
+
+    const dl = buildDeadline(st);
+    assert.ok(dl && dl.fatal === false, `Expected nonfatal clear->force_push rescue, got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, 'clear');
+
+    const hint1 = requestHint(st, 'en', { level: 1 });
+    assert.equal(hint1.blocked, false, 'Ask Matt L1 must stay unblocked');
+    const hint2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hint2.blocked, false, 'Ask Matt L2 must stay unblocked');
+    assert.equal(hint2.actionId, 'clear');
+
+    assert.equal(api.step('clear'), true);
+    assert.equal(requestHint(api.state(), 'en', { level: 2 }).actionId, 'denis_hack');
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    assert.equal(api.status(), 'won', 'Following R3-F1 rescue route must win Daily 2026-09-14');
+    assert.equal(api.state().repoHealth, 1, 'Expected winning finish at 1 HP');
+  }
+});
+
+test('Orca Review R1-F5..R1-F10: force-push single outcome, final-stage risk accuracy, forecast fingerprint, caprice events, no_subagent advice & Jan 1-7 Archive', () => {
+  // R1-F5: Non-closing and closing hack_force_push emit single outcomes with hack_force_push telemetry (never denisHackOffRepo)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-01');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'compact', 'to-spec', 'to-tickets', 'clear',
+    ], 'R1-F5 force-push setup');
+    if (api.state().mission?.humanWall && !api.state().mission?.wizardDone) {
+      assert.equal(api.step('wizard'), true, 'Clear oauth_wall if triggered so hack_force_push is exposed');
+      if (api.state().contextK > 45) assert.equal(api.step('clear'), true);
+    }
+    const twoTicketsSnap = api.snapshot();
+
+    // 1. Non-closing force-push (ticketsRemaining 2 -> 1)
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const prevGoodNonClose = api.state().goodMoves;
+    const prevSaltNonClose = api.state().handSalt;
+    assert.equal(api.step('denis_hack'), true);
+    const afterNonClose = api.state();
+    assert.equal(afterNonClose.mission.ticketsRemaining, 1);
+    assert.equal(afterNonClose.mission.retroWindow, false);
+    assert.equal(afterNonClose.goodMoves, prevGoodNonClose + 1);
+    assert.equal(afterNonClose.handSalt, prevSaltNonClose + 1);
+    assert.equal(afterNonClose.lastNotice, 'denisHackApplied');
+    assert.equal(afterNonClose.events[0]?.denisHackId, 'hack_force_push');
+    assert.equal(afterNonClose.events[0]?.denisBombArmed, true);
+
+    // 2. Closing force-push (ticketsRemaining 1 -> 0, opens retroWindow)
+    api.restore(twoTicketsSnap);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) assert.equal(api.step('review_fix'), true);
+    assert.equal(api.state().mission.ticketsRemaining, 1);
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const before = api.state();
+    const prevGood = before.goodMoves;
+    const prevSalt = before.handSalt;
+    assert.equal(api.step('denis_hack'), true);
+    const after = api.state();
+    assert.equal(after.mission.retroWindow, true, 'Closing force-push on stage 1 must open retroWindow');
+    assert.equal(after.goodMoves, prevGood + 1, 'Closing force-push must increment goodMoves exactly once');
+    assert.equal(after.handSalt, prevSalt + 1, 'Closing force-push must increment handSalt exactly once');
+    assert.equal(after.lastNotice, 'denisHackApplied', 'Closing force-push must not emit denisHackOffRepo');
+    assert.equal(after.events[0]?.denisHackId, 'hack_force_push', 'Final event must preserve denisHackId');
+    assert.equal(after.events[0]?.denisBombArmed, true, 'Final event must preserve denisBombArmed');
+    const vmEn = getViewModel(after, 'en');
+    assert.match(vmEn.feedback.stamp, /GIT PUSH -F/i);
+    assert.doesNotMatch(vmEn.feedback.stamp, /PITCH SKIPPED/i);
+    assert.match(vmEn.feedback.consequence, /−1h/i);
+  }
+
+  // R1-F6: Final-stage hack_skip_tests & hack_force_push preview/notice match actual +20% (and 0% when closing last ticket)
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-02');
+    stepAllViaKernel(api, ['arch', 'subagent', 'grill', 'implement', 'retro-b'], 'R1-F6 skip-tests final stage setup');
+    const vmBefore = getViewModel(api.state(), 'en');
+    assert.equal(vmBefore.denisHack?.id, 'hack_skip_tests');
+    assert.equal(vmBefore.denisHack?.isFinalStage, true);
+    assert.equal(vmBefore.denisHack?.finalStageEffect, 'risk');
+    assert.equal(vmBefore.denisHack?.finalStageRiskPct, 20, 'Final-stage hack_skip_tests must advertise +20% risk, not +25%');
+    assert.equal(api.step('denis_hack'), true);
+    const vmAfter = getViewModel(api.state(), 'en');
+    assert.match(vmAfter.feedback.consequence, /\+20%/);
+    assert.doesNotMatch(vmAfter.feedback.consequence, /\+25%/);
+  }
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-05');
+    let guard = 0;
+    while (api.status() === 'playing' && guard++ < 60) {
+      const st = api.state();
+      if (st.mission?.retroWindow) {
+        assert.equal(api.step('retro-c'), true);
+        continue;
+      }
+      if (st.stagesCleared === 1 && st.mission?.ticketsDone && st.mission?.ticketsRemaining === 2) {
+        break;
+      }
+      const act = chooseAction({}, { observation: observe(st), legal: publicLegal(api) });
+      assert.equal(api.step(act), true);
+    }
+    const vmTwo = getViewModel(api.state(), 'en');
+    assert.equal(vmTwo.denisHack?.id, 'hack_force_push');
+    assert.equal(vmTwo.denisHack?.isFinalStage, true);
+    assert.equal(vmTwo.denisHack?.finalStageEffect, 'risk');
+    assert.equal(vmTwo.denisHack?.finalStageRiskPct, 20, 'Non-closing final-stage hack_force_push must advertise +20%');
+
+    // Close 1 ticket cleanly so 1 ticket remains -> closing force-push must suppress upcoming-review warning
+    assert.equal(api.step('clear'), true);
+    assert.equal(api.step('implement'), true);
+    if (api.state().mission?.pendingReviewChoice) {
+      assert.equal(api.step('review_fix'), true);
+    }
+    while (api.state().hoursLeft > 3) {
+      assert.equal(api.step('wait'), true);
+    }
+    const vmOne = getViewModel(api.state(), 'en');
+    assert.equal(vmOne.denisHack?.id, 'hack_force_push');
+    assert.equal(vmOne.denisHack?.finalStageEffect, 'none', 'Closing final-stage hack_force_push must suppress upcoming-review warning');
+    assert.equal(vmOne.denisHack?.finalStageRiskPct, 0);
+  }
+
+  // R1-F7: Forecast cache fingerprint invalidates when ciFlakeActive or contextDriftPenaltyK changes at the same stepSeq/turn
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-01-01');
+    stepAllViaKernel(api, [
+      'handoff', 'prototype', 'handoff', 'grill', 'compact', 'to-spec', 'to-tickets', 'clear',
+    ], 'R1-F7 forecast cache setup');
+    if (api.state().mission?.humanWall && !api.state().mission?.wizardDone) {
+      assert.equal(api.step('wizard'), true);
+      if (api.state().contextK > 45) assert.equal(api.step('clear'), true);
+    }
+    CODEX_MOD.clearForecastCache(GAME_RULES);
+    const snapClean = api.snapshot();
+    const fClean = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapClean, 'implement', { locale: 'en' });
+    const fpClean = CODEX_MOD.getForecastStateFingerprint(snapClean);
+
+    const snapFlake = structuredClone(snapClean);
+    snapFlake.mission.ciFlakeActive = true;
+    const fpFlake = CODEX_MOD.getForecastStateFingerprint(snapFlake);
+    assert.notEqual(fpFlake, fpClean, 'ciFlakeActive must change forecast fingerprint');
+    const fFlake = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapFlake, 'implement', { locale: 'en' });
+    assert.equal(fFlake.preview.reviewRisk, getReviewRisk(snapFlake, 'implement'), 'Cached forecast must reflect ciFlakeActive risk immediately');
+    assert.ok(fFlake.preview.reviewRisk > fClean.preview.reviewRisk, 'ciFlakeActive must raise forecast reviewRisk');
+  }
+
+  // R1-F8: main.js reads current-turn S.events directly (no prevEventsLen slice that drops caprice cues on stage transitions)
+  {
+    const mainSrc = readFileSync(new URL('../public/play/main.js', import.meta.url), 'utf8');
+    assert.equal(/S\.events\.slice\([^)]*prevEventsLen/.test(mainSrc), false, 'main.js must not slice S.events by prevEventsLen');
+  }
+
+  // R1-F9: no_subagent Daily modifier never recommends Subagent after premature /clear
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-02-02');
+    assert.equal(api.state().daily?.modifier?.id, 'no_subagent');
+    assert.equal(api.legalActions().some((a) => a.id === 'subagent'), false);
+    assert.equal(api.step('clear'), true);
+    const vm = getViewModel(api.state(), 'en');
+    assert.doesNotMatch(vm.feedback.consequence, /subagent/i, 'no_subagent must not advise offloading to Subagent');
+    assert.doesNotMatch(vm.feedback.bark?.text || '', /subagent/i, 'no_subagent bark must not advise Subagent');
+  }
+
+  // R1-F10: Jan 1-7 pre-epoch Daily Archive windows all have 7/7 distinct modifiers
+  for (let d = 1; d <= 7; d += 1) {
+    const dateStr = `2026-01-0${d}`;
+    const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
+    assert.equal(archive.length, 7);
+    assert.equal(
+      new Set(archive.map((e) => e.modifierId)).size,
+      7,
+      `${dateStr} Archive must contain 7/7 distinct modifiers`,
+    );
+  }
 });

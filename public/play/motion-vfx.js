@@ -31,6 +31,138 @@ const MAX_PARTICLES_MOBILE = 24;
 const MAX_FLASHES_PER_SEC = 3;
 const FLASH_WINDOW_MS = 1000;
 
+export const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
+const FALLBACK_DISPLAY_FONT = `"Oswald", ${FALLBACK_CJK_STACK}, system-ui, sans-serif`;
+const FALLBACK_UI_FONT = `"Onest", ${FALLBACK_CJK_STACK}, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+const FALLBACK_MONO_FONT = `"JetBrains Mono", ${FALLBACK_CJK_STACK}, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
+
+function readCssFontVar(styles, prop, fallback, cjkFallback) {
+  if (!styles || typeof styles.getPropertyValue !== 'function') return fallback;
+  const raw = String(styles.getPropertyValue(prop) || '').trim();
+  if (!raw) return fallback;
+  if (!raw.includes('var(')) return raw;
+  return raw.replace(/var\(--ga-cjk-fallback\)/g, cjkFallback);
+}
+
+export function resolveStampFontStack(win = null, doc = null) {
+  const w = win || (typeof window !== 'undefined' ? window : null);
+  const d = doc || (typeof document !== 'undefined' ? document : null);
+  const rootEl = d && d.documentElement ? d.documentElement : null;
+  let rootStyles = null;
+  if (w && typeof w.getComputedStyle === 'function' && rootEl) {
+    try {
+      rootStyles = w.getComputedStyle(rootEl);
+    } catch {
+      rootStyles = null;
+    }
+  }
+  const cjkFallback = readCssFontVar(rootStyles, '--ga-cjk-fallback', FALLBACK_CJK_STACK, FALLBACK_CJK_STACK);
+  const rawDisplay = readCssFontVar(rootStyles, '--ga-font', `"Oswald", ${cjkFallback}, system-ui, sans-serif`, cjkFallback);
+  const rawUi = readCssFontVar(rootStyles, '--ga-ui-font', `"Onest", ${cjkFallback}, system-ui, sans-serif`, cjkFallback);
+  const rawMono = readCssFontVar(rootStyles, '--ga-mono-font', `"JetBrains Mono", ${cjkFallback}, ui-monospace, Menlo, monospace`, cjkFallback);
+  const ensureCjk = (stack) => (stack.includes('PingFang') || stack.includes('Noto Sans') || stack.includes(cjkFallback)
+    ? stack
+    : `${stack}, ${cjkFallback}`);
+  return {
+    cjkFallback,
+    display: ensureCjk(rawDisplay || FALLBACK_DISPLAY_FONT),
+    ui: ensureCjk(rawUi || FALLBACK_UI_FONT),
+    mono: ensureCjk(rawMono || FALLBACK_MONO_FONT),
+  };
+}
+
+export const MID_STAGE_EVENT_VFX_PROFILES = {
+  oauth_wall: {
+    id: 'oauth_wall',
+    ring: '#56c2d6',
+    ringR: 72,
+    primarySprite: 'teal',
+    secondarySprite: 'dotGold',
+    gravity: 130,
+    stampBg: '#1c4b59',
+    stampFg: '#ffe174',
+    shakeAmp: 5,
+    shakeDir: -1,
+  },
+  jargon_burst: {
+    id: 'jargon_burst',
+    ring: '#c084fc',
+    ringR: 76,
+    primarySprite: 'purple',
+    secondarySprite: 'dotSmoke',
+    gravity: 95,
+    stampBg: '#553061',
+    stampFg: '#fff5cc',
+    shakeAmp: 6,
+    shakeDir: 1,
+  },
+  debt_spike: {
+    id: 'debt_spike',
+    ring: '#f59e0b',
+    ringR: 78,
+    primarySprite: 'amber',
+    secondarySprite: 'dotRed',
+    gravity: 215,
+    stampBg: '#842950',
+    stampFg: '#ffe174',
+    shakeAmp: 7,
+    shakeDir: -1,
+  },
+};
+
+const MID_STAGE_EVENT_FALLBACK_PROFILES = [
+  {
+    id: 'incident_coral',
+    ring: '#ff7a6b',
+    ringR: 74,
+    primarySprite: 'coral',
+    secondarySprite: 'dotGold',
+    gravity: 175,
+    stampBg: '#a7353a',
+    stampFg: '#fff5cc',
+    shakeAmp: 6,
+    shakeDir: -1,
+  },
+  {
+    id: 'incident_teal',
+    ring: '#3be0b2',
+    ringR: 72,
+    primarySprite: 'emerald',
+    secondarySprite: 'dotMint',
+    gravity: 140,
+    stampBg: '#20584d',
+    stampFg: '#ffe174',
+    shakeAmp: 5,
+    shakeDir: 1,
+  },
+  {
+    id: 'incident_amber',
+    ring: '#ffe174',
+    ringR: 74,
+    primarySprite: 'amber',
+    secondarySprite: 'dotSmoke',
+    gravity: 165,
+    stampBg: '#241f3a',
+    stampFg: '#ffe174',
+    shakeAmp: 6,
+    shakeDir: -1,
+  },
+];
+
+export function getMidStageEventVfxProfile(eventId = '') {
+  const key = String(eventId || '').trim().toLowerCase();
+  if (key && MID_STAGE_EVENT_VFX_PROFILES[key]) {
+    return MID_STAGE_EVENT_VFX_PROFILES[key];
+  }
+  if (!key) return MID_STAGE_EVENT_FALLBACK_PROFILES[0];
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = ((hash * 31) + key.charCodeAt(i)) >>> 0;
+  }
+  const base = MID_STAGE_EVENT_FALLBACK_PROFILES[hash % MID_STAGE_EVENT_FALLBACK_PROFILES.length];
+  return { ...base, id: key };
+}
+
 function drawRoundedRect(ctx, x, y, w, h, r) {
   if (typeof ctx.roundRect === 'function') {
     ctx.roundRect(x, y, w, h, r);
@@ -83,11 +215,21 @@ export class MotionVfxEngine {
     this.height = 1;
     this.dpr = Math.min((this.win && this.win.devicePixelRatio) || 1, 1.5);
     this.sprites = this._buildOffscreenSprites();
+    this._fontStacks = resolveStampFontStack(this.win, this.doc);
 
     if (this.canvas) {
       this.canvas.hidden = true;
     }
     this.resize();
+  }
+
+  getStampFontStack(variant = 'display') {
+    if (!this._fontStacks) {
+      this._fontStacks = resolveStampFontStack(this.win, this.doc);
+    }
+    if (variant === 'ui') return this._fontStacks.ui;
+    if (variant === 'mono') return this._fontStacks.mono;
+    return this._fontStacks.display;
   }
 
   isReduced() {
@@ -125,6 +267,7 @@ export class MotionVfxEngine {
       this.canvas.height = th;
     }
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this._fontStacks = resolveStampFontStack(this.win, this.doc);
   }
 
   clearAll() {
@@ -201,10 +344,14 @@ export class MotionVfxEngine {
       gold: makeStar('#ffe174'),
       emerald: makeStar('#3be0b2'),
       crimson: makeStar('#ff5c62'),
+      coral: makeStar('#ff7a6b'),
+      teal: makeStar('#56c2d6'),
+      amber: makeStar('#f59e0b'),
       purple: makeStar('#c084fc'),
       dotGold: makeDot('#ffe174', '#241f3a'),
       dotMint: makeDot('#3be0b2', '#151126'),
       dotRed: makeDot('#ff5c62', '#241f3a'),
+      dotCoral: makeDot('#ff7a6b', '#241f3a'),
       dotSmoke: makeDot('rgba(195,190,210,0.85)', null),
     };
   }
@@ -324,6 +471,76 @@ export class MotionVfxEngine {
       dur: durationMs / this.speed,
     });
     this._ensureLoop();
+  }
+
+  _resolveImpactPoint(opts = {}, defaultYRatio = 0.34) {
+    const x = Number.isFinite(opts.x) ? opts.x : Math.round(this.width * 0.5);
+    const y = Number.isFinite(opts.y) ? opts.y : Math.round(Math.max(84, this.height * defaultYRatio));
+    return { x, y };
+  }
+
+  triggerCapriceComplete(label = '', opts = {}) {
+    const { x, y } = this._resolveImpactPoint(opts, 0.32);
+    const text = label ? String(label) : '';
+    if (this.isReduced() || !this.ctx) {
+      return { type: 'caprice_complete', x, y, label: text, reduced: true };
+    }
+    this.triggerHitStop(35);
+    this.spawnRing(x, y, '#ff7a6b', 64, 300);
+    this.spawnBurst(x, y, { count: 10, kind: 'coral', speedMin: 70, speedMax: 195, gravity: 170 });
+    this.spawnBurst(x, y, { count: 10, kind: 'gold', speedMin: 85, speedMax: 225, gravity: 150 });
+    if (opts.shakeEl) {
+      this.shakeElement(opts.shakeEl, 4, 200, 1, 0.5);
+    }
+    if (text) {
+      this.spawnComicStamp(x, y - 24, text, '#ffe174', '#241f3a', opts.durationMs ?? 760);
+    }
+    return { type: 'caprice_complete', x, y, label: text, reduced: false };
+  }
+
+  triggerMidStageEvent(eventId = '', label = '', opts = {}) {
+    const profile = getMidStageEventVfxProfile(eventId);
+    const { x, y } = this._resolveImpactPoint(opts, 0.34);
+    const text = label ? String(label) : '';
+    if (this.isReduced() || !this.ctx) {
+      return { type: 'mid_stage_event', eventId: profile.id, x, y, label: text, reduced: true };
+    }
+    this.triggerHitStop(45);
+    this.spawnRing(x, y, profile.ring, profile.ringR, 300);
+    this.spawnBurst(x, y, { count: 10, kind: profile.primarySprite, speedMin: 70, speedMax: 210, gravity: profile.gravity });
+    this.spawnBurst(x, y, { count: 6, kind: profile.secondarySprite, speedMin: 50, speedMax: 160, gravity: Math.round(profile.gravity * 0.7) });
+    if (opts.shakeEl) {
+      this.shakeElement(opts.shakeEl, profile.shakeAmp, 240, profile.shakeDir, 0.8);
+    }
+    if (text) {
+      this.spawnComicStamp(x, y - 22, text, profile.stampBg, profile.stampFg, opts.durationMs ?? 780);
+    }
+    return { type: 'mid_stage_event', eventId: profile.id, x, y, label: text, reduced: false };
+  }
+
+  triggerDenisBomb(label = '', opts = {}) {
+    const { x, y } = this._resolveImpactPoint(opts, 0.42);
+    const text = label ? String(label) : '';
+    if (this.isReduced() || !this.ctx) {
+      return { type: 'denis_bomb', x, y, label: text, reduced: true };
+    }
+    this.triggerHitStop(55);
+    this.spawnRing(x, y, '#ff5c62', 86, 340);
+    this.spawnBurst(x, y, { count: 10, kind: 'crimson', speedMin: 100, speedMax: 255, gravity: 210 });
+    this.spawnBurst(x, y, { count: 8, kind: 'gold', speedMin: 90, speedMax: 230, gravity: 180 });
+    this.spawnBurst(x, y, { count: 6, kind: 'dotSmoke', speedMin: 35, speedMax: 120, gravity: -55 });
+    const shakeTarget = opts.shakeEl !== undefined
+      ? opts.shakeEl
+      : (this.doc && typeof this.doc.getElementById === 'function'
+        ? (this.doc.getElementById('bot-world') || this.doc.getElementById('stage') || null)
+        : null);
+    if (shakeTarget) {
+      this.shakeElement(shakeTarget, 7, 280, -1, 0.9);
+    }
+    if (text) {
+      this.spawnComicStamp(x, y - 26, text, '#b81d26', '#ffffff', opts.durationMs ?? 820);
+    }
+    return { type: 'denis_bomb', x, y, label: text, reduced: false };
   }
 
   spawnArcProjectile(from, to, {
@@ -516,7 +733,7 @@ export class MotionVfxEngine {
             ctx.stroke();
             if (a.label) {
               ctx.fillStyle = '#241f3a';
-              ctx.font = '700 10px ui-monospace, Menlo, monospace';
+              ctx.font = `700 10px ${this.getStampFontStack('mono')}`;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
               ctx.fillText(String(a.label).slice(0, 10), 0, 1);
@@ -645,7 +862,7 @@ export class MotionVfxEngine {
         ctx.translate(st.x, st.y + floatY);
         ctx.rotate(st.rot);
         ctx.scale(popScale, popScale);
-        ctx.font = '700 17px "Oswald", Impact, sans-serif';
+        ctx.font = `700 17px ${this.getStampFontStack('display')}`;
         const tw = ctx.measureText(st.text).width;
         const bw = tw + 22;
         const bh = 30;

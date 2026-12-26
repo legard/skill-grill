@@ -14,6 +14,8 @@ import { interactiveGuide, skillComics } from './guide.e2e.mjs';
 import { campaignDesk } from './desk.e2e.mjs';
 import { stageClarity } from './stage-clarity.e2e.mjs';
 import { releaseHints, releaseScreens, releaseMotion } from './release.e2e.mjs';
+import { runSmoke, runE2eSuite } from './run.e2e.mjs';
+import { dailySmoke, dailyE2eSuite } from './daily.e2e.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -1841,7 +1843,7 @@ export async function run(options = parseE2eOptions()) {
       await toggleEnRu(page, '[data-ga-locale-switch]');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
-      // Complete Daily Grill and verify spoiler-free share card + hidden Telegram button outside Telegram WebApp
+      // Complete Daily Grill and verify spoiler-free share card (legacy Telegram button removed)
       await page.evaluate(() => {
         let guard = 0;
         while (window.__GA__.status() === 'playing' && guard++ < 150) {
@@ -1857,12 +1859,12 @@ export async function run(options = parseE2eOptions()) {
         shareTitle: document.querySelector('#daily-share-box .daily-share-title')?.textContent?.trim() || '',
         copyBtn: document.getElementById('daily-share-copy-btn')?.textContent?.trim() || '',
         preview: document.getElementById('daily-share-preview')?.textContent || '',
-        tgHidden: document.getElementById('daily-share-tg-btn')?.hidden,
+        tgBtnExists: Boolean(document.getElementById('daily-share-tg-btn')),
       }));
       assert.equal(cyrillicRe.test(dailyEndEn.endText), false, `EN Daily Grill end screen leaked Cyrillic: ${dailyEndEn.endText}`);
       assert.equal(dailyEndEn.shareTitle, 'Share card (spoiler-free)');
       assert.equal(dailyEndEn.copyBtn, 'Copy result');
-      assert.equal(dailyEndEn.tgHidden, true, 'Send to Telegram button MUST be hidden outside Telegram WebApp');
+      assert.equal(dailyEndEn.tgBtnExists, false, 'Deleted legacy #daily-share-tg-btn must not exist in DOM');
       assert.ok(dailyEndEn.preview.includes('Skill Grill'), `EN daily share preview must use Skill Grill: ${dailyEndEn.preview}`);
 
       // Toggle EN -> RU -> EN live on Daily end screen
@@ -1873,27 +1875,7 @@ export async function run(options = parseE2eOptions()) {
       await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
 
-      // Simulate Telegram WebApp WITH initData -> Telegram button becomes visible!
-      await page.evaluate(() => {
-        window.Telegram = {
-          WebApp: {
-            initData: 'query_id=1&user=%7B%22id%22%3A1%7D',
-            openTelegramLink: () => {},
-          },
-        };
-      });
-      await toggleEnRu(page, '#end-locale-btn');
-      await page.waitForFunction(() => document.documentElement.lang === 'ru');
-      await toggleEnRu(page, '#end-locale-btn');
-      await page.waitForFunction(() => document.documentElement.lang === 'en');
-      const tgInApp = await page.evaluate(() => ({
-        hidden: document.getElementById('daily-share-tg-btn')?.hidden,
-        label: document.getElementById('daily-share-tg-btn')?.textContent?.trim() || '',
-      }));
-      assert.equal(tgInApp.hidden, false, 'Send to Telegram button MUST be visible inside Telegram WebApp with initData');
-      assert.equal(tgInApp.label, 'Send to Telegram');
-
-      console.log('✓ Ticket 05 (Modes modal, 4 Personas, 12 Trophies, Free Run map, mid-event/bomb/stretch goal, Overtime modal, Daily Grill + Telegram gating & live RU <-> EN)');
+      console.log('✓ Ticket 05 (Modes modal, 4 Personas, 12 Trophies, Free Run map, mid-event/bomb/stretch goal, Overtime modal, Daily Grill & live RU <-> EN)');
       await ctx.close();
     }
 
@@ -2388,55 +2370,6 @@ export async function run(options = parseE2eOptions()) {
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__GA_READY__ === true);
         assert.equal(await page.evaluate(() => document.documentElement.lang), 'ru', 'F3(a): reload after explicit switch must stay ru');
-        await ctx.close();
-      }
-
-      // --- F4: Late async Telegram SDK language_code sync (without writing localStorage and without overriding explicit user choice) ---
-      {
-        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
-        const page = await ctx.newPage();
-        page.setDefaultTimeout(5000);
-        page.on('pageerror', (e) => errors.push(`T19-F4: ${e.message}`));
-        await ctx.route(`${BASE_URL}/**`, async (route) => {
-          const u = new URL(route.request().url());
-          const rel = u.pathname === '/' ? '/index.html' : u.pathname;
-          const fp = path.join(GAME_DIR, decodeURIComponent(rel));
-          if (fp.startsWith(GAME_DIR) && fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-            const ext = path.extname(fp).toLowerCase();
-            await route.fulfill({ status: 200, contentType: MIME[ext] || 'application/octet-stream', body: fs.readFileSync(fp) });
-          } else {
-            await route.fulfill({ status: 404, body: 'Not Found' });
-          }
-        });
-        await page.addInitScript(() => localStorage.setItem('skill_grill_tour_seen_v1', '1'));
-        await page.goto(`${BASE_URL}/?level=4&seed=11`, { waitUntil: 'networkidle' });
-        await page.waitForFunction(() => window.__GA_READY__ === true);
-        assert.equal(await page.evaluate(() => document.documentElement.lang), 'en', 'F4: en-US browser with empty storage must boot in en');
-
-        // Delayed Telegram SDK arrives AFTER first playable frame
-        await page.evaluate(async () => {
-          window.Telegram = {
-            WebApp: {
-              initData: 'user=1',
-              platform: 'ios',
-              initDataUnsafe: { user: { language_code: 'ru' } },
-              ready() {},
-              expand() {},
-            },
-          };
-          await window.__GA_SYNC_TG_LOCALE__();
-        });
-        await page.waitForFunction(() => document.documentElement.lang === 'ru');
-        assert.equal(await page.evaluate(() => localStorage.getItem('skill-grill-lang-v1')), null, 'F4: auto Telegram sync must NOT write to localStorage');
-
-        // Explicit user toggle to EN must NOT be overridden by subsequent Telegram sync
-        await toggleEnRu(page, '#locale-btn');
-        await page.waitForFunction(() => document.documentElement.lang === 'en');
-        await page.evaluate(async () => {
-          await window.__GA_SYNC_TG_LOCALE__();
-        });
-        await page.waitForTimeout(60);
-        assert.equal(await page.evaluate(() => document.documentElement.lang), 'en', 'F4: Telegram sync must NOT override explicit user choice');
         await ctx.close();
       }
 
@@ -5092,20 +5025,13 @@ export async function run(options = parseE2eOptions()) {
       page.on('pageerror', (e) => errors.push(`T25-T04: ${e.message}`));
       await page.addInitScript(() => {
         window.__copiedTexts = [];
-        window.__openedTgLinks = [];
         Object.defineProperty(navigator, 'clipboard', {
           configurable: true,
           value: { writeText: async (text) => { window.__copiedTexts.push(String(text)); } },
         });
-        window.Telegram = {
-          WebApp: {
-            initData: 'query_id=1&user=%7B%22id%22%3A1%7D',
-            openTelegramLink: (link) => { window.__openedTgLinks.push(String(link)); },
-          },
-        };
       });
 
-      // Part A: Daily Grill end screen in EN & RU -> self-explanatory share preview, no duplicate URL in Telegram share, localized duel invite
+      // Part A: Daily Grill end screen in EN & RU -> self-explanatory share preview & localized duel invite
       await page.goto(`${BASE_URL}/?mode=daily&date=2026-01-06&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
       await page.evaluate(() => {
@@ -5122,31 +5048,17 @@ export async function run(options = parseE2eOptions()) {
       assert.ok(enDailyPreview.includes('peak context') && enDailyPreview.includes('agent meltdowns') && enDailyPreview.includes('Repo Health'), `EN daily share preview must decode metrics: ${enDailyPreview}`);
       assert.ok(/AI coding agent/i.test(enDailyPreview), `EN daily share preview must explain the game: ${enDailyPreview}`);
 
-      await page.click('#daily-share-tg-btn');
-      const tgLinkEn = await page.evaluate(() => window.__openedTgLinks[window.__openedTgLinks.length - 1] || '');
-      const tgUrlObjEn = new URL(tgLinkEn);
-      const tgUrlParamEn = tgUrlObjEn.searchParams.get('url') || '';
-      const tgTextParamEn = tgUrlObjEn.searchParams.get('text') || '';
-      assert.ok(tgUrlParamEn.includes('mode=daily&date=2026-01-06'), `Telegram share url param must contain daily link: ${tgLinkEn}`);
-      assert.equal(tgTextParamEn.includes(tgUrlParamEn), false, `Telegram share text must NOT duplicate the URL: text=${tgTextParamEn}`);
-      assert.equal(tgTextParamEn.includes('http://') || tgTextParamEn.includes('https://'), false, `Telegram share text must NOT contain any URL: text=${tgTextParamEn}`);
-
       await page.click('#end-duel-btn');
       await page.waitForTimeout(40);
       const enDuelInvite = await page.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1] || '');
       assert.equal(enDuelInvite.startsWith('http'), false, `EN #end-duel-btn must copy full invitation, not bare URL: ${enDuelInvite}`);
       assert.ok(enDuelInvite.includes('Skill Grill') && /AI coding agent/i.test(enDuelInvite) && enDuelInvite.includes('?challenge='), `EN duel invite must explain game and include challenge URL: ${enDuelInvite}`);
 
-      // Toggle EN -> RU on Daily end screen and verify RU Telegram share & preview
+      // Toggle EN -> RU on Daily end screen and verify RU preview
       await toggleEnRu(page, '#end-locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const ruDailyPreview = await page.textContent('#daily-share-preview');
       assert.ok(ruDailyPreview.includes('пик контекста') && ruDailyPreview.includes('срывов агента') && ruDailyPreview.includes('Здоровье репо'), `RU daily share preview must decode metrics: ${ruDailyPreview}`);
-
-      await page.click('#daily-share-tg-btn');
-      const tgLinkRu = await page.evaluate(() => window.__openedTgLinks[window.__openedTgLinks.length - 1] || '');
-      const tgUrlObjRu = new URL(tgLinkRu);
-      assert.equal((tgUrlObjRu.searchParams.get('text') || '').includes(tgUrlObjRu.searchParams.get('url') || ''), false, `RU Telegram share text must NOT duplicate URL: ${tgLinkRu}`);
 
       // Part B: Free Run end screen with Overtime -> clean facts & unit on Overtime in RU & EN
       await page.goto(`${BASE_URL}/?mode=run&seed=42&lang=ru&fast=1`, { waitUntil: 'networkidle' });
@@ -7272,24 +7184,26 @@ export async function run(options = parseE2eOptions()) {
         assert.equal(day3Info.multiTicket, true, 'Free Run wayfinder_epic must force multiTicket === true');
         assert.equal(/no spec needed/i.test(day3Info.brief), false, `Free Run brief must not promise no spec needed: ${day3Info.brief}`);
 
-        // Play wayfinder_epic through its /to-spec exit
+        // Play wayfinder_epic through its /to-spec exit via direct Wayfinder branch cards in hand (M4 roguelite_v1)
         await page.evaluate(() => {
           const st = window.__GA__.state();
           if (st.mission.jargonFog) window.__GA__.step('wait-what');
           if (st.mission.externalUnknown) window.__GA__.step('research');
           window.__GA__.step('wayfinder');
           window.__GA__.step('clear');
-          window.__GA__.step('wayfinder');
         });
-        await page.waitForFunction(() => !document.getElementById('wayfinder-choice-modal').hidden);
-        assert.match(await page.innerText('#wayfinder-choice-text'), /every branch.*\/clear/s);
-        assert.match(await page.innerText('#wayfinder-choice-actions'), /without a time refund/);
-        await page.click('#wayfinder-choice-actions [data-ga-action="wayfinder_pick_wf-1"]');
-        await page.waitForFunction(() => document.getElementById('wayfinder-choice-modal').hidden);
+        await page.waitForSelector('#hand-cards .playing-card[data-ga-action="wayfinder_pick_wf-1"]');
+        assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'Free Run wayfinder_epic must NOT open #wayfinder-choice-modal');
+        await page.click('#hand-cards .playing-card[data-ga-action="wayfinder_pick_wf-1"]');
         await page.evaluate(() => {
           window.__GA__.step('clear');
-          window.__GA__.step('wayfinder');
         });
+        await page.waitForSelector('#hand-cards .playing-card[data-ga-action^="wayfinder_pick_"]');
+        const nextPickId = await page.evaluate(() => (
+          document.querySelector('#hand-cards .playing-card[data-ga-action^="wayfinder_pick_"]')?.dataset?.gaAction || ''
+        ));
+        assert.ok(nextPickId.startsWith('wayfinder_pick_'), `Expected second direct wayfinder branch card, got "${nextPickId}"`);
+        await page.click(`#hand-cards .playing-card[data-ga-action="${nextPickId}"]`);
         const specExit = await page.evaluate(() => {
           const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
           const canToSpec = legal.includes('to-spec');
@@ -11041,7 +10955,7 @@ export async function run(options = parseE2eOptions()) {
       const glossTitleEn = await page.textContent('#glossary-choice-title');
       assert.equal(cyrillicRe.test(glossTitleEn), false, `EN glossary modal title leaked Cyrillic: ${glossTitleEn}`);
 
-      // 1b. Wayfinder choice modal (#wayfinder-choice-modal): localized RU badges, deterministic Fog hint, 1/2 hotkeys, live RU/EN toggle (roguelite_v1 Free Run)
+      // 1b. Direct Wayfinder branch cards in hand (roguelite_v1 Free Run, no blocking #wayfinder-choice-modal): localized RU badges, deterministic Fog pill, 1/2 hotkeys, live RU/EN toggle
       await page.goto(`${BASE_URL}/?mode=run&seed=42&fast=1&lang=ru`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true && !document.getElementById('run-map-panel').hidden);
       await page.locator('#run-fork-grid button').first().click();
@@ -11063,28 +10977,37 @@ export async function run(options = parseE2eOptions()) {
         window.__GA__.restore(s);
         window.__GA__.step('wayfinder');
         window.__GA__.step('clear');
-        window.__GA__.step('wayfinder');
       });
-      await page.waitForFunction(() => !document.getElementById('wayfinder-choice-modal').hidden);
-      const wfModalRu = await page.evaluate(() => ({
-        hotkeys: Array.from(document.querySelectorAll('#wayfinder-choice-actions .hk-pill')).map((el) => el.textContent.trim()),
-        types: Array.from(document.querySelectorAll('#wayfinder-choice-actions .wf-opt-type')).map((el) => el.textContent.trim()),
-        text: document.getElementById('wayfinder-choice-actions').textContent,
-      }));
-      assert.deepEqual(wfModalRu.hotkeys, ['1', '2'], 'Wayfinder choice modal must show 1/2 hotkey badges');
-      assert.ok(wfModalRu.types.every((t) => /\[(исследование|прожарка|макет|задача)\]/.test(t)), `RU wayfinder option types must be localized: ${JSON.stringify(wfModalRu.types)}`);
-      assert.ok(wfModalRu.text.includes('Рассеивает Туман войны'), `RU Fog hint must be deterministic: ${wfModalRu.text}`);
-      assert.equal(/Может рассеять/i.test(wfModalRu.text), false);
+      await page.waitForSelector('#hand-cards .playing-card.is-wayfinder-branch-card');
+      assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'roguelite_v1 must keep #wayfinder-choice-modal hidden');
+      const wfCardsRu = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card'));
+        return {
+          count: cards.length,
+          hotkeys: cards.map((c) => c.querySelector('.hk-pill')?.textContent?.trim() || ''),
+          pills: cards.flatMap((c) => Array.from(c.querySelectorAll('.pill-wf-branch')).map((el) => el.textContent.trim())),
+          text: cards.map((c) => c.textContent).join(' '),
+        };
+      });
+      assert.equal(wfCardsRu.count, 2, 'Direct Wayfinder hand must render 2 open branch cards');
+      assert.ok(
+        wfCardsRu.hotkeys.every((hk) => /^\d+$/.test(hk)) && new Set(wfCardsRu.hotkeys).size === wfCardsRu.count,
+        `Direct Wayfinder branch cards must show distinct numeric hotkey badges: ${JSON.stringify(wfCardsRu.hotkeys)}`,
+      );
+      assert.ok(wfCardsRu.pills.some((p) => /(исследование|прожарка|макет|задача)/i.test(p)), `RU direct branch pills must be localized: ${JSON.stringify(wfCardsRu.pills)}`);
+      assert.ok(wfCardsRu.text.includes('Туман') || wfCardsRu.text.includes('+1'), `RU direct branch card must show Fog bonus pill: ${wfCardsRu.text}`);
 
-      await toggleEnRu(page, '#wayfinder-locale-btn');
+      await toggleEnRu(page, '#locale-btn');
       await page.waitForFunction(() => document.documentElement.lang === 'en');
-      const wfModalEn = await page.evaluate(() => ({
-        types: Array.from(document.querySelectorAll('#wayfinder-choice-actions .wf-opt-type')).map((el) => el.textContent.trim()),
-        text: document.getElementById('wayfinder-choice-actions').textContent,
-      }));
-      assert.ok(wfModalEn.types.every((t) => /\[(research|grilling|prototype|task)\]/.test(t)), `EN wayfinder option types must be canonical: ${JSON.stringify(wfModalEn.types)}`);
-      assert.ok(wfModalEn.text.includes('Lifts Fog of War (+1 h)'), `EN Fog hint must be deterministic: ${wfModalEn.text}`);
-      assert.equal(cyrillicRe.test(wfModalEn.text), false);
+      const wfCardsEn = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card'));
+        return {
+          pills: cards.flatMap((c) => Array.from(c.querySelectorAll('.pill-wf-branch')).map((el) => el.textContent.trim())),
+          text: cards.map((c) => c.textContent).join(' '),
+        };
+      });
+      assert.ok(wfCardsEn.pills.some((p) => /(research|grilling|prototype|task)/i.test(p)), `EN direct branch pills must be canonical: ${JSON.stringify(wfCardsEn.pills)}`);
+      assert.equal(cyrillicRe.test(wfCardsEn.text), false);
 
       // 2. Free Run map: node hours + /retro pills, clickable #run-map-build-bar + live RU/EN, Persona details & Matt 5h Overtime
       await page.goto(`${BASE_URL}/?mode=run&seed=42&fast=1&lang=ru`, { waitUntil: 'networkidle' });
@@ -16138,7 +16061,8 @@ export async function run(options = parseE2eOptions()) {
           window.__GA__.restore(s);
         }, 'glossary-choice-modal', 'glossary-choice-help');
 
-        await checkModalHelp(() => {
+        // In roguelite_v1 (M4), directWayfinderBranchCards replaces #wayfinder-choice-modal with direct hand cards
+        await page.evaluate(() => {
           const s = window.__GA__.state();
           s.mission.pendingGlossaryChoice = null;
           s.mission.pendingWayfinderChoice = {
@@ -16149,7 +16073,8 @@ export async function run(options = parseE2eOptions()) {
             ],
           };
           window.__GA__.restore(s);
-        }, 'wayfinder-choice-modal', 'wayfinder-choice-help');
+        });
+        assert.equal(await page.evaluate(() => document.getElementById('wayfinder-choice-modal').hidden), true, 'roguelite_v1 must keep #wayfinder-choice-modal hidden');
 
         await ctx.close();
       }
@@ -21562,6 +21487,10 @@ export async function run(options = parseE2eOptions()) {
     if (shouldRun('release-motion')) await releaseMotion(browser);
     if (shouldRun('campaign-desk')) await campaignDesk(browser);
     if (shouldRun('stage-clarity')) await stageClarity(browser);
+    if (shouldRun('run-smoke')) await runSmoke(browser);
+    if (shouldRun('daily-smoke')) await dailySmoke(browser);
+    if (shouldRun('run-e2e')) await runE2eSuite(browser);
+    if (shouldRun('daily-e2e')) await dailyE2eSuite(browser);
     if (filter && matchedCases === 0) {
       throw new Error(`No E2E scenarios matched filter "${filter}"`);
     }

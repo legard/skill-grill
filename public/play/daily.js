@@ -1,0 +1,598 @@
+// Zero-DOM Daily Grill domain module for Skill Grill:
+// Daily modifiers, date/seed utilities, 7-day Archive, stats, queue builder, and share strip.
+
+import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t as i18nT } from './i18n/index.js';
+import { cloneData, fnv1a32, makeDeterministicRand } from './domain-core.js';
+import { SCENARIO_POOL, STAGE_SLOTS, buildScenarioStage } from './scenarios.js';
+
+export const DAILY_MODIFIERS = [
+  {
+    id: 'friday_95k',
+    title: 'Пятница 18:00: старт 104k',
+    desc: 'Оба этапа стартуют минимум со 104k рабочих данных в Контексте Бота — сразу в Зоне риска.',
+    culprit: 'Лена: «Скинула в чат рабочие заметки за три недели, чтобы был контекст!»',
+  },
+  {
+    id: 'denis_mud',
+    title: 'Наследие Дениса: ком грязи',
+    desc: 'Техдолг активен на оба этапа: сними налог через /improve-codebase-architecture или терпи +6k.',
+    culprit: 'Денис: «Я поправил одну строчку в пятницу ночью и выключил телефон».',
+  },
+  {
+    id: 'no_compact',
+    title: 'Без /compact',
+    desc: 'Команда /compact отключена, лёгкие старты (<85k) +12k — держи Умную зону /clear и Subagent.',
+    culprit: 'Мэтт: «Выдернул рубильник /compact ради чистоты бенчмарка — выкручивайся».',
+  },
+  {
+    id: 'single_implement',
+    title: 'Только одиночный /implement',
+    desc: 'Веер /implement-spec отключён — закрывай тикеты поштучно с /clear между тикетами.',
+    culprit: 'Бот: «Субагенты ушли на профилактику — собираем руками по одному!»',
+  },
+  {
+    id: 'jargon_storm',
+    title: 'Жаргонный шторм',
+    desc: 'Стартовый жаргон (+12k) и 90% риск срыва в Зоне риска или Дневной смене выше 85k.',
+    culprit: 'Бот: «Ночью я прочёл три книги про энтерпрайз и не могу остановиться!»',
+  },
+  {
+    id: 'tight_clock',
+    title: 'Короткий день: −1/−2 ч',
+    desc: 'На этапах от 9 ч — минус 2 ч, на коротких 6–8 ч — минус 1 ч (пол 5 ч).',
+    culprit: 'Лена: «Демо перенесли раньше — инвесторы улетают!»',
+  },
+  {
+    id: 'narrow_smart',
+    title: 'Узкая Умная зона: 80k',
+    desc: 'Умная зона сжата до 80k на оба этапа (порог /compact — 55k).',
+    culprit: 'Мэтт: «Сегодня жёсткий контекстный бюджет — 80k и точка!»',
+  },
+  {
+    id: 'strict_review',
+    title: 'Жёсткое /code-review',
+    desc: 'Ненулевой риск ревью ×1.5 (кап 90%), правка +1 ч, пуш ×1.5 урона Здоровью репо.',
+    culprit: 'Мэтт: «Сегодня ревью без поблажек — либо 0% риска, либо чини по полной!»',
+  },
+  {
+    id: 'heavy_logs',
+    title: 'Поток логов: +24k шума',
+    desc: 'Оба этапа стартуют с +24k блока шумных логов (кап 136k) — разгружай Стек через Subagent.',
+    culprit: 'Денис: «Включил debug-логи на проде и забыл выключить перед выходными!»',
+  },
+  {
+    id: 'clear_tax',
+    title: 'Дорогой /clear: 2 ч',
+    desc: 'Каждый /clear стоит 2 ч (кроме шагов /wayfinder; «Быстрый /clear» режет до 1 ч).',
+    culprit: 'Мэтт: «Холодный старт окружения сегодня 2 часа — береги сбросы!»',
+  },
+  {
+    id: 'no_subagent',
+    title: 'Subagent на профилактике',
+    desc: 'Subagent отключён, лёгкие старты (<88k) +10k — управляй Стеком через /compact и /clear.',
+    culprit: 'Бот: «Помощники-субагенты перезагружаются — вывозим в одном окне!»',
+  },
+];
+
+const DAILY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAILY_EPOCH_UTC_MS = Date.UTC(2026, 0, 1);
+
+export function parseStrictDailyDate(dateStr) {
+  if (typeof dateStr !== 'string') return null;
+  const trimmed = dateStr.trim();
+  const m = trimmed.match(DAILY_DATE_RE);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    dt.getUTCFullYear() === y
+    && dt.getUTCMonth() === mo - 1
+    && dt.getUTCDate() === d
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+export function normalizeDailyDate(dateStr) {
+  return parseStrictDailyDate(dateStr) || '2026-12-08';
+}
+
+function getDailyEpochOffsetDays(dateStr) {
+  const norm = normalizeDailyDate(dateStr);
+  const m = norm.match(DAILY_DATE_RE);
+  const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Math.floor((utc - DAILY_EPOCH_UTC_MS) / 86400000);
+}
+
+export function getDailyDayNumber(dateStr) {
+  return Math.max(1, getDailyEpochOffsetDays(dateStr) + 1);
+}
+
+/**
+ * Deterministic 32-bit seed from calendar date string YYYY-MM-DD (identical on every timezone/device).
+ */
+export function dateToDailySeed(dateStr) {
+  const norm = normalizeDailyDate(dateStr);
+  let h = fnv1a32(norm);
+  // Avalanche mix
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x846ca68b) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) || 1;
+}
+
+const DAILY_STAGE1_ARCHETYPES = [
+  'prototype_and_risk_zone',
+  'research_and_jargon',
+  'arch_debt_dilemma',
+  'human_blockers',
+  'night_shift_choice',
+];
+
+const DAILY_STAGE2_ARCHETYPES = [
+  'wayfinder_epic',
+  'friday_boss_climax',
+  'research_and_jargon',
+  'night_shift_choice',
+];
+
+function archetypeToDailySlot(archetype, stageIndex) {
+  const baseSlot = STAGE_SLOTS.find((s) => s.archetype === archetype) || STAGE_SLOTS[3];
+  return {
+    ...cloneData(baseSlot),
+    num: 10, // All skills unlocked in Daily Grill
+    id: `daily_s${stageIndex + 1}_${archetype}`,
+    act: stageIndex === 0 ? 2 : 3,
+    dayKey: stageIndex === 0 ? 'daily_slot_stage_1' : 'daily_slot_stage_2',
+    tutorial: false,
+    checkShift: false,
+    dailyRoundIndex: stageIndex,
+    stripBefore: null,
+  };
+}
+
+/**
+ * Deterministic Daily Grill descriptor for any YYYY-MM-DD date.
+ */
+export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
+  const loc = ensureLocale(locale);
+  const norm = normalizeDailyDate(dateStr);
+  const seed = dateToDailySeed(norm);
+  const offsetDays = getDailyEpochOffsetDays(norm);
+  const dayNumber = Math.max(1, offsetDays + 1);
+  const rand = makeDeterministicRand(seed, 707);
+
+  const rotLen = DAILY_ROTATION.length;
+  const rotIdx = ((offsetDays % rotLen) + rotLen) % rotLen;
+  const modId = DAILY_ROTATION[rotIdx];
+  const modifier = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
+  const localizedMod = {
+    id: modifier.id,
+    title: i18nT(loc, `dailyMod_${modifier.id}_title`),
+    desc: i18nT(loc, `dailyMod_${modifier.id}_desc`),
+    culprit: i18nT(loc, `dailyMod_${modifier.id}_culprit`),
+  };
+
+  const isScenarioEligibleForDailyMod = (sc, arch, activeModId) => {
+    if (sc.offRepo) return false;
+    if (activeModId === 'single_implement') {
+      if (arch === 'arch_debt_dilemma' || arch === 'human_blockers') return false;
+      if (sc.wayfinder && sc.wayfinder.destination === 'inplace') return false;
+    }
+    if (activeModId === 'no_compact') {
+      const blocks = sc.stackBlocks || [];
+      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
+      const noiseK = blocks.filter((b) => b.noise && !b.jargon).reduce((s, b) => s + b.tokensK, 0);
+      if (totalK - noiseK > 95) return false;
+    }
+    if (activeModId === 'heavy_logs') {
+      const blocks = sc.stackBlocks || [];
+      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
+      const noiseK = blocks.filter((b) => b.noise && !b.jargon).reduce((s, b) => s + b.tokensK, 0);
+      if (totalK > 114 || totalK - noiseK > 96) return false;
+    }
+    if (activeModId === 'no_subagent') {
+      const blocks = sc.stackBlocks || [];
+      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
+      if (totalK > 110) return false;
+    }
+    return true;
+  };
+
+  const validArch1 = DAILY_STAGE1_ARCHETYPES.filter((a) =>
+    SCENARIO_POOL.some((sc) => sc.archetype === a && isScenarioEligibleForDailyMod(sc, a, modifier.id)),
+  );
+  const arch1 = validArch1[Math.floor(rand() * validArch1.length)] || DAILY_STAGE1_ARCHETYPES[0];
+  const pool1 = SCENARIO_POOL.filter((sc) => sc.archetype === arch1 && isScenarioEligibleForDailyMod(sc, arch1, modifier.id));
+  const sc1 = pool1[Math.floor(rand() * pool1.length)] || SCENARIO_POOL[0];
+
+  const validArch2 = DAILY_STAGE2_ARCHETYPES.filter((a) => {
+    if (modifier.id === 'denis_mud' && arch1 === 'arch_debt_dilemma' && a === 'arch_debt_dilemma') return false;
+    return SCENARIO_POOL.some((sc) => sc.archetype === a && sc.id !== sc1.id && isScenarioEligibleForDailyMod(sc, a, modifier.id));
+  });
+  const arch2 = validArch2[Math.floor(rand() * validArch2.length)] || DAILY_STAGE2_ARCHETYPES[0];
+  const pool2All = SCENARIO_POOL.filter((sc) => sc.archetype === arch2 && sc.id !== sc1.id && isScenarioEligibleForDailyMod(sc, arch2, modifier.id));
+  const pool2DiffDomain = pool2All.filter((sc) => sc.domain !== sc1.domain);
+  const pool2 = pool2DiffDomain.length > 0 ? pool2DiffDomain : pool2All;
+  const sc2 = pool2[Math.floor(rand() * pool2.length)] || SCENARIO_POOL[SCENARIO_POOL.length - 1];
+
+  return {
+    dateStr: norm,
+    dayNumber,
+    seed,
+    modifier: localizedMod,
+    stagePreview: [
+      { stageNum: 1, scenarioId: sc1.id, archetype: arch1, title: i18nT(loc, `sc_${sc1.id}_title`), domain: sc1.domain, domainLabel: i18nT(loc, `domain_${sc1.domain}`) },
+      { stageNum: 2, scenarioId: sc2.id, archetype: arch2, title: i18nT(loc, `sc_${sc2.id}_title`), domain: sc2.domain, domainLabel: i18nT(loc, `domain_${sc2.domain}`) },
+    ],
+  };
+}
+
+/**
+ * Build deterministic past-N-days Daily Grill Archive entries with localized modifier titles and cleared status.
+ */
+export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DEFAULT_LOCALE, days = 7) {
+  const loc = ensureLocale(locale);
+  const normToday = normalizeDailyDate(todayIso);
+  const baseMs = Date.parse(`${normToday}T00:00:00Z`) || Date.now();
+  const count = Math.max(1, Math.min(30, Number(days) || 7));
+  const map = playedDates && typeof playedDates === 'object' ? playedDates : {};
+  const entries = [];
+  for (let i = 1; i <= count; i++) {
+    const dt = new Date(baseMs - i * 86400000);
+    const dateStr = dt.toISOString().slice(0, 10);
+    const info = getDailyInfo(dateStr, loc);
+    const rec = map[dateStr];
+    entries.push({
+      dateStr,
+      shortDate: dateStr.slice(5),
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
+      modifierTitle: info.modifier.title,
+      cleared: Boolean(rec && rec.won),
+      attempted: Boolean(rec),
+    });
+  }
+  return entries;
+}
+
+function dayDiffYmd(prevStr, curStr) {
+  if (!prevStr || !curStr) return 999;
+  const a = Date.parse(`${prevStr}T00:00:00Z`);
+  const b = Date.parse(`${curStr}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
+  return Math.round((b - a) / 86400000);
+}
+
+function defaultTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Pure computation of Daily Grill stats relative to todayIso.
+ * Current streak only counts consecutive dates with won && liveWin ending on todayIso or yesterday;
+ * gaps >= 2 calendar days reset streak to 0 while preserving historical bestStreak.
+ * Legacy entries without liveWin default to liveWin: true.
+ */
+export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
+  const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
+  const cleanDates = {};
+  if (playedDatesRaw && typeof playedDatesRaw === 'object' && !Array.isArray(playedDatesRaw)) {
+    for (const [k, v] of Object.entries(playedDatesRaw)) {
+      if (typeof k !== 'string' || parseStrictDailyDate(k) !== k || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const won = Boolean(v.won);
+      cleanDates[k] = {
+        won,
+        liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
+        moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
+        peakContextK: Number.isFinite(Number(v.peakContextK)) ? Number(v.peakContextK) : 0,
+        tornadoCount: Number.isFinite(Number(v.tornadoCount)) ? Number(v.tornadoCount) : 0,
+        repoHealth: Number.isFinite(Number(v.repoHealth)) ? Number(v.repoHealth) : 0,
+      };
+    }
+  }
+
+  // Isolate future dates (> local todayIso) from aggregate wins, streaks, and lastWonDate
+  const wonDates = Object.keys(cleanDates)
+    .filter((d) => cleanDates[d].won && d <= normToday)
+    .sort();
+  const liveWonDates = wonDates.filter((d) => cleanDates[d].liveWin);
+
+  let bestStreak = 0;
+  let currentRun = 0;
+  let prev = null;
+  for (const d of liveWonDates) {
+    if (prev && dayDiffYmd(prev, d) === 1) currentRun += 1;
+    else currentRun = 1;
+    if (currentRun > bestStreak) bestStreak = currentRun;
+    prev = d;
+  }
+
+  const lastLiveWon = liveWonDates.length ? liveWonDates[liveWonDates.length - 1] : null;
+  const gapFromToday = lastLiveWon ? dayDiffYmd(lastLiveWon, normToday) : 999;
+  const streak = lastLiveWon && gapFromToday >= 0 && gapFromToday <= 1 ? currentRun : 0;
+
+  return {
+    playedDates: cleanDates,
+    wins: wonDates.length,
+    liveWins: liveWonDates.length,
+    streak,
+    bestStreak,
+    lastWonDate: wonDates.length ? wonDates[wonDates.length - 1] : null,
+  };
+}
+
+/**
+ * Record a Daily Grill outcome into playedDates and recompute stats relative to todayIso.
+ * Same-day wins record liveWin: true; past-date (Archive / URL param) wins record liveWin: false
+ * unless the date already had a live win.
+ */
+export function applyDailyOutcome(playedDatesRaw, {
+  dateStr,
+  todayIso = defaultTodayIso(),
+  won = false,
+  moveStrip = '',
+  peakContextK = 0,
+  tornadoCount = 0,
+  repoHealth = 0,
+} = {}) {
+  const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
+  const base = recomputeDailyStats(playedDatesRaw, normToday);
+  const canonicalDate = parseStrictDailyDate(dateStr);
+  if (!canonicalDate) return base;
+  const prev = base.playedDates[canonicalDate];
+  const prevWon = Boolean(prev && prev.won);
+  const prevLiveWin = prevWon && prev.liveWin !== false;
+  const nextWon = Boolean(won || prevWon);
+  const isLiveTodayWin = Boolean(won) && canonicalDate === normToday;
+  const nextLiveWin = nextWon ? Boolean(prevLiveWin || isLiveTodayWin) : false;
+
+  const mergedDates = {
+    ...base.playedDates,
+    [canonicalDate]: {
+      won: nextWon,
+      liveWin: nextLiveWin,
+      moveStrip: typeof moveStrip === 'string' ? moveStrip : '',
+      peakContextK: Number.isFinite(Number(peakContextK)) ? Number(peakContextK) : 0,
+      tornadoCount: Number.isFinite(Number(tornadoCount)) ? Number(tornadoCount) : 0,
+      repoHealth: Number.isFinite(Number(repoHealth)) ? Number(repoHealth) : 0,
+    },
+  };
+  return recomputeDailyStats(mergedDates, normToday);
+}
+
+/**
+ * Build the deterministic 2-stage mission queue for a Daily Grill date.
+ */
+export function buildDailyQueue(dateStr, tierCfg) {
+  const info = getDailyInfo(dateStr);
+  const mod = info.modifier;
+  const rand = makeDeterministicRand(info.seed, 809);
+
+  const queue = info.stagePreview.map((preview, idx) => {
+    const slot = archetypeToDailySlot(preview.archetype, idx);
+    const scenario = SCENARIO_POOL.find((sc) => sc.id === preview.scenarioId) || SCENARIO_POOL[0];
+    const mission = buildScenarioStage(slot, scenario, tierCfg, rand, {
+      campaignRunCount: 0, // Clean deterministic base without random extra complications on top of daily modifier
+      variedEnv: false,
+      jitter: 0,
+    });
+
+    mission.dailyModifierId = mod.id;
+    mission.dailyStageIndex = idx;
+
+    // Apply Daily Modifier cleanly (zero hidden +h gifts or start trims)
+    if (mod.id === 'friday_95k') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      if (currentK < 104) {
+        const diff = 104 - currentK;
+        mission.startStack.push({
+          id: `daily-104k-${idx + 1}`,
+          kind: 'task',
+          msgKey: 'stack_daily_friday_95k',
+          tokensK: diff,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        });
+      }
+      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+    } else if (mod.id === 'denis_mud') {
+      if (!mission.mudDebt && !mission.offRepo) {
+        mission.mudDebt = true;
+        mission.archRefactored = false;
+        mission.archCleaned = false;
+      }
+    } else if (mod.id === 'no_compact') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      if (currentK < 85) {
+        mission.startStack.push({
+          id: `daily-nocompact-${idx + 1}`,
+          kind: 'task',
+          msgKey: 'stack_daily_no_compact',
+          tokensK: 12,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        });
+      }
+      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+    } else if (mod.id === 'single_implement') {
+      // Disables /implement-spec with zero gift hours
+    } else if (mod.id === 'jargon_storm') {
+      if (!mission.jargonFog && !mission.offRepo) {
+        const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+        const addK = Math.min(12, Math.max(6, 128 - currentK));
+        mission.jargonFog = true;
+        mission.jargonCleared = false;
+        mission.startStack.push({
+          id: `daily-jargon-${idx + 1}`,
+          kind: 'jargon',
+          msgKey: 'stack_daily_jargon_storm',
+          tokensK: addK,
+          noise: true,
+          jargon: true,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        });
+        mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      }
+    } else if (mod.id === 'tight_clock') {
+      const cut = mission.hoursBudget >= 9 ? 2 : 1;
+      mission.hoursBudget = Math.max(5, mission.hoursBudget - cut);
+    } else if (mod.id === 'narrow_smart') {
+      mission.smartZoneOverride = 80;
+    } else if (mod.id === 'strict_review') {
+      mission.strictReview = true;
+    } else if (mod.id === 'heavy_logs') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      const addK = Math.min(24, Math.max(18, 136 - currentK));
+      mission.startStack.push({
+        id: `daily-heavy-logs-${idx + 1}`,
+        kind: 'logs',
+        msgKey: 'stack_daily_heavy_logs',
+        tokensK: addK,
+        noise: true,
+        jargon: false,
+        ephemeral: true,
+        compacted: false,
+        clarified: false,
+      });
+      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+    } else if (mod.id === 'clear_tax') {
+      mission.clearTax = true;
+    } else if (mod.id === 'no_subagent') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      if (currentK < 88) {
+        mission.startStack.push({
+          id: `daily-nosubagent-${idx + 1}`,
+          kind: 'task',
+          msgKey: 'stack_daily_no_subagent',
+          tokensK: 10,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        });
+        mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      }
+    }
+
+    mission.turnBudget = mission.hoursBudget;
+    return mission;
+  });
+
+  return { info, queue };
+}
+
+export const DAILY_ROTATION = Object.freeze([
+  'friday_95k',
+  'denis_mud',
+  'narrow_smart',
+  'single_implement',
+  'no_compact',
+  'strict_review',
+  'jargon_storm',
+  'tight_clock',
+  'heavy_logs',
+  'clear_tax',
+  'no_subagent',
+]);
+
+export function stripDailyModifierForState(mod) {
+  if (!mod || !mod.id) return null;
+  return { id: mod.id };
+}
+
+export function localizeDailyModifier(mod, loc = DEFAULT_LOCALE) {
+  if (!mod) return null;
+  const resolvedLoc = ensureLocale(loc);
+  const id = mod.id;
+  if (!id) return cloneData(mod);
+  const titleEntry = getLocaleEntry(resolvedLoc, `dailyMod_${id}_title`);
+  const descEntry = getLocaleEntry(resolvedLoc, `dailyMod_${id}_desc`);
+  const culpritEntry = getLocaleEntry(resolvedLoc, `dailyMod_${id}_culprit`);
+  return {
+    id,
+    title: typeof titleEntry === 'string' ? titleEntry : (mod.title || ''),
+    desc: typeof descEntry === 'string' ? descEntry : (mod.desc || ''),
+    culprit: typeof culpritEntry === 'string' ? culpritEntry : (mod.culprit || ''),
+  };
+}
+
+function inferDailyStatus(S) {
+  if (!S || typeof S !== 'object') return 'playing';
+  if (typeof S.status === 'string') return S.status;
+  if ((S.stagesCleared || 0) >= (S.totalStages || 2)) return 'won';
+  if ((S.repoHealth ?? 100) <= 0) return 'lost';
+  if ((S.hoursLeft ?? 1) <= 0 && !(S.mission && (S.mission.retroWindow || S.mission.pendingReviewChoice || S.mission.pendingGlossaryChoice || S.mission.pendingWayfinderChoice))) {
+    return 'lost';
+  }
+  return 'playing';
+}
+
+export function formatDailyMoveStrip(S, statusFn = null) {
+  const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
+  const toEmoji = (c) => (c === 'red' ? '🔴' : (c === 'yellow' ? '🟡' : '🟢'));
+  let items = hist;
+  if (hist.length > 16) {
+    items = [...hist.slice(0, 4), ...hist.slice(hist.length - 12)];
+  }
+  const body = items.map(toEmoji).join('');
+  const st = typeof statusFn === 'function' ? statusFn(S) : inferDailyStatus(S);
+  const endEmoji = st === 'won' ? '✅' : (st === 'lost' ? '❌' : '⏳');
+  return `${body}${endEmoji}`;
+}
+
+/**
+ * Spoiler-free 3-line share card for Daily Grill.
+ */
+export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, statusFn = null) {
+  const loc = ensureLocale(locale);
+  const d = (S && S.daily) || { dayNumber: 1, dateStr: '2026-12-08', modifier: null };
+  const localizedMod = d.modifier ? localizeDailyModifier(d.modifier, loc) : null;
+  const modTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
+  const strip = formatDailyMoveStrip(S, statusFn);
+  const peak = Math.round((S && (S.peakTokens || S.contextK)) || 0);
+  const tornados = (S && S.trail && S.trail.tornadoHits) || 0;
+  const health = Math.round((S && S.repoHealth) ?? 100);
+  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle });
+  const line2 = i18nT(loc, 'daily_share_line2', { strip, peak, tornados, health });
+  const line3 = shareUrl
+    ? i18nT(loc, 'daily_share_line3_url', { shareUrl })
+    : i18nT(loc, 'daily_share_line3_plain');
+  return `${line1}\n${line2}\n${line3}`;
+}
+
+export default {
+  DAILY_MODIFIERS,
+  DAILY_ROTATION,
+  parseStrictDailyDate,
+  normalizeDailyDate,
+  getDailyDayNumber,
+  dateToDailySeed,
+  getDailyInfo,
+  buildDailyArchiveEntries,
+  recomputeDailyStats,
+  applyDailyOutcome,
+  buildDailyQueue,
+  stripDailyModifierForState,
+  localizeDailyModifier,
+  formatDailyMoveStrip,
+  buildDailyShareText,
+};

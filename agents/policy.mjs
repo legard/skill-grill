@@ -41,6 +41,8 @@ export function chooseVibecodeAction(O, legal) {
   if (has(ids, 'denis_hack')) return 'denis_hack';
   if (has(ids, 'implement-spec')) return 'implement-spec';
   if (has(ids, 'implement')) return 'implement';
+  const wfDirect = ids.find((id) => id.startsWith('wayfinder_pick_'));
+  if (wfDirect) return wfDirect;
   return ids[0];
 }
 
