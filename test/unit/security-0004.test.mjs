@@ -324,4 +324,31 @@ describe('Task 0004 — Client security (CSP, duels.js, guide.js, dev-server.mjs
     );
     assert.match(devServerSrc, /stream\.on\(\s*['"]error['"]/);
   });
+
+  test('main.js escapes single quotes, wraps duel nickname in <bdi>, bounds Array.from lengths, and coerces/escapes debrief fields', () => {
+    const rootDir = path.resolve(new URL('../..', import.meta.url).pathname);
+    const mainSrc = fs.readFileSync(path.join(rootDir, 'public/play/main.js'), 'utf8');
+
+    // 1. escapeHtml escapes single quotes as &#39;
+    const escMatch = mainSrc.match(/function escapeHtml\(str\)\s*\{[\s\S]*?\n\}/);
+    assert.ok(escMatch, 'main.js must define escapeHtml');
+    assert.match(escMatch[0], /\.replace\(\/'\/g,\s*'&#39;'\)/, 'escapeHtml must escape single quotes as &#39;');
+
+    // 2. Duel banner wraps nickname in <bdi>
+    assert.match(
+      mainSrc,
+      /<bdi>\$\{escapeHtml\(banner\.nickname\)\}<\/bdi>/,
+      'Duel banner must isolate escaped nickname inside <bdi>',
+    );
+
+    // 3. No raw e.forecast.reviewRisk, hoursLeft, or hoursLimit interpolation into innerHTML
+    assert.doesNotMatch(mainSrc, /\$\{e\.forecast\.reviewRisk\}%/, 'reviewRisk must be coerced and escaped before innerHTML');
+    assert.doesNotMatch(mainSrc, /<span class="wheel-value">\$\{hoursLeft\}<\/span><\/span> \/ \$\{hoursLimit\}/, 'hoursLeft/hoursLimit must be coerced and escaped before innerHTML');
+
+    // 4. Array.from lengths for totalStages and ticketsTotal are upper-bounded
+    assert.doesNotMatch(mainSrc, /Array\.from\(\{\s*length:\s*campaign\.totalStages\s*\}/, 'campaign.totalStages must be bounded before Array.from');
+    assert.doesNotMatch(mainSrc, /Array\.from\(\{\s*length:\s*S\.shelf\.ticketsTotal\s*\}/, 'S.shelf.ticketsTotal must be bounded before Array.from');
+    assert.match(mainSrc, /Math\.min\(20,\s*toSafeNonNegInt\(campaign\.totalStages\)/);
+    assert.match(mainSrc, /Math\.min\(20,\s*toSafeNonNegInt\(S\.shelf\.ticketsTotal\)/);
+  });
 });

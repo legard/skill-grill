@@ -1009,6 +1009,227 @@ export async function stability0005PersistenceAndIsolation(browser) {
   console.log('✓ stability-0005-persistence-and-isolation (2-tab stale guard, seeded restart, quota finish, guest isolation, corrupt storage, post-reset 2nd tab)');
 }
 
+// 12. Task 0004: CSP zero-violations (landing + play + Release Pass PNG export), <bdi> duel nickname, and localStorage HTML-injection / OOM safety
+async function security0004CspAndStorageXss(browser) {
+  const attachCspProbe = async (page) => {
+    await page.addInitScript(() => {
+      window.__CSP_VIOLATIONS__ = [];
+      window.addEventListener('securitypolicyviolation', (ev) => {
+        window.__CSP_VIOLATIONS__.push({
+          violatedDirective: ev.violatedDirective,
+          effectiveDirective: ev.effectiveDirective,
+          blockedURI: ev.blockedURI,
+        });
+      });
+    });
+  };
+
+  // 12A. Landing page (public/index.html) CSP enforcement & 0 violations across EN/ZH/RU
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    await attachCspProbe(page);
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/?lang=en`, { waitUntil: 'networkidle' });
+      const cspMeta = await page.evaluate(() =>
+        document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '');
+      assert.match(cspMeta, /script-src 'self'/);
+      assert.match(cspMeta, /object-src 'none'/);
+      assert.match(cspMeta, /form-action 'none'/);
+      for (const loc of ['zh', 'ru', 'en']) {
+        await page.click(`#lang-switch button[data-lang="${loc}"]`);
+        await page.waitForFunction((l) => document.documentElement.lang === l, loc);
+      }
+      const violations = await page.evaluate(() => window.__CSP_VIOLATIONS__ || []);
+      assert.deepEqual(violations, [], `Landing page CSP violations: ${JSON.stringify(violations)}`);
+      assert.deepEqual(consoleErrors, [], `Landing page console errors: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Landing page errors: ${pageErrors.join('; ')}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 12B. Play page (/play/) CSP 0 violations including Release Pass PNG (blob:) export + <bdi> duel nickname + BiDi stripping
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    await attachCspProbe(page);
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    try {
+      const duelPayload = Buffer.from(JSON.stringify({
+        v: 2,
+        ruleset: 2,
+        mode: 'daily',
+        date: '2026-01-06',
+        dayNumber: 6,
+        modifierId: 'strict_review',
+        score: 500,
+        rank: 'A',
+        hp: 90,
+        moves: 10,
+        nickname: '\u202EAlice\x07\u202C',
+      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+      await page.goto(`${BASE_URL}/?challenge=${duelPayload}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.waitForSelector('#duel-challenge-banner:not([hidden])');
+
+      const bannerCheck = await page.evaluate(() => {
+        const bdi = document.querySelector('#duel-challenge-banner bdi');
+        const text = document.getElementById('duel-challenge-banner')?.textContent || '';
+        return {
+          hasBdi: Boolean(bdi),
+          bdiText: bdi ? bdi.textContent : '',
+          hasBidiOrCtrl: /[\p{Cc}\p{Cf}]/u.test(text),
+          cspMeta: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '',
+        };
+      });
+      assert.match(bannerCheck.cspMeta, /script-src 'self'/);
+      assert.equal(bannerCheck.hasBdi, true, 'Duel banner must wrap nickname inside <bdi>');
+      assert.equal(bannerCheck.bdiText, 'Alice', 'Duel banner <bdi> text must be sanitized nickname');
+      assert.equal(bannerCheck.hasBidiOrCtrl, false, 'Duel banner must contain no BiDi or control chars');
+
+      // Finish Daily and trigger Release Pass PNG export (blob:) to verify 0 CSP violations
+      await page.evaluate(() => {
+        const s = window.__GA__.snapshot();
+        s.stagesCleared = s.totalStages;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      await page.waitForSelector('#end-share-png-btn:not([hidden])');
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 10000 }),
+        page.click('#end-share-png-btn'),
+      ]);
+      assert.match(download.suggestedFilename(), /\.png$/i, 'Release Pass export must download a PNG file');
+
+      const violations = await page.evaluate(() => window.__CSP_VIOLATIONS__ || []);
+      assert.deepEqual(violations, [], `Play + PNG export CSP violations: ${JSON.stringify(violations)}`);
+      assert.deepEqual(consoleErrors, [], `Play + PNG export console errors: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Play + PNG export page errors: ${pageErrors.join('; ')}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 12C. Crafted localStorage HTML injection (reviewRisk, hoursLeft, hoursLimit, wayfinderMap, ticketsDoneCount) & huge totalStages/ticketsTotal OOM bounds
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+    await attachCspProbe(page);
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    page.on('pageerror', (e) => pageErrors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.locator('#hand-cards .playing-card[data-ga-action="setup"]').click();
+      await page.waitForFunction(() => window.__GA__.state().turn === 1);
+
+      const xss = '<img src="x" onerror="window.__SG_XSS__=1">';
+      await page.evaluate((payload) => {
+        const raw = JSON.parse(localStorage.getItem('skill-grill-campaign-v3'));
+        raw.state.totalStages = 999999999;
+        raw.state.shelf.tickets = true;
+        raw.state.shelf.ticketsTotal = 999999999;
+        raw.state.shelf.ticketsDoneCount = payload;
+        raw.state.mission.ticketsTotal = 999999999;
+        raw.state.mission.epicScale = true;
+        raw.state.shelf.wayfinderMap = {
+          resolved: payload,
+          total: payload,
+          destination: 'spec',
+          tickets: [],
+          fogOfWar: [],
+          outOfScope: [],
+        };
+        raw.state.levelLog = [];
+        raw.state.lastStageDebrief = {
+          stageNum: 1,
+          count: 1,
+          hoursLeft: payload,
+          hoursLimit: payload,
+          withoutRetro: true,
+          hadEvents: true,
+          result: 'Stage cleared',
+          entries: [{
+            ok: false,
+            action: 'setup',
+            actionCmd: '/setup-matt-pocock-skills',
+            stageNum: 1,
+            stageTitle: 'Stage 1',
+            spentHours: 1,
+            forecast: { hours: 1, hoursAfter: 5, reviewRisk: payload },
+          }],
+        };
+        localStorage.setItem('skill-grill-campaign-v3', JSON.stringify(raw));
+      }, xss);
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+
+      // Open Guide modal (exercises guide.js currentRoute + route innerHTML)
+      await page.click('#guide-btn');
+      await page.waitForSelector('#guide:not([hidden])');
+      const guideCheck = await page.evaluate(() => ({
+        xssRan: window.__SG_XSS__ === 1,
+        injectedImgs: document.querySelectorAll('img[src="x"]').length,
+        shelfDots: document.querySelectorAll('#shelf-items .shelf-progress i').length,
+        totalStages: window.__GA__.state().totalStages,
+        ticketsTotal: window.__GA__.state().shelf.ticketsTotal,
+        ticketsDoneCount: window.__GA__.state().shelf.ticketsDoneCount,
+        wayfinderResolved: window.__GA__.state().shelf.wayfinderMap?.resolved,
+        debriefHoursLeft: window.__GA__.state().lastStageDebrief?.hoursLeft,
+        debriefReviewRisk: window.__GA__.state().lastStageDebrief?.entries?.[0]?.forecast?.reviewRisk,
+      }));
+      assert.equal(guideCheck.xssRan, false, 'Crafted localStorage HTML must NOT execute JS');
+      assert.equal(guideCheck.injectedImgs, 0, 'Crafted localStorage HTML must NOT inject <img> elements');
+      assert.ok(guideCheck.shelfDots <= 20, `Shelf ticket progress dots must be bounded <= 20, got ${guideCheck.shelfDots}`);
+      assert.ok(guideCheck.totalStages <= 20, `totalStages must be bounded <= 20, got ${guideCheck.totalStages}`);
+      assert.ok(guideCheck.ticketsTotal <= 20, `ticketsTotal must be bounded <= 20, got ${guideCheck.ticketsTotal}`);
+      assert.equal(guideCheck.ticketsDoneCount, 0);
+      assert.equal(guideCheck.wayfinderResolved, 0);
+      assert.equal(guideCheck.debriefHoursLeft, 0);
+      assert.equal(guideCheck.debriefReviewRisk, 0);
+
+      // Close guide & open transition debrief modal (exercises renderStageResult + buildDebriefListItemHtml)
+      await page.click('#guide-header-close');
+      await page.waitForFunction(() => document.getElementById('guide')?.hidden === true);
+      await page.waitForSelector('#transition-debrief-btn:not([hidden])');
+      await page.click('#transition-debrief-btn');
+      await page.waitForSelector('#debrief-modal:not([hidden])');
+      const debriefCheck = await page.evaluate(() => ({
+        xssRan: window.__SG_XSS__ === 1,
+        injectedImgs: document.querySelectorAll('img[src="x"]').length,
+        debriefItems: document.querySelectorAll('#debrief-body .debrief-list li').length,
+        debriefText: document.getElementById('debrief-body')?.textContent || '',
+        progressSpans: document.querySelectorAll('#debrief-body .result-progress span').length,
+      }));
+      assert.equal(debriefCheck.xssRan, false);
+      assert.equal(debriefCheck.injectedImgs, 0);
+      assert.ok(debriefCheck.debriefItems >= 1, 'Debrief modal must render sanitized entry list');
+      assert.ok(debriefCheck.debriefText.includes('0%'), `Sanitized reviewRisk must render as 0%, got: ${debriefCheck.debriefText}`);
+      assert.ok(debriefCheck.progressSpans <= 20, `Debrief progress spans must be bounded <= 20, got ${debriefCheck.progressSpans}`);
+
+      const violations = await page.evaluate(() => window.__CSP_VIOLATIONS__ || []);
+      assert.deepEqual(violations, [], `Storage XSS check CSP violations: ${JSON.stringify(violations)}`);
+      assert.deepEqual(consoleErrors, [], `Storage XSS check console errors: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Storage XSS check page errors: ${pageErrors.join('; ')}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ security-0004-csp-and-storage-xss (landing + play + Release Pass PNG 0 CSP violations, <bdi> duel nickname, localStorage XSS/OOM safety)');
+}
+
 // Explicit suite registry — zero silently filtered dead suites
 export const SUITE_REGISTRY = [
   { id: 'G2 act-one', groups: ['campaign'], fn: actOne },
@@ -1035,6 +1256,7 @@ export const SUITE_REGISTRY = [
   { id: 'stage-clarity', groups: ['campaign'], fn: stageClarity },
   { id: 'storage-resilience', groups: ['campaign'], fn: storageResilience },
   { id: 'stability-0005-persistence-and-isolation', groups: ['campaign'], fn: stability0005PersistenceAndIsolation },
+  { id: 'security-0004-csp-and-storage-xss', groups: ['campaign'], fn: security0004CspAndStorageXss },
   { id: 'mobile-campaign-zh', groups: ['campaign'], fn: mobileCampaignZh },
   { id: 'subpath-hosting', groups: ['campaign'], fn: subpathHosting },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },

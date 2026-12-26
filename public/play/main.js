@@ -2237,7 +2237,8 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // =========================================================
@@ -2673,6 +2674,32 @@ function validateAndMigrateSavedState(st) {
   if (!isPlainObject(st.settings)) st.settings = { hideBadgesFromAct1: false };
   if (typeof st.hardcoreQualified !== 'boolean') {
     st.hardcoreQualified = Boolean(st.settings.hideBadgesFromAct1);
+  }
+  st.totalStages = Math.max(1, Math.min(20, Math.round(st.totalStages)));
+  st.shelf.ticketsTotal = Math.min(20, toSafeNonNegInt(st.shelf.ticketsTotal));
+  st.shelf.ticketsDoneCount = Math.min(20, toSafeNonNegInt(st.shelf.ticketsDoneCount));
+  if (st.mission.ticketsTotal !== undefined) {
+    st.mission.ticketsTotal = Math.min(20, toSafeNonNegInt(st.mission.ticketsTotal));
+  }
+  if (isPlainObject(st.shelf.wayfinderMap)) {
+    st.shelf.wayfinderMap.resolved = Math.min(20, toSafeNonNegInt(st.shelf.wayfinderMap.resolved));
+    st.shelf.wayfinderMap.total = Math.min(20, toSafeNonNegInt(st.shelf.wayfinderMap.total));
+  }
+  const sanitizeForecastEntry = (entry) => {
+    if (!isPlainObject(entry) || !isPlainObject(entry.forecast)) return;
+    entry.forecast.reviewRisk = Math.min(100, toSafeNonNegInt(entry.forecast.reviewRisk));
+    if (entry.forecast.hours !== undefined) entry.forecast.hours = toSafeNonNegInt(entry.forecast.hours);
+    if (entry.forecast.hoursAfter !== undefined) entry.forecast.hoursAfter = toSafeNonNegInt(entry.forecast.hoursAfter);
+    if (entry.spentHours !== undefined) entry.spentHours = toSafeNonNegInt(entry.spentHours);
+  };
+  for (const entry of st.levelLog) sanitizeForecastEntry(entry);
+  for (const entry of st.runLog) sanitizeForecastEntry(entry);
+  if (isPlainObject(st.lastStageDebrief)) {
+    st.lastStageDebrief.hoursLeft = toSafeNonNegInt(st.lastStageDebrief.hoursLeft);
+    st.lastStageDebrief.hoursLimit = toSafeNonNegInt(st.lastStageDebrief.hoursLimit);
+    if (Array.isArray(st.lastStageDebrief.entries)) {
+      for (const entry of st.lastStageDebrief.entries) sanitizeForecastEntry(entry);
+    }
   }
   st.repoHealth = Math.max(0, Math.min(100, Math.round(st.repoHealth)));
   st.maxRepoHealth = Math.max(1, Math.min(100, Math.round(st.maxRepoHealth)));
@@ -5308,7 +5335,10 @@ function formatBudgetForecast(f, {includeBalance=true} = {}) {
   if (includeBalance && f.conditionalRework) {
     parts.push(t('couponIfMismatch',{left:formatUnit(currentLocale,'hour',f.hoursAfter-f.conditionalRework)}));
   } else if (f.rework) parts.push(t('workRework', {left: formatUnit(currentLocale, 'hour', f.hoursAfterRework)}));
-  if (f.requirements.length) parts.push(t('workNeed', {cmd: f.requirements.map(id => SKILLS[id].shortCmd).join(' + ')}));
+  if (Array.isArray(f.requirements) && f.requirements.length) {
+    const reqCmds = f.requirements.map((id) => SKILLS[id]?.shortCmd).filter(Boolean);
+    if (reqCmds.length) parts.push(t('workNeed', { cmd: reqCmds.join(' + ') }));
+  }
   return parts.join(' · ');
 }
 
@@ -7154,13 +7184,18 @@ function buildDebriefListItemHtml(e, { showStageBadge = false } = {}) {
   const consequenceHtml = e.consequence
     ? `<div class="db-consequence">${escapeHtml(e.consequence)}</div>`
     : '';
+  const forecastSpent = toSafeNonNegInt(e.spentHours);
+  const forecastLeft = e.forecast
+    ? Math.max(0, toSafeNonNegInt(e.forecast.hoursAfter) + toSafeNonNegInt(e.forecast.hours) - forecastSpent)
+    : 0;
+  const safeReviewRisk = e.forecast ? Math.min(100, toSafeNonNegInt(e.forecast.reviewRisk)) : 0;
   return (
     `<span class="db-mark">${e.ok ? '✓' : '✗'}</span>`
     + `<div>${stageBadgeHtml}<span class="db-cmd">${escapeHtml(cmd)}</span>`
     + (e.forecast ? `<div class="db-consequence">${escapeHtml(t('workSpent', {
-        cost: formatUnit(currentLocale,'hour',e.spentHours),
-        left: formatUnit(currentLocale,'hour',e.forecast.hoursAfter + e.forecast.hours - e.spentHours)
-      }))} · ${e.forecast.reviewRisk}%${extra ? ' · '+escapeHtml(extra) : ''}</div>` : hoursLostHtml)
+        cost: formatUnit(currentLocale, 'hour', forecastSpent),
+        left: formatUnit(currentLocale, 'hour', forecastLeft),
+      }))} · ${escapeHtml(String(safeReviewRisk))}%${extra ? ' · ' + escapeHtml(extra) : ''}</div>` : hoursLostHtml)
     + (recCmd ? ` · <span class="db-better">${escapeHtml(t('debriefBetter'))} ${escapeHtml(recCmd)}</span>` : '')
     + (e.usedDirectHint ? ` <span class="db-hint-tag">(${escapeHtml(t('debriefWithMattHint'))})</span>` : '')
     + (e.rolledBack ? ` <span class="db-undone">(${escapeHtml(t('debriefUndone'))})</span>` : '')
@@ -7218,11 +7253,14 @@ function renderGuest(parent,access,onScene) {
 
 function renderStageResult(view) {
   const { lastStageDebrief: last, campaign, mission, resources } = view;
-  const { entries, stageNum, hoursLeft, hoursLimit } = last;
+  const { entries, stageNum } = last;
+  const safeHoursLeft = toSafeNonNegInt(last.hoursLeft);
+  const safeHoursLimit = toSafeNonNegInt(last.hoursLimit);
+  const safeTotalStages = Math.max(1, Math.min(20, toSafeNonNegInt(campaign.totalStages) || 1));
   const mistakes = entries.filter((entry) => !entry.ok).length;
   const stat = (key, value) => `<div><dt>${escapeHtml(t(key))}</dt><dd>${escapeHtml(String(value))}</dd></div>`;
   const wheel = [3, 2, 1, 0].map(i =>
-    `<span data-value="${Math.max(0, hoursLeft - i)}"></span>`).join('');
+    `<span data-value="${Math.max(0, safeHoursLeft - i)}"></span>`).join('');
   const logOpen = ui.debriefBody.querySelector('.result-history')?.open;
   const replay = loadPlainObject(REPLAY_KEY)[resultReplayKey()] === true;
   const storyOpen = ui.debriefBody.querySelector('.result-story')?.open;
@@ -7231,7 +7269,7 @@ function renderStageResult(view) {
   ui.debriefTitle.textContent = `✓ ${t('stamp_stage_transition', { n: stageNum })}`;
   ui.debriefBody.innerHTML = `
     <div class="result-progress" aria-hidden="true">
-      ${Array.from({ length: campaign.totalStages }, (_, i) => `<span class="${i >= campaign.startStage - 1 && i < stageNum ? 'done' : ''}"></span>`).join('')}
+      ${Array.from({ length: safeTotalStages }, (_, i) => `<span class="${i >= campaign.startStage - 1 && i < stageNum ? 'done' : ''}"></span>`).join('')}
     </div>
     <div class="result-task">
       <div class="portrait-frame" aria-hidden="true"></div>
@@ -7275,7 +7313,7 @@ function renderStageResult(view) {
     <dl class="result-stats">
       ${stat('stageResultMoves', last.count)}
       ${stat('stageResultMistakes', mistakes)}
-      <div><dt>${escapeHtml(t('stageResultHours'))}</dt><dd><span class="hours-wheel"><span class="wheel-track" aria-hidden="true">${wheel}</span><span class="wheel-value">${hoursLeft}</span></span> / ${hoursLimit}</dd></div>
+      <div><dt>${escapeHtml(t('stageResultHours'))}</dt><dd><span class="hours-wheel"><span class="wheel-track" aria-hidden="true">${wheel}</span><span class="wheel-value">${escapeHtml(String(safeHoursLeft))}</span></span> / ${escapeHtml(String(safeHoursLimit))}</dd></div>
     </dl>
     <details class="result-history"${logOpen ? ' open' : ''}>
       <summary>${escapeHtml(t('debriefStageAllToggle', { n: last.count }))}</summary>
@@ -9041,7 +9079,10 @@ function syncDOM(precomputedView = null) {
     });
     ui.duelBanner.hidden = !banner.visible;
     if (banner.visible) {
-      ui.duelBanner.innerHTML = `<span>⚔️ <strong>${escapeHtml(banner.title)}</strong> ${escapeHtml(banner.targetText)}</span>`;
+      const titleHtml = banner.nickname
+        ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
+        : escapeHtml(banner.title);
+      ui.duelBanner.innerHTML = `<span>⚔️ <strong>${titleHtml}</strong> ${escapeHtml(banner.targetText)}</span>`;
     }
   }
 
@@ -10006,9 +10047,11 @@ function syncDOM(precomputedView = null) {
             ? t('shelfTabDebt')
             : (item.scope === 'stage' ? t('shelfTabStage') : t('shelfTabRepo'))));
       const art = shelfArtwork(item);
+      const safeTicketsTotal = Math.min(20, toSafeNonNegInt(S.shelf.ticketsTotal));
+      const safeTicketsDone = Math.min(safeTicketsTotal, toSafeNonNegInt(S.shelf.ticketsDoneCount));
       const progress = item.id === 'tickets'
-        ? `<span class="shelf-progress" aria-hidden="true">${Array.from({ length: S.shelf.ticketsTotal }, (_, i) =>
-          `<i class="${i < S.shelf.ticketsDoneCount ? 'is-filled' : ''}"></i>`).join('')}</span>`
+        ? `<span class="shelf-progress" aria-hidden="true">${Array.from({ length: safeTicketsTotal }, (_, i) =>
+          `<i class="${i < safeTicketsDone ? 'is-filled' : ''}"></i>`).join('')}</span>`
         : '';
       let extraHtml = '';
       if (item.id === 'wayfinder-map' && Array.isArray(item.tickets)) {
