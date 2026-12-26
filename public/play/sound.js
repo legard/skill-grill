@@ -5,7 +5,6 @@
 // 2-stage master glue+limiter, micro-ducking under SFX, and iOS/Telegram WebView hardening.
 
 export const AUDIO_STORAGE_KEY = 'skill-grill-audio-v1';
-export const LEGACY_AUDIO_STORAGE_KEY = 'smart-zone-sprint-audio-v1';
 export const AUDIO_MIX_STORAGE_KEY = 'skill-grill-audio-mix-v1';
 export const VICTORY_FANFARE_CUES = new Set(['won', 'boss_ko', 'run_boss_clear', 'overtime_stopped']);
 
@@ -187,15 +186,6 @@ export function loadAudioPrefs(storage = undefined) {
   } catch {
     return { ...bucket.prefsMem };
   }
-  try {
-    const legacyRaw = store.getItem(LEGACY_AUDIO_STORAGE_KEY);
-    if (legacyRaw) {
-      const p = JSON.parse(legacyRaw);
-      const prefs = { sfx: p.sfx !== false, music: p.music !== false };
-      saveAudioPrefs(prefs.sfx, prefs.music, useDefault ? undefined : store);
-      return prefs;
-    }
-  } catch {}
   return { sfx: true, music: true };
 }
 
@@ -1673,8 +1663,7 @@ export class SoundEngine {
   syncFromStorage(key = null) {
     const resolvedKey = (key && typeof key === 'object' && 'key' in key) ? key.key : key;
     const syncPrefs = resolvedKey === null || resolvedKey === undefined
-      || resolvedKey === AUDIO_STORAGE_KEY
-      || resolvedKey === LEGACY_AUDIO_STORAGE_KEY;
+      || resolvedKey === AUDIO_STORAGE_KEY;
     const syncMix = resolvedKey === null || resolvedKey === undefined
       || resolvedKey === AUDIO_MIX_STORAGE_KEY;
 
@@ -1976,7 +1965,6 @@ export class SoundEngine {
     const bar = Math.floor(step / 16);
     const inBar = step % 16;
     const sectionIdx = Math.floor(bar / 4); // 0=A, 1=A', 2=B, 3=C
-    const inSection = step % 64;
     const isBoss = theme.style === 'boss_p1' || theme.style === 'boss_p2';
     const isChill = theme.style === 'retro' || theme.style === 'map' || theme.style === 'twist';
     const m = this.mood;
@@ -2945,21 +2933,6 @@ export class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
-if (typeof window !== 'undefined') {
-  window.__GA_SOUND__ = soundEngine;
-}
 export function syncAudioFromStorage(key = null) {
   return soundEngine.syncFromStorage(key);
-}
-export function playCue(kind) {
-  soundEngine.playCue(kind);
-}
-export function playCapriceComplete() {
-  soundEngine.playCapriceComplete();
-}
-export function playMidStageEvent(eventId = '') {
-  soundEngine.playMidStageEvent(eventId);
-}
-export function playDenisBomb() {
-  soundEngine.playDenisBomb();
 }

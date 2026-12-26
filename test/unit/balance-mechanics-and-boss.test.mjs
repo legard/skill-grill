@@ -23,22 +23,29 @@ import {
 } from '../../public/play/rules.js';
 import {
   COMPLICATIONS,
-  DENIS_HACKS,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
   PERSONAS,
-  RUN_NODE_TYPES,
   SCENARIO_POOL,
   STAGE_SLOTS,
   buildCampaignQueue,
-  buildDailyArchiveEntries,
-  buildDailyQueue,
-  buildRunDayFork,
-  buildRunNodeMission,
   buildScenarioStage,
   computeEpilogueArchetype,
-  getOvertimeEscalation,
 } from '../../public/play/scenarios.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
+  buildRunDayFork,
+  buildRunNodeMission,
+  getOvertimeEscalation,
+} from '../../public/play/run.js';
+import {
+  buildDailyArchiveEntries,
+  buildDailyQueue,
+} from '../../public/play/daily.js';
+import {
+  getLocaleEntry,
+} from '../../public/play/i18n/index.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import {
   chooseAction,
@@ -1463,7 +1470,7 @@ test('Balance T03 (Slice 5): Reproducible advantage scenarios for both branches 
 
   // --- D2: Subagent vs /compact (3-profile SCENARIO_POOL) ---
   // Branch A (Subagent advantage on K2 heavy-noise Stage 4 ana-filters-proto: 54n+18n+24t)
-  const sD2A = GAME_RULES.makeLevelState(11, 3, { rand: () => 0.5 }, {campaignVersion:2});
+  const sD2A = makeRogueliteStageState(11, 3);
   sD2A.mission = buildScenarioStage(STAGE_SLOTS[3], byId.get('ana-filters-proto'), stdTier, () => 0.5, { campaignRunCount: 0 });
   sD2A.stack = sD2A.mission.startStack.map((b) => ({ ...b }));
   sD2A.contextK = sD2A.stack.reduce((a, b) => a + b.tokensK, 0);
@@ -1954,25 +1961,11 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
     assert.ok(actualIds.includes(id), `RETRO_UPGRADES must preserve ID ${id}`);
   }
 
-  // 2. Legacy remap fan_out_implement -> spec_fanout in Denis Free Run start AND migrateSavedCampaign
+  // 2. Denis Free Run starter uses canonical spec_fanout directly
   const { api } = loadKernel();
   startRun(api, 41, { personaId: 'denis' });
-  assert.ok(api.state().shelf.retroChips.includes('spec_fanout'), 'Denis starter fan_out_implement remaps to spec_fanout');
+  assert.ok(api.state().shelf.retroChips.includes('spec_fanout'), 'Denis starter uses spec_fanout');
   assert.equal(api.state().shelf.retroChips.includes('fan_out_implement'), false);
-
-  api.reset(42);
-  const legacySave = {
-    version: 3,
-    state: api.state(),
-    levelEntrySnapshot: api.state(),
-  };
-  legacySave.state.shelf.retroChips = ['fan_out_implement', 'quick_clear'];
-  legacySave.state.shelf.collectedRetroChips = ['fan_out_implement', 'quick_clear'];
-  const migrated = GAME_RULES.migrateSavedCampaign(legacySave);
-  assert.ok(migrated && migrated.state, 'migrateSavedCampaign must succeed on legacy save');
-  assert.ok(migrated.state.shelf.retroChips.includes('spec_fanout'), 'migrateSavedCampaign remaps fan_out_implement -> spec_fanout in retroChips');
-  assert.equal(migrated.state.shelf.retroChips.includes('fan_out_implement'), false);
-  assert.ok(migrated.state.shelf.collectedRetroChips.includes('spec_fanout'), 'migrateSavedCampaign remaps fan_out_implement -> spec_fanout in collectedRetroChips');
 
   // 3. Free Run deck memory S.shelf.offeredRetroIds: prefers unseen guardrails until pool exhausted, then cycles
   startRun(api, 43);
@@ -2122,13 +2115,15 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
     'no_subagent',
   ];
 
-  // 1. All 11 modifiers present (8 preserved + 3 M4) within editorial budgets
+  // 1. All 11 modifiers present (8 preserved + 3 M4) within editorial budgets (via i18n)
   assert.equal(DAILY_MODIFIERS.length, 11);
   for (const id of EXPECTED_ROTATION) {
     const mod = DAILY_MODIFIERS.find((m) => m.id === id);
     assert.ok(mod, `Missing DAILY_MODIFIERS entry: ${id}`);
-    assert.ok(mod.title.length <= 40, `Modifier ${id} title > 40: ${mod.title}`);
-    assert.ok(mod.desc.length <= 110, `Modifier ${id} desc > 110: ${mod.desc}`);
+    const titleRu = getLocaleEntry('ru', `dailyMod_${id}_title`);
+    const descRu = getLocaleEntry('ru', `dailyMod_${id}_desc`);
+    assert.ok(typeof titleRu === 'string' && titleRu.length <= 40, `Modifier ${id} RU title > 40: ${titleRu}`);
+    assert.ok(typeof descRu === 'string' && descRu.length <= 110, `Modifier ${id} RU desc > 110: ${descRu}`);
   }
 
   // 2. Across all 365 dates of 2026: exact DAILY_ROTATION[(dayNumber - 1) % 11], 0 repeats in any 7-day rolling window,

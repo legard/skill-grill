@@ -82,7 +82,6 @@ export function startDaily(api, dateStr, options = {}) {
   api.restore(st);
 }
 
-// These regression cases cover campaign saves from before the project journal.
 export function jumpV2Stage(api, seed, levelIndex, options = {}) {
   const rng = makeRng(seed);
   const st = {
@@ -90,7 +89,7 @@ export function jumpV2Stage(api, seed, levelIndex, options = {}) {
     seed,
     turn: 0,
     log: [],
-    ...GAME_RULES.makeLevelState(seed, levelIndex, { rand: () => rng.rand() }, {campaignVersion:2, ...options}),
+    ...GAME_RULES.makeLevelState(seed, levelIndex, { rand: () => rng.rand() }, options),
   };
   st._rng = rng.state;
   api.restore(st);

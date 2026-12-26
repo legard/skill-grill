@@ -312,7 +312,7 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
 
   return {
     locale: loc,
-    policyId: policy?.id || (isRoguelite ? 'roguelite_v1' : 'ship_week_v2'),
+    policyId: policy?.id || (isRoguelite ? 'roguelite_v1' : 'ship_week_v3'),
     categories,
     cards,
     boundaryTree,
@@ -927,8 +927,6 @@ export function getForecastStateFingerprint(S) {
       m.caprice ? `${m.caprice.id || ''}:${m.capriceDone ? 1 : 0}:${m.capriceFailed ? 1 : 0}` : '',
       m.dailyModifierId || '',
       m.smartZoneOverride || 0,
-      m.twoStepDiagnose ? 1 : 0,
-      m.diagnoseRedTestReady ? 1 : 0,
       m.glossaryFixTurnShift || 0,
       m.stageReviewBounced ? 1 : 0,
       m.finalStageDenisHackRisk || 0,

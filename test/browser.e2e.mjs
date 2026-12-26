@@ -233,7 +233,7 @@ async function regressionF4(browser) {
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     const duelPayload = Buffer.from(JSON.stringify({
-      mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
+      v: 2, ruleset: 2, mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
     })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     await page.goto(`${BASE_URL}/?challenge=${duelPayload}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true);

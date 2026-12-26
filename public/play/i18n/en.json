@@ -1719,30 +1719,6 @@
   "tourNext": "Next",
   "tourDone": "Let's ship!",
   "tourSkip": "Skip",
-  "tourSteps": [
-    {
-      "target": "#mission-callout",
-      "title": "1. Stage Mission",
-      "text": "This card states what you must ship before the shift ends and what task route you are on (bug, off-repo task, 1 ticket, multi-ticket, or epic)."
-    },
-    {
-      "target": "#bot-world",
-      "title": "2. Bot, Resources & Context Stack",
-      "text": "Here are Bot, Hours to Ship, Repo Health, and Bot's Context Stack in tokens: 0–100k is Smart Zone (clean), 100–145k is Risk Zone (−5% Repo Health on builds and review bounce risk), >145k triggers Tactical Tornado (rolls back move and hits Repo Health). Running /clear wipes the Stack to 0k.",
-      "mobileText": "Bot's temporary memory in tokens: 0–100k is Smart Zone, 100–145k is Risk Zone (−5% Repo Health on builds and review risk), >145k triggers Tactical Tornado (hits Repo Health). Hours to Ship and Repo Health stay pinned in the top resource bar; /clear wipes the Stack to 0k."
-    },
-    {
-      "target": "#shelf-space",
-      "title": "3. Repo Files",
-      "text": "Persistent project files and Env Guardrails. Everything saved to Repo Files survives /clear and carries across shifts."
-    },
-    {
-      "target": "#objects",
-      "title": "4. Skill Hand & Phase Boundaries",
-      "text": "Play / skill cards (+Nk tokens) and switch phase boundaries (such as /clear) when needed. Stage 1 Tutorial Shield rolls back the first mistake of each type; Ask Matt (P) and Rules (?) help anytime.",
-      "mobileText": "Play / skill cards (+Nk tokens) and open ⚡ Phase Boundary for /clear and other boundaries. Stage 1 Tutorial Shield rolls back the first mistake of each type; Ask Matt (P) and Rules (?) help anytime."
-    }
-  ],
   "tourStepsV2": [
     {
       "title": "1. Stage Mission",
@@ -4781,15 +4757,6 @@
   "vfxStampBomb": "BOMB IN REPO!",
   "vfxStampNight": "☾ NIGHT SHIFT",
   "vfxStampFanOut": "FAN-OUT · 2 TICKETS",
-  "act_diagnose_step1_ru": "1/2 · Reproduce the bug in a test",
-  "act_diagnose_step2_ru": "2/2 · Fix the code and retest",
-  "stack_diagnose_red_test": "Reproduction (Red test)",
-  "stamp_diagnose_red_test": "RED TEST CAPTURED!",
-  "notice_diagnose_red_test": "Continue /diagnosing-bugs in this session. After /clear you'll have to reproduce the failure again.",
-  "bark_diagnose_red_test": "Now I know where to look.",
-  "stamp_clear_wiped_red_test": "RED TEST WIPED!",
-  "notice_clear_wiped_red_test": "/clear wiped the Stack and the Red test: Step 1 of /diagnosing-bugs was reset and must run again.",
-  "bark_clear_wiped_red_test": "Mid-fix /clear wiped the repro!",
   "stamp_handoff_ready_32": "HANDOFF READY!",
   "notice_handoff_ready_32": "Context packed into a clean session (≤ 32k) via handoff file — run /prototype, then bring findings back with /handoff.",
   "bark_handoff_ready_32": "We can test the mockup separately.",
@@ -5074,8 +5041,6 @@
   "routeScope_demo": "Demo only",
   "routeScope_expand": "Two cohorts",
   "openWayfinderMap": "Open map",
-  "migrationMapNotice": "Campaign updated. Your audit and earlier stages are saved. Open wayfinder:map in Repo Files to pick a question.",
-  "migrationNoticeText": "Ship Week updated — current stage restarted under the new rules, earlier stage progress is preserved.",
   "endStampShippedSub": "SHIPPED",
   "endStampStageMain": "STAGE {n}",
   "endStampDeadlineSub": "DEADLINE",

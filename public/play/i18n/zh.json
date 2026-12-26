@@ -1719,30 +1719,6 @@
   "tourNext": "下一步",
   "tourDone": "准备上线！",
   "tourSkip": "跳过",
-  "tourSteps": [
-    {
-      "target": "#mission-callout",
-      "title": "1. 本关任务",
-      "text": "这里写明了本班次结束前必须交付的目标，以及当前任务路线（修 Bug、仓库外任务、单工单、多工单或 Epic）。"
-    },
-    {
-      "target": "#bot-world",
-      "title": "2. Bot、资源与上下文栈",
-      "text": "这里展示 Bot、剩余工时、仓库健康度以及 Bot 的上下文栈（按 Token 计）：0–100k 为清醒区（干净稳定），100–145k 为风险区（构建扣 −5% 仓库健康度，且有审查打回风险），>145k 会触发战术龙卷风（回滚本步并重创仓库健康度）。执行 /clear 可将上下文栈清零至 0k。",
-      "mobileText": "Bot 的临时记忆（按 Token 计）：0–100k 为清醒区，100–145k 为风险区（构建扣 −5% 仓库健康度，且有审查风险），>145k 会触发战术龙卷风（重创仓库健康度）。剩余工时和仓库健康度常驻顶部资源栏；/clear 可将上下文栈清零至 0k。"
-    },
-    {
-      "target": "#shelf-space",
-      "title": "3. 仓库文件",
-      "text": "持久保存的项目文件与环境护栏。存进仓库文件的一切都能扛过 /clear，并跨班次留存。"
-    },
-    {
-      "target": "#objects",
-      "title": "4. 技能手牌与阶段边界",
-      "text": "打出 / 技能牌（+Nk Token），并在合适时机切换阶段边界（如 /clear）。第 1 关的新手护盾会回退每种类型的首次失误；随时可按 P 问问 Matt 或按 ? 查看规则。",
-      "mobileText": "打出 / 技能牌（+Nk Token），点开 ⚡ 阶段边界即可使用 /clear 等边界操作。第 1 关的新手护盾会回退每种类型的首次失误；随时可按 P 问问 Matt 或按 ? 查看规则。"
-    }
-  ],
   "tourStepsV2": [
     {
       "title": "1. 本关任务",
@@ -4781,15 +4757,6 @@
   "vfxStampBomb": "仓库埋雷！",
   "vfxStampNight": "☾ 夜班",
   "vfxStampFanOut": "并发展开 · 2 张工单",
-  "act_diagnose_step1_ru": "1/2 · 用测试复现缺陷",
-  "act_diagnose_step2_ru": "2/2 · 修复代码并复测",
-  "stack_diagnose_red_test": "故障复现（红灯测试）",
-  "stamp_diagnose_red_test": "红灯测试已捕获！",
-  "notice_diagnose_red_test": "在当前会话继续 /diagnosing-bugs。一旦 /clear，就得重新复现故障。",
-  "bark_diagnose_red_test": "这下知道往哪儿查了。",
-  "stamp_clear_wiped_red_test": "红灯测试被清空！",
-  "notice_clear_wiped_red_test": "/clear 清空了上下文栈和红灯测试：/diagnosing-bugs 第 1 步已重置，必须重跑。",
-  "bark_clear_wiped_red_test": "修到一半 /clear，复现没了！",
   "stamp_handoff_ready_32": "交接就绪！",
   "notice_handoff_ready_32": "上下文已通过交接文件打包进干净会话（≤ 32k）——先跑 /prototype，再用 /handoff 带回结论。",
   "bark_handoff_ready_32": "原型可以单独拿出去测了。",
@@ -5074,8 +5041,6 @@
   "routeScope_demo": "仅限演示",
   "routeScope_expand": "两批用户",
   "openWayfinderMap": "打开路线图",
-  "migrationMapNotice": "上线周已更新。你的审计结果和前面关卡进度均已保留。打开仓库文件中的 wayfinder:map 挑选问题吧。",
-  "migrationNoticeText": "上线周已更新——当前关按新规则重开，前面关卡的进度已保留。",
   "endStampShippedSub": "已上线",
   "endStampStageMain": "第 {n} 关",
   "endStampDeadlineSub": "已延期",

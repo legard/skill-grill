@@ -22,6 +22,7 @@ import {
   barkDesc,
   clamp,
   cloneData as clone,
+  computeRank,
   createBaseGameState,
   deterministicFloat,
   fnv1a32,
@@ -45,11 +46,9 @@ import {
   SCENARIO_POOL,
   STAGE_SLOTS,
   CAMPAIGN_STAGE_SLOTS,
-  CAMPAIGN_SCENARIO_TEXT_OVERRIDES,
   TROPHIES,
   buildCampaignQueue,
   buildCampaignStage,
-  buildScenarioStage,
   buildVariedEnvQueue,
   computeEpilogueArchetype,
 } from './scenarios.js';
@@ -105,7 +104,6 @@ import {
   encodeDuelPayload,
   isDuelMatchingView,
   parseDuelFromSearch,
-  registerDuelViewResolver,
 } from './duels.js';
 import {
   CODEX_CATEGORIES,
@@ -152,6 +150,7 @@ export {
   buildDuelVerdictData,
   buildTomorrowPlan,
   chooseOptimalAction,
+  computeRank,
   countClearedOvertimeDays,
   createDuelPayload,
   dateToDailySeed,
@@ -185,7 +184,6 @@ export const SKILLS = {
     id: 'setup',
     cmd: '/setup-matt-pocock-skills',
     shortCmd: '/setup',
-    label: 'Настройка репо',
     group: 'skill',
     suit: 'flow',
     modelInvoked: false,
@@ -198,7 +196,6 @@ export const SKILLS = {
     id: 'grill',
     cmd: '/grill-with-docs',
     shortCmd: '/grill-with-docs',
-    label: 'Прожарка + доки в репо',
     group: 'skill',
     suit: 'flow',
     modelInvoked: false,
@@ -211,7 +208,6 @@ export const SKILLS = {
     id: 'grill-me',
     cmd: '/grill-me',
     shortCmd: '/grill-me',
-    label: 'Прожарка вне репо',
     group: 'skill',
     suit: 'flow',
     modelInvoked: false,
@@ -224,7 +220,6 @@ export const SKILLS = {
     id: 'to-spec',
     cmd: '/to-spec',
     shortCmd: '/to-spec',
-    label: 'Спека и границы',
     group: 'skill',
     suit: 'flow',
     modelInvoked: false,
@@ -237,7 +232,6 @@ export const SKILLS = {
     id: 'to-tickets',
     cmd: '/to-tickets',
     shortCmd: '/to-tickets',
-    label: 'Граф тикетов',
     group: 'skill',
     suit: 'flow',
     modelInvoked: false,
@@ -250,7 +244,6 @@ export const SKILLS = {
     id: 'implement',
     cmd: '/implement',
     shortCmd: '/implement',
-    label: 'Сборка по тикету',
     group: 'skill',
     suit: 'build',
     modelInvoked: false,
@@ -263,7 +256,6 @@ export const SKILLS = {
     id: 'implement-spec',
     cmd: '/implement-spec',
     shortCmd: '/implement-spec',
-    label: 'Собрать тикеты веером',
     group: 'skill',
     suit: 'build',
     modelInvoked: false,
@@ -276,7 +268,6 @@ export const SKILLS = {
     id: 'triage',
     cmd: '/triage',
     shortCmd: '/triage',
-    label: 'Разбор завала',
     group: 'skill',
     suit: 'rescue',
     modelInvoked: false,
@@ -289,7 +280,6 @@ export const SKILLS = {
     id: 'diagnose',
     cmd: '/diagnosing-bugs',
     shortCmd: '/diagnosing-bugs',
-    label: 'Цикл фикса бага',
     group: 'skill',
     suit: 'rescue',
     modelInvoked: true,
@@ -302,7 +292,6 @@ export const SKILLS = {
     id: 'arch',
     cmd: '/improve-codebase-architecture',
     shortCmd: '/improve-codebase-architecture',
-    label: 'Обзор архитектуры',
     group: 'skill',
     suit: 'health',
     modelInvoked: false,
@@ -315,7 +304,6 @@ export const SKILLS = {
     id: 'research',
     cmd: '/research',
     shortCmd: '/research',
-    label: 'Фоновая разведка',
     group: 'skill',
     suit: 'rescue',
     modelInvoked: true,
@@ -328,7 +316,6 @@ export const SKILLS = {
     id: 'prototype',
     cmd: '/prototype',
     shortCmd: '/prototype',
-    label: 'Макет на ветке',
     group: 'skill',
     suit: 'detour',
     modelInvoked: true,
@@ -341,7 +328,6 @@ export const SKILLS = {
     id: 'questionnaire',
     cmd: '/to-questionnaire',
     shortCmd: '/to-questionnaire',
-    label: 'Анкета коллеге',
     group: 'skill',
     suit: 'detour',
     modelInvoked: false,
@@ -354,7 +340,6 @@ export const SKILLS = {
     id: 'wizard',
     cmd: '/wizard',
     shortCmd: '/wizard',
-    label: 'Мастер ручных шагов',
     group: 'skill',
     suit: 'detour',
     modelInvoked: true,
@@ -367,7 +352,6 @@ export const SKILLS = {
     id: 'wait-what',
     cmd: '/wait-what',
     shortCmd: '/wait-what',
-    label: 'Простой пересказ',
     group: 'skill',
     suit: 'rescue',
     modelInvoked: false,
@@ -380,7 +364,6 @@ export const SKILLS = {
     id: 'wayfinder',
     cmd: '/wayfinder',
     shortCmd: '/wayfinder',
-    label: 'Карта развилок',
     group: 'skill',
     suit: 'detour',
     modelInvoked: false,
@@ -393,7 +376,6 @@ export const SKILLS = {
     id: 'clear',
     cmd: '/clear',
     shortCmd: '/clear',
-    label: 'Очистить стек',
     group: 'boundary',
     suit: 'boundary',
     modelInvoked: false,
@@ -406,7 +388,6 @@ export const SKILLS = {
     id: 'handoff',
     cmd: '/handoff',
     shortCmd: '/handoff',
-    label: 'Передать контекст',
     group: 'boundary',
     suit: 'boundary',
     modelInvoked: false,
@@ -419,7 +400,6 @@ export const SKILLS = {
     id: 'subagent',
     cmd: 'Subagent',
     shortCmd: 'Subagent',
-    label: 'Вынести логи и шум',
     group: 'boundary',
     suit: 'boundary',
     modelInvoked: false,
@@ -432,7 +412,6 @@ export const SKILLS = {
     id: 'compact',
     cmd: '/compact',
     shortCmd: '/compact',
-    label: 'Сжать в пересказ',
     group: 'boundary',
     suit: 'boundary',
     modelInvoked: false,
@@ -444,8 +423,6 @@ export const SKILLS = {
   'retro-a': {
     id: 'retro-a',
     cmd: '/retro',
-    shortCmd: '/retro (А)',
-    label: 'Улучшить среду (А)',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -457,8 +434,6 @@ export const SKILLS = {
   'retro-b': {
     id: 'retro-b',
     cmd: '/retro',
-    shortCmd: '/retro (Б)',
-    label: 'Улучшить среду (Б)',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -470,8 +445,6 @@ export const SKILLS = {
   'retro-c': {
     id: 'retro-c',
     cmd: '/retro',
-    shortCmd: '/retro (В)',
-    label: 'Улучшить среду (В)',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -482,9 +455,6 @@ export const SKILLS = {
   },
   'retro-salvage-hours': {
     id: 'retro-salvage-hours',
-    cmd: '/retro (утиль +1 ч)',
-    shortCmd: 'Утилизировать (+1 ч)',
-    label: 'Обменять защиту на +1 ч',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -495,9 +465,6 @@ export const SKILLS = {
   },
   'retro-salvage-heal': {
     id: 'retro-salvage-heal',
-    cmd: '/retro (утиль +15% HP)',
-    shortCmd: 'Утилизировать (+15% HP)',
-    label: 'Обменять защиту на +15% HP',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -508,9 +475,6 @@ export const SKILLS = {
   },
   denis_hack: {
     id: 'denis_hack',
-    cmd: 'Хак Дениса',
-    shortCmd: 'Хак Дениса',
-    label: 'Рискованный шорткат',
     group: 'hack',
     suit: 'build',
     modelInvoked: false,
@@ -521,9 +485,6 @@ export const SKILLS = {
   },
   'retro-log': {
     id: 'retro-log',
-    cmd: '/retro (лог)',
-    shortCmd: '/retro лог',
-    label: 'Ретро по логу сессии',
     group: 'retro',
     suit: 'retro',
     modelInvoked: false,
@@ -534,9 +495,6 @@ export const SKILLS = {
   },
   retro_skip: {
     id: 'retro_skip',
-    cmd: 'Пропустить /retro',
-    shortCmd: 'Пропустить /retro',
-    label: 'Пропустить /retro → Следующий этап',
     group: 'retro',
     suit: 'boundary',
     modelInvoked: false,
@@ -548,8 +506,6 @@ export const SKILLS = {
   review_fix: {
     id: 'review_fix',
     cmd: 'review_fix',
-    shortCmd: 'Починить дефект',
-    label: 'Починить за время',
     group: 'event',
     suit: 'rescue',
     modelInvoked: false,
@@ -561,8 +517,6 @@ export const SKILLS = {
   review_push: {
     id: 'review_push',
     cmd: 'review_push',
-    shortCmd: 'Пропихнуть PR',
-    label: 'Пропихнуть с уроном репо',
     group: 'event',
     suit: 'build',
     modelInvoked: false,
@@ -574,8 +528,6 @@ export const SKILLS = {
   choose_node_0: {
     id: 'choose_node_0',
     cmd: 'choose_node_0',
-    shortCmd: 'Выбрать узел 1',
-    label: 'Левая ветка карты',
     group: 'run_map',
     suit: 'flow',
     modelInvoked: false,
@@ -587,8 +539,6 @@ export const SKILLS = {
   choose_node_1: {
     id: 'choose_node_1',
     cmd: 'choose_node_1',
-    shortCmd: 'Выбрать узел 2',
-    label: 'Правая ветка карты',
     group: 'run_map',
     suit: 'flow',
     modelInvoked: false,
@@ -600,8 +550,6 @@ export const SKILLS = {
   finish_run: {
     id: 'finish_run',
     cmd: 'finish_run',
-    shortCmd: 'Завершить забег',
-    label: 'Зафиксировать рекорд',
     group: 'run_overtime',
     suit: 'flow',
     modelInvoked: false,
@@ -613,8 +561,6 @@ export const SKILLS = {
   enter_overtime: {
     id: 'enter_overtime',
     cmd: 'enter_overtime',
-    shortCmd: 'Пойти в Овертайм',
-    label: 'Бесконечный Овертайм',
     group: 'run_overtime',
     suit: 'build',
     modelInvoked: false,
@@ -626,8 +572,6 @@ export const SKILLS = {
   wait: {
     id: 'wait',
     cmd: 'wait',
-    shortCmd: 'Пауза',
-    label: 'Пропустить час',
     group: 'idle',
     suit: 'idle',
     modelInvoked: false,
@@ -967,52 +911,6 @@ function resolveLegacyStackBlockMsgKey(blk, scenarioId) {
   return null;
 }
 
-function hydrateLegacyMissionInPlace(m, { isCampaign = false } = {}) {
-  if (!m || typeof m !== 'object') return m;
-  const sc = m.scenarioId ? SCENARIO_BY_ID.get(m.scenarioId) : null;
-  if (sc) {
-    if (!m.titleKey) m.titleKey = `sc_${sc.id}_title`;
-    if (!m.release && !m.billing && !m.auth && !m.questionnaire && m.intro && typeof m.intro === 'object') {
-      const override = isCampaign ? CAMPAIGN_SCENARIO_TEXT_OVERRIDES[sc.id] : null;
-      if (override && override.missionKey) m.intro.textKey = override.missionKey;
-      else if (!m.intro.textKey) m.intro.textKey = `sc_${sc.id}_mission`;
-      if (override && override.barkKey) m.intro.barkKey = override.barkKey;
-      else if (!m.intro.barkKey) m.intro.barkKey = `sc_${sc.id}_bark`;
-    }
-    if (!m.archCandidateTitleKey) {
-      m.archCandidateTitleKey = sc.archCandidateTitle ? `sc_${sc.id}_arch` : 'shelf_arch_candidate_default';
-    }
-    if (m.wayfinderConfig && Array.isArray(m.wayfinderConfig.tickets)) {
-      m.wayfinderConfig.tickets = m.wayfinderConfig.tickets.map((tk, i) => (
-        tk && !tk.titleKey
-          ? { ...tk, titleKey: sc.wayfinder ? `sc_${sc.id}_wf_${i + 1}` : `shelf_wf_default_${i + 1}` }
-          : tk
-      ));
-    }
-  }
-  if (!m.domainLabelKey && m.domain && DOMAINS[m.domain]) {
-    m.domainLabelKey = `domain_${m.domain}`;
-  }
-  if (!m.dayKey && m.kind && STAGE_SLOT_BY_ID.has(m.kind)) {
-    m.dayKey = `slot_${m.kind}_day`;
-  }
-  if (Array.isArray(m.complications)) {
-    m.complications = m.complications.map((c) => (
-      c && !c.labelKey && c.id && COMPLICATION_IDS.has(c.id)
-        ? { ...c, labelKey: `comp_${c.id}_label` }
-        : c
-    ));
-  }
-  if (Array.isArray(m.startStack)) {
-    m.startStack = m.startStack.map((blk) => {
-      if (!blk || blk.msgKey) return blk;
-      const inferred = resolveLegacyStackBlockMsgKey(blk, m.scenarioId);
-      return inferred ? { ...blk, msgKey: inferred } : blk;
-    });
-  }
-  return m;
-}
-
 function resolveMissionTitle(m, loc) {
   if (!m) return '';
   if (m.titleKey) return resolveMsg(loc, { key: m.titleKey, params: m.titleParams }, m.title || '');
@@ -1254,10 +1152,6 @@ export function getHandoffCapK(S) {
   if (getModePolicy(S).focusedTable) return 32;
   if (S && hasChip(S, 'handoff_relay')) return 30;
   return 42;
-}
-
-export function isTwoStepDiagnoseActive(S) {
-  return Boolean(getModePolicy(S).twoStepDiagnose && S && S.mission && S.mission.twoStepDiagnose);
 }
 
 function coveredReport(S) {
@@ -2369,7 +2263,6 @@ export function hourCost(S, actionId) {
   }
   if (actionId === 'subagent' && hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0 && freeOk) return 0;
   if (actionId === 'grill' && ((S.persona && S.persona.fastGrill && S.run && S.run.active) || hasChip(S, 'blitz_grill'))) return 1;
-  if (actionId === 'diagnose' && isTwoStepDiagnoseActive(S)) return 1;
 
   if (S.mission?.graph && ['implement','implement-spec'].includes(actionId)) {
     return schedule(S.mission.graph,actionId==='implement-spec').hours;
@@ -2432,9 +2325,7 @@ function workTokens(S, actionId) {
     return tokenCost(S, 'wayfinder');
   }
   const meta = SKILLS[actionId];
-  const base = (actionId === 'diagnose' && isTwoStepDiagnoseActive(S))
-    ? ((S && S.mission && Number.isFinite(S.mission.diagnoseStepTokens)) ? S.mission.diagnoseStepTokens : 18)
-    : (meta ? meta.baseTokens : 0);
+  const base = meta ? meta.baseTokens : 0;
   if (base === 0) return 0;
   if (actionId === 'wait-what') return base; // Honest fixed +6k plain-language re-pitch
   if (actionId === 'subagent') {
@@ -2479,8 +2370,7 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   if (isV2) {
     const isDiagCheck = actionId === 'diagnose'
       && m.bugActive
-      && !m.bugFixed
-      && (!isTwoStepDiagnoseActive(S) || Boolean(m.diagnoseRedTestReady));
+      && !m.bugFixed;
     if (actionId !== 'implement' && actionId !== 'implement-spec' && !isDiagCheck) return 0;
 
     const excludeChipId = opts && opts.excludeChipId ? opts.excludeChipId : null;
@@ -2657,8 +2547,7 @@ export function getReviewRisk(S, actionId, opts = {}) {
     && actionId === 'diagnose'
     && m
     && m.bugActive
-    && !m.bugFixed
-    && (!isTwoStepDiagnoseActive(S) || Boolean(m.diagnoseRedTestReady));
+    && !m.bugFixed;
   if (actionId !== 'implement' && actionId !== 'implement-spec' && !isV2Diag) return 0;
   if (!m) return 0;
 
@@ -3280,8 +3169,7 @@ export function getDeclarativeGuardrailPreviews(S, actId) {
   }
   const isDiagCheck = actId === 'diagnose'
     && m.bugActive
-    && !m.bugFixed
-    && (!isTwoStepDiagnoseActive(S) || Boolean(m.diagnoseRedTestReady));
+    && !m.bugFixed;
 
   if (hasChip(S, 'tdd_seams') && getSynergyUsesLeft(S, 'tdd_seams') > 0) {
     if (willTornado) {
@@ -3706,7 +3594,7 @@ export function selectFocusedTable(S) {
   const isCompromisedD4 = Boolean(canNightSubagentPrecheck(S) && known.has('subagent'));
 
   // Layer B: observable stage phase (strictly from observable world state)
-  let basePhaseKey = 'opening';
+  let basePhaseKey;
   if (Array.isArray(m.milestones) && m.milestones.length >= 3) {
     const m1Open = (m.jargonFog && !m.jargonCleared)
       || (m.externalUnknown && !m.researched)
@@ -3717,8 +3605,8 @@ export function selectFocusedTable(S) {
     else if (m1Open) basePhaseKey = 'milestone_1';
     else if (m2Open) basePhaseKey = 'milestone_2';
     else basePhaseKey = 'milestone_3';
-  } else if ((m.twoStepDiagnose || policy.projectHistory) && m.bugActive && !m.bugFixed) {
-    basePhaseKey = m.diagnoseRedTestReady ? 'step2' : 'opening';
+  } else if (policy.projectHistory && m.bugActive && !m.bugFixed) {
+    basePhaseKey = 'opening';
   } else if (m.offRepo) {
     basePhaseKey = 'opening';
   } else if (isNightMulti && (!m.humanWall || m.wizardDone)) {
@@ -4968,140 +4856,6 @@ function applyWeeklyTrailToStage(S, nextMission) {
   nextMission.turnBudget = nextMission.hoursBudget;
 }
 
-export function computeRank(S, locale = DEFAULT_LOCALE) {
-  const loc = ensureLocale(locale);
-  if (!S) {
-    return {
-      rank: 'B',
-      score: 0,
-      label: i18nT(loc, 'core_rank_B'),
-      cappedByHint: false,
-      breakdown: {
-        baseScore: 0,
-        repoHealth: 100,
-        healthBonus: 0,
-        hoursLeft: 0,
-        hoursBonus: 0,
-        tornadoes: 0,
-        badMoves: 0,
-        stageDirectHints: 0,
-      },
-      sChecks: {
-        noTornado: true,
-        healthOk: true,
-        badMovesOk: true,
-        scoreOk: false,
-        noStageDirectHint: true,
-      },
-    };
-  }
-  if (S.boss && S.boss.active) {
-    const b = S.boss;
-    const won = b.bossHp <= 0;
-    const bad = S.badMoves || 0;
-    const directHints = Number(S.directHintsUsed || 0);
-    const hardcore = Boolean(S.hardcoreQualified && S.settings && S.settings.hideBadgesFromAct1);
-    const score = won
-      ? Math.max(
-        50,
-        300
-        + Math.max(0, (15 - (b.round || 1)) * 35)
-        + (b.playerHp || 0) * 3
-        + (b.maxCombo || 0) * 15
-        + (hardcore ? 100 : 0)
-        - bad * 80
-        - (b.vibecodeTriggered ? 150 : 0),
-      )
-      : Math.round(((b.bossMaxHp || 250) - (b.bossHp || 0)) * 1.5);
-    const rankCapped = Boolean(b.vibecodeTriggered || directHints > 0);
-    const breakdown = {
-      baseScore: score,
-      repoHealth: b.playerHp || 0,
-      healthBonus: (b.playerHp || 0) * 3,
-      hoursLeft: 0,
-      hoursBonus: 0,
-      tornadoes: b.vibecodeTriggered ? 1 : 0,
-      badMoves: bad,
-      stageDirectHints: directHints,
-      round: b.round || 1,
-      maxCombo: b.maxCombo || 0,
-      hardcoreBonus: hardcore ? 100 : 0,
-      vibecodePenalty: b.vibecodeTriggered ? 150 : 0,
-    };
-    const sChecks = {
-      noTornado: !b.vibecodeTriggered,
-      healthOk: (b.playerHp || 0) >= 85,
-      badMovesOk: bad === 0,
-      scoreOk: won && (b.round || 99) <= 11,
-      noStageDirectHint: directHints === 0,
-    };
-    if (won && !rankCapped && bad === 0 && (b.playerHp || 0) >= 85 && (b.round || 99) <= 11) {
-      return { rank: 'S', score, label: i18nT(loc, 'core_rank_S'), cappedByHint: false, breakdown, sChecks };
-    }
-    if (won && (((b.playerHp || 0) >= 55 && bad <= 1) || (rankCapped && bad === 0 && (b.playerHp || 0) >= 85 && (b.round || 99) <= 11))) {
-      return { rank: 'A', score, label: i18nT(loc, 'core_rank_A'), cappedByHint: rankCapped, breakdown, sChecks };
-    }
-    if (won && (b.playerHp || 0) >= 25) {
-      return { rank: 'B', score, label: i18nT(loc, 'core_rank_B'), cappedByHint: false, breakdown, sChecks };
-    }
-    return { rank: 'C', score, label: i18nT(loc, 'core_rank_C'), cappedByHint: false, breakdown, sChecks };
-  }
-
-  const health = S.repoHealth ?? 100;
-  const bad = S.badMoves || 0;
-  const tornadoes = (S.trail && S.trail.tornadoHits) || 0;
-  const denisHacks = (S.trail && S.trail.denisHacksUsed) || 0;
-  const directHints = Number(S.directHintsUsed || 0);
-  const rankCapped = directHints > 0 || denisHacks > 0;
-  const baseScore = S.score || 0;
-  const healthBonus = Math.round(health * 2);
-  const score = baseScore + healthBonus;
-  const isDaily = Boolean(S.daily && S.daily.active);
-  const isRun = Boolean(S.run && S.run.active);
-  const N = isRun
-    ? Math.max(5, Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0)
-    : Math.max(1, S.totalStages || 10);
-  const sThreshold = 180 * N + 160;
-  const aThreshold = 130 * N + 130;
-  const badLimit = isDaily ? 0 : 1;
-  const breakdown = {
-    baseScore,
-    repoHealth: health,
-    healthBonus,
-    hoursLeft: S.hoursLeft || 0,
-    hoursBonus: 0,
-    tornadoes,
-    badMoves: bad,
-    denisHacks,
-    stageDirectHints: directHints,
-    sThreshold,
-    aThreshold,
-    badLimit,
-    N,
-  };
-  const sChecks = {
-    noTornado: tornadoes === 0,
-    healthOk: health >= 85,
-    badMovesOk: bad <= badLimit,
-    scoreOk: score >= sThreshold,
-    noStageDirectHint: directHints === 0,
-    noDenisHacks: denisHacks === 0,
-  };
-  if (!rankCapped && tornadoes === 0 && health >= 85 && bad <= badLimit && score >= sThreshold) {
-    return { rank: 'S', score, label: i18nT(loc, 'core_rank_S'), cappedByHint: false, breakdown, sChecks };
-  }
-  if (
-    (tornadoes === 0 && health >= 65 && score >= aThreshold)
-    || (rankCapped && tornadoes === 0 && health >= 85 && bad <= badLimit && score >= sThreshold)
-  ) {
-    return { rank: 'A', score, label: i18nT(loc, 'core_rank_A'), cappedByHint: rankCapped, breakdown, sChecks };
-  }
-  if (health >= 40) {
-    return { rank: 'B', score, label: i18nT(loc, 'core_rank_B'), cappedByHint: false, breakdown, sChecks };
-  }
-  return { rank: 'C', score, label: i18nT(loc, 'core_rank_C'), cappedByHint: false, breakdown, sChecks };
-}
-
 export function getAvailableDenisHack(S) {
   return getAvailableDenisHackCore(S, { getEffectiveSmartMax });
 }
@@ -5159,7 +4913,6 @@ function enterMissionStage(S, nextMission, tookRetro) {
   } else {
     S.lastStageDebrief = null;
   }
-  hydrateLegacyMissionInPlace(nextMission);
   if (S.persona && typeof S.persona === 'object' && S.persona.name) {
     S.persona = stripPersonaForState(S.persona);
   }
@@ -6860,7 +6613,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
       });
 
   const idx = clamp(startStageIndex, 0, queue.length - 1);
-  if (options.campaignVersion !== 2) queue.forEach(prepareSources);
+  queue.forEach(prepareSources);
   const current = queue[idx];
   // Campaign stages do not use Lena Caprices.
   current.caprice = null;
@@ -6879,7 +6632,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
 
   return createBaseGameState({
     mode: 'campaign',
-    campaignVersion: options.campaignVersion === 2 ? 2 : 3,
+    campaignVersion: 3,
     seed,
     tier,
     stage: idx,
@@ -6934,7 +6687,7 @@ function startRunState(seed, _tools, options = {}) {
   const persona = PERSONAS.find((p) => p.id === options.personaId) || PERSONAS[0];
   const fork1 = buildRunDayFork(s, 1, [], 0).map(stripRunNodeForState);
   const placeholderMission = makeRunMapMission(1, 0);
-  const startChips = (persona.startChips || []).map((cid) => (cid === 'fan_out_implement' ? 'spec_fanout' : cid));
+  const startChips = (persona.startChips || []).slice();
 
   const S = createBaseGameState({
     mode: 'run',
@@ -7133,10 +6886,10 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
     ? Math.round((view.daily && view.daily.tornadoCount) || 0)
     : Math.round((view.trail && view.trail.tornadoHits) || 0);
 
-  let title = '';
-  let subtitle = '';
-  let detailsLine1 = '';
-  let detailsLine2 = '';
+  let title;
+  let subtitle;
+  let detailsLine1;
+  let detailsLine2;
 
   if (isBoss) {
     const bossRank = (view.rank && view.rank.rank) || 'C';
@@ -7264,20 +7017,15 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
   };
 }
 
-const LEGACY_TROPHY_MIGRATION = {
-  on_the_edge: 'clean_boundary',
-};
-
 export function migrateTrophyIds(ids) {
   if (!Array.isArray(ids)) return [];
   const seen = new Set();
   const out = [];
   for (const raw of ids) {
     if (typeof raw !== 'string' || !raw) continue;
-    const mapped = LEGACY_TROPHY_MIGRATION[raw] || raw;
-    if (!seen.has(mapped)) {
-      seen.add(mapped);
-      out.push(mapped);
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      out.push(raw);
     }
   }
   return out;
@@ -7329,8 +7077,6 @@ export function evaluateOutcomeTrophies(view, { dailyWins = 0, dailyLiveWins, da
   }
   return earned;
 }
-
-registerDuelViewResolver({ resolveView: resolveViewForHelper, computeRank });
 
 // --- Tutorial Wrapper (R19: 1st mistake of each unique type rolled back; repeats penalized) ---
 
@@ -8247,7 +7993,6 @@ function applyAction(S, act) {
     const wasWayfinder = needsWayfinderClear(S);
     const lostStackGrill = m.grilled && m.grillSource === 'stack' && !S.shelf.spec;
     const lostMultiGrill = m.multiTicket && m.needsGrill && m.grilled && !S.shelf.spec;
-    const lostRedTest = Boolean(isTwoStepDiagnoseActive(S) && m.bugActive && !m.bugFixed && m.diagnoseRedTestReady);
 
     S.stack = [];
     // Fix #66: Honest board — flushing Stack to 0k removes any visible [Жаргон] block,
@@ -8262,10 +8007,6 @@ function applyAction(S, act) {
     m.implementDirtyInWindow = false;
     m.windowCompacted = false;
     m.wayfinderJustWorkedInWindow = false;
-    if (lostRedTest) {
-      m.diagnoseRedTestReady = false;
-      m.redLoopBuilt = false;
-    }
     if (m.glossaryWordingAwaitingClear) {
       m.glossaryWordingAwaitingClear = false;
       m.glossaryWordingReadyForProof = true;
@@ -8298,13 +8039,6 @@ function applyAction(S, act) {
         speaker: 'matt',
         emotion: 'calm',
         bark: freeBark || msg('bark_clear_wayfinder'),
-      });
-    } else if (lostRedTest) {
-      recordOutcome(S, id, false, 'clearWipedRedTest', msg('stamp_clear_wiped_red_test'), {
-        consequence: msg('notice_clear_wiped_red_test'),
-        speaker: 'bot',
-        emotion: 'strained',
-        bark: msg('bark_clear_wiped_red_test'),
       });
     } else if (lostStackGrill) {
       S.repoHealth = clamp(S.repoHealth - damageAmount(S, 10), 0, S.maxRepoHealth);
@@ -8827,27 +8561,12 @@ function applyAction(S, act) {
     return;
   }
 
-  // --- /diagnosing-bugs: FULL bug cycle in ONE window (2 steps in ship_week_v2 Stage 3) ---
+  // --- /diagnosing-bugs: FULL bug cycle in ONE window ---
   if (id === 'diagnose') {
     if (m.bugActive && !m.bugFixed) {
-      if (isTwoStepDiagnoseActive(S) && !m.diagnoseRedTestReady) {
-        m.diagnoseRedTestReady = true;
-        m.redLoopBuilt = true;
-        m.planningInWindow = true;
-        pushStackBlock(S, { kind: 'diag', msgKey: 'stack_diagnose_red_test', tokensK: cost, noise: false });
-        recordOutcome(S, id, true, 'diagnoseRedTestReady', msg('stamp_diagnose_red_test'), {
-          consequence: msg('notice_diagnose_red_test'),
-          speaker: 'bot',
-          emotion: 'smart',
-          bark: msg('bark_diagnose_red_test'),
-          cascade: ['diagnosing-bugs'],
-        });
-        checkLossCause(S);
-        return;
-      }
       const preDiagK = S.contextK;
       const diagRisky = preDiagK + cost > getEffectiveSmartMax(S);
-      if (isTwoStepDiagnoseActive(S) || getModePolicy(S).projectHistory) {
+      if (getModePolicy(S).projectHistory) {
         const diagRisk = getReviewRisk(S, 'diagnose');
         const diagAfterK = preDiagK + Math.max(0, Math.round(cost));
         const diagRoll = deterministicFloat(S.seed, S.stage, S.turn, diagAfterK);
@@ -9959,7 +9678,7 @@ function openReviewDefectChoice(S, actionId, sourceMeta, opts = {}) {
   const template = isStandards ? MID_STAGE_EVENTS.review_defect_standards : MID_STAGE_EVENTS.review_defect_spec;
 
   let fixHours;
-  let independentFixHours = null;
+  let independentFixHours;
   let doubleReviewDiscounted = false;
   let specFanoutIntercepted = false;
   if (isV2) {
@@ -10547,8 +10266,6 @@ export function observe(S) {
     archCleaned: m.archRefactored,
     bugActive: m.bugActive,
     bugFixed: m.bugFixed,
-    twoStepDiagnose: isTwoStepDiagnoseActive(S),
-    diagnoseRedTestReady: Boolean(m.diagnoseRedTestReady),
     redLoopBuilt: m.bugFixed,
     externalUnknown: m.externalUnknown,
     researched: m.researched,
@@ -11118,10 +10835,6 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
     }
     if (id === 'subagent' && canNightSubagentPrecheck(S)) {
       dynamicFocusLabel = i18nT(loc, 'act_subagent_night_focus');
-    }
-    if (id === 'diagnose' && isTwoStepDiagnoseActive(S) && m && m.bugActive && !m.bugFixed) {
-      dynamicLabel = i18nT(loc, m.diagnoseRedTestReady ? 'act_diagnose_step2_ru' : 'act_diagnose_step1_ru');
-      dynamicFocusLabel = dynamicLabel;
     }
     const resolvedCmd = id === 'retro-salvage-heal' && typeof cmdEntry === 'string'
       ? i18nT(loc, 'act_retro-salvage-heal_cmd', { pct: getRetroSalvageHealPct(S) })
@@ -11839,57 +11552,6 @@ function progress(S) {
   return clamp((S.stagesCleared + Math.min(0.96, sub) + healthBonus + hourBonus) / S.totalStages, 0, 0.999);
 }
 
-function rebuildCampaignMissionFromCurrentDefs(m, S) {
-  if (!m || typeof m !== 'object') return null;
-  const slot = (m.kind && STAGE_SLOT_BY_ID.get(m.kind))
-    || STAGE_SLOTS.find((s) => s.num === m.num);
-  if (!slot) return null;
-  const scenario = (m.scenarioId && SCENARIO_BY_ID.get(m.scenarioId))
-    || SCENARIO_BY_ID.get(slot.curatedScenarioId);
-  if (!scenario) return null;
-  const seed = Number.isFinite(S && S.seed) ? S.seed : 42;
-  let step = 0;
-  const detRand = () => {
-    step += 1;
-    return deterministicFloat(seed, slot.num, step, 37);
-  };
-  const tierCfg = { id: 'standard', extraHours: 0 };
-  const fresh = buildScenarioStage(slot, scenario, tierCfg, detRand, {
-    campaignRunCount: Number((S && S.campaignRunCount) || 0),
-    variedEnv: Boolean(S && S.variedEnv),
-    jitter: 0,
-  });
-  return fresh;
-}
-
-function hasStructuralMissionMismatch(oldM, freshM, shelf) {
-  if (!oldM || !freshM) return false;
-  if (Boolean(freshM.handoffExternal) !== Boolean(oldM.handoffExternal)) return true;
-  if (Boolean(freshM.checkShift) !== Boolean(oldM.checkShift)) return true;
-  if (Boolean(freshM.offRepo) !== Boolean(oldM.offRepo)) return true;
-  if ((freshM.glossaryChoiceId || null) !== (oldM.glossaryChoiceId || null)) return true;
-  if (freshM.wayfinderConfig) {
-    const oldCfg = oldM.wayfinderConfig;
-    const newCfg = freshM.wayfinderConfig;
-    if (!oldCfg) return true;
-    if (oldCfg.destination !== newCfg.destination) return true;
-    if (Boolean(freshM.multiTicket) !== Boolean(oldM.multiTicket)) return true;
-    const newHasResearch = (newCfg.tickets || []).some((t) => t.type === 'research');
-    const oldHasResearch = (oldCfg.tickets || []).some((t) => t.type === 'research');
-    if (newHasResearch && !oldHasResearch) return true;
-    const newHasFog = (newCfg.fogOfWar || []).length > 0;
-    const oldHasFog = (oldCfg.fogOfWar || []).length > 0;
-    if (newHasFog && !oldHasFog) return true;
-    const wfMap = shelf && shelf.wayfinderMap;
-    if (wfMap) {
-      if (wfMap.destination !== newCfg.destination) return true;
-      if (newHasFog && (!Array.isArray(wfMap.fogOfWar) || wfMap.fogOfWar.length === 0)) return true;
-      if (newHasResearch && !(wfMap.tickets || []).some((t) => t.type === 'research')) return true;
-    }
-  }
-  return false;
-}
-
 export function reconcileSavedPersona(st) {
   if (!st || typeof st !== 'object' || !st.persona || typeof st.persona.id !== 'string') return st;
   const fresh = PERSONAS.find((p) => p.id === st.persona.id);
@@ -11899,7 +11561,7 @@ export function reconcileSavedPersona(st) {
   return st;
 }
 
-function normalizeMigratedRunLog(rawLog) {
+function normalizeSavedRunLog(rawLog) {
   if (!Array.isArray(rawLog)) return [];
   const out = [];
   for (const e of rawLog.slice(-300)) {
@@ -11919,10 +11581,11 @@ function normalizeMigratedRunLog(rawLog) {
   return out;
 }
 
-function migrateCampaignState(rawState, sourceVersion, forPlay) {
+function normalizeCampaignStateV5(rawState) {
   if (
     !rawState
     || typeof rawState !== 'object'
+    || rawState.campaignVersion !== 3
     || !rawState.mission
     || typeof rawState.mission !== 'object'
     || typeof rawState.mission.num !== 'number'
@@ -11934,166 +11597,9 @@ function migrateCampaignState(rawState, sourceVersion, forPlay) {
     return null;
   }
 
-  // Legacy ADR 0007 remap: fan_out_implement -> spec_fanout
-  const remapLegacyRetroList = (arr) => {
-    if (!Array.isArray(arr)) return [];
-    const out = [];
-    for (const rawId of arr) {
-      const mapped = rawId === 'fan_out_implement' ? 'spec_fanout' : rawId;
-      if (mapped && !out.includes(mapped)) out.push(mapped);
-    }
-    return out;
-  };
-
-  // The storage envelope and the campaign rules have independent versions.
-  // Replays keep their original rules. Continuing a week uses today's stages.
-  const oldRules = rawState.campaignVersion == null || rawState.campaignVersion === 2;
-  if (sourceVersion < 5 || (forPlay && oldRules)) {
-    const seed = Number.isFinite(Number(rawState.seed)) ? Number(rawState.seed) : 42;
-    const tier = Number.isFinite(Number(rawState.tier)) ? Number(rawState.tier) : 2;
-    const campaignRunCount = Math.max(0, Math.floor(Number(rawState.campaignRunCount) || 0));
-    const oldStageNum = clamp(
-      Math.floor(Number(rawState.mission.num || (Number(rawState.stage) || 0) + 1)),
-      1,
-      CAMPAIGN_STAGE_SLOTS.length,
-    );
-    const oldTurn = Math.max(0, Math.floor(Number(rawState.turn) || 0));
-    const showMigrationNotice = oldStageNum > 1 || oldTurn > 0;
-
-    let step = 0;
-    const detRand = () => {
-      step += 1;
-      return deterministicFloat(seed, oldStageNum, step, 53);
-    };
-    const idx = oldStageNum - 1;
-    const st = campaignBase(seed, tier, detRand, idx);
-    const current = st.mission;
-    st.mission = null;
-    st.campaignRunCount = campaignRunCount;
-    st.campaignStart = clamp(Math.floor(Number(rawState.campaignStart) || 1),1,oldStageNum);
-    st.stagesCleared = oldStageNum - st.campaignStart;
-    st.totalStages = st.campaignTotal - st.campaignStart + 1;
-
-    // Preserve durable Repo Files & compatible subset of 5 campaign Env Guardrails
-    const keptChips = remapLegacyRetroList(rawState.shelf.retroChips)
-      .filter((id) => CAMPAIGN_RETRO_GUARDRAIL_IDS.includes(id));
-    const keptCollected = remapLegacyRetroList(rawState.shelf.collectedRetroChips || rawState.shelf.retroChips)
-      .filter((id) => CAMPAIGN_RETRO_GUARDRAIL_IDS.includes(id));
-    for (const cid of keptChips) {
-      if (!keptCollected.includes(cid)) keptCollected.push(cid);
-    }
-    const rawChipMeta = (rawState.shelf.retroChipMeta && typeof rawState.shelf.retroChipMeta === 'object')
-      ? rawState.shelf.retroChipMeta
-      : {};
-    const keptMeta = {};
-    for (const cid of keptChips) {
-      if (rawChipMeta[cid] && typeof rawChipMeta[cid] === 'object') {
-        keptMeta[cid] = clone(rawChipMeta[cid]);
-      }
-    }
-
-    st.shelf.docsAgents = Boolean(rawState.shelf.docsAgents);
-    st.shelf.glossary = Boolean(rawState.shelf.glossary);
-    st.shelf.adrCount = Math.max(0, Math.floor(Number(rawState.shelf.adrCount) || 0));
-    st.shelf.glossaryWording = (rawState.shelf.glossaryWording === 'precise' || rawState.shelf.glossaryWording === 'vague')
-      ? rawState.shelf.glossaryWording
-      : null;
-    st.shelf.archDebtCleared = Boolean(rawState.shelf.archDebtCleared);
-    st.shelf.retroChips = keptChips.slice();
-    st.shelf.collectedRetroChips = keptCollected.slice();
-    st.shelf.retroChipMeta = keptMeta;
-    st.shelf.denisBombs = [];
-
-    const oldTrail = (rawState.trail && typeof rawState.trail === 'object') ? rawState.trail : {};
-    st.trail.unresolvedDebt = Math.max(0, Math.floor(Number(oldTrail.unresolvedDebt) || 0));
-    st.trail.riskBuilds = Math.max(0, Math.floor(Number(oldTrail.riskBuilds) || 0));
-    st.trail.tornadoHits = Math.max(0, Math.floor(Number(oldTrail.tornadoHits) || 0));
-    st.trail.reviewBounces = Math.max(0, Math.floor(Number(oldTrail.reviewBounces) || 0));
-    st.trail.cleanBoundaryStreak = Math.max(0, Math.floor(Number(oldTrail.cleanBoundaryStreak) || 0));
-    st.trail.maxCleanBoundaryStreak = Math.max(
-      st.trail.cleanBoundaryStreak,
-      Math.floor(Number(oldTrail.maxCleanBoundaryStreak) || 0),
-    );
-    st.trail.skippedGlossary = Boolean(oldTrail.skippedGlossary);
-    st.trail.archRefactors = Math.max(0, Math.floor(Number(oldTrail.archRefactors) || 0));
-    st.trail.parallelBuilds = Math.max(0, Math.floor(Number(oldTrail.parallelBuilds) || 0));
-    st.trail.denisHacksUsed = 0;
-    st.trail.reviewPushes = 0;
-    st.trail.guardrailIntercepts = 0;
-    st.trail.guardrailInterceptCounts = {};
-
-    // Enter once, after restoring the permanent repo files and guardrails.
-    enterMissionStage(st, current, false);
-    st.turn = 0;
-    st.stepSeq = 0;
-    st.activeStrip = null;
-    st.lastStageDebrief = null;
-    st.mission.caprice = null;
-    st.mission.retroWindow = false;
-    st.mission.pendingReviewChoice = null;
-    st.mission.pendingGlossaryChoice = null;
-    st.mission.pendingWayfinderChoice = null;
-    st.mission.activeMidEvent = null;
-
-    // Strip legacy roguelite fields & initialize v5 counters
-    st.repoHealth = 100;
-    st.maxRepoHealth = 100;
-    st.stability = 100;
-    st.maxStability = 100;
-    st.score = 0;
-    st.hardcoreQualified = false;
-    st.settings = { hideBadgesFromAct1: false };
-    st.symptomHintsUsed = 0;
-    st.directHintsUsed = Math.max(0, Math.floor(Number(rawState.directHintsUsed) || 0));
-    st.stageRetries = 0;
-    st.retriedStages = [];
-    st.failedAttemptPatterns = [];
-    st.levelLog = [];
-    st.runLog = normalizeMigratedRunLog(rawState.runLog);
-    st.playedScenarios = Array.isArray(rawState.playedScenarios) ? rawState.playedScenarios.slice() : [];
-    st.playedSkills = Array.isArray(rawState.playedSkills) ? rawState.playedSkills.slice() : [];
-    st._rng = (typeof rawState._rng === 'number' && Number.isFinite(rawState._rng))
-      ? rawState._rng
-      : (Math.imul((seed >>> 0) || 1, 2654435761) >>> 0);
-
-    // Reconcile peakTokens, peakContextStage=null, and riskZoneEntries
-    const oldPeakTokens = Math.max(0, Math.round(Number(rawState.peakTokens) || 0));
-    const startK = (st.stack || []).reduce((sum, b) => sum + b.tokensK, 0);
-    st.peakTokens = Math.max(oldPeakTokens, startK);
-    st.peakContextStage = null;
-    st.trail.riskZoneEntries = oldPeakTokens > ZONE_THRESHOLDS.SMART_MAX
-      ? Math.max(1, Math.floor(Number(oldTrail.riskBuilds) || 0))
-      : 0;
-
-    if (sourceVersion === 5) {
-      for (const key of ['symptomHintsUsed','stageRetries','goodMoves','badMoves']) {
-        st[key] = Math.max(0,Math.floor(Number(rawState[key]) || 0));
-      }
-      for (const key of ['retriedStages','failedAttemptPatterns']) {
-        if (Array.isArray(rawState[key])) st[key] = clone(rawState[key]);
-      }
-      st.trail.guardrailIntercepts = Math.max(0,Number(oldTrail.guardrailIntercepts) || 0);
-      st.trail.guardrailInterceptCounts = clone(oldTrail.guardrailInterceptCounts || {});
-    }
-    syncMirrors(st, { trackSmartExceed: false, trackContextStats: false });
-    syncHandSlots(st);
-    return {
-      state: st,
-      stageRebuilt: true,
-      migratedFromLegacy: true,
-      showMigrationNotice,
-    };
-  }
-
-  // Already v5: soft normalization without stage rebuild
   const st = clone(rawState);
   st.mode = 'campaign';
   reconcileSavedPersona(st);
-  const legacyCampaign = st.campaignVersion !== 3;
-  hydrateLegacyMissionInPlace(st.mission, { isCampaign: legacyCampaign });
-  if (Array.isArray(st.future)) {
-    for (const fm of st.future) hydrateLegacyMissionInPlace(fm, { isCampaign: legacyCampaign });
-  }
   st.repoHealth = 100;
   st.maxRepoHealth = 100;
   st.stability = 100;
@@ -12115,50 +11621,25 @@ function migrateCampaignState(rawState, sourceVersion, forPlay) {
       st.trail.guardrailInterceptCounts = {};
     }
   }
-  st.runLog = normalizeMigratedRunLog(st.runLog);
+  st.runLog = normalizeSavedRunLog(st.runLog);
   if ((!Array.isArray(st.handSlots) || st.handSlots.length === 0) && status(st) === 'playing') {
     syncHandSlots(st);
   }
-  return {
-    state: st,
-    stageRebuilt: false,
-    migratedFromLegacy: false,
-    showMigrationNotice: false,
-  };
+  return st;
 }
 
-export function migrateSavedCampaign(data, { forPlay = true } = {}) {
-  if (!data || typeof data !== 'object' || (data.version !== 3 && data.version !== 4 && data.version !== 5)) return null;
-  const migrated = migrateCampaignState(data.state, data.version, forPlay);
-  if (!migrated) return null;
-  let migratedEntry = null;
-  if (migrated.stageRebuilt) {
-    migratedEntry = clone(migrated.state);
-    // Both versions begin BILLING-70 with the audit. Other branch answers
-    // have changed meaning, so never infer them from the old ticket count.
-    const st = migrated.state;
-    if (forPlay && st.mission.billing && data.state.mission.scenarioId === st.mission.scenarioId
-        && Array.isArray(data.state.shelf.wayfinderMap?.tickets)
-        && data.state.shelf.wayfinderMap.tickets.some(ticket => ticket?.id === 'wf-res' && ticket.resolved)) {
-      applyWithTeaching(st, {id:'wayfinder',target:'audit'});
-      st.turn++;
-      if (data.state.lastAction === 'clear' && !data.state.stack.length) {
-        applyWithTeaching(st, {id:'clear'});
-        st.turn++;
-      }
-    }
-  } else if (data.levelEntrySnapshot && typeof data.levelEntrySnapshot === 'object') {
-    const entryRes = migrateCampaignState(data.levelEntrySnapshot, data.version, forPlay);
-    migratedEntry = entryRes ? entryRes.state : null;
-  }
+export function migrateSavedCampaign(data) {
+  if (!data || typeof data !== 'object' || data.version !== 5) return null;
+  const state = normalizeCampaignStateV5(data.state);
+  if (!state) return null;
+  const entry = data.levelEntrySnapshot && typeof data.levelEntrySnapshot === 'object'
+    ? normalizeCampaignStateV5(data.levelEntrySnapshot)
+    : null;
   return {
     ...data,
     version: 5,
-    stageRebuilt: migrated.stageRebuilt,
-    migratedFromLegacy: migrated.migratedFromLegacy,
-    showMigrationNotice: migrated.showMigrationNotice,
-    state: migrated.state,
-    levelEntrySnapshot: migratedEntry || clone(migrated.state),
+    state,
+    levelEntrySnapshot: entry || clone(state),
   };
 }
 
@@ -12220,7 +11701,6 @@ export const GAME_RULES = {
   resolveMode,
   getModePolicy,
   getHandoffCapK,
-  isTwoStepDiagnoseActive,
   getD4CompromiseFactors,
   assignmentOptions,
   canNightSubagentPrecheck,
@@ -12370,7 +11850,7 @@ export const GAME_RULES = {
         return word / 4294967296;
       };
       delete S.project;
-      Object.assign(S, startState(S.seed, task.spec.tier, random, 0, { variedEnv: true, campaignVersion: task.spec.campaignVersion ?? 2 }));
+      Object.assign(S, startState(S.seed, task.spec.tier, random, 0, { variedEnv: true }));
     },
     verify(S) {
       const outcome = status(S);

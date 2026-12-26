@@ -16,7 +16,6 @@ export function prepareSources(m) {
     id:m.scenarioId + '/source', version:1, tokensK:raw.tokensK, labelKey:({'wh-flaky-bug':'projectLog','wh-storm-triage':'projectTickets','pay-nightshift-pack':'projectArchive'})[m.scenarioId] || raw.msgKey,
     requiredBy, embedded:m.num === 2, findingKey:['findings',m.scenarioId].join('.'),
   });
-  if (m.num === 3) m.twoStepDiagnose = false;
 }
 
 function savedReport(S, source) {

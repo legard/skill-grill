@@ -7,7 +7,6 @@ import {
 import path from 'node:path';
 import {
   AUDIO_STORAGE_KEY,
-  LEGACY_AUDIO_STORAGE_KEY,
   loadAudioPrefs,
   saveAudioPrefs,
 } from '../../public/play/sound.js';
@@ -41,23 +40,27 @@ import {
   ACTS,
   COMIC_STRIPS,
   COMPLICATIONS,
-  DENIS_HACKS,
   DOMAINS,
-  LENA_CAPRICES,
   PERSONAS,
-  RUN_NODE_TYPES,
   SCENARIO_POOL,
   STAGE_SLOTS,
   TROPHIES,
-  buildDailyQueue,
-  buildRunDayFork,
-  buildRunNodeMission,
   buildScenarioStage,
   computeEpilogueArchetype,
-  getDailyDayNumber,
-  getOvertimeDayLabel,
-  normalizeDailyDate,
 } from '../../public/play/scenarios.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  RUN_NODE_TYPES,
+  buildRunDayFork,
+  buildRunNodeMission,
+  getOvertimeDayLabel,
+} from '../../public/play/run.js';
+import {
+  buildDailyQueue,
+  getDailyDayNumber,
+  normalizeDailyDate,
+} from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
 import {
   registerLocale,
@@ -121,11 +124,13 @@ test('Round 07 Daily Grill Auto-Solver: beats ALL 365 calendar days of 2026 (all
 });
 
 test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries, editorial budgets & tailored recommendations', () => {
-  // 1. Check all 11 daily modifiers editorial budgets
+  // 1. Check all 11 daily modifiers editorial budgets (via i18n)
   assert.equal(DAILY_MODIFIERS.length, 11);
   for (const mod of DAILY_MODIFIERS) {
-    assert.ok(mod.title.length <= 40, `Daily modifier title > 40 (${mod.title.length}): ${mod.title}`);
-    assert.ok(mod.desc.length <= 110, `Daily modifier desc > 110 (${mod.desc.length}): ${mod.desc}`);
+    const titleRu = i18nT('ru', `dailyMod_${mod.id}_title`);
+    const descRu = i18nT('ru', `dailyMod_${mod.id}_desc`);
+    assert.ok(titleRu.length <= 40, `Daily modifier title > 40 (${titleRu.length}): ${titleRu}`);
+    assert.ok(descRu.length <= 110, `Daily modifier desc > 110 (${descRu.length}): ${descRu}`);
   }
 
   // 2. Check SKILL_CODEX covers 100% of design/knowledge.json K1..K16 and all 5 phase boundaries
@@ -261,7 +266,7 @@ test('#66 regressions: /clear removes invisible jargon, Free Run Day 2 map reset
 test('Review F2: Stack-only /grill-me is ALWAYS wiped by /clear even at phase boundary', () => {
   const { api } = loadKernel();
   // Stage 8 (?level=8&seed=1): /grill-me -> /to-questionnaire -> /wizard -> /clear -> /implement
-  jumpV2Stage(api, 1, 7);
+  jumpRogueliteStage(api, 1, 7);
   api.step('grill-me');
   assert.equal(api.state().mission.grilled, true);
   assert.equal(api.state().mission.grillSource, 'stack');
@@ -608,7 +613,7 @@ test('Round 10: Playtest Overhaul — Stage 10 free order, stable hand, Subagent
   const { api } = loadKernel();
 
   // 1. Stage 10 allows /handoff -> /prototype -> /handoff BEFORE /wayfinder (Q3-A)
-  jumpV2Stage(api, 7, 9);
+  jumpRogueliteStage(api, 7, 9);
   api.step('wait-what');
   assert.equal(api.step('handoff'), true);
   assert.equal(api.state().ok, true, '/handoff must work before /wayfinder on Stage 10');
@@ -619,7 +624,7 @@ test('Round 10: Playtest Overhaul — Stage 10 free order, stable hand, Subagent
   assert.equal(api.state().mission.prototypeReturned, true);
 
   // 2. Stable hand card slots across /clear (Q5-A)
-  jumpV2Stage(api, 5, 4); // Stage 5
+  jumpRogueliteStage(api, 5, 4); // Stage 5
   const handBefore = publicLegal(api).filter((a) => a.group === 'skill').map((a) => a.id);
   api.step('clear');
   const handAfter = publicLegal(api).filter((a) => a.group === 'skill').map((a) => a.id);
@@ -628,7 +633,7 @@ test('Round 10: Playtest Overhaul — Stage 10 free order, stable hand, Subagent
   assert.deepEqual(common, commonAfter, 'Hand cards must not reshuffle relative order after /clear');
 
   // 3. Subagent removes only the SINGLE heaviest noise block (Q7)
-  jumpV2Stage(api, 11, 3);
+  jumpRogueliteStage(api, 11, 3);
   const sSub = api.state();
   sSub.stack = [
     { id: 'n-big', kind: 'logs', label: 'Тяжёлые логи', tokensK: 42, noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false },
@@ -1195,7 +1200,7 @@ test('Boss intro comic strip, Stage 10 prep progress, hand queue counter, and so
   assert.equal(getViewModel(api.state()).actions.skills.find((a) => a.id === 'implement').readinessBadge, null);
 
   // Hardcore hideBadgesFromAct1 also keeps readinessBadge=null
-  jumpV2Stage(api, 17, 9);
+  jumpRogueliteStage(api, 17, 9);
   assert.equal(api.step('wait-what'), true);
   const hcState = api.state();
   hcState.settings.hideBadgesFromAct1 = true;
@@ -1205,9 +1210,8 @@ test('Boss intro comic strip, Stage 10 prep progress, hand queue counter, and so
   assert.equal(hcView.actions.skills.find((a) => a.id === 'to-spec').readinessBadge, null);
 });
 
-test('ADR-0002: sound.js migrates legacy smart-zone-sprint-audio-v1 to skill-grill-audio-v1', () => {
+test('ADR-0002: sound.js reads and writes canonical skill-grill-audio-v1 without legacy key migration', () => {
   assert.equal(AUDIO_STORAGE_KEY, 'skill-grill-audio-v1');
-  assert.equal(LEGACY_AUDIO_STORAGE_KEY, 'smart-zone-sprint-audio-v1');
 
   const makeStorage = (initial = {}) => {
     const store = new Map(Object.entries(initial));
@@ -1223,29 +1227,16 @@ test('ADR-0002: sound.js migrates legacy smart-zone-sprint-audio-v1 to skill-gri
   assert.deepEqual(loadAudioPrefs(empty), { sfx: true, music: true });
   assert.equal(empty.getItem(AUDIO_STORAGE_KEY), null);
 
-  // 2. Legacy key only -> reads legacy values and migrates to new key
-  const legacyOnly = makeStorage({
-    'smart-zone-sprint-audio-v1': JSON.stringify({ sfx: false, music: true }),
-  });
-  assert.deepEqual(loadAudioPrefs(legacyOnly), { sfx: false, music: true });
-  assert.equal(
-    legacyOnly.getItem('skill-grill-audio-v1'),
-    JSON.stringify({ sfx: false, music: true }),
-    'Legacy audio prefs should migrate into skill-grill-audio-v1'
-  );
-
-  // 3. New key takes precedence over legacy key
-  const both = makeStorage({
-    'smart-zone-sprint-audio-v1': JSON.stringify({ sfx: false, music: false }),
+  // 2. Canonical key loads saved values
+  const saved = makeStorage({
     'skill-grill-audio-v1': JSON.stringify({ sfx: true, music: false }),
   });
-  assert.deepEqual(loadAudioPrefs(both), { sfx: true, music: false });
+  assert.deepEqual(loadAudioPrefs(saved), { sfx: true, music: false });
 
-  // 4. saveAudioPrefs always writes to new key and never touches legacy key
+  // 3. saveAudioPrefs always writes to canonical key
   const target = makeStorage();
   saveAudioPrefs(false, false, target);
   assert.equal(target.getItem('skill-grill-audio-v1'), JSON.stringify({ sfx: false, music: false }));
-  assert.equal(target.getItem('smart-zone-sprint-audio-v1'), null);
 });
 
 test('Ticket 07: getCodex(locale) localizes all 25 Skill Codex cards, 4 categories, 5 phase boundaries, flavors & badges in RU and EN', () => {
@@ -1701,9 +1692,10 @@ test('Ticket 04 (Slice 1): All 44 scenarios, 3 acts, 10 stage slots, 6 domains, 
     assertNoCyrillicDeep(vmEn.campaign, `vmEn.campaign(${sc.id})`);
     assertNoCyrillicDeep(vmEn.persona, `vmEn.persona(${sc.id})`);
 
-    assert.equal(vmRu.mission.title, sc.title, `RU title mismatch for ${sc.id}`);
-    assert.equal(vmRu.mission.intro.text, sc.missionText, `RU missionText mismatch for ${sc.id}`);
-    assert.equal(vmRu.mission.intro.bark, sc.bark, `RU bark mismatch for ${sc.id}`);
+    const ruPack = getLocalePack('ru');
+    assert.equal(vmRu.mission.title, ruPack[`sc_${sc.id}_title`], `RU title mismatch for ${sc.id}`);
+    assert.equal(vmRu.mission.intro.text, ruPack[`sc_${sc.id}_mission`], `RU missionText mismatch for ${sc.id}`);
+    assert.equal(vmRu.mission.intro.bark, ruPack[`sc_${sc.id}_bark`], `RU bark mismatch for ${sc.id}`);
 
     // Strict EN length budgets & typography
     assert.ok(vmEn.mission.title.length <= 46, `EN title too long (${vmEn.mission.title.length}) in ${sc.id}: ${vmEn.mission.title}`);
@@ -1712,7 +1704,7 @@ test('Ticket 04 (Slice 1): All 44 scenarios, 3 acts, 10 stage slots, 6 domains, 
     assert.notEqual(vmEn.mission.title, vmRu.mission.title, `EN title equals RU in ${sc.id}`);
 
     // Check rendered archSurveyed & wayfinderTicketDone EN consequences stay <= 125 chars
-    if (sc.archCandidateTitle) {
+    if (sc.hasArchCandidate) {
       const candEn = i18nT('en', mission.archCandidateTitleKey);
       const archConseqEn = i18nT('en', 'notice_arch_surveyed', { cand: candEn });
       assert.equal(cyrillicRe.test(archConseqEn), false, `EN archSurveyed leaked Cyrillic in ${sc.id}: ${archConseqEn}`);
@@ -2336,7 +2328,7 @@ test('Ticket 08 (Slice 1): buildReleasePassData localizes all 4 Release Pass car
   }
 });
 
-test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) encode language-agnostic payloads, decode legacy v1, and render cleanly in RU and EN', () => {
+test('Ticket 08 (Slice 2): Cross-language duels (?challenge= v2 only) encode language-agnostic payloads, reject legacy v1 & ?duel=, and render cleanly in RU and EN', () => {
   const cyrillicRe = /[А-Яа-яЁё]/;
   const assertNoCyrillicDeep = (val, pathLabel) => {
     if (typeof val === 'string') {
@@ -2354,7 +2346,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
     }
   };
 
-  // 1. RU Daily Grill player creates a duel link -> EN recipient opens via ?challenge= AND ?duel= alias
+  // 1. RU Daily Grill player creates a duel link -> EN recipient opens via canonical ?challenge=
   {
     const { api } = loadKernel();
     startDaily(api, '2026-01-06');
@@ -2377,25 +2369,27 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
     assert.equal(payload.hp, 95);
     assertNoCyrillicDeep(payload, 'dailyDuelPayload');
 
+    // createDuelPayload on raw state matches ViewModel deterministically
+    const rawPayload = createDuelPayload(ruState, { nickname: 'Alex', archetypeId: 'architect' });
+    assert.deepEqual(rawPayload, payload, 'createDuelPayload(S) must match createDuelPayload(view)');
+
     const url = buildDuelUrl(ruView, 'https://example.com/skill-grill/', { nickname: 'Alex', archetypeId: 'architect' });
     assert.ok(url.startsWith('https://example.com/skill-grill/?challenge='), `Canonical URL must use ?challenge=: ${url}`);
     const b64 = new URL(url).searchParams.get('challenge');
 
-    // Decode from ?challenge= AND from ?duel= alias
+    // Decode from canonical ?challenge=; legacy ?duel= alias is rejected
     const fromChallenge = parseDuelFromSearch(`?challenge=${b64}&lang=en`);
-    const fromDuelAlias = parseDuelFromSearch(`?duel=${b64}&lang=en`);
-    assert.deepEqual(fromDuelAlias, fromChallenge, '?duel= alias must decode identically to ?challenge=');
+    assert.equal(parseDuelFromSearch(`?duel=${b64}&lang=en`), null, 'Legacy ?duel= alias must be rejected');
     assert.equal(fromChallenge.modifierId, 'strict_review');
     assert.equal(fromChallenge.archetypeId, 'architect');
     assert.equal(fromChallenge.nickname, 'Alex');
 
-    // Invalid ?duel=check (used in redirect test T8) must safely return null
     assert.equal(parseDuelFromSearch('?mode=daily&date=2026-04-12&duel=check#frag'), null);
     assert.equal(decodeDuelPayload('not-valid-base64!!!'), null);
 
     // EN recipient views banner & verdict -> 0 Cyrillic, canonical EN modifier + archetype
-    const bannerEn = buildDuelBannerData(fromDuelAlias, ruState, 'en');
-    const bannerRu = buildDuelBannerData(fromDuelAlias, ruState, 'ru');
+    const bannerEn = buildDuelBannerData(fromChallenge, ruState, 'en');
+    const bannerRu = buildDuelBannerData(fromChallenge, ruState, 'ru');
     assert.equal(bannerEn.visible, true);
     assert.equal(bannerEn.modifierTitle, 'Strict /code-review');
     assert.equal(bannerEn.archetypeTitle, 'Clean-Repo Architect');
@@ -2410,7 +2404,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
     winState.score = 1800;
     winState.stagesCleared = 2;
     const winViewEn = { ...getViewModel(winState, 'en'), status: 'won' };
-    const beatEn = buildDuelVerdictData(fromDuelAlias, winViewEn, 'en');
+    const beatEn = buildDuelVerdictData(fromChallenge, winViewEn, 'en');
     assert.equal(beatEn.visible, true);
     assert.equal(beatEn.beat, true);
     assert.ok(beatEn.text.includes(String(winViewEn.rank.score)) && beatEn.text.includes(String(expectedScore)));
@@ -2419,7 +2413,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
     const loseState = JSON.parse(JSON.stringify(ruState));
     loseState.score = 400;
     const loseViewEn = { ...getViewModel(loseState, 'en'), status: 'won' };
-    const behindEn = buildDuelVerdictData(fromDuelAlias, loseViewEn, 'en');
+    const behindEn = buildDuelVerdictData(fromChallenge, loseViewEn, 'en');
     assert.equal(behindEn.visible, true);
     assert.equal(behindEn.beat, false);
     assertNoCyrillicDeep(behindEn, 'dailyDuelVerdictBehind(en)');
@@ -2459,7 +2453,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
     assert.ok(bannerGuestRu.targetText.includes('5\u00A0дней') || bannerGuestRu.targetText.includes('5 дней'));
   }
 
-  // 3. Backward compatibility: legacy v1 payloads (no `v`, no `modifierId`, stray localized fields stripped!)
+  // 3. Zero-BC: legacy v1 payloads (missing v or v: 1) are cleanly rejected
   {
     const legacyDailyB64 = Buffer.from(JSON.stringify({
       mode: 'daily',
@@ -2469,18 +2463,11 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
       rank: 'A',
       hp: 85,
       moves: 11,
-      modifierTitle: 'Пятница 18:00: старт 95k', // stray localized field MUST be stripped!
     })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-    const decodedLegacy = decodeDuelPayload(legacyDailyB64);
-    assert.ok(decodedLegacy, 'Legacy v1 daily payload must decode cleanly');
-    assert.equal(decodedLegacy.v, 1);
-    assert.equal(decodedLegacy.mode, 'daily');
-    assert.equal(decodedLegacy.modifierId, 'strict_review', 'Legacy daily payload must auto-derive modifierId from date');
-    assert.equal('modifierTitle' in decodedLegacy, false, 'Legacy localized fields must be stripped on decode');
-    assertNoCyrillicDeep(decodedLegacy, 'legacyDailyDecoded');
+    assert.equal(decodeDuelPayload(legacyDailyB64), null, 'Legacy v1 daily payload must be rejected');
 
     const legacyRunB64 = Buffer.from(JSON.stringify({
+      v: 1,
       mode: 'run',
       seed: 777,
       personaId: 'lena',
@@ -2488,15 +2475,8 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= and ?duel= alias) e
       score: 650,
       rank: 'S',
       hp: 90,
-      personaName: 'Лена',
     })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-    const decodedLegacyRun = decodeDuelPayload(legacyRunB64);
-    assert.ok(decodedLegacyRun, 'Legacy v1 run payload must decode cleanly');
-    assert.equal(decodedLegacyRun.v, 1);
-    assert.equal(decodedLegacyRun.personaId, 'lena');
-    assert.equal('personaName' in decodedLegacyRun, false, 'Legacy personaName must be stripped on decode');
-    assertNoCyrillicDeep(decodedLegacyRun, 'legacyRunDecoded');
+    assert.equal(decodeDuelPayload(legacyRunB64), null, 'Legacy v1 run payload must be rejected');
   }
 });
 
@@ -3274,4 +3254,69 @@ test('Onboarding Ticket 02 (Slice 1): Stage 1 has 3 shuffled core cards without 
   const stage5Ids = api.legalActions().map((a) => a.id);
   assert.ok(stage5Ids.includes('grill') && stage5Ids.includes('grill-me'), 'Stage 5 must deal both /grill-with-docs and /grill-me');
   assert.ok(getViewModel(api.state(), 'ru').mission.activeDilemmas.some((d) => d.id === 'grill-vs-docs'));
+});
+
+test('Task 0011: duels.js has no service locator, is import-order deterministic, and public/ has 0 static ESM import cycles', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { readdirSync } = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+
+  // 1. duels.js has no registerDuelViewResolver and rejects ?duel= & v1 payloads
+  const duelsMod = await import('../../public/play/duels.js');
+  assert.equal('registerDuelViewResolver' in duelsMod, false, 'duels.js must not export registerDuelViewResolver');
+  const { api } = loadKernel();
+  startDaily(api, '2026-06-15');
+  const sampleState = api.state();
+  const payloadWithRules = duelsMod.createDuelPayload(sampleState);
+  const encoded = duelsMod.encodeDuelPayload(payloadWithRules);
+  assert.equal(duelsMod.parseDuelFromSearch(`?duel=${encoded}`), null, 'Legacy ?duel= alias must be rejected');
+  assert.deepEqual(duelsMod.parseDuelFromSearch(`?challenge=${encoded}`), payloadWithRules);
+
+  // 2. Fresh Node process importing ONLY duels.js (without rules.js) produces identical createDuelPayload(S)
+  const freshJson = execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { createDuelPayload } from './public/play/duels.js';
+     const s = JSON.parse(process.argv[1]);
+     process.stdout.write(JSON.stringify(createDuelPayload(s)));`,
+    JSON.stringify(sampleState),
+  ], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(freshJson), payloadWithRules, 'createDuelPayload(S) must be identical regardless of whether rules.js was imported');
+
+  // 3. Static ESM import graph under public/ must have 0 cycles
+  const publicDir = fileURLToPath(new URL('../../public', import.meta.url));
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(m?js)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(publicDir);
+  const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+  const adj = new Map();
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    const deps = [];
+    for (const m of src.matchAll(importRe)) {
+      deps.push(path.resolve(path.dirname(f), m[1]));
+    }
+    adj.set(f, deps);
+  }
+  const color = new Map();
+  const cycles = [];
+  const dfs = (u, stack) => {
+    color.set(u, 1);
+    stack.push(u);
+    for (const v of adj.get(u) || []) {
+      if (color.get(v) === 1) cycles.push(stack.slice(stack.indexOf(v)).concat(v).map((p) => path.relative(publicDir, p)));
+      else if (!color.get(v) && adj.has(v)) dfs(v, stack);
+    }
+    stack.pop();
+    color.set(u, 2);
+  };
+  for (const f of files) if (!color.get(f)) dfs(f, []);
+  assert.deepEqual(cycles, [], `Expected 0 ESM cycles in public/, found: ${JSON.stringify(cycles)}`);
 });

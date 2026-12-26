@@ -21,11 +21,13 @@ import {
   COMIC_STRIPS,
   DOMAINS,
   EPILOGUE_ARCHETYPES,
-  MID_STAGE_EVENTS,
   SCENARIO_POOL,
   STAGE_SLOTS,
   computeEpilogueArchetype,
 } from '../../public/play/scenarios.js';
+import {
+  MID_STAGE_EVENTS,
+} from '../../public/play/run.js';
 import {
   MINUS,
   NBSP,
@@ -207,7 +209,7 @@ test('i18n/index.js resolves locale priority without mutating storage and loads 
   // 7. Node synchronous load + t() interpolation + custom fetcher loadLocale
   assert.equal(typeof getLocalePack('ru').title, 'string');
   assert.equal(i18nT('ru', 'stageBadgeCampaign', { n: 3, total: 10 }), 'ЭТАП 3/10');
-  assert.ok(Array.isArray(getLocaleEntry('ru', 'tourSteps')));
+  assert.ok(Array.isArray(getLocaleEntry('ru', 'tourStepsV2')));
   assert.equal(i18nT('ru', '__nonexistent_key__'), '__nonexistent_key__');
 
   let fetchCalls = 0;
@@ -298,7 +300,7 @@ test('i18n catalogs ru.json and en.json have 100% key/placeholder parity, 0 Cyri
   assert.ok(en.codexModalTitle.includes('20 skills + 5 phase boundaries'));
   assert.ok(ru.codexModalTitle.includes('20 скиллов + 5 границ фазы'));
   assert.ok(en.tomorrowPlanTitle.includes("Tomorrow's Plan"));
-  assert.equal(Array.isArray(en.tourSteps) && en.tourSteps.length, 4);
+  assert.equal(Array.isArray(en.tourStepsV2) && en.tourStepsV2.length, 4);
   assert.equal(typeof en.docTitle, 'string');
   assert.equal(typeof en.langSwitchTitle, 'string');
   assert.equal(typeof en.guideTitle, 'string');
@@ -498,7 +500,7 @@ test('Ticket 03 (Slice 2): All 4 Tactical Dilemmas and all 15 Retro Chips render
   const cyrillicRe = /[А-Яа-яЁё]/;
 
   // Trigger all 4 dilemmas via state flags on a Stage 6 state (all skills known)
-  jumpV2Stage(api, 11, 5);
+  jumpRogueliteStage(api, 11, 5);
   const stDil = api.state();
   stDil.mission.num = 10;
   stDil.mission.grilled = false;
@@ -823,7 +825,7 @@ test('Stack vs Shelf: /clear flushes Stack to 0k while Shelf survives; /compact 
 test('Dilemma 1: /grill-me is legal on in-repo Stage 5+ (cheaper, Stack-only, wiped by /clear) vs /grill-with-docs (Shelf GLOSSARY.md)', () => {
   const { api } = loadKernel();
   const setupInRepoDilemma1 = () => {
-    jumpV2Stage(api, 11, 7); // Stage 8 is curated in-repo with Dilemma 1 (D1)
+    jumpRogueliteStage(api, 11, 7); // Stage 8 is curated in-repo with Dilemma 1 (D1)
     const st = api.state();
     st.shelf.glossary = false;
     st.shelf.adrCount = 0;
@@ -909,10 +911,15 @@ test('Dilemma 2 & Subagent: Risk Zone build carries deterministic review risk; S
 test('Dilemma 3: /improve-codebase-architecture is a SURVEY (not instant cure); both pay-debt and skip-debt paths work', () => {
   const { api } = loadKernel();
   // Path A: Skip debt completely -> legal! Saves hours, leaves unresolvedDebt trail (Stage 6 has externalUnknown -> /research first)
-  jumpV2Stage(api, 11, 5); // Stage 6 (mudDebt + externalUnknown)
+  jumpRogueliteStage(api, 11, 5); // Stage 6 (mudDebt + externalUnknown)
+  {
+    const st = api.state();
+    st.run.day = 2;
+    st.mission.grantsChip = true;
+    api.restore(st);
+  }
   const hand = api.legalActions().map((a) => a.id);
   assert.ok(hand.includes('arch') && hand.includes('implement'), 'Hand must guarantee both sides of Dilemma 3');
-  const costWithDebt = GAME_RULES.tokenCost(api.state(), 'implement');
   api.step('research');
   api.step('implement');
   if (api.state().mission.pendingReviewChoice) api.step('review_fix');
@@ -923,9 +930,11 @@ test('Dilemma 3: /improve-codebase-architecture is a SURVEY (not instant cure); 
   assert.equal(afterSkip.shelf.archDebtCleared, false);
 
   // Path B: Survey via /improve-codebase-architecture -> puts candidate on Shelf -> /compact -> /grill-with-docs -> /clear -> /implement clears debt permanently!
-  jumpV2Stage(api, 11, 5);
+  jumpRogueliteStage(api, 11, 5);
   const stMud = api.state();
   stMud.shelf.retroChips = []; // Test raw mudDebt tax
+  stMud.hoursLeft = 9;
+  stMud.hoursLimit = 9;
   api.restore(stMud);
   const costWithDebtRaw = GAME_RULES.tokenCost(api.state(), 'implement');
   assert.equal(SKILLS.arch.shortCmd, '/improve-codebase-architecture');
@@ -959,10 +968,18 @@ test('Dilemma 3: /improve-codebase-architecture is a SURVEY (not instant cure); 
   assert.ok(GAME_RULES.tokenCost(afterRefactor, 'implement') < costWithDebtRaw);
 });
 
-test('Dilemma 4: v2 Serial /implement (needs /clear between tickets) vs parallel /implement-spec (NO parent /clear penalty!)', () => {
+test('Dilemma 4: Serial /implement (needs /clear between tickets) vs parallel /implement-spec (NO parent /clear penalty!)', () => {
   const { api } = loadKernel();
   // Parallel /implement-spec right after /to-tickets WITHOUT /clear MUST succeed!
-  resetSandbox(api, 11, 10, {campaignVersion:2});
+  jumpRogueliteStage(api, 11, 0);
+  {
+    const st = api.state();
+    st.shelf.docsAgents = false;
+    st.shelf.glossary = false;
+    st.hoursLeft = 14;
+    st.hoursLimit = 14;
+    api.restore(st);
+  }
   for (const a of ['setup', 'grill', 'to-spec', 'to-tickets']) {
     assert.equal(api.step(a), true);
   }
@@ -970,13 +987,23 @@ test('Dilemma 4: v2 Serial /implement (needs /clear between tickets) vs parallel
   assert.ok(hand.includes('implement') && hand.includes('implement-spec'), 'Hand must guarantee both sides of Dilemma 4');
   assert.equal(api.state().mission.planningInWindow, true);
   api.step('implement-spec');
+  if (api.state().mission.pendingReviewChoice) api.step('review_fix');
   assert.equal(api.state().ok, true, '/implement-spec must NOT penalize missing parent /clear');
   assert.ok(api.state().mission.retroWindow || api.state().mission.num === 2);
 
   // Serial /implement closes 1 ticket at a time and DOES require /clear between tickets
-  resetSandbox(api, 11, 10, {campaignVersion:2});
+  jumpRogueliteStage(api, 11, 0);
+  {
+    const st = api.state();
+    st.shelf.docsAgents = false;
+    st.shelf.glossary = false;
+    st.hoursLeft = 14;
+    st.hoursLimit = 14;
+    api.restore(st);
+  }
   for (const a of ['setup', 'grill', 'to-spec', 'to-tickets', 'clear']) api.step(a);
   api.step('implement');
+  if (api.state().mission.pendingReviewChoice) api.step('review_fix');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().mission.ticketsRemaining, 1);
   assert.equal(api.state().mission.implementDirtyInWindow, true);
@@ -987,6 +1014,7 @@ test('Dilemma 4: v2 Serial /implement (needs /clear between tickets) vs parallel
   // Clearing and running 2nd /implement finishes cleanly
   api.step('clear');
   api.step('implement');
+  if (api.state().mission.pendingReviewChoice) api.step('review_fix');
   assert.equal(api.state().ok, true);
   assert.ok(api.state().mission.retroWindow || api.state().mission.num === 2);
 });
@@ -997,16 +1025,12 @@ test('Dilemma 4: v2 Serial /implement (needs /clear between tickets) vs parallel
 
 test('Honest /diagnosing-bugs: completes full bug cycle in ONE window without /clear and opens /retro immediately', () => {
   const { api } = loadKernel();
-  jumpV2Stage(api, 11, 2); // Stage 3 (bug_full_cycle, 2-step /diagnosing-bugs in ship_week_v2)
+  jumpRogueliteStage(api, 11, 2); // Stage 3 (bug_full_cycle, single-step /diagnosing-bugs)
   assert.equal(SKILLS.diagnose.modelInvoked, true);
   assert.ok(api.actionTags('diagnose').includes('K15:follow'), 'diagnose must emit K15:follow per design/knowledge.json');
   assert.equal(api.state().mission.bugOnly, true);
   api.step('subagent');
-  api.step('diagnose'); // Step 1: Red-test
-  assert.equal(api.state().ok, true);
-  assert.equal(api.state().mission.diagnoseRedTestReady, true);
-  assert.equal(api.state().mission.bugFixed, false);
-  api.step('diagnose'); // Step 2: Fix + regression test in same window without /clear
+  api.step('diagnose'); // Full bug cycle in one window without /clear
   const s = api.state();
   assert.equal(s.ok, true);
   assert.equal(s.mission.bugFixed, true);
@@ -1256,21 +1280,26 @@ test('Editorial gate: strict character budgets, valid cast emotions, zero calque
     /\bты\s+(прошёл|забыл|сделал|выбрал|успел|попал|очистил|закрыл)\b/i,
   ];
 
-  // Check every scenario in SCENARIO_POOL
+  // Check every scenario in SCENARIO_POOL via canonical ru.json i18n keys
+  const ruPack = getLocalePack('ru');
   for (const sc of SCENARIO_POOL) {
-    assert.ok(sc.title.length <= 42, `Scenario title > 42 (${sc.title.length}): ${sc.title}`);
-    assert.ok(sc.missionText.length <= 110, `missionText > 110 (${sc.missionText.length}) in ${sc.id}: ${sc.missionText}`);
-    assert.ok(sc.bark.length <= 45, `bark > 45 (${sc.bark.length}) in ${sc.id}: ${sc.bark}`);
+    const title = ruPack[`sc_${sc.id}_title`];
+    const missionText = ruPack[`sc_${sc.id}_mission`];
+    const bark = ruPack[`sc_${sc.id}_bark`];
+    assert.ok(typeof title === 'string' && title.length <= 42, `Scenario title > 42 (${title?.length}): ${title}`);
+    assert.ok(typeof missionText === 'string' && missionText.length <= 110, `missionText > 110 (${missionText?.length}) in ${sc.id}: ${missionText}`);
+    assert.ok(typeof bark === 'string' && bark.length <= 45, `bark > 45 (${bark?.length}) in ${sc.id}: ${bark}`);
     assert.ok(
       CAST_EMOTIONS[sc.speaker] && CAST_EMOTIONS[sc.speaker].includes(sc.emotion),
       `Invalid emotion ${sc.speaker}:${sc.emotion} in ${sc.id}`,
     );
-    for (const b of sc.stackBlocks) {
-      assert.ok(b.label.length <= 36, `Stack block label > 36 (${b.label.length}) in ${sc.id}: ${b.label}`);
+    for (let bi = 0; bi < sc.stackBlocks.length; bi += 1) {
+      const lbl = ruPack[`sc_${sc.id}_b${bi + 1}`];
+      assert.ok(typeof lbl === 'string' && lbl.length <= 36, `Stack block label > 36 (${lbl?.length}) in ${sc.id}: ${lbl}`);
     }
     for (const pat of FORBIDDEN) {
-      assert.equal(pat.test(sc.missionText), false, `Forbidden pattern ${pat} in ${sc.id} missionText`);
-      assert.equal(pat.test(sc.bark), false, `Forbidden pattern ${pat} in ${sc.id} bark`);
+      assert.equal(pat.test(missionText), false, `Forbidden pattern ${pat} in ${sc.id} missionText`);
+      assert.equal(pat.test(bark), false, `Forbidden pattern ${pat} in ${sc.id} bark`);
     }
   }
 
@@ -1308,16 +1337,20 @@ test('Editorial gate: strict character budgets, valid cast emotions, zero calque
   }
   // Check worst-case archSurveyed consequence with every scenario's archCandidateTitle
   for (const sc of SCENARIO_POOL) {
-    if (sc.archCandidateTitle) {
-      const rendered = `Обзор готов: проведи «${sc.archCandidateTitle}» через /grill-with-docs и сборку, чтобы снять техдолг.`;
+    if (sc.hasArchCandidate) {
+      const archTitle = ruPack[`sc_${sc.id}_arch`];
+      const rendered = `Обзор готов: проведи «${archTitle}» через /grill-with-docs и сборку, чтобы снять техдолг.`;
       assert.ok(rendered.length <= 120, `archSurveyed > 120 (${rendered.length}) for ${sc.id}: ${rendered}`);
     }
   }
   // Check worst-case wayfinderTicketDone consequence with every scenario's ticket titles
   for (const sc of SCENARIO_POOL) {
     if (sc.wayfinder && sc.wayfinder.tickets) {
+      let wfIdx = 0;
       for (const t of sc.wayfinder.tickets) {
-        const rendered = `Закрыто «${t.title}». Впереди ещё 2\u00A0развилки — сделай /clear.`;
+        const key = t.titleKey || `sc_${sc.id}_wf_${++wfIdx}`;
+        const title = ruPack[key];
+        const rendered = `Закрыто «${title}». Впереди ещё 2\u00A0развилки — сделай /clear.`;
         assert.ok(rendered.length <= 120, `wayfinderTicketDone > 120 (${rendered.length}) for ${sc.id}: ${rendered}`);
       }
     }
@@ -1593,7 +1626,7 @@ test('Round 06 Synergies: all 10 active synergies change gameplay mechanics accu
   const { api } = loadKernel();
 
   // quick_clear (0h first /clear) & subagent_pool (0h, 0k first Subagent) & auto_wizard (0h /wizard)
-  jumpV2Stage(api, 11, 7); // Stage 8 (humanWall)
+  jumpRogueliteStage(api, 11, 7); // Stage 8 (humanWall)
   const s1 = api.state();
   s1.shelf.retroChips = ['quick_clear', 'subagent_pool', 'auto_wizard'];
   s1.stack = [{ id: 'n', kind: 'logs', label: 'Логи', tokensK: 105, noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false }];

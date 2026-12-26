@@ -72,7 +72,7 @@ function estimateRemainingHours(O) {
   if (!O.configured && (O.multiTicket || O.backlogChaos || O.epicScale)) h += 1;
   if (O.jargonFog && !O.jargonCleared) h += 1;
   if (O.backlogChaos && !O.triaged) h += 1;
-  if (O.bugActive && !O.bugFixed) h += O.twoStepDiagnose ? (O.diagnoseRedTestReady ? 1 : 2) : 2;
+  if (O.bugActive && !O.bugFixed) h += 2;
   if (O.externalUnknown && !O.researched) h += hasChip(O, 'async_senior') ? 0 : 1;
   if (O.stakeholderBlocked && !O.questionnaireDone) h += 1;
   if (O.epicScale && !O.wayfound) {
@@ -527,9 +527,8 @@ export function chooseOptimalAction(O, legal, opts = {}) {
 
   // Proactive Subagent offload for bugOnly / noisy starts before diagnose or when no_compact
   if (O.bugOnly && O.bugActive && !O.bugFixed) {
-    const diagStepsLeft = (O.twoStepDiagnose && !O.diagnoseRedTestReady) ? 2 : 1;
-    const diagAfter = contextK + costK('diagnose') * diagStepsLeft;
-    if (diagAfter > smartMax && canSubOffload && subAfterK + costK('diagnose') * diagStepsLeft <= smartMax && hrsLeft >= subH + costH('diagnose') * diagStepsLeft && !realisticLax) {
+    const diagAfter = contextK + costK('diagnose');
+    if (diagAfter > smartMax && canSubOffload && subAfterK + costK('diagnose') <= smartMax && hrsLeft >= subH + costH('diagnose') && !realisticLax) {
       return 'subagent';
     }
   }

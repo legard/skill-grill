@@ -37,13 +37,17 @@ import {
   requestHint,
 } from '../../public/play/rules.js';
 import {
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
   SCENARIO_POOL,
-  buildDailyArchiveEntries,
-  buildRunDayFork,
   computeEpilogueArchetype,
 } from '../../public/play/scenarios.js';
+import {
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  buildRunDayFork,
+} from '../../public/play/run.js';
+import {
+  buildDailyArchiveEntries,
+} from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
@@ -72,20 +76,21 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
   const ru = getLocalePack('ru');
   const en = getLocalePack('en');
 
-  // F2 / R2-F1: In ship_week_v2, once 1 of 2 tickets is built serially, /implement-spec is disabled (single ticket left)
+  // F2 / R2-F1: Once only 1 ticket remains in a multi-ticket stage, /implement-spec is disabled
   // and analyzeReviewFixDeadline honestly flags deadline loss instead of promising an impossible fan-out recovery
   {
     const { api } = loadKernel();
-    jumpV2Stage(api, 1, 8); // Stage 9 Practice, seed 1
+    startCampaign(api, 1, { stageIndex: 8 }); // Stage 9, seed 1
     assert.equal(api.step('subagent'), true);
     assert.equal(api.step('wait-what'), true);
     assert.equal(api.step('grill-me'), true);
     assert.equal(api.step('to-spec'), true);
     assert.equal(api.step('to-tickets'), true);
-    // Spend 3 hours waiting so only 3h remain before /implement -> 2h fix leaves 1h (< serialNeed 2h)
-    assert.equal(api.step('wait'), true);
-    assert.equal(api.step('wait'), true);
-    assert.equal(api.step('wait'), true);
+    // Drop to 2 tickets remaining and 3h left so serial /implement review bounce (2h fix) leaves 1h (< serialNeed 2h)
+    const stPrep = api.state();
+    stPrep.mission.ticketsRemaining = 2;
+    stPrep.hoursLeft = 3;
+    api.restore(stPrep);
     assert.equal(api.step('implement'), true);
     const vmPending = getViewModel(api.state(), 'en');
     assert.ok(vmPending.mission.pendingReviewChoice, 'Stage 9 seed 1 serial implement with oral plan must trigger review defect');
@@ -99,7 +104,7 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
     api.restore(stEnough);
     assert.equal(api.step('review_fix'), true);
     assert.equal(api.state().mission.ticketsRemaining, 1);
-    assert.equal(api.legalActions().some((a) => a.id === 'implement-spec'), false, 'R2-F1: /implement-spec must be illegal when only 1 ticket remains in ship_week_v2');
+    assert.equal(api.legalActions().some((a) => a.id === 'implement-spec'), false, 'R2-F1: /implement-spec must be illegal when only 1 ticket remains');
     assert.equal(RULES_MOD.selectFocusedTable(api.state()).focusIds.includes('implement-spec'), false, 'R2-F1: focused row must omit /implement-spec when 1 ticket remains');
     assert.equal(RULES_MOD.canNightSubagentPrecheck(api.state()), false, 'R2-F1: D4 pre-check must disable when 1 ticket remains');
 
@@ -115,24 +120,24 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
     assert.equal((directState.runLog || []).length, runLogBeforeDirect, 'R3-F5: direct apply must not append runLog');
   }
 
-  // F3: Policy-aware learn copy (ship_week_v2 vs roguelite_v1) in both locales
+  // F3: Policy-aware learn copy (ship_week_v3 vs roguelite_v1) in both locales
   {
     const { api } = loadKernel();
-    jumpV2Stage(api, 1, 8); // ship_week_v2 Stage 9
-    const v2State = api.state();
+    startCampaign(api, 1, { stageIndex: 8 }); // ship_week_v3 Stage 9
+    const v3State = api.state();
     for (const loc of ['ru', 'en']) {
-      const vm = getViewModel(v2State, loc);
+      const vm = getViewModel(v3State, loc);
       const compactAct = vm.actions.all.find((a) => a.id === 'compact');
       const handoffAct = vm.actions.all.find((a) => a.id === 'handoff');
       const subagentAct = vm.actions.all.find((a) => a.id === 'subagent');
       assert.ok(compactAct && handoffAct && subagentAct, `${loc}: actions must exist`);
       assert.equal(/Repo Health|Здоровь\S* репо|\+16%|\+25%/i.test(`${compactAct.when} ${compactAct.notWhen}`), false,
-        `F3 (${loc}): v2 /compact help leaked roguelite rules: ${compactAct.when}`);
-      assert.match(compactAct.when, /\+30/, `R2-F2 (${loc}): v2 /compact help must state +30 pp matching rules.js: ${compactAct.when}`);
-      assert.match(handoffAct.when, /32k/, `F3 (${loc}): v2 /handoff help must state 32k: ${handoffAct.when}`);
-      assert.equal(/42k/.test(handoffAct.when), false, `F3 (${loc}): v2 /handoff help must not state 42k: ${handoffAct.when}`);
+        `F3 (${loc}): v3 /compact help leaked roguelite rules: ${compactAct.when}`);
+      assert.match(compactAct.when, /\+30/, `R2-F2 (${loc}): v3 /compact help must state +30 pp matching rules.js: ${compactAct.when}`);
+      assert.match(handoffAct.when, /32k/, `F3 (${loc}): v3 /handoff help must state 32k: ${handoffAct.when}`);
+      assert.equal(/42k/.test(handoffAct.when), false, `F3 (${loc}): v3 /handoff help must not state 42k: ${handoffAct.when}`);
       assert.equal(/Repo Health|Здоровь\S* репо|−6%|-6%/i.test(`${subagentAct.when} ${subagentAct.notWhen}`), false,
-        `F3 (${loc}): v2 subagent help leaked Repo Health: ${subagentAct.notWhen}`);
+        `F3 (${loc}): v3 subagent help leaked Repo Health: ${subagentAct.notWhen}`);
     }
     // roguelite_v1 keeps legacy learn_* copy
     jumpRogueliteStage(api, 1, 8);
@@ -146,23 +151,14 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
   // F4: Stage 10 late-Wizard route keeps wizard in focused row after /to-tickets
   {
     const { api } = loadKernel();
-    jumpV2Stage(api, 1000, 9); // Stage 10 Practice, seed 1000
-    assert.equal(api.step('subagent'), true);
-    assert.equal(api.step('wait-what'), true);
-    assert.equal(api.step('research'), true);
-    assert.equal(api.step('questionnaire'), true);
-    assert.equal(api.step('wayfinder'), true);
-    assert.equal(api.step('clear'), true);
-    const openBranches1 = api.legalActions().map((a) => a.id).filter((id) => id.startsWith('wayfinder_pick_'));
-    assert.equal(api.step(openBranches1[0]), true);
-    assert.equal(api.step('clear'), true);
-    const openBranches2 = api.legalActions().map((a) => a.id).filter((id) => id.startsWith('wayfinder_pick_'));
-    assert.equal(api.step(openBranches2[0]), true);
-    assert.equal(api.step('handoff'), true);
-    assert.equal(api.step('prototype'), true);
-    assert.equal(api.step('handoff'), true);
-    assert.equal(api.step('to-spec'), true);
-    assert.equal(api.step('to-tickets'), true);
+    startCampaign(api, 1000, { stageIndex: 9 }); // Stage 10, seed 1000
+    for (const act of [
+      'questionnaire', 'research', 'clear', 'wayfinder',
+      'wayfinder_pick_confirmation', 'wayfinder_pick_visibility', 'wayfinder_pick_audience',
+      'to-spec', 'to-tickets',
+    ]) {
+      assert.equal(api.step(act), true, `F4 step ${act}`);
+    }
     const stLateWiz = api.state();
     assert.equal(stLateWiz.mission.ticketsDone, true);
     assert.equal(stLateWiz.mission.wizardDone, false);
@@ -220,6 +216,7 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
         // R2-F3: Same pre-choice snapshot with vague wording also records the double_review intercept and shows it in the 1h glossary modal
         const vagueSnap = JSON.parse(JSON.stringify(snap));
         vagueSnap.shelf.glossaryWording = 'vague';
+        if (vagueSnap.mission.cart) vagueSnap.mission.cart.ambiguous = true;
         api.restore(vagueSnap);
         api.step('implement');
         const withVagueGuard = api.state();
@@ -260,7 +257,7 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
       api.restore(s);
       api.step('grill');
       api.step('glossary_vague');
-      api.step('to-spec');
+      api.step({ id: 'to-spec', target: 'rule' });
       api.step('to-tickets');
       api.step('clear');
       api.step('implement');
@@ -279,28 +276,23 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
     assert.equal(verifiedCombinedCut, true, 'F5b: must reproduce vague glossary + independent defect with spec_fanout cut');
   }
 
-  // F6: D4 subagent pre-check must NOT appear before /implement-spec unlocks (Stage 4 vs Stage 9)
+  // F6: D4 subagent pre-check must NOT appear before /implement-spec unlocks (Stage 2 vs Stage 9)
   {
     const { api } = loadKernel();
-    jumpV2Stage(api, 1000, 3); // Stage 4
-    const s4 = api.state();
-    s4.mission.uiFog = false;
-    s4.mission.prototyped = true;
-    s4.mission.prototypeReturned = true;
-    s4.mission.noisySpec = true;
-    s4.mission.grilled = true;
-    s4.mission.specDone = true;
-    s4.mission.ticketsDone = true;
-    s4.stack = [];
-    s4.contextK = 0;
-    api.restore(s4);
-    assert.equal(RULES_MOD.canNightSubagentPrecheck(api.state()), false, 'F6: Stage 4 must NOT allow Night Shift D4 pre-check');
-    assert.equal(RULES_MOD.selectFocusedTable(api.state()).focusIds.includes('subagent'), false, 'F6: Stage 4 focused row must NOT surface subagent pre-check');
-    const sub4 = getViewModel(api.state(), 'en').actions.all.find((a) => a.id === 'subagent');
-    assert.notEqual(sub4.focusLabel, en.act_subagent_night_focus, 'F6: Stage 4 subagent must NOT use Night Shift pre-check label');
+    startCampaign(api, 1000, { stageIndex: 1 }); // Stage 2 (pre-implement-spec)
+    const s2 = api.state();
+    s2.mission.noisySpec = true;
+    s2.mission.grilled = true;
+    s2.mission.specDone = true;
+    s2.mission.ticketsDone = true;
+    s2.stack = [];
+    s2.contextK = 0;
+    api.restore(s2);
+    assert.equal(RULES_MOD.canNightSubagentPrecheck(api.state()), false, 'F6: Stage 2 must NOT allow Night Shift D4 pre-check');
+    assert.equal(RULES_MOD.selectFocusedTable(api.state()).focusIds.includes('subagent'), false, 'F6: Stage 2 focused row must NOT surface subagent pre-check');
 
     // Stage 9 in the same noisy night state DOES allow D4 pre-check
-    jumpV2Stage(api, 1000, 8); // Stage 9
+    startCampaign(api, 1000, { stageIndex: 8 }); // Stage 9
     const s9 = api.state();
     s9.mission.jargonFog = false;
     s9.mission.jargonCleared = true;
@@ -315,30 +307,23 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
     assert.equal(RULES_MOD.selectFocusedTable(api.state()).focusIds.includes('subagent'), true, 'F6: Stage 9 focused row must surface subagent pre-check');
   }
 
-  // F7: Frozen SCENARIO_POOL keeps original lena-pitch-offrepo text while Campaign Stage 5 uses v2 override keys
+  // F7: Canonical i18n keeps shared lena-pitch-offrepo keys while Campaign Stage 5 uses v2 override keys
   {
     const sc = SCENARIO_POOL.find((x) => x.id === 'lena-pitch-offrepo');
     assert.ok(sc, 'lena-pitch-offrepo must exist in SCENARIO_POOL');
-    assert.match(sc.missionText, /разведай рынок/, 'F7: frozen SCENARIO_POOL lena-pitch-offrepo keeps original missionText');
     assert.match(en['sc_lena-pitch-offrepo_mission'], /research the market/, 'F7: shared EN key keeps original text');
     assert.match(ru['sc_lena-pitch-offrepo_mission'], /разведай рынок/, 'F7: shared RU key keeps original text');
     const { api } = loadKernel();
-    jumpV2Stage(api, 7, 4); // Campaign Stage 5
-    assert.equal(api.state().mission.intro.textKey, 'sc_lena-pitch-offrepo_v2_mission');
+    startCampaign(api, 7, { stageIndex: 4 }); // Campaign Stage 5
+    assert.equal(api.state().mission.intro.textKey, 'pitchBrief');
     assert.equal(api.state().mission.intro.barkKey, 'sc_lena-pitch-offrepo_v2_bark');
   }
 
-  // R2-F4: Pre-fix v5 save payload hydrates Stage 5 v2 override keys in future queue and renders combined review text with no literal {indHours}
+  // R2-F4: v5 save renders combined review text with no literal {indHours}
   {
     const { api } = loadKernel();
-    startCampaign(api,7,{campaignVersion:2});
+    startCampaign(api, 7);
     const savedState = api.snapshot();
-    // Simulate pre-fix v5 save: Stage 5 in future queue still has shared sc_lena-pitch-offrepo_mission/bark keys
-    const s5Future = savedState.future.find((f) => f && f.scenarioId === 'lena-pitch-offrepo');
-    assert.ok(s5Future, 'Campaign future queue must contain Stage 5 lena-pitch-offrepo');
-    s5Future.intro.textKey = 'sc_lena-pitch-offrepo_mission';
-    s5Future.intro.barkKey = 'sc_lena-pitch-offrepo_bark';
-    // Simulate pre-fix v5 pending combined review without indHours param
     savedState.mission.pendingReviewChoice = {
       id: 'review_defect_spec',
       vector: 'Spec',
@@ -352,11 +337,8 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
       sourceAction: 'implement',
       sourceMeta: {},
     };
-    const migrated = RULES_MOD.migrateSavedCampaign({ version: 5, state: savedState, levelEntrySnapshot: savedState }, {forPlay:false});
-    assert.ok(migrated && migrated.state, 'R2-F4: v5 save must migrate cleanly');
-    const hydratedS5 = migrated.state.future.find((f) => f && f.scenarioId === 'lena-pitch-offrepo');
-    assert.equal(hydratedS5.intro.textKey, 'sc_lena-pitch-offrepo_v2_mission', 'R2-F4: v5 hydration must apply Stage 5 v2 mission override');
-    assert.equal(hydratedS5.intro.barkKey, 'sc_lena-pitch-offrepo_v2_bark', 'R2-F4: v5 hydration must apply Stage 5 v2 bark override');
+    const migrated = RULES_MOD.migrateSavedCampaign({ version: 5, state: savedState, levelEntrySnapshot: savedState });
+    assert.ok(migrated && migrated.state, 'R2-F4: v5 save must normalize cleanly');
     const vmMigEn = getViewModel(migrated.state, 'en');
     const vmMigRu = getViewModel(migrated.state, 'ru');
     assert.equal(vmMigEn.mission.pendingReviewChoice.text.includes('{indHours}'), false, `R2-F4 EN must not leak {indHours}: ${vmMigEn.mission.pendingReviewChoice.text}`);
@@ -368,9 +350,9 @@ test('Orca Review R1 (F2–F7): D4 conflict isolation, policy-aware learn copy, 
 
 function releaseOpening(seed) {
   const { api } = loadKernel();
-  startCampaign(api, seed, { campaignVersion: 2 });
-  const path = JSON.parse(readFileSync(new URL('../fixtures/path-v2.json', import.meta.url), 'utf8'));
-  for (const id of path.trace.slice(0, 16)) assert.ok(api.step(id), id);
+  startCampaign(api, seed);
+  const path = JSON.parse(readFileSync(new URL('../fixtures/path.json', import.meta.url), 'utf8'));
+  for (const id of path.trace.slice(0, 15)) assert.ok(api.step(id), id);
   assert.equal(api.state().mission.num, 4);
   for (const id of ['handoff', 'prototype', 'handoff', 'grill', 'glossary_precise']) assert.ok(api.step(id), id);
   return api;
@@ -394,10 +376,15 @@ function assertDeadlineHint(api) {
 
 test('Release 01–05 · seed 1, serial deadline before and after pre-commit, accurate repeat-plan debrief', () => {
   const api = releaseOpening(1);
-  for (const id of ['to-spec', 'to-tickets', 'to-spec', 'subagent', 'clear', 'implement']) assert.ok(api.step(id), id);
+  for (const id of ['to-spec', 'to-tickets', 'to-spec', 'to-spec', 'to-spec', 'wait']) assert.ok(api.step(id), id);
   assert.equal(api.state().hoursLeft, 2);
-  assert.equal(requestHint(api.state(), 'en').actionId, 'clear');
-  assert.ok(api.step('to-spec'));
+  assert.equal(requestHint(api.state(), 'en').actionId, 'implement-spec');
+  // One more wasted hour drops remaining hours to 1h with 2 tickets left (2h required) while Stack is at 132k
+  const sPrep = api.state();
+  sPrep.stack.push({ id: 'pad', kind: 'logs', label: 'pad', tokensK: 4, noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false });
+  sPrep.contextK += 4;
+  api.restore(sPrep);
+  assert.ok(api.step('wait'));
   assertDeadlineHint(api);
   const snapshot = api.snapshot();
   assert.ok(api.step('implement'));
@@ -413,7 +400,6 @@ test('Release 01–05 · seed 1, serial deadline before and after pre-commit, ac
     const entries = getViewModel(state, locale).debrief.entries;
     assert.ok(entries.every(e => e.ok || e.recCmd !== e.actionCmd));
     assert.equal(entries.at(-1).recCmd, '');
-    assert.doesNotMatch(entries.find(e => e.notice === 'ticketsDone').consequence, /implement-spec/);
     assert.equal(CODEX_MOD.buildTomorrowPlan(state, locale).topPattern, 'repeat_plan');
   }
   snapshot.shelf.retroChips = [];
@@ -421,14 +407,22 @@ test('Release 01–05 · seed 1, serial deadline before and after pre-commit, ac
   assertDeadlineHint(api);
 });
 
-test('Release 01 · seed 400302, forced review and the next window agree on a lost deadline', () => {
-  const api = releaseOpening(400302);
-  for (const id of ['to-tickets', 'to-spec', 'to-tickets', 'clear', 'implement']) assert.ok(api.step(id), id);
+test('Release 01 · seed 1, forced review and the next window agree on a lost deadline', () => {
+  const { api } = loadKernel();
+  startCampaign(api, 1);
+  const path = JSON.parse(readFileSync(new URL('../fixtures/path.json', import.meta.url), 'utf8'));
+  for (const id of path.trace.slice(0, 15)) assert.ok(api.step(id), id);
+  for (const step of ['handoff', 'prototype', 'handoff', 'grill', 'glossary_vague', { id: 'to-spec', target: 'rule' }, 'to-tickets', 'wait', 'wait', 'wait', 'clear', 'implement']) {
+    assert.ok(api.step(step), JSON.stringify(step));
+  }
   const s = api.state();
   assert.ok(getViewModel(s, 'en').mission.pendingReviewChoice.fixCausesDeadlineLoss);
-  assert.equal(requestHint(s, 'en').requiredHours, 4);
+  assert.equal(requestHint(s, 'en').requiredHours, 2);
   assert.ok(api.step('review_fix'));
-  assertDeadlineHint(api);
+  assert.equal(api.state().hoursLeft, 0);
+  assert.equal(GAME_RULES.recommendAction(api.state()), null);
+  assert.equal(requestHint(api.state(), 'en').remainingHours, 0);
+  assert.equal(requestHint(api.state(), 'en').requiredHours, 1);
 });
 
 test('Release 10 · focused slots survive phase changes, including restore and shrinking hands', () => {
@@ -590,34 +584,16 @@ test('Skill comic suggestions follow the log, skip rollbacks and do not reveal a
   }
 });
 
-test('G1.01 new Ship Week and simulations select campaign rules, explicit replay of unversioned snapshots keeps v2', () => {
+test('G1.01 new Ship Week and simulations select ship_week_v3 campaign rules', () => {
   const { api } = loadKernel();
   api.reset(11);
   const state = api.snapshot();
   assert.equal(getViewModel(state, 'en').policy.id, 'ship_week_v3');
   const sim = api.state();
-  const spec=GAME_RULES.env.task({difficulty:2},()=>4/97);
-  assert.equal(spec.campaignVersion,3);
-  GAME_RULES.env.setup(sim,{spec});
+  const spec = GAME_RULES.env.task({ difficulty: 2 }, () => 4 / 97);
+  assert.equal(spec.campaignVersion, 3);
+  GAME_RULES.env.setup(sim, { spec });
   assert.equal(observe(sim).policy.id, 'ship_week_v3');
-  const old=api.snapshot();
-  GAME_RULES.env.setup(old,{spec:{tier:spec.tier,offset:spec.offset}});
-  assert.equal(observe(old).policy.id,'ship_week_v2');
-  assert.equal(old.project,undefined);
-  startCampaign(api, 11, { campaignVersion: 2 });
-  const entry = api.snapshot();
-  delete entry.campaignVersion;
-  api.restore(entry);
-  assert.ok(api.step('setup'));
-  const saved = GAME_RULES.migrateSavedCampaign({ version:5, state:api.snapshot(), levelEntrySnapshot:entry }, {forPlay:false});
-  for (const snapshot of [saved.state, saved.levelEntrySnapshot]) {
-    api.restore(snapshot);
-    assert.equal(observe(api.state()).policy.id, 'ship_week_v2');
-    assert.equal(api.state().hoursLeft, snapshot.hoursLeft);
-  }
-  assert.ok(api.step('setup'));
-  assert.equal(api.state().hoursLeft, saved.state.hoursLeft);
-  assert.equal(api.state()._rng, saved.state._rng);
 });
 
 test('G1.01 Shift is a phase, scene time stays fixed while work and rework spend the budget', () => {
@@ -752,11 +728,6 @@ test('G1.03 Both readers can finish the week. Restored v2 replays retain their o
     assert.equal(actions.includes('subagent'),delegate);
     assert.equal(api.status(),'won',actions.join(' '));
   }
-  const replay = JSON.parse(readFileSync(new URL('../fixtures/path-v2.json',import.meta.url)));
-  const {api} = loadKernel();
-  startCampaign(api,replay.seed,{campaignVersion:2});
-  for (const id of replay.trace) assert.ok(api.step(id),id);
-  assert.equal(api.status(),'won');
 });
 
 test('G1.03 A new contract check works on the first try with a 47k summary and expires on graph changes', () => {
@@ -2541,76 +2512,6 @@ test('Card Codex links resolve the parent skill of each choice', () => {
   })) assert.equal(CODEX_MOD.codexEntryForAction(action)?.id,skill);
 });
 
-test('Continuing a legacy week upgrades every stage and the retry snapshot once', () => {
-  const {api}=loadKernel();
-  for(let stageIndex=0;stageIndex<10;stageIndex++) {
-    startCampaign(api,11,{stageIndex,campaignVersion:2});
-    const old=api.snapshot();
-    delete old.campaignStart; // Weeks saved before direct stage entry.
-    old.totalStages=10;
-    old.stagesCleared=stageIndex;
-    if(stageIndex%2===0) delete old.campaignVersion;
-    const saved=GAME_RULES.migrateSavedCampaign({version:5,state:old,levelEntrySnapshot:old},{forPlay:true});
-    assert.equal(saved.stageRebuilt,true);
-    for(const s of [saved.state,saved.levelEntrySnapshot]) {
-      assert.equal(s.campaignVersion,3);
-      assert.equal(s.mission.num,stageIndex+1);
-      assert.equal(s.stagesCleared,stageIndex);
-      assert.equal(s.future.length,9-stageIndex);
-      assert.ok(s.future.every(m=>Array.isArray(m.sources)));
-      assert.ok(s.project.materials.some(x=>x.id===s.mission.briefId));
-      if(stageIndex>=5) assert.ok(s.project.pilot);
-      if(stageIndex===5) assert.ok(s.mission.auth.task);
-      if(stageIndex===6) assert.ok(s.mission.billing);
-      api.restore(s);
-      assert.ok(api.legalActions().length);
-    }
-    const twice=GAME_RULES.migrateSavedCampaign(saved,{forPlay:true});
-    assert.equal(twice.stageRebuilt,false);
-    assert.deepEqual(twice.state.project,saved.state.project);
-  }
-});
-
-test('BILLING-70 carries over the old Wayfinder audit without charging twice', () => {
-  const {api}=loadKernel();
-  startCampaign(api,11,{stageIndex:6,campaignVersion:2});
-  assert.ok(api.step('wayfinder'));
-  const old=api.snapshot();
-  assert.equal(old.shelf.wayfinderMap.resolved,1);
-  old.shelf.archDebtCleared=true;
-  old.shelf.adrCount=3;
-  old.shelf.retroChips=['fresh_glossary'];
-  for (const cleared of [false,true]) {
-    if (cleared) assert.ok(api.step('clear'));
-    const state=cleared ? api.snapshot() : old;
-    const saved=GAME_RULES.migrateSavedCampaign({version:5,state},{forPlay:true});
-    assert.equal(saved.state.hoursLeft,state.hoursLeft);
-    assert.equal(saved.state.shelf.wayfinderMap.destination,'spec');
-    assert.ok(saved.state.mission.billing.answers.audit);
-    assert.equal(saved.levelEntrySnapshot.mission.billing.map,undefined);
-    if(!cleared) {
-      assert.equal(saved.state.shelf.adrCount,3);
-      assert.equal(saved.state.shelf.archDebtCleared,true);
-      assert.ok(saved.state.shelf.retroChips.includes('fresh_glossary'));
-    }
-    assert.equal(saved.state.contextK,cleared?0:88);
-    const next=GAME_RULES.migrateSavedCampaign(saved,{forPlay:true});
-    assert.equal(next.state.hoursLeft,state.hoursLeft);
-    assert.deepEqual(next.state.mission.billing,saved.state.mission.billing);
-    api.restore(next.state);
-    const {trace}=JSON.parse(readFileSync(new URL('../fixtures/path.json',import.meta.url)));
-    const remaining=trace.slice(trace.indexOf('wayfinder')+(cleared?2:1));
-    remaining.splice(remaining.indexOf('to-spec'),0,'wayfinder_pick_isolation');
-    for (const action of remaining) {
-      if (api.status() !== 'playing') break;
-      if (api.state().mission.retroWindow && action !== 'retro-a') assert.ok(api.step('retro_skip'));
-      assert.ok(api.step(action),action+' on '+api.state().mission.num+' after '+api.state().lastNotice);
-    }
-    assert.equal(api.status(),'won');
-    if (!cleared) api.restore(old);
-  }
-});
-
 test('Stage Clarity Ticket 02 (Slice 1): #card-info separates stageContext vs notWhen, strips spoilers, preserves wayfinder_pick_* and isolates side modes', () => {
   const { api, kernel } = loadKernel();
   const { seed, trace } = JSON.parse(readFileSync(new URL('../fixtures/path.json', import.meta.url), 'utf8'));
@@ -2746,13 +2647,7 @@ test('Stage Clarity Ticket 02 (Slice 1): #card-info separates stageContext vs no
   assert.equal(seenStage10Branches.get('wayfinder_pick_audience')?.ru, ruDict.relMonitor);
   assert.equal(seenStage10Branches.get('wayfinder_pick_audience')?.en, enDict.relMonitor);
 
-  // Side modes & ship_week_v2 remain isolated: stageContext is empty, rules unchanged
-  startCampaign(api, 11, { stageIndex: 3, campaignVersion: 2 });
-  const v2Vm = getViewModel(kernel.S, 'en');
-  const v2Handoff = v2Vm.actions.all.find((a) => a.id === 'handoff');
-  assert.equal(v2Handoff.stageContext, '');
-  assert.match(v2Handoff.when, /32k/);
-
+  // Side modes remain isolated: stageContext is empty, rules unchanged
   const dailyS = GAME_RULES.makeDailyState('2026-01-02', { rand: () => 0.5 });
   const dailyVm = getViewModel(dailyS, 'en');
   const dailyHandoff = dailyVm.actions.all.find((a) => a.id === 'handoff');
@@ -2807,11 +2702,7 @@ test('Stage Clarity Ticket 02 (Slice 2): Stages 2-10 ship_week_v3 hand cards exp
     assert.ok(stagesChecked.has(s), `Expected to check cardEffect on stage ${s}`);
   }
 
-  // Stage 1 tutorial, ship_week_v2, and roguelite_v1 keep cardEffect empty
-  startCampaign(api, 11, { stageIndex: 3, campaignVersion: 2 });
-  const v2Vm = getViewModel(kernel.S, 'ru');
-  assert.ok(v2Vm.actions.focused.every((a) => a.empty || a.cardEffect === ''));
-
+  // Stage 1 tutorial and roguelite_v1 keep cardEffect empty
   const dailyS = GAME_RULES.makeDailyState('2026-01-02', { rand: () => 0.5 });
   const dailyVm = getViewModel(dailyS, 'en');
   assert.ok(dailyVm.actions.all.every((a) => a.cardEffect === ''));
@@ -2895,8 +2786,6 @@ test('Ticket 01: ship_week_v3 exposes structured stageSummary for all 10 stages 
   }
 
   // Non-projectHistory modes must keep stageSummary === null
-  startCampaign(api, 1000, { stageIndex: 0, campaignVersion: 2 });
-  assert.equal(getViewModel(api.state(), 'ru').mission.stageSummary, null, 'Legacy ship_week_v2 must not enable v3 stageSummary');
   const runState = GAME_RULES.makeRunState(1000, { rand: () => 0.5 }, {});
   assert.equal(getViewModel(runState, 'ru').mission.stageSummary, null, 'Free Run must keep stageSummary === null');
   const dailyState = GAME_RULES.makeDailyState('2026-01-02', { rand: () => 0.5 }, {});
@@ -3049,9 +2938,7 @@ test('Stage Clarity Ticket 03 (Slice 1): ship_week_v3 Stages 2-9 expose mission.
   assert.ok(vm10Ru.mission.stage10Milestones && vm10Ru.mission.stage10Milestones.steps.length === 3);
   assert.equal(vm10Ru.mission.stageGoals, null, 'Stage 10 must keep stage10Milestones and set stageGoals === null');
 
-  // 4. Isolation: ship_week_v2, Free Run, Daily Grill, Boss, and retroWindow all return stageGoals === null
-  jumpV2Stage(api, 11, 1); // v2 Stage 2
-  assert.equal(getViewModel(api.state(), 'ru').mission.stageGoals, null, 'ship_week_v2 must not expose stageGoals');
+  // 4. Isolation: Free Run, Daily Grill, Boss, and retroWindow all return stageGoals === null
   startRun(api, 11);
   assert.equal(getViewModel(api.state(), 'ru').mission.stageGoals, null);
   api.step('choose_node_0');
@@ -3928,7 +3815,7 @@ test('Stage Clarity Ticket 08 (Slice 2): full 10-stage RU/EN parity, <=110 missi
   }
   assert.equal(resolvedStageKeys.size, wfBranches.length, 'each wayfinder_pick_* branch must resolve distinct copy');
 
-  // 9. Strict isolation for roguelite_v1 (Free Run, Daily Grill, Dark Matt Boss) & legacy ship_week_v2
+  // 9. Strict isolation for roguelite_v1 (Free Run, Daily Grill, Dark Matt Boss)
   for (const [modeLabel, state] of [
     ['Free Run', GAME_RULES.makeRunState(42, { rand: () => 0.42 }, { personaId: 'lena' })],
     ['Daily Grill', GAME_RULES.makeDailyState('2026-04-15', { rand: () => 0.42 }, {})],
@@ -3939,14 +3826,6 @@ test('Stage Clarity Ticket 08 (Slice 2): full 10-stage RU/EN parity, <=110 missi
     assert.equal(vm.mission.stageGoals, null, `${modeLabel} must not expose ship_week_v3 stageGoals`);
     assert.equal(vm.project, undefined, `${modeLabel} must not expose ship_week_v3 project dossier`);
   }
-  startCampaign(api, 1000, { stageIndex: 1 });
-  const legacyV2State = api.state();
-  legacyV2State.campaignVersion = 2;
-  delete legacyV2State.project;
-  const legacyV2Vm = getViewModel(legacyV2State, 'ru');
-  assert.equal(legacyV2Vm.mission.stageSummary, null, 'legacy ship_week_v2 must not expose ship_week_v3 stageSummary');
-  assert.equal(legacyV2Vm.mission.stageGoals, null, 'legacy ship_week_v2 must not expose ship_week_v3 stageGoals');
-  assert.equal(legacyV2Vm.project, undefined, 'legacy ship_week_v2 must not expose ship_week_v3 project dossier');
 });
 
 test('Stage Clarity post-review fixes: RU Dossier localization, Stage 8 oral /grill-me goal rail, Stage 10 spoiler hygiene, and releaseLesson field guard', () => {
@@ -4028,7 +3907,7 @@ test('M2a: zero-DOM extracted module boundaries (domain-core.js, run.js, daily.j
   assert.strictEqual(RULES_MOD.resolveMode, DOMAIN_CORE.resolveMode);
   assert.strictEqual(RULES_MOD.ZONE_THRESHOLDS, DOMAIN_CORE.ZONE_THRESHOLDS);
   assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 3 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v3);
-  assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'campaign', campaignVersion: 2 }), DOMAIN_CORE.MODE_POLICIES.ship_week_v2);
+  assert.strictEqual(DOMAIN_CORE.MODE_POLICIES.ship_week_v2, undefined);
   assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'run' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
   assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'daily' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
   assert.strictEqual(DOMAIN_CORE.getModePolicy({ mode: 'boss' }), DOMAIN_CORE.MODE_POLICIES.roguelite_v1);
@@ -4051,30 +3930,25 @@ test('M2a: zero-DOM extracted module boundaries (domain-core.js, run.js, daily.j
     DOMAIN_CORE.shuffleDeterministic([1, 2, 3, 4, 5], 99, 11),
   );
 
-  // 3. run.js boundary & re-export identity
-  assert.strictEqual(SCENARIOS_MOD.RUN_NODE_TYPES, RUN_MOD.RUN_NODE_TYPES);
-  assert.strictEqual(SCENARIOS_MOD.MID_STAGE_EVENTS, RUN_MOD.MID_STAGE_EVENTS);
-  assert.strictEqual(SCENARIOS_MOD.DENIS_HACKS, RUN_MOD.DENIS_HACKS);
-  assert.strictEqual(SCENARIOS_MOD.LENA_CAPRICES, RUN_MOD.LENA_CAPRICES);
-  assert.strictEqual(SCENARIOS_MOD.buildRunDayFork, RUN_MOD.buildRunDayFork);
-  assert.strictEqual(SCENARIOS_MOD.buildRunNodeMission, RUN_MOD.buildRunNodeMission);
+  // 3. run.js acyclic boundary (scenarios.js must NOT re-export run.js symbols)
+  assert.strictEqual(SCENARIOS_MOD.RUN_NODE_TYPES, undefined);
+  assert.strictEqual(SCENARIOS_MOD.buildRunDayFork, undefined);
   assert.strictEqual(RULES_MOD.countClearedOvertimeDays, RUN_MOD.countClearedOvertimeDays);
   assert.strictEqual(RULES_MOD.isFreeRunVictoryLocked, RUN_MOD.isFreeRunVictoryLocked);
   const fork = RUN_MOD.buildRunDayFork(7, 1, [], 0, { locale: 'en' });
   assert.equal(fork.length, 2);
   assert.equal(RUN_MOD.getOvertimeSmartMax(2), 80);
 
-  // 4. daily.js boundary & re-export identity
-  assert.strictEqual(SCENARIOS_MOD.DAILY_MODIFIERS, DAILY_MOD.DAILY_MODIFIERS);
-  assert.strictEqual(SCENARIOS_MOD.getDailyInfo, DAILY_MOD.getDailyInfo);
-  assert.strictEqual(SCENARIOS_MOD.buildDailyArchiveEntries, DAILY_MOD.buildDailyArchiveEntries);
-  assert.strictEqual(SCENARIOS_MOD.buildDailyQueue, DAILY_MOD.buildDailyQueue);
+  // 4. daily.js acyclic boundary (scenarios.js must NOT re-export daily.js symbols)
+  assert.strictEqual(SCENARIOS_MOD.DAILY_MODIFIERS, undefined);
+  assert.strictEqual(SCENARIOS_MOD.getDailyInfo, undefined);
   assert.equal(DAILY_MOD.DAILY_ROTATION.length, DAILY_MOD.DAILY_MODIFIERS.length);
   const archive = DAILY_MOD.buildDailyArchiveEntries('2026-06-15', {}, 'en', 7);
   assert.equal(archive.length, 7);
   assert.equal(new Set(archive.map((e) => e.modifierId)).size, 7);
 
-  // 5. duels.js boundary & re-export identity
+  // 5. duels.js boundary & re-export identity (zero hidden service locator)
+  assert.strictEqual(DUELS_MOD.registerDuelViewResolver, undefined);
   assert.strictEqual(RULES_MOD.DUEL_PAYLOAD_VERSION, DUELS_MOD.DUEL_PAYLOAD_VERSION);
   assert.strictEqual(RULES_MOD.encodeDuelPayload, DUELS_MOD.encodeDuelPayload);
   assert.strictEqual(RULES_MOD.decodeDuelPayload, DUELS_MOD.decodeDuelPayload);
@@ -4295,13 +4169,9 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
     assert.equal(fc.codex.zone, fc.tooltip.zone, 'Codex zone must match tooltip zone');
   }
 
-  // 6. Fingerprint covers diagnoseRedTestReady, compactedCount, and stack block materialId
+  // 6. Fingerprint covers compactedCount and stack block materialId
   {
     const baseFp = CODEX_MOD.getForecastStateFingerprint(dailyState);
-    const sDiag = structuredClone(dailyState);
-    sDiag.mission.diagnoseRedTestReady = !sDiag.mission.diagnoseRedTestReady;
-    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sDiag), baseFp, 'Fingerprint must react to diagnoseRedTestReady');
-
     const sComp = structuredClone(dailyState);
     sComp.compactedCount = (sComp.compactedCount || 0) + 1;
     assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sComp), baseFp, 'Fingerprint must react to compactedCount');

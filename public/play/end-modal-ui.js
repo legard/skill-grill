@@ -1376,7 +1376,7 @@ export function renderEndModal(view, ctx) {
 
   // Tomorrow's Plan on both victory (incl. locked Overtime stop) and defeat across Ship Week / Run / Daily
   if (spec.showTomorrowPlan) {
-    const activePlanPolicy = S ? getModePolicy(S) : MODE_POLICIES.ship_week_v2;
+    const activePlanPolicy = S ? getModePolicy(S) : MODE_POLICIES.ship_week_v3;
     const localizedPlan = buildTomorrowPlan(S, currentLocale, activePlanPolicy);
     renderTomorrowPlanInto(ui.tomorrowPlanBox, localizedPlan);
   } else {

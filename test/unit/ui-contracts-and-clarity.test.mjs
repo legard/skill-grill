@@ -14,14 +14,20 @@ import {
   requestHint,
 } from '../../public/play/rules.js';
 import {
+  SCENARIO_POOL,
+  computeEpilogueArchetype,
+} from '../../public/play/scenarios.js';
+import {
   LENA_CAPRICES,
   RUN_NODE_TYPES,
-  SCENARIO_POOL,
   buildRunDayFork,
   buildRunNodeMission,
-  computeEpilogueArchetype,
   getOvertimeEscalation,
-} from '../../public/play/scenarios.js';
+} from '../../public/play/run.js';
+import {
+  applyDailyOutcome,
+  recomputeDailyStats,
+} from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
@@ -139,105 +145,13 @@ test('Code-review regressions: only Stage 9 is Check Shift (Stage 7 allows Level
   }
 });
 
-test('Orca Review F1: v3 save migration upgrades Stage 7 to BILLING-70 (charted & uncharted) and future Stage 8/9 while preserving progression', () => {
+test('Zero-BC save contract: migrateSavedCampaign rejects legacy v3/v4 saves and accepts current v5 ship_week_v3 checkpoints', () => {
   assert.equal(typeof GAME_RULES.migrateSavedCampaign, 'function', 'GAME_RULES.migrateSavedCampaign must be exported');
-
-  // Construct a real fde7ad0-shape v3 save at Stage 7 (db-zero-downtime-map) with old spec destination & untyped tickets
   const baseState = GAME_RULES.makeCampaignState(42, { rand: () => 0.42 }, { campaignRunCount: 0 });
-  // Advance logically to Stage 7 state shape
-  const stage7Slot = SCENARIOS_MOD.STAGE_SLOTS[6];
-  const stage8Slot = SCENARIOS_MOD.STAGE_SLOTS[7];
-  const stage9Slot = SCENARIOS_MOD.STAGE_SLOTS[8];
-  const legacyStage7Mission = {
-    ...baseState.future[5], // Stage 7
-    multiTicket: true,
-    checkShift: false,
-    wayfinderConfig: {
-      destination: 'spec',
-      tickets: [
-        { id: 'wf-1', title: 'Двойная запись vs теневая таблица' },
-        { id: 'wf-2', title: 'Откат схемы без потери чеков' },
-      ],
-    },
-  };
-  const legacyStage8Mission = {
-    ...baseState.future[6], // Stage 8
-    handoffExternal: false,
-    handoffExternalDone: true,
-  };
-  const legacyStage9Mission = {
-    ...baseState.future[7], // Stage 9
-    checkShift: false,
-  };
-
-  const makeLegacyV3Save = ({ charted }) => {
-    const st = structuredClone(baseState);
-    st.stage = 6;
-    st.stagesCleared = 6;
-    st.score = 412;
-    st.repoHealth = 88;
-    st.shelf.docsAgents = true;
-    st.shelf.glossary = true;
-    st.shelf.retroChips = ['double_review', 'iron_lint'];
-    st.shelf.collectedRetroChips = ['double_review', 'iron_lint'];
-    st.shelf.retroChipMeta = { double_review: { stageNum: 2 }, iron_lint: { stageNum: 4 } };
-    st.playedScenarios = ['cart-add-btn', 'pay-card-bug', 'auth-oauth-setup', 'cart-oneclick-ui', 'lena-pitch-offrepo', 'pay-mud-debt'];
-    st.runLog = [{ stage: 1, action: 'setup', ok: true, notice: 'ok' }];
-    st.mission = structuredClone(legacyStage7Mission);
-    st.future = [structuredClone(legacyStage8Mission), structuredClone(legacyStage9Mission), structuredClone(baseState.future[8])];
-    if (charted) {
-      st.shelf.wayfinderMap = {
-        destination: 'spec',
-        total: 2,
-        resolved: 1,
-        tickets: [
-          { id: 'wf-1', title: 'Двойная запись vs теневая таблица', resolved: true },
-          { id: 'wf-2', title: 'Откат схемы без потери чеков', resolved: false },
-        ],
-      };
-    } else {
-      st.shelf.wayfinderMap = null;
-    }
-    return {
-      version: 3,
-      state: st,
-      levelEntrySnapshot: structuredClone(st),
-      hintsUsed: 1,
-    };
-  };
-
-  for (const charted of [false, true]) {
-    const migrated = GAME_RULES.migrateSavedCampaign(makeLegacyV3Save({ charted }), {forPlay:true});
-    assert.ok(migrated, `v3 save (charted=${charted}) must migrate cleanly`);
-    assert.equal(migrated.version, 5, 'Migrated campaign save must have version 5');
-    const s = migrated.state;
-    assert.equal(s.mission.num, 7);
-    assert.equal(s.campaignVersion, 3);
-    assert.deepEqual(s.mission.billing.answers, {});
-    assert.equal(s.mission.wayfinderConfig.destination, 'spec', `BILLING-70 ends with /to-spec (charted=${charted})`);
-    assert.equal(s.mission.multiTicket, false, 'BILLING-70 must have multiTicket === false');
-    assert.ok(s.mission.wayfinderConfig.tickets.some((t) => t.type === 'research'), 'Stage 7 must include auto-research branch');
-    assert.ok(Array.isArray(s.mission.wayfinderConfig.fogOfWar) && s.mission.wayfinderConfig.fogOfWar.length >= 1, 'Stage 7 must include Fog of War');
-    assert.equal(s.shelf.wayfinderMap, null, 'Incompatible legacy Stage 7 map must be cleanly reset for rebuilt Stage 7 entry');
-    // Later stages retain their handoff and shift requirements.
-    const fut8 = s.future.find((m) => m.num === stage8Slot.num);
-    const fut9 = s.future.find((m) => m.num === stage9Slot.num);
-    assert.equal(fut8.handoffExternal, true, 'Future Stage 8 must gain handoffExternal: true');
-    assert.equal(fut8.handoffExternalDone, false, 'Future Stage 8 must have handoffExternalDone: false');
-    assert.equal(fut9.checkShift, true, 'Future Stage 9 must gain checkShift: true');
-    // Prior progression preserved under v5 two-resource rules (score=0, repoHealth=100, compatible 5 guardrails)
-    assert.equal(s.stagesCleared, 6);
-    assert.equal(s.score, 0);
-    assert.equal(s.repoHealth, 100);
-    assert.deepEqual(s.shelf.retroChips, ['double_review']);
-    assert.deepEqual(s.shelf.retroChipMeta, { double_review: { stageNum: 2 } });
-    assert.equal(s.playedScenarios.length, 6);
-    assert.equal(s.runLog.length, 1);
-    // View model renders without throwing
-    const vm = getViewModel(s, 'en');
-    assert.equal(vm.campaign.stageNum, 7);
-    assert.equal(migrated.levelEntrySnapshot.mission.wayfinderConfig.destination, 'spec');
-  }
+  assert.equal(GAME_RULES.migrateSavedCampaign({ version: 3, state: baseState }), null, 'Legacy v3 save must be rejected');
+  assert.equal(GAME_RULES.migrateSavedCampaign({ version: 4, state: baseState }), null, 'Legacy v4 save must be rejected');
+  const v5 = GAME_RULES.migrateSavedCampaign({ version: 5, state: baseState, levelEntrySnapshot: baseState });
+  assert.ok(v5 && v5.version === 5 && v5.state.campaignVersion === 3, 'Current v5 ship_week_v3 save must load cleanly');
 });
 
 test('Orca Review F2: Free Run wayfinder_epic ALWAYS forces destination=spec and multiTicket=true and adapts inplace brief text', () => {
@@ -247,7 +161,7 @@ test('Orca Review F2: Free Run wayfinder_epic ALWAYS forces destination=spec and
   // 1. Every eligible wayfinder_epic scenario forced through Free Run node must be spec + multiTicket
   for (const sc of wfScenarios) {
     const node = { day: 3, type: 'wayfinder_epic', scenarioId: sc.id, id: `d3_wf_${sc.id}` };
-    const mission = SCENARIOS_MOD.buildRunNodeMission(node, 4, { id: 'standard', extraHours: 0 }, {
+    const mission = buildRunNodeMission(node, 4, { id: 'standard', extraHours: 0 }, {
       overtimeDay: 0,
       bonusHoursCarry: 0,
     });
@@ -268,12 +182,12 @@ test('Orca Review F2: Free Run wayfinder_epic ALWAYS forces destination=spec and
   api.reset(4, { mode: 'run' });
   const runState = api.state();
   // Walk Day 1 -> Day 3 via left choices
-  const d1 = SCENARIOS_MOD.buildRunDayFork(4, 1, []);
-  const d2 = SCENARIOS_MOD.buildRunDayFork(4, 2, [d1[0].scenarioId]);
-  const d3 = SCENARIOS_MOD.buildRunDayFork(4, 3, [d1[0].scenarioId, d2[0].scenarioId]);
+  const d1 = buildRunDayFork(4, 1, []);
+  const d2 = buildRunDayFork(4, 2, [d1[0].scenarioId]);
+  const d3 = buildRunDayFork(4, 3, [d1[0].scenarioId, d2[0].scenarioId]);
   const wfNode = d3.find((n) => n.type === 'wayfinder_epic');
   assert.ok(wfNode, 'Seed 4 left route Day 3 should contain a wayfinder_epic node');
-  const seed4Mission = SCENARIOS_MOD.buildRunNodeMission(wfNode, 4, { id: 'standard', extraHours: 0 }, {
+  const seed4Mission = buildRunNodeMission(wfNode, 4, { id: 'standard', extraHours: 0 }, {
     overtimeDay: 0,
     bonusHoursCarry: 0,
   });
@@ -721,12 +635,12 @@ test('Side Modes T01 (Slice 2): nextOvertimePreview in overtime_choice matches e
 });
 
 test('Side Modes T03: recomputeDailyStats and applyDailyOutcome enforce honest calendar Daily Streak, liveWin, Archive isolation, bestStreak, and legacy compatibility', () => {
-  assert.equal(typeof SCENARIOS_MOD.recomputeDailyStats, 'function', 'scenarios.js must export recomputeDailyStats');
+  assert.equal(typeof recomputeDailyStats, 'function', 'daily.js must export recomputeDailyStats');
   assert.equal(typeof RULES_MOD.recomputeDailyStats, 'function', 'rules.js must re-export recomputeDailyStats');
-  assert.equal(typeof SCENARIOS_MOD.applyDailyOutcome, 'function', 'scenarios.js must export applyDailyOutcome');
+  assert.equal(typeof applyDailyOutcome, 'function', 'daily.js must export applyDailyOutcome');
 
-  const recompute = SCENARIOS_MOD.recomputeDailyStats;
-  const applyOutcome = SCENARIOS_MOD.applyDailyOutcome;
+  const recompute = recomputeDailyStats;
+  const applyOutcome = applyDailyOutcome;
 
   // 1. Active live streak ending today (2 days in a row)
   const todayStats = recompute({
@@ -1642,32 +1556,31 @@ test('Ticket 04 Slice 1: headless wait remains legal and consumes 1h without inc
   assert.match(enKeys, /Space.*comic/i);
 });
 
-test('Ticket 04 Slice 2: tourSteps[1] explains all 3 zones + Tornado Repo Health damage, tourSteps[3] omits /compact, and stageStartNoBadges does not duplicate noBadgesHint', () => {
+test('Ticket 04 Slice 2: tourStepsV2 explains all 3 zones + Tornado, legacy tourSteps removed, and stageStartNoBadges does not duplicate noBadgesHint', () => {
   const ru = getLocalePack('ru');
   const en = getLocalePack('en');
 
-  // Step 2: Smart Zone (0-100k), Risk Zone (100-145k) + review risk, >145k Tactical Tornado + Repo Health damage
-  const ruStep2 = `${ru.tourSteps[1].title} ${ru.tourSteps[1].text}`;
-  const enStep2 = `${en.tourSteps[1].title} ${en.tourSteps[1].text}`;
+  assert.equal(ru.tourSteps, undefined, 'Legacy RU tourSteps must be removed');
+  assert.equal(en.tourSteps, undefined, 'Legacy EN tourSteps must be removed');
+
+  // Step 2: Smart Zone (0-100k), Risk Zone (101-145k) + review risk, >145k Tactical Tornado
+  const ruStep2 = `${ru.tourStepsV2[1].title} ${ru.tourStepsV2[1].text}`;
+  const enStep2 = `${en.tourStepsV2[1].title} ${en.tourStepsV2[1].text}`;
   assert.match(ruStep2, /0–100k/);
-  assert.match(ruStep2, /100–145k/);
+  assert.match(ruStep2, /101–145k/);
   assert.match(ruStep2, /Зона риска/i);
   assert.match(ruStep2, /ревью/i);
   assert.match(ruStep2, /145k/);
-  assert.match(ruStep2, /Здоровь/i);
 
   assert.match(enStep2, /0–100k/);
-  assert.match(enStep2, /100–145k/);
+  assert.match(enStep2, /101–145k/);
   assert.match(enStep2, /Risk Zone/i);
   assert.match(enStep2, /review/i);
   assert.match(enStep2, /145k/);
-  assert.match(enStep2, /Repo Health/i);
 
-  // Step 4: no premature /compact on Stage 1, keeps /clear
-  assert.equal(ru.tourSteps[3].text.includes('/compact'), false, `RU tourSteps[3] must not mention premature /compact: ${ru.tourSteps[3].text}`);
-  assert.equal(en.tourSteps[3].text.includes('/compact'), false, `EN tourSteps[3] must not mention premature /compact: ${en.tourSteps[3].text}`);
-  assert.match(ru.tourSteps[3].text, /\/clear/);
-  assert.match(en.tourSteps[3].text, /\/clear/);
+  // Step 4 keeps /clear
+  assert.match(ru.tourStepsV2[3].text, /\/clear/);
+  assert.match(en.tourStepsV2[3].text, /\/clear/);
 
   // stageStartNoBadges removed under ADR 0006 so Act 2 never duplicates noBadgesHint
   assert.equal(ru.stageStartNoBadges, undefined, 'RU stageStartNoBadges must be removed under ADR 0006');
@@ -1770,7 +1683,7 @@ test('UI Clarity T01 (Slice 2): Subagent view-model netAfterK/willTornado matche
   assert.equal(api.state().lastNotice, 'tacticalTornado', 'Executing Subagent at 143k without >=18k noise must trigger Tactical Tornado');
 
   // Case B: 142k WITH a 30k noise block -> Subagent (-30k +4k = 116k <= 145k) -> willTornado = false
-  jumpV2Stage(api, 11, 3);
+  jumpRogueliteStage(api, 11, 3);
   const stSafe = api.state();
   stSafe.stack = [
     { id: 'c1', kind: 'task', msgKey: 'stack_spec_done', tokensK: 112, noise: false, jargon: false },
@@ -1831,7 +1744,7 @@ test('UI Clarity T01 (Slice 3): Final-stage view.denisHack flags isFinalStage + 
 
 test('UI Clarity T01 (Slice 4): Unaffordable phase boundary stays in view.actions.boundaries with affordable=false while legalActionIds excludes it (F3G contract)', () => {
   const { api } = loadKernel();
-  jumpV2Stage(api, 11, 5); // Stage 6 (all 4 boundaries unlocked)
+  jumpRogueliteStage(api, 11, 5); // roguelite_v1 Stage 6 (all 4 boundaries unlocked)
   const st = api.state();
   st.shelf.retroChips = ['iron_lint']; // /clear costs 2h
   st.hoursLeft = 1;
@@ -2263,8 +2176,8 @@ test('UI Clarity T02 (Slice 3): Honest core-loop, boundary, Ask Matt, #menu, and
   assert.ok(html.includes(en.shelfSubtitle), 'index.html static shelfSubtitle must match en.json');
 
   // 6. ADR 0005: Spotlight Tour remains strictly 4 steps
-  assert.equal(ru.tourSteps.length, 4, 'ADR 0005: RU tourSteps must stay 4 steps');
-  assert.equal(en.tourSteps.length, 4, 'ADR 0005: EN tourSteps must stay 4 steps');
+  assert.equal(ru.tourStepsV2.length, 4, 'ADR 0005: RU tourStepsV2 must stay 4 steps');
+  assert.equal(en.tourStepsV2.length, 4, 'ADR 0005: EN tourStepsV2 must stay 4 steps');
 });
 
 test('UI Clarity T02 (Slice 4): Main table disclosure triggers use button.info-disclosure-btn, preserve classes on #shelf-debt-badge, and register live RU/EN refresh handlers', () => {

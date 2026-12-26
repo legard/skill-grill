@@ -215,7 +215,7 @@ async function captureLocale(browser, lang, outDir, results) {
 
   // 7: Desktop Daily Duel Banner
   if (duelToken) {
-    const url = `${BASE_URL}/?duel=${encodeURIComponent(duelToken)}&lang=${lang}&fast=1`;
+    const url = `${BASE_URL}/?challenge=${encodeURIComponent(duelToken)}&lang=${lang}&fast=1`;
     const { ctx, page, consoleErrors, pageErrors } = await openSeededPage(browser, {
       url,
       viewportKind: 'desktop',

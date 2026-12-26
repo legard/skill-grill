@@ -61,7 +61,7 @@ function readStorageLang(storage) {
 
 function defaultBrowserSources() {
   const search = typeof location !== 'undefined' ? location.search : '';
-  let storage = null;
+  let storage;
   try {
     storage = typeof localStorage !== 'undefined' ? localStorage : null;
   } catch {

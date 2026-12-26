@@ -379,7 +379,7 @@ export async function dailyArchiveSevenDays(browser) {
   console.log('✓ daily-archive-7days (locked 0/3, unlocked 7 distinct modifiers, EN/ZH/RU, historical launch & #end-archive-btn)');
 }
 
-// 3. Cross-language Duels (?challenge= & ?duel=, EN/ZH/RU banner + verdict, honest defeat, guest persona)
+// 3. Cross-language Duels (?challenge=, EN/ZH/RU banner + verdict, honest defeat, guest persona)
 export async function dailyCrossLanguageDuels(browser) {
   let copiedChallengeUrl;
 
@@ -419,10 +419,10 @@ export async function dailyCrossLanguageDuels(browser) {
   const duelToken = new URL(copiedChallengeUrl).searchParams.get('challenge');
   assert.ok(duelToken, 'Extracted ?challenge= token must be non-empty');
 
-  // 3B. EN recipient opens via ?duel=<token>&lang=en -> live EN/ZH/RU banner + completion verdict + live toggle
+  // 3B. EN recipient opens via ?challenge=<token>&lang=en -> live EN/ZH/RU banner + completion verdict + live toggle
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
-      url: `${BASE_URL}/?duel=${encodeURIComponent(duelToken)}&lang=en&fast=1`,
+      url: `${BASE_URL}/?challenge=${encodeURIComponent(duelToken)}&lang=en&fast=1`,
     });
     try {
       await page.waitForSelector('#duel-challenge-banner:not([hidden])');
@@ -520,7 +520,7 @@ export async function dailyCrossLanguageDuels(browser) {
     }
   }
 
-  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge= & ?duel=, live EN/ZH/RU banner & verdict, honest defeat)');
+  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge=, live EN/ZH/RU banner & verdict, honest defeat)');
 }
 
 // 4. Share Card (spoiler-free, glossary parity, no deleted Telegram button) & 760x440 Canvas PNG Release Pass

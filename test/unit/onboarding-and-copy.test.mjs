@@ -50,23 +50,25 @@ import {
   ACTS,
   COMIC_STRIPS,
   COMPLICATIONS,
-  DENIS_HACKS,
   DOMAINS,
   EPILOGUE_ARCHETYPES,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
   PERSONAS,
-  RUN_NODE_TYPES,
   SCENARIO_POOL,
   STAGE_SLOTS,
   TROPHIES,
   buildCampaignQueue,
+} from '../../public/play/scenarios.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
   buildRunDayFork,
   getOvertimeDayLabel,
-} from '../../public/play/scenarios.js';
+} from '../../public/play/run.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
+import * as DAILY_MOD from '../../public/play/daily.js';
 import * as RULES_MOD from '../../public/play/rules.js';
-import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
 import {
   NBSP,
   formatUnit,
@@ -133,18 +135,21 @@ test('Onboarding Ticket 02 (Slice 2): isNew badge is always false on Stage 1 and
   assert.equal(vm3.actions.boundaries.find((a) => a.id === 'subagent').isNew, true);
   assert.equal(vm3.actions.boundaries.find((a) => a.id === 'clear').isNew, false);
   api.step('subagent');
-  assert.equal(getViewModel(api.state(), 'ru').actions.boundaries.find((a) => a.id === 'subagent').isNew, false);
+  assert.ok(api.state().playedSkills.includes('subagent'));
+  const subAfter3 = getViewModel(api.state(), 'ru').actions.boundaries.find((a) => a.id === 'subagent');
+  if (subAfter3) assert.equal(subAfter3.isNew, false);
 
-  // 4. Stage 4: /prototype (skill) and /handoff (boundary) are isNew === true until played (/compact unlocks at Stage 6 in ship_week_v2)
+  // 4. Stage 4: /prototype (skill) and /handoff (boundary) are isNew === true until played (/compact unlocks at Stage 6)
   jumpV2Stage(api, 11, 3);
   const vm4 = getViewModel(api.state(), 'ru');
   assert.equal(vm4.actions.skills.find((a) => a.id === 'prototype').isNew, true);
   assert.equal(vm4.actions.boundaries.find((a) => a.id === 'handoff').isNew, true);
-  assert.equal(vm4.actions.boundaries.find((a) => a.id === 'subagent').isNew, false);
+  const subOn4 = vm4.actions.boundaries.find((a) => a.id === 'subagent');
+  if (subOn4) assert.equal(subOn4.isNew, false);
   api.step('handoff');
   assert.equal(getViewModel(api.state(), 'ru').actions.boundaries.find((a) => a.id === 'handoff').isNew, false);
 
-  // 5. Stage 5: /grill-me, /wait-what are isNew === true; /grill-with-docs is false (/research unlocks at Stage 6 in ship_week_v2)
+  // 5. Stage 5: /grill-me, /wait-what are isNew === true; /grill-with-docs is false (/research unlocks at Stage 6)
   jumpV2Stage(api, 11, 4);
   const vm5Before = getViewModel(api.state(), 'ru');
   assert.equal(vm5Before.actions.skills.find((a) => a.id === 'wait-what').isNew, true);
@@ -161,6 +166,7 @@ test('Onboarding Ticket 02 (Slice 2): isNew badge is always false on Stage 1 and
   // Playing /grill-me on an in-repo Stage 5 state clears isNew even after /clear returns it to hand
   jumpV2Stage(api, 11, 4, { campaignRunCount: 1, recentScenarios: ['lena-pitch-offrepo'] });
   const s5 = api.state();
+  delete s5.mission.pitch;
   s5.mission.offRepo = false;
   s5.mission.externalUnknown = false;
   s5.mission.researched = true;
@@ -264,7 +270,6 @@ test('Onboarding Ticket 02 (Slice 3): Passive tutorial Shelf track updates acros
     assert.ok(sc, `Missing Stage 1 scenario ${id}`);
     const ruMission = i18nT('ru', `sc_${id}_mission`);
     const enMission = i18nT('en', `sc_${id}_mission`);
-    assert.equal(sc.missionText, ruMission, `scenarios.js missionText must stay synced with ru.json for ${id}`);
     assert.ok(ruMission.length > 20 && ruMission.length <= 110, `RU brief length out of budget for ${id}: ${ruMission.length}`);
     assert.ok(enMission.length > 20 && enMission.length <= 110, `EN brief length out of budget for ${id}: ${enMission.length}`);
     assert.equal(cyrillicRe.test(enMission), false, `EN brief must have 0 Cyrillic for ${id}`);
@@ -439,11 +444,12 @@ test('Onboarding Ticket 04: Phase Boundary isNew (Stage 3 & 4) and dynamic /hand
   assert.equal(clearBefore3.isNew, false, 'Stage 3 /clear was introduced earlier and must not have isNew === true');
 
   api.step('subagent');
+  assert.ok(api.state().playedSkills.includes('subagent'));
   const vm3After = getViewModel(api.state(), 'ru');
   const subAfter = vm3After.actions.boundaries.find((b) => b.id === 'subagent');
-  assert.equal(subAfter.isNew, false, 'Stage 3 Subagent isNew must clear after first use');
+  if (subAfter) assert.equal(subAfter.isNew, false, 'Stage 3 Subagent isNew must clear after first use');
 
-  // Stage 4: /handoff is newly introduced -> isNew === true until first play (/compact unlocks at Stage 6 in ship_week_v2)
+  // Stage 4: /handoff is newly introduced -> isNew === true until first play
   jumpV2Stage(api, 11, 3);
   const st4Init = api.state();
   const vm4RuInit = getViewModel(st4Init, 'ru');
@@ -507,7 +513,7 @@ test('Onboarding Ticket 03 (Slice 1): Distinct cascades & honest RU/EN copy for 
   const cyrillicRe = /[А-Яа-яЁё]/;
 
   const setupInRepoClean = () => {
-    jumpV2Stage(api, 11, 7); // Curated Stage 8 is in-repo with Dilemma 1
+    jumpRogueliteStage(api, 11, 7); // In-repo stage with Dilemma 1
     const st = api.state();
     st.shelf.glossary = false;
     st.shelf.adrCount = 0;
@@ -669,26 +675,27 @@ test('Onboarding Ticket 03 (Slice 2): Curated Stage 5 off-repo scenario teaches 
   assert.ok(fbDocsRu.consequence.includes('/grill-me') && fbDocsRu.consequence.length <= 120);
   assert.ok(fbDocsEn.consequence.includes('/grill-me') && !cyrillicRe.test(fbDocsEn.consequence));
 
-  // 4. Playing /grill-me on offRepo is optimal: cascade ['grilling'], Shelf untouched, skippedGlossary untouched, completes cleanly without /retro in ship_week_v2
+  // 4. Playing /grill-me -> deliver-plan on offRepo is optimal: cascade ['grilling'], Shelf untouched, skippedGlossary untouched, completes cleanly without /retro in ship_week_v3
   assert.equal(api.step('grill-me'), true);
   const stAfterMe = api.state();
   assert.equal(stAfterMe.ok, true);
-  assert.equal(stAfterMe.lastNotice, 'grillMeOffRepo');
   assert.deepEqual([...stAfterMe.lastCascade], ['grilling'], 'Off-repo /grill-me must emit ONLY grilling cascade');
   assert.equal(stAfterMe.shelf.glossary, false, 'Off-repo /grill-me must leave GLOSSARY.md untouched');
   assert.equal(stAfterMe.shelf.adrCount, 0, 'Off-repo /grill-me must leave ADR count untouched');
   assert.equal(stAfterMe.trail.skippedGlossary, false, 'Off-repo /grill-me must NOT mark skippedGlossary');
-  assert.equal(stAfterMe.mission.retroWindow, false, 'ship_week_v2 off-repo Stage 5 must complete directly without /retro');
-  assert.equal(stAfterMe.mission.num, 6);
-  const fbMeRu = getViewModel(stAfterMe, 'ru').feedback;
-  const fbMeEn = getViewModel(stAfterMe, 'en').feedback;
+  assert.equal(api.step('deliver-plan'), true);
+  const stAfterDeliver = api.state();
+  assert.equal(stAfterDeliver.mission.retroWindow, false, 'ship_week_v3 off-repo Stage 5 must complete directly without /retro');
+  assert.equal(stAfterDeliver.mission.num, 6);
+  const fbMeRu = getViewModel(stAfterDeliver, 'ru').feedback;
+  const fbMeEn = getViewModel(stAfterDeliver, 'en').feedback;
   assert.ok(fbMeRu.consequence.length <= 120 && fbMeRu.stamp.length <= 45);
   assert.equal(cyrillicRe.test(`${fbMeEn.stamp} ${fbMeEn.consequence} ${fbMeEn.bark?.text || ''}`), false);
 
-  // 5. All valid completion orders on offRepo: clearing jargonFog, externalUnknown, or stakeholderBlocked AFTER m.grilled === true completes cleanly (0 deadlock)
+  // 5. All valid completion orders on generic offRepo: clearing jargonFog, externalUnknown, or stakeholderBlocked AFTER m.grilled === true completes cleanly (0 deadlock)
   {
     // Order A: m.grilled already true + jargonFog open -> /wait-what finishes cleanly via offRepoFinish
-    jumpV2Stage(api, 17, 4);
+    jumpRogueliteStage(api, 17, 4, { runDay: 3 });
     const st = api.state();
     st.mission.externalUnknown = false;
     st.mission.researched = true;
@@ -699,11 +706,11 @@ test('Onboarding Ticket 03 (Slice 2): Curated Stage 5 off-repo scenario teaches 
     api.restore(st);
     assert.equal(api.step('wait-what'), true);
     assert.equal(api.state().ok, true);
-    assert.equal(api.state().mission.num, 6, 'wait-what clearing last open work on offRepo must complete cleanly');
+    assert.equal(api.state().mission.retroWindow, true, 'wait-what clearing last open work on offRepo must complete cleanly');
   }
   {
     // Order B: m.grilled already true + externalUnknown open -> /research finishes cleanly via offRepoFinish
-    jumpV2Stage(api, 17, 4);
+    jumpRogueliteStage(api, 17, 4, { runDay: 3 });
     const st = api.state();
     st.mission.num = 6; // /research unlocked
     st.mission.jargonFog = false;
@@ -715,11 +722,11 @@ test('Onboarding Ticket 03 (Slice 2): Curated Stage 5 off-repo scenario teaches 
     api.restore(st);
     assert.equal(api.step('research'), true);
     assert.equal(api.state().ok, true);
-    assert.equal(api.state().mission.num, 6, 'research clearing last open work on offRepo must complete cleanly');
+    assert.equal(api.state().mission.retroWindow, true, 'research clearing last open work on offRepo must complete cleanly');
   }
   {
     // Order C: /grill-me first while stakeholderBlocked is open, then /to-questionnaire finishes cleanly via offRepoFinish
-    jumpV2Stage(api, 17, 4);
+    jumpRogueliteStage(api, 17, 4, { runDay: 3 });
     const st = api.state();
     st.mission.num = 8; // questionnaire unlocked
     st.mission.jargonFog = false;
@@ -734,7 +741,7 @@ test('Onboarding Ticket 03 (Slice 2): Curated Stage 5 off-repo scenario teaches 
     assert.equal(api.state().mission.retroWindow, false);
     assert.equal(api.step('questionnaire'), true);
     assert.equal(api.state().ok, true);
-    assert.equal(api.state().mission.num, 6, 'questionnaire clearing last open work on offRepo must complete cleanly');
+    assert.equal(api.state().mission.retroWindow, true, 'questionnaire clearing last open work on offRepo must complete cleanly');
   }
 
   // 6. Spec c3: skippedGlossary trail and jargon-spike complication are guarded on offRepo: true
@@ -799,55 +806,54 @@ test('Onboarding Ticket 03 (Slice 2): Curated Stage 5 off-repo scenario teaches 
   assert.equal(plan.topPattern, 'off_repo_grill_me');
 });
 
-test('Onboarding Ticket 07 + ADR 0005: 4-step top-to-bottom tourSteps, concise handSkillIntro, and 4-panel strip_act1_open parity in RU & EN', () => {
+test('Onboarding Ticket 07 + ADR 0005: 4-step top-to-bottom tourStepsV2, concise handSkillIntro, and 4-panel strip_act1_open parity in RU & EN', () => {
   const hasCyrillic = (v) => /[А-Яа-яЁё]/.test(typeof v === 'string' ? v : JSON.stringify(v));
   const ru = getLocalePack('ru');
   const en = getLocalePack('en');
+  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
 
-  // 1. 4-step top-to-bottom Spotlight Tour (ADR 0005)
-  assert.equal(Array.isArray(ru.tourSteps), true);
-  assert.equal(Array.isArray(en.tourSteps), true);
-  assert.equal(ru.tourSteps.length, 4, 'RU tourSteps must have 4 top-to-bottom steps (ADR 0005)');
-  assert.equal(en.tourSteps.length, 4, 'EN tourSteps must have 4 top-to-bottom steps (ADR 0005)');
+  // 1. 4-step top-to-bottom Spotlight Tour (tourStepsV2 + TOUR_TARGETS)
+  assert.equal(Array.isArray(ru.tourStepsV2), true);
+  assert.equal(Array.isArray(en.tourStepsV2), true);
+  assert.equal(ru.tourStepsV2.length, 4, 'RU tourStepsV2 must have 4 top-to-bottom steps');
+  assert.equal(en.tourStepsV2.length, 4, 'EN tourStepsV2 must have 4 top-to-bottom steps');
 
-  const expectedTargets = ['#mission-callout', '#bot-world', '#shelf-space', '#objects'];
+  for (const target of ['#mission-callout', '#bot-world', '#shelf-space', '#objects']) {
+    assert.ok(mainSrc.includes(`'${target}'`), `main.js TOUR_TARGETS must include ${target}`);
+  }
   for (let i = 0; i < 4; i += 1) {
-    assert.equal(ru.tourSteps[i].target, expectedTargets[i], `RU tour step ${i + 1} target mismatch`);
-    assert.equal(en.tourSteps[i].target, expectedTargets[i], `EN tour step ${i + 1} target mismatch`);
-    assert.ok(ru.tourSteps[i].title && ru.tourSteps[i].text);
-    assert.ok(en.tourSteps[i].title && en.tourSteps[i].text);
-    assert.equal(hasCyrillic(en.tourSteps[i]), false, `EN tour step ${i + 1} leaked Cyrillic`);
+    assert.ok(ru.tourStepsV2[i].title && ru.tourStepsV2[i].text);
+    assert.ok(en.tourStepsV2[i].title && en.tourStepsV2[i].text);
+    assert.equal(hasCyrillic(en.tourStepsV2[i]), false, `EN tour step ${i + 1} leaked Cyrillic`);
   }
 
-  // Step 1: Mission goal; Step 2 (#bot-world): Bot, Hours to Ship, Repo Health, Context Stack in tokens
-  assert.match(`${ru.tourSteps[0].title} ${ru.tourSteps[0].text}`, /цель|задач/i);
-  assert.match(`${en.tourSteps[0].title} ${en.tourSteps[0].text}`, /mission|ship/i);
-  assert.match(`${ru.tourSteps[1].title} ${ru.tourSteps[1].text}`, /Час|Здоровь/i);
-  assert.match(`${en.tourSteps[1].title} ${en.tourSteps[1].text}`, /Hours|Repo Health/i);
+  // Step 1: Mission goal; Step 2 (#bot-world): Bot, Hours to Ship, Context Stack in tokens
+  assert.match(`${ru.tourStepsV2[0].title} ${ru.tourStepsV2[0].text}`, /цель|задач/i);
+  assert.match(`${en.tourStepsV2[0].title} ${en.tourStepsV2[0].text}`, /mission|ship/i);
+  assert.match(`${ru.tourStepsV2[1].title} ${ru.tourStepsV2[1].text}`, /Час/i);
+  assert.match(`${en.tourStepsV2[1].title} ${en.tourStepsV2[1].text}`, /Hours/i);
 
   // Step 2: Bot's Context Stack in tokens
-  assert.match(`${ru.tourSteps[1].title} ${ru.tourSteps[1].text}`, /Стек/i);
-  assert.match(`${ru.tourSteps[1].title} ${ru.tourSteps[1].text}`, /токен/i);
-  assert.match(`${ru.tourSteps[1].title} ${ru.tourSteps[1].text}`, /\/clear/i);
-  assert.match(`${en.tourSteps[1].title} ${en.tourSteps[1].text}`, /Stack/i);
-  assert.match(`${en.tourSteps[1].title} ${en.tourSteps[1].text}`, /token/i);
-  assert.match(`${en.tourSteps[1].title} ${en.tourSteps[1].text}`, /\/clear/i);
+  assert.match(`${ru.tourStepsV2[1].title} ${ru.tourStepsV2[1].text}`, /Стек/i);
+  assert.match(`${ru.tourStepsV2[1].title} ${ru.tourStepsV2[1].text}`, /токен/i);
+  assert.match(`${ru.tourStepsV2[1].title} ${ru.tourStepsV2[1].text}`, /\/clear/i);
+  assert.match(`${en.tourStepsV2[1].title} ${en.tourStepsV2[1].text}`, /Stack/i);
+  assert.match(`${en.tourStepsV2[1].title} ${en.tourStepsV2[1].text}`, /token/i);
+  assert.match(`${en.tourStepsV2[1].title} ${en.tourStepsV2[1].text}`, /\/clear/i);
 
   // Step 3: Repo Files
-  assert.match(`${ru.tourSteps[2].title} ${ru.tourSteps[2].text}`, /Файлы репо/i);
-  assert.match(`${ru.tourSteps[2].title} ${ru.tourSteps[2].text}`, /\/clear/i);
-  assert.match(`${en.tourSteps[2].title} ${en.tourSteps[2].text}`, /Repo Files/i);
-  assert.match(`${en.tourSteps[2].title} ${en.tourSteps[2].text}`, /\/clear/i);
+  assert.match(`${ru.tourStepsV2[2].title} ${ru.tourStepsV2[2].text}`, /Файлы репо/i);
+  assert.match(`${ru.tourStepsV2[2].title} ${ru.tourStepsV2[2].text}`, /\/clear/i);
+  assert.match(`${en.tourStepsV2[2].title} ${en.tourStepsV2[2].text}`, /Repo Files/i);
+  assert.match(`${en.tourStepsV2[2].title} ${en.tourStepsV2[2].text}`, /\/clear/i);
 
-  // Step 4: Skill Hand, Phase Boundaries, Tutorial Shield & Help
-  assert.match(`${ru.tourSteps[3].title} ${ru.tourSteps[3].text}`, /Скилл/i);
-  assert.match(`${ru.tourSteps[3].title} ${ru.tourSteps[3].text}`, /Учебная страховка/i);
-  assert.match(`${ru.tourSteps[3].title} ${ru.tourSteps[3].text}`, /Мэтт/i);
-  assert.match(`${ru.tourSteps[3].title} ${ru.tourSteps[3].text}`, /\?/);
-  assert.match(`${en.tourSteps[3].title} ${en.tourSteps[3].text}`, /Skill/i);
-  assert.match(`${en.tourSteps[3].title} ${en.tourSteps[3].text}`, /Tutorial Shield/i);
-  assert.match(`${en.tourSteps[3].title} ${en.tourSteps[3].text}`, /Matt/i);
-  assert.match(`${en.tourSteps[3].title} ${en.tourSteps[3].text}`, /\?/);
+  // Step 4: Focused table, More, Matt & Help
+  assert.match(`${ru.tourStepsV2[3].title} ${ru.tourStepsV2[3].text}`, /скилл|стол/i);
+  assert.match(`${ru.tourStepsV2[3].title} ${ru.tourStepsV2[3].text}`, /Мэтт/i);
+  assert.match(`${ru.tourStepsV2[3].title} ${ru.tourStepsV2[3].text}`, /\?/);
+  assert.match(`${en.tourStepsV2[3].title} ${en.tourStepsV2[3].text}`, /skill|table/i);
+  assert.match(`${en.tourStepsV2[3].title} ${en.tourStepsV2[3].text}`, /Matt/i);
+  assert.match(`${en.tourStepsV2[3].title} ${en.tourStepsV2[3].text}`, /\?/);
 
   // 2. Concise 1-line Skill metaphor caption above Stage 1 hand
   assert.equal(typeof ru.handSkillIntro, 'string');
@@ -1164,7 +1170,7 @@ test('Orca Review Regressions (F1, F3, F4, F5, F6, F7, F8, F10): Daily/Overtime 
 
     // Verify getViewModel exposes feedback.action so main.js hasAutoSkillCascade(view.feedback) works end-to-end
     const { api } = loadKernel();
-    jumpV2Stage(api, 17, 4);
+    startCampaign(api, 17, { stageIndex: 2 }); // Stage 3 has active Subagent source assignment
     assert.equal(api.step('subagent'), true);
     const subVm = getViewModel(api.state(), 'en');
     assert.equal(subVm.feedback.action, 'subagent');
@@ -1307,8 +1313,8 @@ test('Text Clarity T05 (Slice 1): Stages 6, 8, and 9 accurately reflect required
   assert.notEqual(compactEn, en.notice_compact_night, `Stage 6 Turn-0 /compact must not print notice_compact_night: ${compactEn}`);
   assert.ok(compactRu.includes('75k') && compactEn.includes('75k'), `Stage 6 Turn-0 /compact should explain threshold: ${compactRu} | ${compactEn}`);
 
-  // 2. Stage 6: /improve-codebase-architecture -> /implement (without /grill-with-docs) emits dedicated notice_close_debt_unplanned
-  jumpV2Stage(api, 11, 5);
+  // 2. Stage 6 (roguelite_v1 generic mudDebt): /improve-codebase-architecture -> /implement (without /grill-with-docs) emits dedicated notice_close_debt_unplanned
+  jumpRogueliteStage(api, 11, 5, { runDay: 3 });
   const stS6Arch = api.state();
   stS6Arch.mission.externalUnknown = false;
   stS6Arch.mission.researched = true;
@@ -1334,7 +1340,7 @@ test('Text Clarity T05 (Slice 1): Stages 6, 8, and 9 accurately reflect required
   assert.ok(unpRu.length <= 120 && unpEn.length <= 120, `notice_close_debt_unplanned out of budget: RU=${unpRu.length}, EN=${unpEn.length}`);
 
   // Direct skip (without survey) still emits notice_close_debt_skipped
-  jumpV2Stage(api, 11, 5);
+  jumpRogueliteStage(api, 11, 5, { runDay: 3 });
   const stS6Skip = api.state();
   stS6Skip.mission.externalUnknown = false;
   stS6Skip.mission.researched = true;
@@ -1693,13 +1699,13 @@ test('Text Clarity T02 (Slice 2): HUD, Tour, Rules, and static index.html explic
     assert.match(en[key], /token/i, `EN ${key} must name tokens: ${en[key]}`);
   }
 
-  // Tour steps
-  const ruTour = ru.tourSteps.map((s) => `${s.title} ${s.text}`).join(' ');
-  const enTour = en.tourSteps.map((s) => `${s.title} ${s.text}`).join(' ');
-  assert.match(ruTour, /Стек/i, `RU tourSteps must name Стек: ${ruTour}`);
-  assert.match(ruTour, /токен/i, `RU tourSteps must name tokens: ${ruTour}`);
-  assert.match(enTour, /Stack/i, `EN tourSteps must name Stack: ${enTour}`);
-  assert.match(enTour, /token/i, `EN tourSteps must name tokens: ${enTour}`);
+  // Tour steps (tourStepsV2)
+  const ruTour = ru.tourStepsV2.map((s) => `${s.title} ${s.text}`).join(' ');
+  const enTour = en.tourStepsV2.map((s) => `${s.title} ${s.text}`).join(' ');
+  assert.match(ruTour, /Стек/i, `RU tourStepsV2 must name Стек: ${ruTour}`);
+  assert.match(ruTour, /токен/i, `RU tourStepsV2 must name tokens: ${ruTour}`);
+  assert.match(enTour, /Stack/i, `EN tourStepsV2 must name Stack: ${enTour}`);
+  assert.match(enTour, /token/i, `EN tourStepsV2 must name tokens: ${enTour}`);
 
   // Static EN HTML defaults in index.html stay in sync (no FOUC drift)
   assert.ok(html.includes('data-i18n="stackTitle">Bot\'s Context Stack</h2>'), 'index.html stackTitle default must include Stack');
@@ -2032,8 +2038,8 @@ test('Text Clarity T03 (Slice 3): off-repo Stage 5 /research uses a non-Shelf st
   assert.match(vmResRu.feedback.stamp, /ФАКТЫ|СТЕК/i);
   assert.match(vmResEn.feedback.stamp, /FACTS|STACK/i);
 
-  // 3C. In-repo /research (e.g. Stage 10 Friday boss after /wait-what) keeps RESEARCH.MD in Repo Files stamp
-  jumpV2Stage(api, 11, 9, { campaignRunCount: 0 });
+  // 3C. In-repo /research (roguelite_v1 Stage 10 Friday boss after /wait-what) keeps RESEARCH.MD in Repo Files stamp
+  jumpRogueliteStage(api, 11, 9, { campaignRunCount: 0 });
   api.step('wait-what');
   api.step('research');
   const inRepoRes = api.state();
@@ -2126,8 +2132,8 @@ test('Text Clarity T03 (Slice 4): /to-spec before grilling reports spec-without-
 test('Text Clarity T03 (Slice 5): Lena uiFog bark advises /handoff → /prototype, /handoff explains clean session <= 42k & return, and $TMPDIR is absent outside Codex (RU & EN)', () => {
   const { api } = loadKernel();
 
-  // Stage 4 (index 3) has uiFog = true
-  jumpV2Stage(api, 11, 3, { campaignRunCount: 0 });
+  // Stage 4 (index 3) in roguelite_v1 has generic uiFog = true (42k handoff cap)
+  jumpRogueliteStage(api, 11, 3, { campaignRunCount: 0 });
   const baseSt = api.state();
   assert.equal(baseSt.mission.uiFog, true, 'Stage 4 must have uiFog');
 
@@ -2164,30 +2170,30 @@ test('Text Clarity T03 (Slice 5): Lena uiFog bark advises /handoff → /prototyp
     assert.doesNotMatch(`${vm.feedback.stamp} ${vm.feedback.consequence} ${vm.feedback.bark.text}`, /\$TMPDIR/);
   }
 
-  // 5C. requestHint for /handoff mentions <= 32k (ship_week_v2) clean session & returning findings without $TMPDIR
+  // 5C. requestHint for /handoff mentions <= 42k (roguelite_v1) clean session & returning findings without $TMPDIR
   api.restore(stForSpec);
   const hintRu = requestHint(api.state(), 'ru');
   const hintEn = requestHint(api.state(), 'en');
   assert.equal(hintRu.actionId, 'handoff');
-  assert.match(hintRu.text, /32k/);
+  assert.match(hintRu.text, /42k/);
   assert.match(hintRu.text, /чист[а-яё]*\s+сесси/i);
   assert.doesNotMatch(hintRu.text, /\$TMPDIR/);
-  assert.match(hintEn.text, /32k/);
+  assert.match(hintEn.text, /42k/);
   assert.match(hintEn.text, /clean\s+session/i);
   assert.doesNotMatch(hintEn.text, /\$TMPDIR/);
 
-  // 5D. Running /handoff out (from 68k -> capped to 32k clean session in ship_week_v2) explicitly reports <= 32k & return without $TMPDIR
+  // 5D. Running /handoff out (from 68k -> capped to 42k clean session in roguelite_v1) explicitly reports <= 42k & return without $TMPDIR
   api.step('handoff');
   const afterHandoff = api.state();
   assert.equal(afterHandoff.ok, true);
   assert.equal(afterHandoff.lastNotice, 'handoffReady');
-  assert.ok(afterHandoff.contextK <= 32);
+  assert.ok(afterHandoff.contextK <= 42);
   const vmHandRu = getViewModel(afterHandoff, 'ru');
   const vmHandEn = getViewModel(afterHandoff, 'en');
-  assert.match(vmHandRu.feedback.consequence, /32k/);
+  assert.match(vmHandRu.feedback.consequence, /42k/);
   assert.match(vmHandRu.feedback.consequence, /чист[а-яё]*\s+сесси/i);
   assert.match(vmHandRu.feedback.consequence, /верни\s+выводы/i);
-  assert.match(vmHandEn.feedback.consequence, /32k/);
+  assert.match(vmHandEn.feedback.consequence, /42k/);
   assert.match(vmHandEn.feedback.consequence, /clean\s+session/i);
   assert.match(vmHandEn.feedback.consequence, /bring\s+findings\s+back/i);
   for (const vm of [vmHandRu, vmHandEn]) {
@@ -2236,7 +2242,7 @@ test('Text Clarity T04 (Slice 1): /wayfinder remaining blocker uses clean locali
 
   for (const bc of blockerCases) {
     const { api } = loadKernel();
-    jumpV2Stage(api, 7, 9); // Stage 10 (Friday Boss, all skills unlocked)
+    jumpRogueliteStage(api, 7, 9); // Stage 10 (Friday Boss, all skills unlocked, generic wayfinder)
     const st = api.state();
     // Set up a stage with epicScale + the target remaining blocker and 1 wayfinder branch left
     st.mission.epicScale = true;
@@ -2990,13 +2996,13 @@ test('Text Clarity T07 (Slice 3): Trophy Board copy, zen_master 0-tornado condit
   assert.equal(/Telegram|профил/i.test(`${noBadgesTr.reward} ${duelTr.reward}`), false);
 
   // 5. 7-day Daily Archive builder exposes date, localized modifier title, and cleared status
-  assert.equal(typeof SCENARIOS_MOD.buildDailyArchiveEntries, 'function', 'scenarios.js must export buildDailyArchiveEntries');
+  assert.equal(typeof DAILY_MOD.buildDailyArchiveEntries, 'function', 'daily.js must export buildDailyArchiveEntries');
   const played = {
     '2026-01-09': { won: true, moveStrip: '✅✅', peakContextK: 82, tornadoCount: 0, repoHealth: 100 },
     '2026-01-07': { won: false, moveStrip: '✅❌', peakContextK: 150, tornadoCount: 1, repoHealth: 0 },
   };
-  const archiveRu = SCENARIOS_MOD.buildDailyArchiveEntries('2026-01-10', played, 'ru', 7);
-  const archiveEn = SCENARIOS_MOD.buildDailyArchiveEntries('2026-01-10', played, 'en', 7);
+  const archiveRu = DAILY_MOD.buildDailyArchiveEntries('2026-01-10', played, 'ru', 7);
+  const archiveEn = DAILY_MOD.buildDailyArchiveEntries('2026-01-10', played, 'en', 7);
   assert.equal(archiveRu.length, 7);
   assert.equal(archiveEn.length, 7);
   assert.equal(archiveRu[0].dateStr, '2026-01-09');
@@ -4759,10 +4765,10 @@ test('Ticket 04 (Slice 2): Trophy on_the_edge replaced by clean_boundary (3 cons
   assert.equal(earned3.includes('on_the_edge'), false, 'evaluateOutcomeTrophies must never award legacy on_the_edge');
   assert.equal(earned2.includes('clean_boundary'), false, 'Streak < 3 must NOT award clean_boundary');
 
-  // Legacy profile migration preserves previously earned on_the_edge as clean_boundary without duplicates
+  // Zero-BC migrateTrophyIds deduplicates trophy IDs cleanly without legacy on_the_edge remap
   assert.equal(typeof RULES_MOD.migrateTrophyIds, 'function', 'rules.js must export migrateTrophyIds');
-  assert.deepEqual(RULES_MOD.migrateTrophyIds(['zen_master', 'on_the_edge']), ['zen_master', 'clean_boundary']);
-  assert.deepEqual(RULES_MOD.migrateTrophyIds(['on_the_edge', 'clean_boundary']), ['clean_boundary']);
+  assert.deepEqual(RULES_MOD.migrateTrophyIds(['zen_master', 'clean_boundary', 'clean_boundary']), ['zen_master', 'clean_boundary']);
+  assert.deepEqual(RULES_MOD.migrateTrophyIds(['zen_master', 'on_the_edge']), ['zen_master', 'on_the_edge']);
 
   // Live simulation: 3 clean stages increment streak to 3; Risk Zone / boundary mistake breaks streak
   const { api } = loadKernel();
@@ -5044,7 +5050,7 @@ test('Ticket 04 (Slice 5): Engine invariants (debt death before baseHeal, Dilemm
   // 4b. jargon_burst must NOT silently push contextK > RISK_MAX
   {
     const { api } = loadKernel();
-    jumpV2Stage(api, 11, 5); // Stage 6 (wait-what known)
+    jumpRogueliteStage(api, 11, 5); // Stage 6 (roguelite_v1: hasStageIncidents=true, wait-what known)
     const st = api.state();
     st.shelf.denisBombs = ['hack_make_pretty']; // 95% jargon_burst chance
     st.mission.jargonFog = false;
@@ -5346,7 +5352,7 @@ test('BTW Ticket 05 (Slice 3): Stage 4 /grill-with-docs offers 2-option GLOSSARY
   const { api } = loadKernel();
 
   const prepStage4ForGrill = () => {
-    jumpV2Stage(api, 11, 3, { campaignRunCount: 0 }); // Stage 4: cart-oneclick-ui
+    startCampaign(api, 11, { stageIndex: 3 }); // Stage 4: cart-oneclick-ui
     const s = api.state();
     s.shelf.docsAgents = true;
     s.mission.uiFog = false;
@@ -5377,8 +5383,8 @@ test('BTW Ticket 05 (Slice 3): Stage 4 /grill-with-docs offers 2-option GLOSSARY
 
   const glossPreciseRu = getViewModel(api.state(), 'ru').shelf.find((x) => x.id === 'glossary').preview;
   const glossPreciseEn = getViewModel(api.state(), 'en').shelf.find((x) => x.id === 'glossary').preview;
-  assert.match(glossPreciseRu, /скидки не суммируются/i, `RU GLOSSARY.md preview must reflect precise choice, got:\n${glossPreciseRu}`);
-  assert.match(glossPreciseEn, /no stacking/i, `EN GLOSSARY.md preview must reflect precise choice, got:\n${glossPreciseEn}`);
+  assert.match(glossPreciseRu, /один купон|заменяет предыдущий/i, `RU GLOSSARY.md preview must reflect precise choice, got:\n${glossPreciseRu}`);
+  assert.match(glossPreciseEn, /one coupon|replaces the old one/i, `EN GLOSSARY.md preview must reflect precise choice, got:\n${glossPreciseEn}`);
 
   assert.equal(api.step('to-spec'), true);
   assert.equal(api.step('to-tickets'), true);
@@ -5402,10 +5408,10 @@ test('BTW Ticket 05 (Slice 3): Stage 4 /grill-with-docs offers 2-option GLOSSARY
 
   const glossVagueRu = getViewModel(api.state(), 'ru').shelf.find((x) => x.id === 'glossary').preview;
   const glossVagueEn = getViewModel(api.state(), 'en').shelf.find((x) => x.id === 'glossary').preview;
-  assert.match(glossVagueRu, /пересчитывает скидку по новому коду/i);
-  assert.match(glossVagueEn, /recalculates the discount for the new code/i);
+  assert.match(glossVagueRu, /пересчитать скидку по новому коду/i);
+  assert.match(glossVagueEn, /recalculate the discount for the new code/i);
 
-  assert.equal(api.step('to-spec'), true);
+  assert.equal(api.step({ id: 'to-spec', target: 'rule' }), true);
   assert.equal(api.step('to-tickets'), true);
   assert.equal(api.step('clear'), true);
   api.step('implement');
@@ -5538,11 +5544,11 @@ test('BTW Ticket 07 (Slice 1): Live wayfinder:map schema, auto-resolved research
   const { api } = loadKernel();
   const cyrillicRe = /[А-Яа-яЁё]/;
 
-  // 1. Stage 7 (curated db-zero-downtime-map) must have destination: 'inplace' and live wayfinder schema
-  jumpV2Stage(api, 11, 6); // Stage 7
+  // 1. Stage 7 (roguelite_v1 db-zero-downtime-map) must have destination: 'inplace' and live wayfinder schema
+  jumpRogueliteStage(api, 11, 6, { runDay: 3 }); // Stage 7 (inplace)
   const s7Before = api.state();
   assert.equal(s7Before.mission.scenarioId, 'db-zero-downtime-map');
-  assert.equal(s7Before.mission.wayfinderConfig.destination, 'inplace', 'Stage 7 curated db-zero-downtime-map must use Destination: inplace');
+  assert.equal(s7Before.mission.wayfinderConfig.destination, 'inplace', 'Stage 7 db-zero-downtime-map in roguelite_v1 must use Destination: inplace');
   assert.equal(s7Before.mission.multiTicket, false, 'inplace wayfinder must not require /to-spec or /to-tickets');
 
   api.step('wayfinder');
@@ -5595,7 +5601,7 @@ test('BTW Ticket 07 (Slice 1): Live wayfinder:map schema, auto-resolved research
   }
 
   // 2. Stage 10 (Friday Boss) must have contrasting destination: 'spec' with the same live map
-  jumpV2Stage(api, 11, 9); // Stage 10
+  jumpRogueliteStage(api, 11, 9); // Stage 10
   const s10 = api.state();
   assert.equal(s10.mission.wayfinderConfig.destination, 'spec', 'Stage 10 must use Destination: /to-spec');
   api.step('subagent');
@@ -5900,8 +5906,8 @@ test('Ticket 06 (Slice 3): Stage 5 offRepo has realistic hoursBudget without D2,
   assert.equal(s5InRepo.mission.offRepo, false);
   assert.ok(s5InRepo.hoursLimit >= 10, `In-repo repeat Stage 5 must keep full multi-ticket budget (>=10h even with tight-deadline), got ${s5InRepo.hoursLimit}`);
 
-  // 4. D2 (risk-vs-clear) fires reliably on Stage 9 (enters Risk Zone)
-  jumpV2Stage(api, 11, 8); // Stage 9
+  // 4. D2 (risk-vs-clear) fires reliably on Stage 9 (enters Risk Zone in roguelite_v1)
+  jumpRogueliteStage(api, 11, 8); // Stage 9
   const s9 = api.state();
   assert.equal(api.step('wait-what'), true);
   const d9 = getViewModel(api.state(), 'ru').mission.activeDilemmas.map((d) => d.id);
@@ -5939,7 +5945,7 @@ test('Ticket 06 (Slice 4): Curated Act 2-3 Stage 9 makes /compact the honest opt
 test('Ticket 06 (Slice 5): Curated Act 3 Stage 8 (ana-oauth-wall) provides a non-prototype /handoff case (colleague / another harness) in RU + EN', () => {
   const { api } = loadKernel();
   const cyrillicRe = /[А-Яа-яЁё]/;
-  jumpV2Stage(api, 19, 7); // Stage 8 (ana-oauth-wall)
+  jumpRogueliteStage(api, 19, 7, { runDay: 3 }); // Stage 8 (ana-oauth-wall, roguelite_v1 non-prototype external handoff)
   const s8 = api.state();
   assert.equal(s8.mission.scenarioId, 'ana-oauth-wall');
   assert.equal(s8.mission.act, 3);

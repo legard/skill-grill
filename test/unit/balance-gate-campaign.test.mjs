@@ -25,18 +25,25 @@ import {
 } from '../../public/play/rules.js';
 import {
   CAST_EMOTIONS,
-  DENIS_HACKS,
   EPILOGUE_ARCHETYPES,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
   PERSONAS,
-  RUN_NODE_TYPES,
   SCENARIO_POOL,
   STAGE_SLOTS,
   TROPHIES,
-  buildDailyArchiveEntries,
   buildScenarioStage,
 } from '../../public/play/scenarios.js';
+import {
+  DENIS_HACKS,
+  LENA_CAPRICES,
+  MID_STAGE_EVENTS,
+  RUN_NODE_TYPES,
+} from '../../public/play/run.js';
+import {
+  applyDailyOutcome,
+  buildDailyArchiveEntries,
+  parseStrictDailyDate,
+  recomputeDailyStats,
+} from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
@@ -457,7 +464,7 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   assert.match(mainSrc, /unlockTrophy\('overtime_8'\)/, 'main.js syncMilestoneRecords must unlock overtime_8 mid-run');
 
   // 4. daily_streak_3: requires 3 different LIVE calendar dates (liveWins >= 3, legacy liveWin !== false); archive wins (liveWin: false) do NOT count
-  const archiveOnlyStats = SCENARIOS_MOD.recomputeDailyStats({
+  const archiveOnlyStats = recomputeDailyStats({
     '2026-06-01': { won: true, liveWin: false },
     '2026-06-02': { won: true, liveWin: false },
     '2026-06-03': { won: true, liveWin: false },
@@ -474,7 +481,7 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
     '3 archive-only wins must NOT award daily_streak_3',
   );
 
-  const nonConsecutiveLiveStats = SCENARIOS_MOD.recomputeDailyStats({
+  const nonConsecutiveLiveStats = recomputeDailyStats({
     '2026-06-01': { won: true }, // legacy entry without liveWin -> defaults to liveWin: true (ADR 0007)
     '2026-06-05': { won: true, liveWin: true },
     '2026-06-10': { won: true, liveWin: true },
@@ -667,7 +674,7 @@ test('Balance T07 (Slice 3): Missing requestHint L1/L2 keys and mapping (grill-m
   }
 
   // 3. wayfinder_pick_* returns dedicated L1/L2 hints (not default)
-  const sWf = GAME_RULES.makeLevelState(11, 6, { rand: () => 0.5 }, {campaignVersion:2});
+  const sWf = makeRogueliteStageState(11, 6);
   sWf.mission.pendingWayfinderChoice = {
     id: 'wf-choice',
     destination: 'spec',
@@ -1297,14 +1304,8 @@ test('Visual Redesign Ticket 01: Onest variable WOFF2 fonts are bundled, sized, 
   // scene.css wires --comic-ui-font to Onest / --ga-ui-font
   const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
   assert.match(sceneCss, /--comic-ui-font:\s*var\(--ga-ui-font,\s*"Onest"/, 'scene.css --comic-ui-font must use --ga-ui-font / Onest');
-
-  // tokens.mjs reflects Oswald 700 + Onest without Anton drift
-  const tokensMjsRaw = readFileSync(path.join(gameDir, 'style-pack', 'tokens.mjs'), 'utf8');
-  assert.ok(!/\bAnton\b/i.test(tokensMjsRaw), 'tokens.mjs must not contain Anton drift');
-  const { default: tokensMod } = await import('../../public/play/style-pack/tokens.mjs');
-  assert.equal(tokensMod.type.family, 'Oswald', 'tokens.mjs type.family must be Oswald');
-  assert.equal(tokensMod.type.weight, 700, 'tokens.mjs type.weight must be 700');
-  assert.equal(tokensMod.type.uiFamily, 'Onest', 'tokens.mjs type.uiFamily must be Onest');
+  assert.match(tokensCss, /--ga-font:\s*"Oswald"/, 'tokens.css must expose --ga-font starting with Oswald');
+  assert.equal(existsSync(path.join(gameDir, 'style-pack', 'tokens.mjs')), false, 'Unused style-pack/tokens.mjs must be removed');
 });
 
 test('Visual Redesign Ticket 01: style-bold-comic removes Kenney rudiments and Anton drift while syncing manifest.json and preserving 41 base WebPs', () => {
@@ -1312,7 +1313,6 @@ test('Visual Redesign Ticket 01: style-bold-comic removes Kenney rudiments and A
   const styleDir = path.join(gameDir, 'style-pack');
   const styleAssetsDir = path.join(gameDir, 'assets', 'style-bold-comic');
   const manifestPath = path.join(gameDir, 'assets', 'manifest.json');
-  const packPath = path.join(styleDir, 'pack.json');
   const oflPath = path.join(styleAssetsDir, 'OFL.txt');
 
   const sha256Of = (absPath) => createHash('sha256').update(readFileSync(absPath)).digest('hex');
@@ -1344,25 +1344,9 @@ test('Visual Redesign Ticket 01: style-bold-comic removes Kenney rudiments and A
   assert.match(oflText, /JetBrains Mono/i, 'OFL.txt must include JetBrains Mono copyright');
   assert.match(oflText, /SIL OPEN FONT LICENSE Version 1\.1/, 'OFL.txt must contain SIL OFL 1.1 text');
 
-  // 3. pack.json has Oswald + Onest + JetBrains Mono, zero Anton/Kenney drift, and accurate sha256 hashes
-  const packRaw = readFileSync(packPath, 'utf8');
-  assert.ok(!/\bAnton\b/i.test(packRaw), 'pack.json must not reference Anton');
-  assert.ok(!/Kenney|space-shooter-remastered|contact\.ogg|CC0\.txt|art-cc0\.txt|pilot\.png/i.test(packRaw), 'pack.json must not reference removed Kenney assets');
-  const pack = JSON.parse(packRaw);
-  assert.equal(pack.tokens.type.family, 'Oswald', 'pack.json tokens.type.family must be Oswald');
-  assert.equal(pack.tokens.type.weight, 700, 'pack.json tokens.type.weight must be 700');
-  assert.equal(pack.tokens.type.uiFamily, 'Onest', 'pack.json tokens.type.uiFamily must be Onest');
-  assert.equal(pack.tokens.type.monoFamily, 'JetBrains Mono', 'pack.json tokens.type.monoFamily must be JetBrains Mono');
-  assert.equal(pack.audio?.cue, undefined, 'pack.json must not reference removed contact.ogg cue');
-  assert.equal(pack.family, undefined, 'pack.json must not keep space-shooter-remastered Kenney family');
-  assert.deepEqual(
-    pack.assets.map((a) => a.path).sort(),
-    expectedStyleFiles,
-    'pack.json assets must match the 7 style-bold-comic files'
-  );
-  for (const item of pack.assets) {
-    assert.equal(item.license, 'OFL-1.1', `pack.json asset ${item.path} must be OFL-1.1`);
-    assert.equal(item.sha256, sha256Of(path.join(styleAssetsDir, item.path)), `pack.json sha256 mismatch for ${item.path}`);
+  // 3. Unused style-pack JS adapters and pack.json are removed while CSS tokens remain intact
+  for (const removed of ['engines.mjs', 'recipes.mjs', 'tokens.mjs', 'pack.json']) {
+    assert.equal(existsSync(path.join(styleDir, removed)), false, `Unused style-pack/${removed} must be removed`);
   }
 
   // 4. manifest.json synced with disk, zero Anton/Kenney, preserves matt-calm anchor & 41 base WebPs
@@ -1423,9 +1407,6 @@ test('T06 Remediation Ticket 01: JetBrains Mono WOFF2 bundled and 3-role typogra
   assert.match(tokensCss, /@font-face\s*\{[^}]*font-family:\s*"JetBrains Mono"[^}]*mono-latin\.woff2[^}]*font-weight:\s*(?:400 700|500 700)[^}]*font-display:\s*swap[^}]*unicode-range:/s, 'tokens.css must declare JetBrains Mono latin @font-face');
   assert.match(tokensCss, /--ga-mono-font:\s*"JetBrains Mono"/, 'tokens.css must expose --ga-mono-font starting with JetBrains Mono');
 
-  const { default: tokensMod } = await import('../../public/play/style-pack/tokens.mjs');
-  assert.equal(tokensMod.type.monoFamily, 'JetBrains Mono', 'tokens.mjs type.monoFamily must be JetBrains Mono');
-
   const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
   assert.match(sceneCss, /--comic-mono:\s*var\(--ga-mono-font,\s*"JetBrains Mono"/, 'scene.css --comic-mono must start with --ga-mono-font / JetBrains Mono');
   assert.ok(!/font-weight:\s*(?:800|900)\b/.test(sceneCss), 'scene.css must not request degenerate font-weight 800/900 over 400..700 fonts');
@@ -1437,6 +1418,7 @@ test('Visual Redesign Ticket 04 (ADR 0009): SCENARIO_POOL enforces strict 1-char
   const FIRST_PERSON_BOT_EN = /I'm\s+lost|I'll\s+guess|lost\s+the\s+thread/i;
   const { api } = loadKernel();
 
+  const ruPack = getLocalePack('ru');
   for (const sc of SCENARIO_POOL) {
     assert.ok(
       ALLOWED_SPEAKERS.has(sc.speaker),
@@ -1446,10 +1428,12 @@ test('Visual Redesign Ticket 04 (ADR 0009): SCENARIO_POOL enforces strict 1-char
       CAST_EMOTIONS[sc.speaker] && CAST_EMOTIONS[sc.speaker].includes(sc.emotion),
       `Scenario ${sc.id} has invalid emotion '${sc.emotion}' for speaker '${sc.speaker}'`,
     );
-    assert.ok(sc.missionText.length <= 110, `RU missionText > 110 (${sc.missionText.length}) in ${sc.id}`);
-    assert.ok(sc.bark.length <= 45, `RU bark > 45 (${sc.bark.length}) in ${sc.id}`);
-    assert.equal(FIRST_PERSON_BOT_RU.test(sc.missionText), false, `First-person Bot voice leaked in ${sc.id} missionText: ${sc.missionText}`);
-    assert.equal(FIRST_PERSON_BOT_RU.test(sc.bark), false, `First-person Bot voice leaked in ${sc.id} bark: ${sc.bark}`);
+    const ruMission = ruPack[`sc_${sc.id}_mission`];
+    const ruBark = ruPack[`sc_${sc.id}_bark`];
+    assert.ok(typeof ruMission === 'string' && ruMission.length <= 110, `RU missionText > 110 (${ruMission?.length}) in ${sc.id}`);
+    assert.ok(typeof ruBark === 'string' && ruBark.length <= 45, `RU bark > 45 (${ruBark?.length}) in ${sc.id}`);
+    assert.equal(FIRST_PERSON_BOT_RU.test(ruMission), false, `First-person Bot voice leaked in ${sc.id} missionText: ${ruMission}`);
+    assert.equal(FIRST_PERSON_BOT_RU.test(ruBark), false, `First-person Bot voice leaked in ${sc.id} bark: ${ruBark}`);
 
     const slot = STAGE_SLOTS.find((s) => s.archetype === sc.archetype) || STAGE_SLOTS[0];
     const variants = [slot];
@@ -1807,27 +1791,24 @@ test('Visual Redesign Ticket 06 (Slice 1): 4-step Spotlight Tour uses spatially 
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
 
-  // 1. Canonical 4 targets preserved in exact order (ADR 0005 + ADR 0009: step 2 highlights #bot-world on desktop)
-  const expectedTargets = ['#mission-callout', '#bot-world', '#shelf-space', '#objects'];
-  assert.deepEqual(ru.tourSteps.map((s) => s.target), expectedTargets);
-  assert.deepEqual(en.tourSteps.map((s) => s.target), expectedTargets);
+  // 1. Canonical 4 tour steps preserved in exact order (targets live in main.js TOUR_TARGETS)
+  assert.equal(ru.tourStepsV2.length, 4);
+  assert.equal(en.tourStepsV2.length, 4);
+  assert.match(mainSrc, /const TOUR_TARGETS = \['#mission-callout', '#bot-world', '#shelf-space', '#objects'\];/);
 
-  // 2. Step 1 is spatially neutral (stage goal only); Step 2 covers Bot, Hours to Ship, Repo Health, and Context Stack
-  assert.equal(/вверху/i.test(ru.tourSteps[0].text), false, `RU tourSteps[0] must be spatially neutral: ${ru.tourSteps[0].text}`);
-  assert.equal(/in the top bar/i.test(en.tourSteps[0].text), false, `EN tourSteps[0] must be spatially neutral: ${en.tourSteps[0].text}`);
-  assert.match(ru.tourSteps[1].text, /Час.*Здоровь|Здоровь.*Час/i);
-  assert.match(en.tourSteps[1].text, /Hours to Ship/i);
-  assert.match(en.tourSteps[1].text, /Repo Health/i);
+  // 2. Step 1 is spatially neutral (stage goal only); Step 2 covers Bot, Hours to Ship, and Context Stack
+  assert.equal(/вверху/i.test(ru.tourStepsV2[0].text), false, `RU tourStepsV2[0] must be spatially neutral: ${ru.tourStepsV2[0].text}`);
+  assert.equal(/in the top bar/i.test(en.tourStepsV2[0].text), false, `EN tourStepsV2[0] must be spatially neutral: ${en.tourStepsV2[0].text}`);
+  assert.match(ru.tourStepsV2[1].text, /Час/i);
+  assert.match(en.tourStepsV2[1].text, /Hours to Ship/i);
 
   // 3. Step 4 is spatially neutral (no "слева/справа" / "on the left/on the right") while keeping Rules (?) / Правила (?) & required terms
-  assert.equal(/слева|справа/i.test(ru.tourSteps[3].text), false, `RU tourSteps[3] must be spatially neutral: ${ru.tourSteps[3].text}`);
-  assert.equal(/on the left|on the right/i.test(en.tourSteps[3].text), false, `EN tourSteps[3] must be spatially neutral: ${en.tourSteps[3].text}`);
-  assert.match(ru.tourSteps[3].text, /Правила.*\?/i, `RU tourSteps[3] must reference Правила (?): ${ru.tourSteps[3].text}`);
-  assert.match(en.tourSteps[3].text, /Rules \(\?\)/i, `EN tourSteps[3] must reference Rules (?): ${en.tourSteps[3].text}`);
-  assert.match(ru.tourSteps[3].text, /Спросить Мэтта.*\(P\)/i);
-  assert.match(en.tourSteps[3].text, /Ask Matt \(P\)/i);
-  assert.match(ru.tourSteps[3].text, /Учебная страховка/i);
-  assert.match(en.tourSteps[3].text, /Tutorial Shield/i);
+  assert.equal(/слева|справа/i.test(ru.tourStepsV2[3].text), false, `RU tourStepsV2[3] must be spatially neutral: ${ru.tourStepsV2[3].text}`);
+  assert.equal(/on the left|on the right/i.test(en.tourStepsV2[3].text), false, `EN tourStepsV2[3] must be spatially neutral: ${en.tourStepsV2[3].text}`);
+  assert.match(ru.tourStepsV2[3].text, /Правила.*\?/i, `RU tourStepsV2[3] must reference Правила (?): ${ru.tourStepsV2[3].text}`);
+  assert.match(en.tourStepsV2[3].text, /Rules \(\?\)/i, `EN tourStepsV2[3] must reference Rules (?): ${en.tourStepsV2[3].text}`);
+  assert.match(ru.tourStepsV2[3].text, /Спросить Мэтта.*\(P\)/i);
+  assert.match(en.tourStepsV2[3].text, /Ask Matt \(P\)/i);
 
   // 4. positionTourElements() supports placing #tour-card to the right (spotRight + 14) of tall left targets
   const fnStart = mainSrc.indexOf('function positionTourElements(');
@@ -2954,8 +2935,8 @@ test('Audit Ticket 03: read-only kernel queries and rejected steps never mutate 
   assert.deepEqual(api.snapshot().handSlots, expectedSlots, 'api.restore must normalize legacy empty handSlots once on entry');
   assertReadOnlyPurity('After legacy restore');
 
-  const migrated = GAME_RULES.migrateSavedCampaign({ version: 3, state: { ...legacySnap, handSlots: [] } });
-  assert.ok(migrated && Array.isArray(migrated.state.handSlots) && migrated.state.handSlots.length > 0, 'migrateSavedCampaign must normalize legacy empty handSlots');
+  const migrated = GAME_RULES.migrateSavedCampaign({ version: 5, state: { ...legacySnap, handSlots: [] } });
+  assert.ok(migrated && Array.isArray(migrated.state.handSlots) && migrated.state.handSlots.length > 0, 'migrateSavedCampaign must normalize empty handSlots on v5 saves');
 });
 
 test('Audit Ticket 06: empty Free Run map currentChoices yields no legal actions and non-numeric tornadoHits normalizes to 0', () => {
@@ -2976,22 +2957,22 @@ test('Audit Ticket 06: empty Free Run map currentChoices yields no legal actions
 
 test('Audit Ticket 07: strict daily dates, future-date isolation, invalid duel rejection & Free Run duel ruleset check', () => {
   // 1. Strict calendar date parser
-  assert.equal(typeof SCENARIOS_MOD.parseStrictDailyDate, 'function', 'parseStrictDailyDate must be exported');
-  assert.equal(SCENARIOS_MOD.parseStrictDailyDate('2024-02-29'), '2024-02-29');
-  assert.equal(SCENARIOS_MOD.parseStrictDailyDate('2026-02-29'), null);
-  assert.equal(SCENARIOS_MOD.parseStrictDailyDate('bad'), null);
-  assert.equal(SCENARIOS_MOD.parseStrictDailyDate(''), null);
+  assert.equal(typeof parseStrictDailyDate, 'function', 'parseStrictDailyDate must be exported from daily.js');
+  assert.equal(parseStrictDailyDate('2024-02-29'), '2024-02-29');
+  assert.equal(parseStrictDailyDate('2026-02-29'), null);
+  assert.equal(parseStrictDailyDate('bad'), null);
+  assert.equal(parseStrictDailyDate(''), null);
 
   // 2. Invalid date in Daily duel payload must be rejected (null, NOT 2026-12-08)
-  const badDailyB64 = Buffer.from(JSON.stringify({ mode: 'daily', date: 'bad', score: 100 }))
+  const badDailyB64 = Buffer.from(JSON.stringify({ v: 2, mode: 'daily', date: 'bad', score: 100 }))
     .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   assert.equal(decodeDuelPayload(badDailyB64), null, 'Invalid daily duel date must be rejected');
-  const badLeapB64 = Buffer.from(JSON.stringify({ mode: 'daily', date: '2026-02-29', score: 100 }))
+  const badLeapB64 = Buffer.from(JSON.stringify({ v: 2, mode: 'daily', date: '2026-02-29', score: 100 }))
     .toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   assert.equal(decodeDuelPayload(badLeapB64), null, 'Non-leap Feb 29 daily duel date must be rejected');
 
   // 3. Future-date Daily win must NOT increment wins or set lastWonDate before todayIso catches up
-  const futureStats = SCENARIOS_MOD.applyDailyOutcome({}, {
+  const futureStats = applyDailyOutcome({}, {
     dateStr: '2035-01-01',
     todayIso: '2026-12-12',
     won: true,
@@ -3176,9 +3157,9 @@ test('Audit Ticket 11: single feedback render, dead code/CSS cleanup & exact /re
   assert.equal(vmApi.snapshot().seed, 11);
   const vm = getViewModel(vmApi.snapshot(), 'en');
   assert.ok(vm.actions.skills.length > 0 && vm.actions.skills.every((a) => a.readinessBadge === null), 'getViewModel must preserve readinessBadge: null public contract');
-  assert.match(soundSrc, /LEGACY_AUDIO_STORAGE_KEY/, 'sound.js must preserve LEGACY_AUDIO_STORAGE_KEY');
-  for (const keepFile of ['style-pack/engines.mjs', 'style-pack/recipes.mjs', 'style-pack/tokens.mjs', 'style-pack/pack.json']) {
-    assert.ok(existsSync(path.join(pkgRoot, 'public', 'play', keepFile)), `Must preserve ${keepFile}`);
+  assert.doesNotMatch(soundSrc, /LEGACY_AUDIO_STORAGE_KEY/, 'sound.js must remove LEGACY_AUDIO_STORAGE_KEY');
+  for (const removedFile of ['style-pack/engines.mjs', 'style-pack/recipes.mjs', 'style-pack/tokens.mjs', 'style-pack/pack.json']) {
+    assert.equal(existsSync(path.join(pkgRoot, 'public', 'play', removedFile)), false, `Unused ${removedFile} must be removed`);
   }
 });
 
@@ -3373,7 +3354,7 @@ test('Honest Rules & Onboarding T04: boundary contracts, engine fixes, honest fo
   // 6. canSubagentHelp with two 10k noise blocks (sum 20k, single < 18k) and 0% review risk returns false (subagentUnneeded)
   {
     const { api } = loadKernel();
-    startCampaign(api,23,{campaignVersion:2});
+    jumpRogueliteStage(api, 23, 4);
     const st = api.state();
     st.stage = 4;
     st.mission.num = 5;

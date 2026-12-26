@@ -13645,56 +13645,9 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 }
 
 /* =========================================================
-   Ship Week v2 (Ticket 06): Factual #end, R18 1–10 Debrief,
-   Focused Tomorrow's Plan, and v5 Migration Notice Bar
+   Ship Week: Factual #end, R18 1–10 Debrief,
+   and Focused Tomorrow's Plan
    ========================================================= */
-.migration-notice-bar {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 12px;
-  background: #fff5cc;
-  color: #241f3a;
-  border: 2px solid #241f3a;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.migration-notice-bar[hidden] {
-  display: none !important;
-}
-
-.migration-notice-close {
-  flex: 0 0 auto;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 6px;
-  background: #fffdf4;
-  color: #241f3a;
-  border: 1.5px solid #241f3a;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.migration-notice-close:hover,
-.migration-notice-close:focus-visible {
-  background: #ffe174;
-  color: #241f3a;
-  outline: 2px solid #241f3a;
-  outline-offset: 1px;
-}
-
-.migration-notice-close:active {
-  background: #f2cf58;
-  color: #241f3a;
-}
-
 .end-rank-stamp.is-factual {
   flex-direction: column;
   gap: 2px;

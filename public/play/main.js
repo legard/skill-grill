@@ -86,7 +86,6 @@ import {
 } from './i18n/index.js';
 import {
   AUDIO_STORAGE_KEY,
-  LEGACY_AUDIO_STORAGE_KEY,
   AUDIO_MIX_STORAGE_KEY,
   soundEngine,
   syncAudioFromStorage,
@@ -110,9 +109,6 @@ const $ = (sel) => document.querySelector(sel);
 const ui = {
   stage: $('#stage'),
   appShell: $('.app-shell'),
-  migrationNoticeBar: $('#migration-notice-bar'),
-  migrationNoticeText: $('#migration-notice-text'),
-  migrationNoticeClose: $('#migration-notice-close'),
   botWorld: $('#bot-world'),
   deskWorld: $('#desk-world'),
   phaseTray: $('#phase-tray'),
@@ -498,7 +494,6 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // Storage keys (v3 for Round 05 «Скилл-Гриль»)
 const META_KEY = 'skill-grill-meta-v1';
 const CAMPAIGN_SAVE_KEY = 'skill-grill-campaign-v3';
-const CAMPAIGN_BACKUP_KEY = CAMPAIGN_SAVE_KEY + '-before-upgrade';
 const RUN_SAVE_KEY = 'skill-grill-run-v1';
 const DAILY_SAVE_KEY = 'skill-grill-daily-v1';
 const ACTIVE_MODE_KEY = 'skill-grill-active-mode-v1';
@@ -1597,7 +1592,7 @@ window.addEventListener('storage', (e) => {
   } else if (e.key === RUN_RECORD_KEY) {
     Object.assign(runRecord, loadRunRecordFromStorage());
     refreshCrossTabProgressViews();
-  } else if (e.key === AUDIO_STORAGE_KEY || e.key === AUDIO_MIX_STORAGE_KEY || e.key === LEGACY_AUDIO_STORAGE_KEY) {
+  } else if (e.key === AUDIO_STORAGE_KEY || e.key === AUDIO_MIX_STORAGE_KEY) {
     syncAudioFromStorage(e.key);
     syncAudioButtonsUI();
   } else if (e.key === LESSONS_KEY) {
@@ -1710,7 +1705,6 @@ window.__GA__ = G;
 window.__GA_READY__ = false;
 
 let currentLocale = resolveLocale();
-let userExplicitLocaleChoice = false;
 let dict = {};
 let activeModal = null; // null | 'pause' | 'guide' | 'levels' | 'comics' | 'debrief' | 'confirm'
 let journalMode = null; // null | 'dossier' | 'picker' | 'proof'
@@ -1718,7 +1712,6 @@ let journalActiveTab = 'dossier'; // 'dossier' | 'week'
 let journalOpener = null;
 let debriefModalSource = 'stage'; // 'stage' | 'last-stage' | 'transition' | 'full-week'
 let debriefFullWeekMode = 'issues'; // 'issues' | 'all'
-let migrationNoticeVisible = false;
 let pendingConfirm = null;
 let isolatedSession = false;
 const TAB_WRITER_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -1861,14 +1854,6 @@ function syncTourMobileShelfForStep(step) {
   }
 }
 
-function isTourSeen() {
-  try {
-    return localStorage.getItem(TOUR_SEEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 function markTourSeen() {
   if (isResetGenerationStale()) return;
   try {
@@ -1981,7 +1966,7 @@ const GUIDE_V2_HTML_MAP = Object.freeze({
 function syncGuideForPolicy(policy) {
   if (!ui.guide) return;
   const isV2 = !policy || policy.focusedTable;
-  lastGuidePolicyId = policy?.id || 'ship_week_v2';
+  lastGuidePolicyId = policy?.id || 'ship_week_v3';
   ui.guide.dataset.modePolicy = lastGuidePolicyId;
   ui.guide.querySelectorAll('[data-i18n]').forEach((el) => {
     const baseKey = el.getAttribute('data-i18n');
@@ -2031,7 +2016,7 @@ function applyStaticI18n() {
     const key = el.getAttribute('data-i18n-html');
     if (key) el.innerHTML = t(key);
   });
-  syncGuideForPolicy(kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v2);
+  syncGuideForPolicy(kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v3);
   document.querySelectorAll('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title');
     if (!key) return;
@@ -2070,7 +2055,6 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   currentLocale = next;
   dict = getLocalePack(currentLocale);
   if (persist) {
-    userExplicitLocaleChoice = true;
     saveLocalePreference(currentLocale);
     try {
       const nextUrl = new URL(location.href);
@@ -2622,14 +2606,14 @@ function isSameCampaignIdentity(a, b) {
 
 function loadSavedCampaign() {
   const data = loadJson(CAMPAIGN_SAVE_KEY, null);
-  if (!isPlainObject(data) || (data.version !== 3 && data.version !== 4 && data.version !== 5)) return null;
+  if (!isPlainObject(data) || data.version !== 5) return null;
   if (isPlainObject(data.state) && data.state.practiceMode) {
     clearSavedCampaign();
     return null;
   }
-  let migrated = null;
+  let migrated;
   try {
-    migrated = GAME_RULES.migrateSavedCampaign(data, {forPlay:true});
+    migrated = GAME_RULES.migrateSavedCampaign(data);
   } catch {
     clearSavedCampaign();
     return null;
@@ -2644,9 +2628,6 @@ function loadSavedCampaign() {
   return {
     ...migrated,
     version: 5,
-    stageRebuilt: Boolean(migrated.stageRebuilt),
-    migratedFromLegacy: Boolean(migrated.migratedFromLegacy),
-    showMigrationNotice: Boolean(migrated.showMigrationNotice),
     state: validState,
     levelEntrySnapshot: entry,
   };
@@ -2722,7 +2703,7 @@ function isCrossTabSaveConflict(rawValue, key) {
   if (rawValue === null) {
     return activeSessionRev > 0 || (activeSessionBaselineKey === key && activeSessionBaselineRaw !== null);
   }
-  let incoming = null;
+  let incoming;
   try {
     incoming = JSON.parse(rawValue);
   } catch {
@@ -2974,10 +2955,6 @@ function persistActiveState() {
   saveActiveMode('campaign');
 }
 
-function persistCampaign() {
-  persistActiveState();
-}
-
 function resetRunUIState(nextHintsUsed = 0, nextRunHintsUsed = nextHintsUsed) {
   currentRunToken += 1;
   hintData = null;
@@ -3035,7 +3012,7 @@ function renderSideModeBridgeModal() {
 function maybeOpenSideModeBridge(modeId) {
   if (!VALID_SIDE_BRIDGE_MODES.includes(modeId)) return false;
   if (fastMode || activeDuelChallenge) return false;
-  if (query.has('challenge') || query.has('duel') || query.get('codex') === '1') return false;
+  if (query.has('challenge') || query.get('codex') === '1') return false;
   if (hasSeenSideModeBridge(modeId)) return false;
   activeSideModeBridgeMode = modeId;
   renderSideModeBridgeModal();
@@ -3305,7 +3282,7 @@ function startFreshCampaign(seed, { incrementRun = false, skipRecordPlayed = fal
   next._rng = rng.state;
   G.restore(next);
   levelEntrySnapshot = G.snapshot();
-  persistCampaign();
+  persistActiveState();
   if (stageIndex === null) maybeOpenStripForCurrentState();
   if (fromLevelsMenu && !activeComic) maybeOpenSceneForCurrentState({ allowLevelQuery: true });
 }
@@ -3335,17 +3312,7 @@ function resumeSavedCampaign() {
     levelEntrySnapshot = isPlainObject(saved.levelEntrySnapshot) ? saved.levelEntrySnapshot : saved.state;
     enforceMonotonicCleanRunForfeit(levelEntrySnapshot, saved.state);
     enforceMonotonicCleanRunForfeit(saved.state, levelEntrySnapshot);
-    migrationNoticeVisible = Boolean(saved.migratedFromLegacy && saved.showMigrationNotice);
     G.restore(saved.state);
-    if (saved.migratedFromLegacy) {
-      // Keep the old snapshot until an explicit progress reset. The normal
-      // session revision check still fences stale tabs on the active slot.
-      if (rawBeforeLoad) {
-        try { localStorage.setItem(CAMPAIGN_BACKUP_KEY,rawBeforeLoad); }
-        catch { showStorageQuotaWarning(); }
-      }
-      persistCampaign();
-    }
     saveActiveMode('campaign');
     syncDOM();
     if (
@@ -3627,19 +3594,14 @@ function canRunBoardTour(view) {
 
 const TOUR_TARGETS = ['#mission-callout', '#bot-world', '#shelf-space', '#objects'];
 
-function getTourSteps(view = null) {
-  const policy = (view && view.policy) || (kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v2);
-  if (policy && policy.focusedTable) {
-    const v2 = getLocaleEntry(currentLocale, 'tourStepsV2');
-    if (Array.isArray(v2) && v2.length > 0) {
-      return v2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
-    }
+function getTourSteps() {
+  const v2 = getLocaleEntry(currentLocale, 'tourStepsV2');
+  if (Array.isArray(v2) && v2.length > 0) {
+    return v2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
   }
-  const fromCatalog = getLocaleEntry(currentLocale, 'tourSteps');
-  if (Array.isArray(fromCatalog) && fromCatalog.length > 0) {
-    return fromCatalog;
-  }
-  return Array.isArray(dict.tourSteps) ? dict.tourSteps : [];
+  return Array.isArray(dict.tourStepsV2)
+    ? dict.tourStepsV2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }))
+    : [];
 }
 
 function resolveTourStepTarget(step) {
@@ -3897,7 +3859,7 @@ function renderSceneModal(view) {
   if (ui.sceneOkBtn) ui.sceneOkBtn.textContent = scene.cta || t('sceneCtaBoard');
   if (ui.sceneBody) {
     ui.sceneBody.innerHTML = (scene.lines || []).map((line) => {
-      let avatarHtml = '';
+      let avatarHtml;
       if (line.visual === 'bot-back') {
         avatarHtml = `<div class="dl-avatar is-bot-back" data-scene-visual="bot-back" aria-hidden="true"><span class="dl-bot-back-head"></span><span class="dl-bot-back-label">${escapeHtml(t('sceneBotBackLabel'))}</span></div>`;
       } else if (line.avatar) {
@@ -4913,15 +4875,6 @@ function clearPendingAudioCues() {
   for (const tid of pendingAudioCueTimers) clearTimeout(tid);
   pendingAudioCueTimers.clear();
   soundEngine.cancelScheduledCues();
-}
-
-function scheduleAudioCue(kind, delayMs) {
-  const tid = setTimeout(() => {
-    pendingAudioCueTimers.delete(tid);
-    if (document.hidden) return;
-    soundEngine.playCue(kind);
-  }, delayMs);
-  pendingAudioCueTimers.add(tid);
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -6929,7 +6882,6 @@ function stepAction(actIdOrObj, extra = null) {
     jargonPt,
   };
   pendingTurnTrophyIds = [];
-  if (migrationNoticeVisible) migrationNoticeVisible = false;
   try {
     G.step(payload);
     if (actId === 'wayfinder' && kernel.S.mission.release?.map && kernel.S.ok && G.status() === 'playing') {
@@ -7015,7 +6967,7 @@ function finishStrip(last) {
 function renderGuest(parent,access,onScene) {
   return guestConsole(parent,access,t,() => {
     if (!guestAttempt(kernel.S)) return false;
-    persistCampaign();
+    persistActiveState();
     onScene?.();
     return true;
   },kernel.S.project.churn);
@@ -7111,7 +7063,7 @@ function renderStageResult(view) {
           button.setAttribute('aria-pressed',String(button.dataset.sample===project.checkoutSample));
         }
         levelEntrySnapshot=G.snapshot();
-        persistCampaign();
+        persistActiveState();
       };
       samples.append(option);
     }
@@ -8168,8 +8120,8 @@ function cardLesson(id) {
 function renderCodexModal() {
   const isStandaloneCodex = standaloneCodex;
   const codexPolicy = isStandaloneCodex
-    ? MODE_POLICIES.ship_week_v2
-    : (kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v2);
+    ? MODE_POLICIES.ship_week_v3
+    : (kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v3);
   const codex = getCodex(currentLocale, codexPolicy);
   const showAll = ui.codexShowAll.checked;
   ui.codexSearch.placeholder = t('codexSearch');
@@ -8518,7 +8470,7 @@ function renderTomorrowPlanInto(container, plan) {
   const det = document.createElement('details');
   det.className = 'boundary-cheat';
   if (wasBoundaryOpen) det.open = true;
-  const activeTreePolicy = kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v2;
+  const activeTreePolicy = kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v3;
   const treeSteps = (plan.boundaryTree && plan.boundaryTree.length) ? plan.boundaryTree : getPhaseBoundaryTree(currentLocale, activeTreePolicy);
   det.innerHTML =
     `<summary>${escapeHtml(t('boundaryTreeSummary'))}</summary>`
@@ -8909,7 +8861,7 @@ function syncDOM(precomputedView = null) {
   $('#end-desk').hidden = !hasDesk || view.status !== 'won';
   if (!hasDesk && weekDesk.open) weekDesk.close();
   ui.stage.dataset.focusedTable = isFocusedTablePolicy ? '1' : '0';
-  ui.stage.dataset.modePolicy = modePolicy.id || 'ship_week_v2';
+  ui.stage.dataset.modePolicy = modePolicy.id || 'ship_week_v3';
   if (lastGuidePolicyId !== modePolicy.id) {
     syncGuideForPolicy(modePolicy);
   }
@@ -8966,7 +8918,6 @@ function syncDOM(precomputedView = null) {
   const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
   const hoursLevel = inRunMapNow ? 'ok' : (resources.hoursLeft <= 2 ? 'danger' : resources.hoursLeft <= 4 ? 'warn' : 'ok');
   const contextPct = Math.min(100, Math.round((safeContextK / 172) * 100));
-  const zoneHudLabel = resources.zone.id === 'dumb' ? t('zoneHudDumb') : resources.zone.label;
   const zoneHudValue = resources.zone.id === 'smart'
     ? `${resources.tokensLabel} / ${safeSmartMax}k`
     : resources.zone.id === 'risk'
@@ -10072,13 +10023,6 @@ function syncDOM(precomputedView = null) {
   if (activeModal === 'trophies') renderTrophiesModal();
   if (activeModal === 'side-mode-bridge') renderSideModeBridgeModal();
   if (activeModal === 'scene') renderSceneModal(view);
-  if (ui.migrationNoticeBar) {
-    const showMigBar = Boolean(migrationNoticeVisible && isMainCampaignState(S) && view.status === 'playing');
-    ui.migrationNoticeBar.hidden = !showMigBar;
-    if (showMigBar && ui.migrationNoticeText) {
-      ui.migrationNoticeText.textContent = t(S.mission.billing?.map ? 'migrationMapNotice' : 'migrationNoticeText');
-    }
-  }
   const isStageResult = activeModal === 'debrief' && debriefModalSource === 'transition' && Boolean(view.lastStageDebrief);
   ui.debriefModal.classList.toggle('is-stage-result', isStageResult);
   $('#result-desk').hidden = !hasDesk || activeModal !== 'debrief';
@@ -11311,7 +11255,7 @@ function toggleAskMatt() {
       hintsUsed += 1;
       runHintsUsed += 1;
       hintCountedThisTurn = true;
-      persistCampaign();
+      persistActiveState();
     }
     soundEngine.playCue('good');
   } else if (hintData.level === 1 && !hintData.checkShiftBlocked) {
@@ -11319,7 +11263,7 @@ function toggleAskMatt() {
     hintData = nextHint;
     if (nextHint.actionId && nextHint.level === 2 && !nextHint.checkShiftBlocked) {
       directHintCountedThisTurn = true;
-      persistCampaign();
+      persistActiveState();
       soundEngine.playCue('good');
     } else {
       soundEngine.playClick();
@@ -11766,7 +11710,6 @@ function resetAllProgress() {
   const progressKeys = [
     META_KEY,
     CAMPAIGN_SAVE_KEY,
-    CAMPAIGN_BACKUP_KEY,
     RUN_SAVE_KEY,
     DAILY_SAVE_KEY,
     ACTIVE_MODE_KEY,
@@ -11851,7 +11794,7 @@ function applyHideBadgesToggle(checked) {
     if (!checked && levelEntrySnapshot) {
       enforceMonotonicCleanRunForfeit(levelEntrySnapshot, kernel.S);
     }
-    persistCampaign();
+    persistActiveState();
   }
   soundEngine.playClick();
   syncDOM();
@@ -12775,13 +12718,6 @@ ui.watchEpilogueBtn.addEventListener('click', () => {
   const arch = view.campaign.epilogue ? view.campaign.epilogue.id : 'architect';
   openComicStrip('strip_victory_epilogue', { archetypeId: arch, isRewatch: true });
 });
-if (ui.migrationNoticeClose) {
-  ui.migrationNoticeClose.addEventListener('click', () => {
-    soundEngine.playClick();
-    migrationNoticeVisible = false;
-    if (ui.migrationNoticeBar) ui.migrationNoticeBar.hidden = true;
-  });
-}
 $('#skip-cards').addEventListener('click', () => {
   $('#hand-cards .playing-card:not(:disabled)')?.focus();
 });
@@ -12811,7 +12747,7 @@ function retryCurrentStage() {
       retryStageNum: prevState && prevState.mission ? prevState.mission.num : 1,
     });
     G.restore(levelEntrySnapshot);
-    persistCampaign();
+    persistActiveState();
   } else {
     startFreshCampaign(prevState.seed, {stageIndex:prevState.stage, skipRecordPlayed:true});
   }
@@ -13396,7 +13332,7 @@ async function boot() {
   applyStaticI18n();
 
   const startLvl = Number(query.get('level'));
-  const rawDuelParam = query.get('challenge') || query.get('duel');
+  const rawDuelParam = query.get('challenge');
   const parsedChallenge = parseDuelFromSearch(location.search);
   let pendingBootNotice = null;
   if (parsedChallenge) {

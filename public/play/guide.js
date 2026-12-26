@@ -27,7 +27,6 @@ export function currentRoute(view, S) {
     add('Branches', S.mission.wayfound);
     add('Spec', files.spec);
   } else if (m.bugOnly) {
-    if (view.policy.twoStepDiagnose && S.mission.twoStepDiagnose) add('Reproduce', S.mission.diagnoseRedTestReady || S.mission.bugFixed);
     add('Fix', S.mission.bugFixed);
     add('Test', S.mission.bugFixed);
   } else if (m.offRepo) {
