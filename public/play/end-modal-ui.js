@@ -5,6 +5,7 @@ import GAME_RULES, {
   CAMPAIGN_RETRO_FILE_BY_ID,
   MODE_POLICIES,
   buildDailyShareText,
+  buildDuelUrl,
   buildDuelVerdictData,
   buildReleasePassData,
   getActiveSynergies,
@@ -847,6 +848,86 @@ function buildBossEndSpec(view, ctx, { won }) {
   };
 }
 
+function buildRankBreakdownSpec(view, { t, isDaily, effectiveWin, closedSnap = null }) {
+  const rankObj = view && view.rank ? view.rank : {};
+  const breakdown = (closedSnap && closedSnap.breakdown) || rankObj.breakdown || {};
+  const sChecks = (closedSnap && closedSnap.sChecks) || rankObj.sChecks || {};
+  const score = Math.round(Number((closedSnap && closedSnap.score) ?? rankObj.score ?? 0));
+  const rank = (closedSnap && closedSnap.rank) || rankObj.rank || 'C';
+  const sThreshold = Math.round(Number(breakdown.sThreshold) || (isDaily ? 520 : 1060));
+  const hp = Math.round(Number(
+    (closedSnap && closedSnap.repoHealth)
+    ?? breakdown.repoHealth
+    ?? (view && view.resources && view.resources.repoHealth)
+    ?? 0,
+  ));
+  const tornadoes = Math.max(0, Math.round(Number(breakdown.tornadoes) || 0));
+  const badMoves = Math.max(0, Math.round(Number(breakdown.badMoves) || 0));
+  const badLimit = Math.max(0, Math.round(Number(breakdown.badLimit ?? (isDaily ? 0 : 1))));
+  const directHints = Math.max(0, Math.round(Number(breakdown.stageDirectHints) || 0));
+  const denisHacks = Math.max(0, Math.round(Number(breakdown.denisHacks) || 0));
+
+  const failedKeys = [];
+  const failedLabels = [];
+  if (sChecks.scoreOk === false) {
+    failedKeys.push('scoreOk');
+    failedLabels.push(t('endSCheckScore', { score, threshold: sThreshold }));
+  }
+  if (sChecks.healthOk === false) {
+    failedKeys.push('healthOk');
+    failedLabels.push(t('endSCheckHealth', { hp }));
+  }
+  if (sChecks.noTornado === false) {
+    failedKeys.push('noTornado');
+    failedLabels.push(t('endSCheckTornado', { n: tornadoes }));
+  }
+  if (sChecks.badMovesOk === false) {
+    failedKeys.push('badMovesOk');
+    failedLabels.push(t('endSCheckBadMoves', { bad: badMoves, limit: badLimit }));
+  }
+  if (sChecks.noStageDirectHint === false) {
+    failedKeys.push('noStageDirectHint');
+    failedLabels.push(t('endSCheckDirectHint', { n: directHints }));
+  }
+  if (sChecks.noDenisHacks === false) {
+    failedKeys.push('noDenisHacks');
+    failedLabels.push(t('endSCheckDenisHacks', { n: denisHacks }));
+  }
+
+  const scoreLine = t('endRankScoreLine', {
+    score,
+    threshold: sThreshold,
+    base: Math.round(Number(breakdown.baseScore) || 0),
+    hpBonus: Math.round(Number(breakdown.healthBonus) || 0),
+  });
+  let statusLine;
+  let tone = 'miss';
+  if (!effectiveWin) {
+    statusLine = failedLabels.length > 0
+      ? t('endRankDefeatChecks', { list: failedLabels.join(' · ') })
+      : t('endRankDefeatIncomplete');
+    tone = 'defeat';
+  } else if (rank === 'S') {
+    statusLine = t('endRankSAchieved', { score, threshold: sThreshold });
+    tone = 's-rank';
+  } else if (failedLabels.length > 0) {
+    statusLine = t('endRankSMissedList', { list: failedLabels.join(' · ') });
+  } else {
+    statusLine = t('endRankSAchieved', { score, threshold: sThreshold });
+    tone = 's-rank';
+  }
+
+  return {
+    score,
+    sThreshold,
+    rank,
+    failedKeys,
+    scoreLine,
+    statusLine,
+    tone,
+  };
+}
+
 function buildDailyEndSpec(view, ctx, { won }) {
   const {
     ui,
@@ -855,11 +936,11 @@ function buildDailyEndSpec(view, ctx, { won }) {
     dailyHistory,
     toSafeNonNegInt,
     refreshDailyStreakForToday,
-    hasTrophy,
     S,
   } = ctx;
   const { daily, resources, feedback, rank } = view;
   const dailyRank = (rank && rank.rank) || (won ? 'A' : 'C');
+  const rankBreakdown = buildRankBreakdownSpec(view, { t, isDaily: true, effectiveWin: won });
   const safeDailyStages = toSafeNonNegInt(daily.stagesCleared);
   const safeDailyTotal = toSafeNonNegInt(daily.totalStages);
   const safeDailyPeak = toSafeNonNegInt(daily.peakContextK);
@@ -868,6 +949,7 @@ function buildDailyEndSpec(view, ctx, { won }) {
 
   return {
     showTomorrowPlan: true,
+    rankBreakdown,
     portrait: {
       speaker: won ? 'matt' : (feedback.cause === 'tornado' ? 'bot' : 'matt'),
       emotion: won ? 'approve' : (feedback.cause === 'tornado' ? 'tornado' : 'skeptic'),
@@ -883,14 +965,28 @@ function buildDailyEndSpec(view, ctx, { won }) {
           ? t('dailyEndCauseDeadline', { cur: daily.stagesCleared + 1, total: daily.totalStages })
           : t('causeRepoHealth'))),
     factsList: null,
-    headSummary: {
-      rankGlyph: dailyRank,
-      metrics: [
-        { label: t('tallyStages'), value: `${daily.stagesCleared}/${daily.totalStages}` },
-        { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
-      ],
-    },
+    headSummary: won
+      ? {
+          rankGlyph: dailyRank,
+          metrics: [
+            { label: t('tallyScore'), value: `${rankBreakdown.score}/${rankBreakdown.sThreshold}` },
+            { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
+          ],
+        }
+      : {
+          rankGlyph: `${safeDailyStages}/${safeDailyTotal}`,
+          metrics: [
+            { label: t('tallyScore'), value: `${rankBreakdown.score}/${rankBreakdown.sThreshold}` },
+            { label: t('meterRepoHealth'), value: `${resources.repoHealth}%` },
+          ],
+          opts: {
+            factual: true,
+            stampSub: t('endStampDefeatSub'),
+            stampCode: 'DEFEAT',
+          },
+        },
     tallyItems: [
+      { label: t('tallyScore'), value: `${rankBreakdown.score} / ${rankBreakdown.sThreshold}` },
       { label: t('tallyStages'), value: `${safeDailyStages}/${safeDailyTotal}` },
       { label: t('tallyPeakContext'), value: `${safeDailyPeak}k` },
       { label: t('tallyTornado'), value: String(safeDailyTornado) },
@@ -898,7 +994,10 @@ function buildDailyEndSpec(view, ctx, { won }) {
     ],
     debriefMode: 'full-run',
     afterRender: () => {
-      const shareUrl = `${location.origin}${location.pathname}?mode=daily&date=${daily.dateStr}`;
+      const baseUrl = `${location.origin}${location.pathname}`;
+      const shareUrl = won
+        ? buildDuelUrl(view, baseUrl)
+        : `${baseUrl}?mode=daily&date=${daily.dateStr}`;
       const shareText = buildDailyShareText(S, shareUrl, currentLocale);
       refreshDailyStreakForToday();
       ui.dailyShareBox.hidden = false;
@@ -913,7 +1012,7 @@ function buildDailyEndSpec(view, ctx, { won }) {
     footer: {
       showBossBtn: false,
       showDailyBtn: false,
-      showArchiveBtn: hasTrophy('daily_streak_3'),
+      showArchiveBtn: true,
       archiveBtnText: t('openDailyArchiveBtn'),
       showFreeRunBtn: true,
       freeRunBtnText: t('toFreeRunCta'),
@@ -947,6 +1046,7 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
   const closedSnap = (overtimeStopped && run.lastClosedSnapshot && run.lastClosedSnapshot.days === daysDone)
     ? run.lastClosedSnapshot
     : null;
+  const rankBreakdown = buildRankBreakdownSpec(view, { t, isDaily: false, effectiveWin, closedSnap });
   const displayHp = closedSnap ? closedSnap.repoHealth : resources.repoHealth;
   const displayScore = closedSnap ? closedSnap.score : ((rank && rank.score) || 0);
   const lockedFiveDayRank = run.fiveDayRank && run.fiveDayRank.rank ? run.fiveDayRank.rank : null;
@@ -982,6 +1082,7 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
 
   return {
     showTomorrowPlan: true,
+    rankBreakdown,
     portrait: {
       speaker: effectiveWin ? 'matt' : (feedback.cause === 'tornado' ? 'bot' : 'matt'),
       emotion: effectiveWin ? 'approve' : (feedback.cause === 'tornado' ? 'tornado' : 'skeptic'),
@@ -995,14 +1096,28 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
     archetype: t('runEndArchetype', { seed: run.seed, days: bestDaysFmt }),
     cause: causeText,
     factsList,
-    headSummary: {
-      rankGlyph: runRank,
-      metrics: [
-        { label: t('tallyDaysCleared'), value: daysDoneFmt },
-        { label: t('meterRepoHealth'), value: `${displayHp}%` },
-      ],
-    },
+    headSummary: effectiveWin
+      ? {
+          rankGlyph: runRank,
+          metrics: [
+            { label: t('tallyScore'), value: `${rankBreakdown.score}/${rankBreakdown.sThreshold}` },
+            { label: t('meterRepoHealth'), value: `${displayHp}%` },
+          ],
+        }
+      : {
+          rankGlyph: `${daysDone}/5`,
+          metrics: [
+            { label: t('tallyScore'), value: `${rankBreakdown.score}/${rankBreakdown.sThreshold}` },
+            { label: t('meterRepoHealth'), value: `${displayHp}%` },
+          ],
+          opts: {
+            factual: true,
+            stampSub: t('endStampDefeatSub'),
+            stampCode: 'DEFEAT',
+          },
+        },
     tallyItems: [
+      { label: t('tallyScore'), value: `${rankBreakdown.score} / ${rankBreakdown.sThreshold}` },
       { label: t('tallyDaysCleared'), value: daysDoneFmt },
       { label: t('meterRepoHealth'), value: `${toSafeNonNegInt(displayHp)}%` },
       { label: t('tallyRetroSynergies'), value: String((synergies || []).length) },
@@ -1333,6 +1448,7 @@ export function renderEndModal(view, ctx) {
   if (ui.endTeamFates) { ui.endTeamFates.hidden = true; ui.endTeamFates.innerHTML = ''; }
   if (ui.bossCertBox) { ui.bossCertBox.hidden = true; ui.bossCertBox.innerHTML = ''; }
   if (ui.endDuelVerdict) { ui.endDuelVerdict.hidden = true; ui.endDuelVerdict.innerHTML = ''; }
+  if (ui.endRankBreakdown) { ui.endRankBreakdown.hidden = true; ui.endRankBreakdown.innerHTML = ''; }
   ui.dailyShareBox.hidden = true;
 
   if (ui.endViralBar) {
@@ -1354,7 +1470,16 @@ export function renderEndModal(view, ctx) {
           : 'is-behind';
       ui.endDuelVerdict.className = `end-duel-verdict ${verdictClass}`;
       ui.endDuelVerdict.dataset.outcome = verdict.outcome || 'behind';
-      ui.endDuelVerdict.textContent = verdict.text;
+      const sGoalSummary = t('duelVerdictGoalsPair', {
+        myRank: verdict.validFinish ? verdict.myRank : '—',
+        myScore: verdict.myScore,
+        sThreshold: verdict.sThreshold,
+        targetScore: verdict.targetScore,
+        targetRank: verdict.targetRank,
+      });
+      ui.endDuelVerdict.innerHTML =
+        `<div class="end-duel-verdict-main">${escapeHtml(verdict.text)}</div>`
+        + `<div class="end-duel-verdict-goals">${escapeHtml(sGoalSummary)}</div>`;
     }
   }
 
@@ -1413,6 +1538,23 @@ export function renderEndModal(view, ctx) {
     ui.endArchetype.hidden = true;
   }
   ui.endCause.textContent = spec.cause;
+
+  if (ui.endRankBreakdown) {
+    if (spec.rankBreakdown) {
+      const rb = spec.rankBreakdown;
+      ui.endRankBreakdown.hidden = false;
+      ui.endRankBreakdown.className = `end-rank-breakdown is-${rb.tone}`;
+      ui.endRankBreakdown.dataset.score = String(rb.score);
+      ui.endRankBreakdown.dataset.sThreshold = String(rb.sThreshold);
+      ui.endRankBreakdown.dataset.failedChecks = rb.failedKeys.join(',');
+      ui.endRankBreakdown.innerHTML =
+        `<div class="end-rank-breakdown-score">${escapeHtml(rb.scoreLine)}</div>`
+        + `<div class="end-rank-breakdown-checks">${escapeHtml(rb.statusLine)}</div>`;
+    } else {
+      ui.endRankBreakdown.hidden = true;
+      ui.endRankBreakdown.innerHTML = '';
+    }
+  }
 
   if (Array.isArray(spec.factsList) && spec.factsList.length > 0) {
     ui.endFacts.hidden = false;

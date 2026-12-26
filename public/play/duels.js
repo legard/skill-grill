@@ -482,6 +482,10 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       rank: duel.rank || 'A',
       hp: duel.hp,
     });
+    const sThreshold = Number(view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold) || 520;
+    const currentScore = Math.round(Number((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0));
+    const sGoalText = i18nT(loc, 'duelGoalSRank', { current: currentScore, threshold: sThreshold });
+    const duelGoalText = i18nT(loc, 'duelGoalBeatDaily', { score: duel.score, rank: duel.rank || 'A', hp: duel.hp });
     return {
       visible: true,
       locale: loc,
@@ -489,6 +493,14 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       title,
       targetText,
       fullText: `${title} ${targetText}`,
+      goals: {
+        sThreshold,
+        currentScore,
+        targetScore: duel.score,
+        targetRank: duel.rank || 'A',
+        sGoalText,
+        duelGoalText,
+      },
       personaName: '',
       modifierTitle,
       archetypeTitle,
@@ -508,6 +520,10 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     days: formatUnit(loc, 'day', duel.days),
     score: duel.score,
   });
+  const sThreshold = Number(view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold) || 1060;
+  const currentScore = Math.round(Number((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0));
+  const sGoalText = i18nT(loc, 'duelGoalSRank', { current: currentScore, threshold: sThreshold });
+  const duelGoalText = i18nT(loc, 'duelGoalBeatRun', { days: formatUnit(loc, 'day', duel.days), score: duel.score });
 
   return {
     visible: true,
@@ -516,6 +532,15 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     title,
     targetText,
     fullText: `${title} ${targetText}`,
+    goals: {
+      sThreshold,
+      currentScore,
+      targetScore: duel.score,
+      targetDays: duel.days,
+      targetRank: duel.rank || 'A',
+      sGoalText,
+      duelGoalText,
+    },
     personaName,
     modifierTitle: '',
     archetypeTitle,
@@ -540,12 +565,14 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
   }
   const modTitle = (view.daily && view.daily.modifier && view.daily.modifier.title)
     || i18nT(loc, 'daily_share_fallback_mod');
+  const strip = (view.daily && view.daily.moveStrip) || '';
   return i18nT(loc, 'duelShareDaily', {
     n: (view.daily && view.daily.dayNumber) || (opts && opts.dayNumber) || 1,
     mod: modTitle,
     score: myScore,
     rank: (view.rank && view.rank.rank) || 'A',
     hp: Math.round((view.resources && view.resources.repoHealth) ?? 100),
+    strip: strip ? `${strip} · ` : '',
     url: shareUrl || '',
   }).trim();
 }
@@ -685,6 +712,10 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
       { my: myScore, target: targetScore, reason: tieReason },
     );
 
+  const sThreshold = Number((closedSnap && closedSnap.breakdown && closedSnap.breakdown.sThreshold)
+    ?? (view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold)
+    ?? (isRun ? 1060 : 520));
+  const sGoalMet = Boolean(validFinish && myRank === 'S');
   const shareUrl = opts.url || '';
   const shareMessage = buildDuelShareText(view, shareUrl, loc, { dayNumber: duel.dayNumber });
 
@@ -705,6 +736,8 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
     targetHp,
     myMoves,
     targetMoves,
+    sThreshold,
+    sGoalMet,
     text,
     shareMessage,
   };

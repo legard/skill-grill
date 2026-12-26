@@ -2,7 +2,7 @@
 // Daily modifiers, date/seed utilities, 7-day Archive, stats, queue builder, and share strip.
 
 import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t as i18nT } from './i18n/index.js';
-import { cloneData, fnv1a32, makeDeterministicRand } from './domain-core.js';
+import { cloneData, computeRank, fnv1a32, makeDeterministicRand } from './domain-core.js';
 import { SCENARIO_POOL, STAGE_SLOTS, buildScenarioStage } from './scenarios.js';
 
 export const DAILY_MODIFIERS = [
@@ -202,6 +202,8 @@ export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DE
       modifierTitle: info.modifier.title,
       cleared: Boolean(rec && rec.won),
       attempted: Boolean(rec),
+      bestScore: rec && rec.won ? toSafeStatNum(rec.bestScore) : 0,
+      bestRank: rec && rec.won && typeof rec.bestRank === 'string' ? rec.bestRank : '',
     });
   }
   return entries;
@@ -235,6 +237,22 @@ function toSafeStatNum(val) {
   return Number.isFinite(n) ? n : 0;
 }
 
+const DAILY_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
+
+function toSafeDailyRank(val) {
+  if (typeof val !== 'string') return '';
+  const norm = val.trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(DAILY_RANK_WEIGHT, norm) ? norm : '';
+}
+
+function maxDailyRank(a, b) {
+  const ra = toSafeDailyRank(a);
+  const rb = toSafeDailyRank(b);
+  if (!rb) return ra;
+  if (!ra) return rb;
+  return DAILY_RANK_WEIGHT[ra] >= DAILY_RANK_WEIGHT[rb] ? ra : rb;
+}
+
 export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
   const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
   const cleanDates = {};
@@ -249,6 +267,8 @@ export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()
         peakContextK: toSafeStatNum(v.peakContextK),
         tornadoCount: toSafeStatNum(v.tornadoCount),
         repoHealth: toSafeStatNum(v.repoHealth),
+        bestScore: Math.max(0, Math.round(toSafeStatNum(v.bestScore ?? v.score))),
+        bestRank: won ? toSafeDailyRank(v.bestRank ?? v.rank) : '',
       };
     }
   }
@@ -292,10 +312,13 @@ export function applyDailyOutcome(playedDatesRaw, {
   dateStr,
   todayIso = defaultTodayIso(),
   won = false,
+  startedAsLiveToday = false,
   moveStrip = '',
   peakContextK = 0,
   tornadoCount = 0,
   repoHealth = 0,
+  score = 0,
+  rank = '',
 } = {}) {
   const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
   const base = recomputeDailyStats(playedDatesRaw, normToday);
@@ -305,19 +328,70 @@ export function applyDailyOutcome(playedDatesRaw, {
   const prevWon = Boolean(prev && prev.won);
   const prevLiveWin = prevWon && prev.liveWin !== false;
   const nextWon = Boolean(won || prevWon);
-  const isLiveTodayWin = Boolean(won) && canonicalDate === normToday;
+  const isLiveTodayWin = Boolean(won) && (
+    canonicalDate === normToday
+    || (Boolean(startedAsLiveToday) && canonicalDate <= normToday)
+  );
   const nextLiveWin = nextWon ? Boolean(prevLiveWin || isLiveTodayWin) : false;
+
+  const incomingScore = Math.max(0, Math.round(toSafeStatNum(score)));
+  const incomingRank = won ? toSafeDailyRank(rank) : '';
+  const incomingStrip = typeof moveStrip === 'string' ? moveStrip : '';
+  const incomingPeak = toSafeStatNum(peakContextK);
+  const incomingTornado = toSafeStatNum(tornadoCount);
+  const incomingHp = toSafeStatNum(repoHealth);
+
+  let nextEntry;
+  if (prevWon && !won) {
+    // SG-AUD-16: A later defeat on an already-won day MUST NOT overwrite winning telemetry or best score/rank.
+    nextEntry = {
+      ...prev,
+      won: true,
+      liveWin: nextLiveWin,
+    };
+  } else if (won && prevWon) {
+    const prevBestScore = Math.max(0, Math.round(toSafeStatNum(prev.bestScore)));
+    const prevBestRank = toSafeDailyRank(prev.bestRank);
+    const isStrictlyBetter = incomingScore > prevBestScore
+      || (incomingScore === prevBestScore && (DAILY_RANK_WEIGHT[incomingRank] || 0) > (DAILY_RANK_WEIGHT[prevBestRank] || 0))
+      || (!prev.moveStrip && Boolean(incomingStrip));
+    nextEntry = {
+      won: true,
+      liveWin: nextLiveWin,
+      moveStrip: isStrictlyBetter ? incomingStrip : prev.moveStrip,
+      peakContextK: isStrictlyBetter ? incomingPeak : prev.peakContextK,
+      tornadoCount: isStrictlyBetter ? incomingTornado : prev.tornadoCount,
+      repoHealth: isStrictlyBetter ? incomingHp : prev.repoHealth,
+      bestScore: Math.max(prevBestScore, incomingScore),
+      bestRank: maxDailyRank(prevBestRank, incomingRank),
+    };
+  } else if (won) {
+    nextEntry = {
+      won: true,
+      liveWin: nextLiveWin,
+      moveStrip: incomingStrip,
+      peakContextK: incomingPeak,
+      tornadoCount: incomingTornado,
+      repoHealth: incomingHp,
+      bestScore: incomingScore,
+      bestRank: incomingRank,
+    };
+  } else {
+    nextEntry = {
+      won: false,
+      liveWin: false,
+      moveStrip: incomingStrip,
+      peakContextK: incomingPeak,
+      tornadoCount: incomingTornado,
+      repoHealth: incomingHp,
+      bestScore: Math.max(prev ? Math.max(0, Math.round(toSafeStatNum(prev.bestScore))) : 0, incomingScore),
+      bestRank: '',
+    };
+  }
 
   const mergedDates = {
     ...base.playedDates,
-    [canonicalDate]: {
-      won: nextWon,
-      liveWin: nextLiveWin,
-      moveStrip: typeof moveStrip === 'string' ? moveStrip : '',
-      peakContextK: toSafeStatNum(peakContextK),
-      tornadoCount: toSafeStatNum(tornadoCount),
-      repoHealth: toSafeStatNum(repoHealth),
-    },
+    [canonicalDate]: nextEntry,
   };
   return recomputeDailyStats(mergedDates, normToday);
 }
@@ -427,6 +501,9 @@ export function buildDailyQueue(dateStr, tierCfg) {
       mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
     } else if (mod.id === 'clear_tax') {
       mission.clearTax = true;
+      if (mission.hoursBudget >= 10) {
+        mission.hoursBudget = Math.max(6, mission.hoursBudget - 1);
+      }
     } else if (mod.id === 'no_subagent') {
       const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
       if (currentK < 88) {
@@ -501,18 +578,20 @@ function inferDailyStatus(S) {
 export function formatDailyMoveStrip(S, statusFn = null) {
   const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
   const toEmoji = (c) => (c === 'red' ? '🔴' : (c === 'yellow' ? '🟡' : '🟢'));
-  let items = hist;
-  if (hist.length > 16) {
-    items = [...hist.slice(0, 4), ...hist.slice(hist.length - 12)];
-  }
-  const body = items.map(toEmoji).join('');
   const st = typeof statusFn === 'function' ? statusFn(S) : inferDailyStatus(S);
   const endEmoji = st === 'won' ? '✅' : (st === 'lost' ? '❌' : '⏳');
+  if (hist.length > 16) {
+    const omitted = hist.length - 16;
+    const head = hist.slice(0, 4).map(toEmoji).join('');
+    const tail = hist.slice(hist.length - 12).map(toEmoji).join('');
+    return `${head}…(+${omitted})…${tail}${endEmoji}`;
+  }
+  const body = hist.map(toEmoji).join('');
   return `${body}${endEmoji}`;
 }
 
 /**
- * Spoiler-free 3-line share card for Daily Grill.
+ * Spoiler-free 3-line share card for Daily Grill (score + rank + Wordle strip + duel link).
  */
 export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, statusFn = null) {
   const loc = ensureLocale(locale);
@@ -523,7 +602,10 @@ export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, s
   const peak = Math.round((S && (S.peakTokens || S.contextK)) || 0);
   const tornados = (S && S.trail && S.trail.tornadoHits) || 0;
   const health = Math.round((S && S.repoHealth) ?? 100);
-  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle });
+  const rk = S ? computeRank(S, loc) : { rank: 'A', score: 0 };
+  const score = Math.round(Number(rk && rk.score) || 0);
+  const rank = (rk && rk.rank) || 'A';
+  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle, score, rank });
   const line2 = i18nT(loc, 'daily_share_line2', { strip, peak, tornados, health });
   const line3 = shareUrl
     ? i18nT(loc, 'daily_share_line3_url', { shareUrl })

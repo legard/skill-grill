@@ -2392,6 +2392,15 @@ function workTokens(S, actionId) {
     flat += getDebtTaxK(S);
   }
 
+  // SG-AUD-17: Friday 18:00 bloat adds ongoing context pressure across active skills (keeps session hot beyond turn 1)
+  const dailyMod = S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null;
+  if (
+    dailyMod === 'friday_95k'
+    && ['grill', 'to-spec', 'to-tickets', 'research', 'questionnaire', 'triage', 'diagnose', 'implement', 'implement-spec'].includes(actionId)
+  ) {
+    flat += 4;
+  }
+
   return Math.max(4, Math.round(base * mult) + flat);
 }
 
@@ -2559,8 +2568,17 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   if (m.overtimeRiskMult && m.overtimeRiskMult > 1) {
     risk = Math.round(risk * m.overtimeRiskMult);
   }
-  if (m.strictReview && risk > 0) {
-    risk = Math.round(risk * 1.5);
+  if (m.strictReview) {
+    if (risk > 0) {
+      risk = Math.round(risk * 1.5);
+    } else if (
+      (actionId === 'implement' || actionId === 'implement-spec')
+      && !m.subagentReviewed
+      && !(S.shelf && S.shelf.glossary && hasActiveChip('double_review'))
+    ) {
+      // SG-AUD-17: Strict review imposes baseline scrutiny even in Smart Zone unless pre-checked with /subagent or double_review.
+      risk = 12;
+    }
   }
   if (m.tutorial) risk = 0;
 
@@ -2905,10 +2923,10 @@ function pickRetroChoices(S) {
 
 // --- Stage State Helpers ---
 
-function hasBlockingOpenWork(S) {
+function hasBlockingOpenWork(S, { ignoreJargon = false } = {}) {
   const m = S.mission;
   if (!m) return false;
-  if (m.jargonFog && !m.jargonCleared) return true;
+  if (!ignoreJargon && m.jargonFog && !m.jargonCleared) return true;
   if (m.backlogChaos && !m.triaged) return true;
   if (m.bugActive && !m.bugFixed) return true;
   if (m.externalUnknown && !m.researched) return true;
@@ -2956,8 +2974,24 @@ function isReadyForClear(S) {
   // Stack-only /grill-me without a saved SPEC on Shelf is NEVER ready to clear cleanly (K2)
   if (m.grilled && m.grillSource === 'stack' && !S.shelf.spec) return false;
   if (m.multiTicket && m.ticketsDone && (m.implementDirtyInWindow || S.contextK > 45 || m.windowCompacted)) return true;
+  // SG-AUD-06: Under no_compact, clearing after SPEC.md is saved on Repo Files or flushing a bloated pre-grill stack loses no thread.
+  const dailyMod = S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null;
+  if (dailyMod === 'no_compact') {
+    if (m.multiTicket && m.specDone && S.shelf.spec && (S.contextK > 45 || m.windowCompacted)) return true;
+    if (!m.grilled && !m.planningInWindow && S.contextK >= 95) return true;
+  }
   // Round 11 P1 fix: In active Night Shift (all required day work on Shelf!), /clear at >=30k is ALWAYS valid!
-  if (!m.multiTicket && !hasBlockingOpenWork(S) && (
+  // Fix #66 alignment (non-Overtime): flushing the stack also clears mid-stage jargon when all real work (incl. arch survey) is saved on Repo Files.
+  const inRunOvertime = Boolean(S.run && S.run.active && (S.run.overtimeDay || 0) > 0);
+  const onlyJargonLeftOnSingle = Boolean(
+    !inRunOvertime
+    && !m.multiTicket
+    && m.jargonFog
+    && !m.jargonCleared
+    && !hasBlockingOpenWork(S, { ignoreJargon: true })
+    && !(m.archSurveyed && !m.archPlanned),
+  );
+  if (!m.multiTicket && (!hasBlockingOpenWork(S) || onlyJargonLeftOnSingle) && (
     S.contextK + tokenCost(S, 'implement') > getEffectiveSmartMax(S)
     || S.contextK >= 30
     || m.windowCompacted
@@ -4534,6 +4568,14 @@ function isReviewFixFatal(S, choice = null) {
   return Boolean((choice || S.mission?.pendingReviewChoice) && analyzeReviewFixDeadline(S, choice || S.mission.pendingReviewChoice).fatal);
 }
 
+function wouldClearPenalizeNow(S) {
+  if (!S || !S.mission || S.mission.retroWindow || S.boss?.active) return false;
+  if (S.mission.release && S.contextK) return false;
+  if (S.mission.billing?.map) return false;
+  if (needsWayfinderClear(S)) return false;
+  return !isReadyForClear(S);
+}
+
 export function recommendAction(S, legal) {
   const legalList = Array.isArray(legal) ? legal : legalActionIds(S);
   const observation = observe(S);
@@ -4541,7 +4583,16 @@ export function recommendAction(S, legal) {
   if (observation.buildDeadline?.rescueAction && legalList.includes(observation.buildDeadline.rescueAction)) {
     return observation.buildDeadline.rescueAction;
   }
-  return chooseOptimalAction(observation, legalList, { mode: 'optimal' });
+  const picked = chooseOptimalAction(observation, legalList, { mode: 'optimal' });
+  // SG-AUD-06: Forecast-verdict guard — never recommend /clear when applyAction would immediately penalize it.
+  if (picked === 'clear' && wouldClearPenalizeNow(S)) {
+    const filteredLegal = legalList.filter((a) => (typeof a === 'string' ? a : a?.id) !== 'clear');
+    if (filteredLegal.length > 0) {
+      const alt = chooseOptimalAction(observation, filteredLegal, { mode: 'optimal' });
+      if (alt && alt !== 'clear') return alt;
+    }
+  }
+  return picked;
 }
 
 // --- R14: Explicit Hint Request (NEVER automatic!) ---
@@ -5611,13 +5662,15 @@ function completeMissionRelease(S, actionId, {
     return;
   }
 
-  // Zero passive auto-heal; honest stage-result scoring (+100 base + 15*hoursLeft + 40 clean) in roguelite_v1 only
+  // Zero passive auto-heal; honest stage-result scoring (+100 base + clock bonus + 40 clean) in roguelite_v1 only
   const cleanStage = (m.stageMistakes || 0) === 0
     && !m.stageReviewBounced
     && (m.stageTornadoHits || 0) === 0
     && !m.denisHackUsedThisStage;
   const epicBonus = (m.runNodeType === 'wayfinder_epic' && cleanStage) ? 55 : 0;
-  const stagePts = 100 + 15 * Math.max(0, S.hoursLeft) + (cleanStage ? 40 : 0) + epicBonus;
+  const activeDailyMod = S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null;
+  const hourBonusPerH = activeDailyMod === 'tight_clock' ? 25 : (activeDailyMod === 'single_implement' ? 20 : 15);
+  const stagePts = 100 + hourBonusPerH * Math.max(0, S.hoursLeft) + (cleanStage ? 40 : 0) + epicBonus;
   if (getModePolicy(S).hasRankAndScore) S.score += stagePts;
 
   let cascade;
@@ -7061,6 +7114,7 @@ function startDailyState(dateStr, _tools, options = {}) {
       dateStr: info.dateStr,
       dayNumber: info.dayNumber,
       modifier: stripDailyModifierForState(info.modifier),
+      startedAsLiveToday: Boolean(options.startedAsLiveToday),
     },
     mission: current,
     future: remaining,
@@ -7086,7 +7140,17 @@ export function formatDailyMoveStrip(S) {
 }
 
 export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE) {
-  return buildDailyShareTextCore(S, shareUrl, locale, status);
+  let effectiveUrl = shareUrl;
+  if (
+    effectiveUrl
+    && typeof effectiveUrl === 'string'
+    && S && S.daily && S.daily.active
+    && !effectiveUrl.includes('?')
+    && status(S) === 'won'
+  ) {
+    effectiveUrl = buildDuelUrl(S, effectiveUrl.split('#')[0]);
+  }
+  return buildDailyShareTextCore(S, effectiveUrl, locale, status);
 }
 
 function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
@@ -7169,6 +7233,7 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
       dateStr: view.daily.dateStr || '',
     });
     subtitle = i18nT(loc, 'pass_metrics_daily', {
+      score,
       peak: Math.round(view.daily.peakContextK || 0),
       tornados,
       hp: repoHealth,
@@ -10551,6 +10616,7 @@ export function observe(S) {
     freeActionsCap: Number.isFinite(m.freeActionsCap) ? m.freeActionsCap : null,
     strictReview: Boolean(m.strictReview),
     clearTax: Boolean(m.clearTax),
+    clearReady: isReadyForClear(S),
     ciFlakeActive: Boolean(m.ciFlakeActive),
     contextDriftPenaltyK: Number(m.contextDriftPenaltyK || 0),
     stageClears: Number(m.stageClears || 0),
@@ -11441,6 +11507,7 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
       active: Boolean(S.daily && S.daily.active),
       dateStr: S.daily ? S.daily.dateStr : '',
       dayNumber: S.daily ? S.daily.dayNumber : 0,
+      startedAsLiveToday: Boolean(S.daily && S.daily.startedAsLiveToday),
       modifier: S.daily && S.daily.modifier ? localizeDailyModifier(S.daily.modifier, loc) : null,
       stageNum: S.daily && S.daily.active ? Math.min(S.stagesCleared + 1, S.totalStages) : 0,
       stagesCleared: S.stagesCleared,

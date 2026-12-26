@@ -64,6 +64,7 @@ function hasOpenWork(O) {
   if (O.handoffExternal && !O.handoffExternalDone) return true;
   if (O.multiTicket && !O.ticketsDone) return true;
   if (O.humanWall && !O.wizardDone) return true;
+  if (!O.runActive && O.mudDebt && !O.archPlanned && !O.archRefactored) return true;
   return false;
 }
 
@@ -513,18 +514,22 @@ export function chooseOptimalAction(O, legal, opts = {}) {
       : ((O.stage * 3 + (O.runDay || 0) * 5 + Math.floor(contextK / 7)) % 3 !== 0)
   );
 
+  const clearSafe = O.runActive ? true : (O.clearReady !== false);
+
   const safeExec = (id) => {
     const cK = costK(id);
     const nextK = contextK + cK;
     const minAfterBoundary = Math.max(1, costH(id));
     // 1. Hard Tornado guard (> 145k) — never spend last hours on a non-finishing boundary if it drops hoursLeft to 0!
+    //    SG-AUD-06: Never recommend a penalized /clear when clearSafe is false; prefer /subagent or /compact.
     if (nextK > RISK_MAX) {
       if (canSubOffload && subAfterK + cK <= RISK_MAX && hrsLeft >= subH + minAfterBoundary) return 'subagent';
-      if (O.multiTicket && O.ticketsDone && has(legalIds, 'clear') && hrsLeft >= clearH + minAfterBoundary) return 'clear';
+      if (clearSafe && O.multiTicket && O.ticketsDone && has(legalIds, 'clear') && hrsLeft >= clearH + minAfterBoundary) return 'clear';
       if (hasOpenWork(O) && contextK >= compactMinK && has(legalIds, 'compact') && hrsLeft >= compactH + minAfterBoundary) return 'compact';
-      if (has(legalIds, 'clear') && !(O.grilled && O.grillSource === 'stack' && !O.specDone) && hrsLeft >= clearH + minAfterBoundary) return 'clear';
+      if (clearSafe && has(legalIds, 'clear') && !(O.grilled && O.grillSource === 'stack' && !O.specDone) && hrsLeft >= clearH + minAfterBoundary) return 'clear';
       if (has(legalIds, 'compact') && hasOpenWork(O) && hrsLeft > compactH) return 'compact';
-      if (has(legalIds, 'clear') && hrsLeft > clearH) return 'clear';
+      if (clearSafe && has(legalIds, 'clear') && hrsLeft > clearH) return 'clear';
+      if (!O.runActive && has(legalIds, 'subagent') && !O.subagentReviewed && subAfterK + cK <= RISK_MAX && hrsLeft >= subH + minAfterBoundary) return 'subagent';
       return pick(id);
     }
 
@@ -536,8 +541,10 @@ export function chooseOptimalAction(O, legal, opts = {}) {
       }
       const preferCompact = hasChip(O, 'smart_compact')
         || O.strictReview
+        || O.clearTax
         || (O.overtimeDay || 0) > 0
         || O.dailyModifierId === 'friday_95k'
+        || O.dailyModifierId === 'narrow_smart'
         || mode === 'cautious'
         || (!policy.hasRepoHealth && !canSubOffload);
       if (
@@ -570,15 +577,18 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     return safeExec('setup');
   }
 
-  // Clear jargon fog first — EXCEPT when Night Shift is already ready and /clear flushes jargon + resets stack in <=1h!
+  // Clear jargon fog first — EXCEPT when Night Shift is already ready AND /clear is genuinely clean (clearSafe)!
   if (O.jargonFog && !O.jargonCleared) {
-    const onlyJargonBlocksNight = !O.offRepo
+    const onlyJargonBlocksNight = clearSafe
+      && !O.offRepo
       && !O.bugOnly
       && !(O.backlogChaos && !O.triaged)
       && !(O.bugActive && !O.bugFixed)
       && !(O.externalUnknown && !O.researched)
       && !(O.stakeholderBlocked && !O.questionnaireDone)
       && !(O.epicScale && !O.wayfound)
+      && (O.runActive || !(O.humanWall && !O.wizardDone))
+      && (O.runActive || !(O.archSurveyed && !O.archPlanned))
       && O.grilled
       && O.grillSource !== 'stack'
       && !(O.uiFog && !O.prototypeReturned)
@@ -622,6 +632,7 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     && !O.offRepo
     && !O.subagentReviewed
     && !(O.uiFog && !O.prototyped && !O.handoffReady)
+    && !(O.dailyActive && O.multiTicket && O.ticketsDone && O.windowCompacted && clearSafe)
     && hrsLeft > subH
     && (
       (O.dailyModifierId === 'no_compact' && contextK >= 68)
@@ -643,6 +654,9 @@ export function chooseOptimalAction(O, legal, opts = {}) {
   const wizardBeforeWayfinderLimit = (mode === 'cautious' || !policy.hasRepoHealth) ? smartMax : RISK_MAX;
   if (O.epicScale && !O.wayfound && O.humanWall && !O.wizardDone && contextK + costK('wizard') + costK('wayfinder') <= wizardBeforeWayfinderLimit && has(legalIds, 'wizard')) return 'wizard';
   if (!(O.epicScale && !O.wayfound) && O.uiFog && !O.prototyped && !O.handoffReady && O.humanWall && !O.wizardDone && contextK + costK('wizard') <= RISK_MAX && has(legalIds, 'wizard')) {
+    return 'wizard';
+  }
+  if (O.dailyActive && !O.multiTicket && !O.grilled && O.humanWall && !O.wizardDone && contextK + costK('wizard') <= RISK_MAX && has(legalIds, 'wizard')) {
     return 'wizard';
   }
   if (O.epicScale && !O.wayfound) {
@@ -698,6 +712,16 @@ export function chooseOptimalAction(O, legal, opts = {}) {
 
   // Dilemma 1: /grill-with-docs vs /grill-me
   if (!O.grilled) {
+    // SG-AUD-06: Under no_compact, flush a bloated pre-grill stack cleanly before opening an interview
+    if (
+      O.dailyModifierId === 'no_compact'
+      && clearSafe
+      && contextK >= 95
+      && has(legalIds, 'clear')
+      && hrsLeft >= clearH + estRemH
+    ) {
+      return 'clear';
+    }
     const grillDocsH = costH('grill');
     const grillMeH = costH('grill-me');
     const wantGlossaryCaprice = Boolean(O.caprice && O.caprice.id === 'glossary_first' && hrsLeft >= grillDocsH + estRemH - 1);
@@ -803,13 +827,17 @@ export function chooseOptimalAction(O, legal, opts = {}) {
       const afterFanK = contextK + fanK;
       const minAfterClear = Math.max(1, fanH);
       if (!isV2 && (afterFanK > smartMax || O.windowCompacted) && has(legalIds, 'clear') && hrsLeft >= clearH + minAfterClear && !realisticLax) {
+        if (O.clearTax && !O.windowCompacted && has(legalIds, 'compact') && hasOpenWork(O) && contextK >= compactMinK && hrsLeft < clearH + minAfterClear + 1) {
+          return 'compact';
+        }
         return 'clear';
       }
       if (afterFanK > RISK_MAX) {
         if (has(legalIds, 'clear') && hrsLeft >= clearH + minAfterClear) return 'clear';
         if (has(legalIds, 'compact') && hrsLeft >= compactH + minAfterClear) return 'compact';
       }
-      if (!isV2 && riskOf('implement-spec') >= 25 && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= subH + minAfterClear + 1 && !realisticLax) {
+      const fanSubThreshold = O.strictReview ? 12 : 25;
+      if (!isV2 && riskOf('implement-spec') >= fanSubThreshold && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= subH + minAfterClear + 1 && !realisticLax) {
         return 'subagent';
       }
       return 'implement-spec';
@@ -821,7 +849,9 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     if ((contextK + impK > smartMax || O.windowCompacted) && has(legalIds, 'clear') && hrsLeft >= Math.max(needSerialH, 1) + clearH && !realisticLax) {
       return 'clear';
     }
-    if (!isV2 && riskOf('implement') >= 25 && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= Math.max(needSerialH, 1) + subH + 1 && !realisticLax) {
+    const impSubThreshold = O.strictReview ? 12 : 25;
+    const minSubMargin = O.dailyModifierId === 'single_implement' ? 2 : 1;
+    if (!isV2 && riskOf('implement') >= impSubThreshold && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= Math.max(needSerialH, 1) + subH + minSubMargin && !realisticLax) {
       return 'subagent';
     }
     if (has(legalIds, 'implement')) return safeExec('implement');
@@ -834,9 +864,12 @@ export function chooseOptimalAction(O, legal, opts = {}) {
   const minAfterSingle = Math.max(1, impH);
   const shouldClearBeforeSingle = (contextK + impK > smartMax || O.windowCompacted) && !realisticLax;
   if (shouldClearBeforeSingle) {
-    if (O.grillSource !== 'stack' && has(legalIds, 'clear') && hrsLeft >= clearH + minAfterSingle) return 'clear';
+    if (clearSafe && O.grillSource !== 'stack' && has(legalIds, 'clear') && hrsLeft >= clearH + minAfterSingle) return 'clear';
     if (canSubOffload && !O.subagentReviewed && subAfterK + impK <= smartMax && hrsLeft >= subH + minAfterSingle) return 'subagent';
     if (has(legalIds, 'subagent') && !O.subagentReviewed && hrsLeft >= subH + minAfterSingle && contextK + subK <= RISK_MAX) return 'subagent';
+  }
+  if (O.strictReview && riskOf('implement') >= 12 && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= subH + minAfterSingle + 1 && contextK + subK <= RISK_MAX && !realisticLax) {
+    return 'subagent';
   }
   return safeExec('implement');
 }

@@ -86,7 +86,6 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     loadSavedCampaign,
     loadSavedFreeRun,
     loadSavedDaily,
-    hasTrophy,
     isPersonaUnlocked,
     saveMeta,
     setModal,
@@ -120,7 +119,13 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     && isPlaying
     && S
     && S.daily
-    && normalizeDailyDate(S.daily.dateStr) === today
+    && (normalizeDailyDate(S.daily.dateStr) === today || Boolean(S.daily.startedAsLiveToday))
+  );
+  const isOvernightPersonalDaily = Boolean(
+    inPersonalDaily
+    && S
+    && S.daily
+    && normalizeDailyDate(S.daily.dateStr) !== today
   );
 
   const hasActiveOrSavedRun = Boolean(inPersonalRun || savedRun);
@@ -240,12 +245,31 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
         : `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaWins', { wins: dailyHistory.wins })}`,
       modDesc: dailyInfo.modifier.desc || '',
       streakLegend: t('modesDailyStreakLegend'),
-      btnText: hasActiveOrSavedDaily ? t('modesContinueDaily', { n: dailyStageNum }) : t('modesPlayDaily'),
-      btnAction: hasActiveOrSavedDaily ? 'continue-daily' : 'start-daily',
+      btnText: hasActiveOrSavedDaily && !isOvernightPersonalDaily ? t('modesContinueDaily', { n: dailyStageNum }) : t('modesPlayDaily'),
+      btnAction: hasActiveOrSavedDaily && !isOvernightPersonalDaily ? 'continue-daily' : 'start-daily',
       onClick: () => {
         const liveToday = getTodayDateStr();
         if (liveToday !== today) {
           renderModesModal(getCurrentView(), {}, ctx);
+          return;
+        }
+        if (isOvernightPersonalDaily) {
+          const overnightStage = S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1;
+          openConfirmModal({
+            titleKey: 'confirmDailyTitle',
+            textKey: 'confirmNewDaily',
+            textParams: { n: overnightStage },
+            yesKey: 'confirmYes',
+            noKey: 'confirmStay',
+            run: () => guardIsolatedLeave(() => {
+              const confirmToday = getTodayDateStr();
+              if (confirmToday !== today) {
+                setModal('modes');
+                return;
+              }
+              startDailyGrill(confirmToday);
+            }),
+          });
           return;
         }
         if (hasActiveOrSavedDaily) {
@@ -436,50 +460,40 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     }
 
     if (c.cls === 'mode-daily') {
-      const hasArchive = hasTrophy('daily_streak_3');
-      if (hasArchive) {
-        const archiveEntries = buildDailyArchiveEntries(today, dailyHistory.playedDates, currentLocale, 7);
-        const strip = document.createElement('div');
-        strip.id = 'modes-daily-archive';
-        strip.className = 'daily-archive-strip';
-        strip.innerHTML =
-          `<div class="daily-archive-banner">`
-          + `<img class="daily-archive-art" src="assets/run-map/archive_trophy.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
-          + `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
-          + `</div>`
-          + `<div class="daily-archive-chips">`
-          + archiveEntries.map((entry) => {
-            const statusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
-            const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric', year: undefined });
-            const fullDateLabel = formatDate(currentLocale, entry.dateStr);
-            const tip = `${fullDateLabel} · ${entry.modifierTitle} (${statusText})`;
-            return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" title="${escapeHtml(tip)}">`
-              + `<span class="archive-day-top">`
-              + `<span class="archive-day-date">${entry.cleared ? '✓ ' : '○ '}${escapeHtml(shortDateLabel)}</span>`
-              + `<span class="archive-day-status">${escapeHtml(statusText)}</span>`
-              + `</span>`
-              + `<span class="archive-day-mod">${escapeHtml(entry.modifierTitle)}</span>`
-              + `</button>`;
-          }).join('')
-          + `</div>`;
-        strip.querySelectorAll('.archive-day-btn').forEach((ab) => {
-          ab.addEventListener('click', () => {
-            soundEngine.playClick();
-            guardIsolatedLeave(() => startDailyGrill(ab.dataset.dailyDate));
-          });
+      const archiveEntries = buildDailyArchiveEntries(today, dailyHistory.playedDates, currentLocale, 7);
+      const strip = document.createElement('div');
+      strip.id = 'modes-daily-archive';
+      strip.className = 'daily-archive-strip';
+      strip.innerHTML =
+        `<div class="daily-archive-banner">`
+        + `<img class="daily-archive-art" src="assets/run-map/archive_trophy.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
+        + `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
+        + `</div>`
+        + `<div class="daily-archive-chips">`
+        + archiveEntries.map((entry) => {
+          const baseStatusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
+          const bestLabel = entry.cleared && entry.bestScore > 0
+            ? (entry.bestRank ? `${entry.bestRank} · ${entry.bestScore}` : String(entry.bestScore))
+            : baseStatusText;
+          const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric', year: undefined });
+          const fullDateLabel = formatDate(currentLocale, entry.dateStr);
+          const tip = `${fullDateLabel} · ${entry.modifierTitle} (${bestLabel})`;
+          return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" data-best-score="${entry.bestScore || 0}" data-best-rank="${escapeHtml(entry.bestRank || '')}" title="${escapeHtml(tip)}">`
+            + `<span class="archive-day-top">`
+            + `<span class="archive-day-date">${entry.cleared ? '✓ ' : '○ '}${escapeHtml(shortDateLabel)}</span>`
+            + `<span class="archive-day-status">${escapeHtml(bestLabel)}</span>`
+            + `</span>`
+            + `<span class="archive-day-mod">${escapeHtml(entry.modifierTitle)}</span>`
+            + `</button>`;
+        }).join('')
+        + `</div>`;
+      strip.querySelectorAll('.archive-day-btn').forEach((ab) => {
+        ab.addEventListener('click', () => {
+          soundEngine.playClick();
+          guardIsolatedLeave(() => startDailyGrill(ab.dataset.dailyDate));
         });
-        el.appendChild(strip);
-      } else {
-        const done = Math.min(3, Math.max(0, typeof dailyHistory.liveWins === 'number' ? dailyHistory.liveWins : dailyHistory.wins));
-        const remaining = Math.max(1, 3 - done);
-        const prog = document.createElement('div');
-        prog.className = 'daily-archive-progress';
-        prog.textContent = t('modesDailyArchiveProgress', {
-          done,
-          left: formatUnit(currentLocale, 'win', remaining),
-        });
-        el.appendChild(prog);
-      }
+      });
+      el.appendChild(strip);
     }
 
     if (c.secondaryBtn) {

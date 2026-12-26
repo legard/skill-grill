@@ -2402,9 +2402,10 @@ test('UI Clarity T03 (Slice 4): Daily Grill card copy & wins display, honest Dai
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
   const modesUiSrc = readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8');
 
-  // 1. Archive progress clarifies different dates + streak vs wins legend exists in RU & EN
-  assert.match(ru.modesDailyArchiveProgress, /разные даты/i, `RU archive progress must mention different dates: ${ru.modesDailyArchiveProgress}`);
-  assert.match(en.modesDailyArchiveProgress, /different dates/i, `EN archive progress must mention different dates: ${en.modesDailyArchiveProgress}`);
+  // 1. 7-Day Archive is open immediately (no 3-day lock) + streak vs wins legend exists in RU & EN
+  assert.equal('modesDailyArchiveProgress' in ru, false, 'modesDailyArchiveProgress must be removed once Archive is open immediately');
+  assert.equal('modesDailyArchiveProgress' in en, false, 'modesDailyArchiveProgress must be removed once Archive is open immediately');
+  assert.equal(modesUiSrc.includes("hasTrophy('daily_streak_3')"), false, 'renderModesModal must not lock 7-Day Archive behind daily_streak_3');
   assert.ok(typeof ru.modesDailyStreakLegend === 'string' && ru.modesDailyStreakLegend.length > 0, 'RU modesDailyStreakLegend must exist');
   assert.ok(typeof en.modesDailyStreakLegend === 'string' && en.modesDailyStreakLegend.length > 0, 'EN modesDailyStreakLegend must exist');
   assert.match(ru.modesDailyStreakLegend, /Серия.*Архив|Архив.*Серия/i, `RU legend must contrast Streak vs Archive Wins: ${ru.modesDailyStreakLegend}`);

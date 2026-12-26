@@ -13684,7 +13684,8 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   color: #164e34;
 }
 
-.end-rank-stamp.is-factual[data-rank="DEADLINE"] {
+.end-rank-stamp.is-factual[data-rank="DEADLINE"],
+.end-rank-stamp.is-factual[data-rank="DEFEAT"] {
   background: #ffe5e7;
   color: #8f1d24;
 }

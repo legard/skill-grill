@@ -279,25 +279,28 @@ export async function dailyModifiersMatrix(browser) {
   console.log(`✓ daily-modifiers-matrix (all ${DAILY_MODIFIERS.length} modifiers verified with positive+negative a.id checks & won across EN/ZH/RU)`);
 }
 
-// 2. 7-Day Daily Archive browsing, distinct modifiers, locked vs unlocked states, and launching a past date
+// 2. 7-Day Daily Archive browsing (open immediately, no 3-day lock), distinct modifiers, best score/rank display, and launching a past date
 export async function dailyArchiveSevenDays(browser) {
-  // 2A. Locked profile shows 0/3 progress instead of archive buttons
+  // 2A. Fresh profile (0 trophies) IMMEDIATELY exposes all 7 archive days without 3-day lock
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`,
       meta: { trophies: [] },
-      dailyHistory: { streak: 0, wins: 0, liveWins: 0, lastWinDate: null, playedDates: [] },
+      dailyHistory: { streak: 0, wins: 0, liveWins: 0, lastWinDate: null, playedDates: {} },
     });
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      const lockedArchive = await page.evaluate(() => ({
+      await page.waitForSelector('#modes-daily-archive .archive-day-btn');
+      const freshArchive = await page.evaluate(() => ({
         stripExists: Boolean(document.getElementById('modes-daily-archive')),
-        progressText: document.querySelector('#modes-modal .daily-archive-progress')?.textContent?.trim() || '',
+        btnCount: document.querySelectorAll('#modes-daily-archive .archive-day-btn').length,
+        progressExists: Boolean(document.querySelector('#modes-modal .daily-archive-progress')),
       }));
-      assert.equal(lockedArchive.stripExists, false, 'Locked profile must not expose #modes-daily-archive');
-      assert.ok(lockedArchive.progressText.includes('0/3'), `Expected 0/3 archive unlock progress, got: ${lockedArchive.progressText}`);
-      await assertLayoutHygiene(page, 'daily-archive-locked-en', {
+      assert.equal(freshArchive.stripExists, true, 'Fresh profile with 0 trophies must immediately expose #modes-daily-archive');
+      assert.equal(freshArchive.btnCount, 7, `Fresh profile must see all 7 archive days, got ${freshArchive.btnCount}`);
+      assert.equal(freshArchive.progressExists, false, '3-day archive lock progress banner must no longer exist');
+      await assertLayoutHygiene(page, 'daily-archive-open-fresh-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
     } finally {
@@ -305,11 +308,11 @@ export async function dailyArchiveSevenDays(browser) {
     }
   }
 
-  // 2B. Unlocked profile (daily_streak_3) renders 7 archive days with 7 distinct modifiers + launches past date
+  // 2B. Profile with recorded wins displays best rank/score per archived day + launches past date + protects best win on repeat defeat
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`,
-      meta: { trophies: ['daily_streak_3'] },
+      meta: { trophies: [] },
       extraInit: () => {
         if (!localStorage.getItem('skill-grill-daily-history-v1')) {
           const now = new Date();
@@ -318,8 +321,8 @@ export async function dailyArchiveSevenDays(browser) {
           const d3 = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3));
           localStorage.setItem('skill-grill-daily-history-v1', JSON.stringify({
             playedDates: {
-              [d1]: { won: true, liveWin: true, peakContextK: 68, tornadoCount: 0, repoHealth: 100 },
-              [d3]: { won: true, liveWin: true, peakContextK: 72, tornadoCount: 0, repoHealth: 100 },
+              [d1]: { won: true, liveWin: true, peakContextK: 68, tornadoCount: 0, repoHealth: 100, bestScore: 615, bestRank: 'S' },
+              [d3]: { won: true, liveWin: true, peakContextK: 72, tornadoCount: 0, repoHealth: 100, bestScore: 540, bestRank: 'A' },
             },
           }));
         }
@@ -334,13 +337,19 @@ export async function dailyArchiveSevenDays(browser) {
         [...document.querySelectorAll('#modes-daily-archive .archive-day-btn')].map((btn) => ({
           date: btn.dataset.dailyDate,
           cleared: btn.dataset.cleared === '1',
+          bestScore: Number(btn.dataset.bestScore || 0),
+          bestRank: btn.dataset.bestRank || '',
+          statusText: btn.querySelector('.archive-day-status')?.textContent?.trim() || '',
           modText: btn.querySelector('.archive-day-mod')?.textContent?.trim() || '',
         }))
       ));
       assert.equal(archiveEntries.length, 7, `7-day Archive must render 7 buttons, got ${archiveEntries.length}`);
       const distinctModIds = new Set(archiveEntries.map((e) => getDailyInfo(e.date).modifier.id));
       assert.equal(distinctModIds.size, 7, `7-day Archive must display 7 distinct modifiers, got ${[...distinctModIds].join(', ')}`);
-      assert.equal(archiveEntries.filter((e) => e.cleared).length, 2, 'Archive must highlight the 2 cleared past dates');
+      const clearedEntries = archiveEntries.filter((e) => e.cleared);
+      assert.equal(clearedEntries.length, 2, 'Archive must highlight the 2 cleared past dates');
+      assert.ok(clearedEntries.some((e) => e.bestScore === 615 && e.bestRank === 'S' && e.statusText.includes('615')),
+        `Cleared archive chip must display best rank & score, got ${JSON.stringify(clearedEntries)}`);
 
       // Live EN -> ZH -> RU -> EN inside Modes modal with 7-day Archive open
       for (const loc of ['zh', 'ru', 'en']) {
@@ -509,9 +518,19 @@ export async function dailyCrossLanguageDuels(browser) {
         window.__GA__.restore(s);
       });
       await page.waitForSelector('#end:not([hidden])');
-      const lostVerdict = (await page.textContent('#end-duel-verdict'))?.trim() || '';
-      assert.ok(lostVerdict.includes('Daily Grill failed') && !lostVerdict.includes('Teammate still leads'),
-        `EN lost Daily duel verdict must be honest: ${lostVerdict}`);
+      const endDefeatCheck = await page.evaluate(() => ({
+        verdict: document.getElementById('end-duel-verdict')?.textContent?.trim() || '',
+        stampRank: document.getElementById('end-rank-stamp')?.dataset?.rank || '',
+        stampFactual: document.getElementById('end-rank-stamp')?.classList.contains('is-factual') || false,
+        breakdownText: document.getElementById('end-rank-breakdown')?.textContent?.trim() || '',
+        breakdownHidden: Boolean(document.getElementById('end-rank-breakdown')?.hidden),
+      }));
+      assert.ok(endDefeatCheck.verdict.includes('Daily Grill failed') && !endDefeatCheck.verdict.includes('Teammate still leads'),
+        `EN lost Daily duel verdict must be honest: ${endDefeatCheck.verdict}`);
+      assert.equal(endDefeatCheck.stampRank, 'DEFEAT', `Defeat must render factual DEFEAT stamp, not A/B: ${endDefeatCheck.stampRank}`);
+      assert.equal(endDefeatCheck.stampFactual, true, 'Defeat rank stamp must be factual');
+      assert.equal(endDefeatCheck.breakdownHidden, false, 'Defeat end modal must still show #end-rank-breakdown transparently');
+      assert.ok(endDefeatCheck.breakdownText.includes('520'), `Defeat breakdown must surface S-threshold: ${endDefeatCheck.breakdownText}`);
       await assertLayoutHygiene(page, 'daily-duel-honest-defeat-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
@@ -520,7 +539,71 @@ export async function dailyCrossLanguageDuels(browser) {
     }
   }
 
-  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge=, live EN/ZH/RU banner & verdict, honest defeat)');
+  // 3E. Dual goals side-by-side ("to S" + "to beat colleague") on 2026-01-24 (551 A beats 544 S) with EN/ZH/RU verdict parity
+  {
+    const info = getDailyInfo('2026-01-24');
+    const payload = Buffer.from(JSON.stringify({
+      v: 2,
+      ruleset: 2,
+      mode: 'daily',
+      date: '2026-01-24',
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
+      score: 544,
+      rank: 'S',
+      hp: 96,
+      moves: 18,
+    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#duel-challenge-banner:not([hidden])');
+      const goalsUi = await page.evaluate(() => ({
+        sGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-s-goal')?.textContent?.trim() || '',
+        peerGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-peer-goal')?.textContent?.trim() || '',
+      }));
+      assert.ok(goalsUi.sGoal.includes('520'), `Active duel banner must display S-rank goal: ${goalsUi.sGoal}`);
+      assert.ok(goalsUi.peerGoal.includes('544'), `Active duel banner must display colleague goal: ${goalsUi.peerGoal}`);
+
+      // Simulate winning finish with 551 A (381 base + 85*2 HP bonus, badMoves=1 -> Rank A, beats 544 S!)
+      await page.evaluate(() => {
+        const s = window.__GA__.state();
+        s.score = 381;
+        s.repoHealth = 85;
+        s.badMoves = 1;
+        s.stagesCleared = 2;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      await page.waitForSelector('#end-duel-verdict:not([hidden])');
+
+      const outcomes = {};
+      for (const loc of ['en', 'zh', 'ru']) {
+        if (loc !== 'en') await switchLocale(page, loc, '#end-locale-btn');
+        const check = await page.evaluate(() => ({
+          outcome: document.getElementById('end-duel-verdict')?.dataset?.outcome || '',
+          verdictText: document.getElementById('end-duel-verdict')?.textContent?.trim() || '',
+          stampRank: document.getElementById('end-rank-stamp')?.dataset?.rank || '',
+          failedChecks: document.getElementById('end-rank-breakdown')?.dataset?.failedChecks || '',
+        }));
+        outcomes[loc] = check;
+        assert.equal(check.outcome, 'beat', `${loc}: 551 A must beat 544 S`);
+        assert.equal(check.stampRank, 'A', `${loc}: won run with 1 mistake must display Rank A`);
+        assert.ok(check.failedChecks.includes('badMovesOk'), `${loc}: #end-rank-breakdown must surface failed badMovesOk check: ${check.failedChecks}`);
+        assert.ok(check.verdictText.includes('551') && check.verdictText.includes('544'), `${loc}: verdict must show 551 vs 544: ${check.verdictText}`);
+        await assertLayoutHygiene(page, `daily-duel-2026-01-24-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+      assert.equal(outcomes.en.outcome, outcomes.zh.outcome);
+      assert.equal(outcomes.en.outcome, outcomes.ru.outcome);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge=, live EN/ZH/RU banner & verdict, dual goals, honest defeat)');
 }
 
 // 4. Share Card (spoiler-free, glossary parity, no deleted Telegram button) & 760x440 Canvas PNG Release Pass
@@ -602,26 +685,50 @@ export async function dailyShareCardAndReleasePass(browser) {
       const expectedBrand = lang === 'ru' ? 'Скилл-Гриль' : 'Skill Grill';
       assert.ok(shareInfo.preview.includes(expectedBrand), `${lang}: share preview must use glossary brand "${expectedBrand}": ${shareInfo.preview}`);
 
-      // Copy share card to clipboard
+      // Copy share card to clipboard (unified Wordle + score + rank + ?challenge=), MUST NOT award duel_challenger
       await page.click('#daily-share-copy-btn');
       await page.waitForTimeout(50);
-      const copied = await page.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1] || '');
-      assert.equal(copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
+      const copiedInfo = await page.evaluate(() => {
+        const metaRaw = localStorage.getItem('skill-grill-meta-v1');
+        const trophies = metaRaw ? (JSON.parse(metaRaw).trophies || []) : [];
+        return {
+          copied: window.__copiedTexts[window.__copiedTexts.length - 1] || '',
+          hasDuelChallenger: trophies.includes('duel_challenger'),
+          breakdownVisible: !document.getElementById('end-rank-breakdown')?.hidden,
+          breakdownScore: Number(document.getElementById('end-rank-breakdown')?.dataset?.score || 0),
+          breakdownThreshold: Number(document.getElementById('end-rank-breakdown')?.dataset?.sThreshold || 0),
+        };
+      });
+      assert.equal(copiedInfo.copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
+      assert.ok(copiedInfo.copied.includes('?challenge='), `${lang}: unified Daily share preview must include ?challenge= link: ${copiedInfo.copied}`);
+      assert.equal(copiedInfo.hasDuelChallenger, false, `${lang}: local copy must NOT award duel_challenger trophy`);
+      assert.equal(copiedInfo.breakdownVisible, true, `${lang}: Daily end modal must display #end-rank-breakdown`);
+      assert.ok(copiedInfo.breakdownScore > 0 && copiedInfo.breakdownThreshold >= 440, `${lang}: #end-rank-breakdown must expose score & sThreshold`);
 
-      // Export 760x440 PNG Release Pass
+      // Export 760x440 PNG Release Pass (must include score & MUST NOT award duel_challenger)
       await page.evaluate(() => {
         window.__canvasDraws = [];
         window.__fontLoads = [];
       });
       await page.click('#end-share-png-btn');
       await page.waitForFunction(() => window.__capturedPng !== null);
-      const pngRes = await page.evaluate(() => ({
-        png: window.__capturedPng,
-        filename: window.__capturedFilename,
-        btnText: document.getElementById('end-share-png-btn')?.textContent?.trim() || '',
-        draws: window.__canvasDraws,
-        fontLoads: window.__fontLoads,
-      }));
+      const pngRes = await page.evaluate(() => {
+        const metaRaw = localStorage.getItem('skill-grill-meta-v1');
+        const trophies = metaRaw ? (JSON.parse(metaRaw).trophies || []) : [];
+        return {
+          png: window.__capturedPng,
+          filename: window.__capturedFilename,
+          btnText: document.getElementById('end-share-png-btn')?.textContent?.trim() || '',
+          draws: window.__canvasDraws,
+          fontLoads: window.__fontLoads,
+          hasDuelChallenger: trophies.includes('duel_challenger'),
+        };
+      });
+      assert.equal(pngRes.hasDuelChallenger, false, `${lang}: local PNG download must NOT award duel_challenger trophy`);
+      assert.ok(
+        pngRes.draws.some((d) => d.text.includes(String(copiedInfo.breakdownScore))),
+        `${lang}: Daily Release Pass PNG must draw score ${copiedInfo.breakdownScore}: ${pngRes.draws.map((d) => d.text).join(' | ')}`,
+      );
       assert.deepEqual(pngRes.png.sig, [137, 80, 78, 71, 13, 10, 26, 10], `${lang}: Release Pass must be a valid PNG`);
       assert.equal(pngRes.png.width, 760, `${lang}: Release Pass PNG width must be 760`);
       assert.equal(pngRes.png.height, 440, `${lang}: Release Pass PNG height must be 440`);

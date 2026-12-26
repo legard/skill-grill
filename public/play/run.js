@@ -1664,11 +1664,18 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
 
   const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
   const oauthChance = Math.min(0.7, (inRun ? 0.22 : 0.14) * curseMult);
+  // SG-AUD-06: On single_implement multi-ticket Daily stages, skip mid-stage oauth_wall when hours margin is already tight for serial /implement + /clear.
+  const tightSingleImplOauthBlocked = Boolean(
+    dailyMod === 'single_implement'
+    && m.multiTicket
+    && S.hoursLeft <= 8,
+  );
   if (
     known.has('wizard')
     && !m.humanWall
     && !m.bugOnly
     && !m.offRepo
+    && !tightSingleImplOauthBlocked
     && (m.grilled || m.specDone)
     && !m.midEventsFired.includes('oauth_wall')
     && roll2 < oauthChance

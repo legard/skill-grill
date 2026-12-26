@@ -341,6 +341,7 @@ const ui = {
   endHeadMetrics: $('#end-head-metrics'),
   endCause: $('#end-cause'),
   endDuelVerdict: $('#end-duel-verdict'),
+  endRankBreakdown: $('#end-rank-breakdown'),
   endTrophiesBox: $('#end-trophies-box'),
   endFacts: $('#end-facts'),
   endTeamFates: $('#end-team-fates'),
@@ -743,7 +744,7 @@ function recordMastery(S) {
 const codexSeen = new Set(loadCodexSeenFromStorage());
 let codexActiveCategory = 'all';
 
-function recordDailyOutcome(daily, won, repoHealth) {
+function recordDailyOutcome(daily, won, repoHealth, rankObj = null) {
   if (!daily || !daily.active || !daily.dateStr) return true;
   if (isResetGenerationStale() || !canRecordPersonalProfile()) return true;
   const todayIso = getTodayDateStr();
@@ -754,10 +755,13 @@ function recordDailyOutcome(daily, won, repoHealth) {
     dateStr: daily.dateStr,
     todayIso,
     won,
+    startedAsLiveToday: Boolean(daily.startedAsLiveToday),
     moveStrip: daily.moveStrip,
     peakContextK: daily.peakContextK,
     tornadoCount: daily.tornadoCount,
     repoHealth,
+    score: rankObj ? rankObj.score : 0,
+    rank: rankObj ? rankObj.rank : '',
   });
   Object.assign(dailyHistory, next);
   return saveJson(DAILY_HISTORY_KEY, next);
@@ -2921,23 +2925,34 @@ function isRemoteSaveFresher(mode) {
   return isCrossTabSaveConflict(raw, key);
 }
 
-function loadSavedDaily(todayIso = getTodayDateStr()) {
+function loadSavedDaily(todayIso = getTodayDateStr(), { pruneExpired = false, allowMidnightLive = false } = {}) {
   const data = loadJson(DAILY_SAVE_KEY, null);
   if (!isPlainObject(data) || data.version !== 1) return null;
   const actualToday = getTodayDateStr();
   const storedDate = typeof data.dateStr === 'string' ? normalizeDailyDate(data.dateStr) : '';
-  if (!storedDate || storedDate !== todayIso) {
-    if (storedDate && storedDate < actualToday) clearSavedDaily();
+  const startedLive = Boolean(data.startedAsLiveToday || (isPlainObject(data.state?.daily) && data.state.daily.startedAsLiveToday));
+  const matchesTargetOrMidnight = Boolean(
+    storedDate
+    && (storedDate === todayIso || (allowMidnightLive && startedLive && storedDate <= actualToday)),
+  );
+  if (!matchesTargetOrMidnight) {
+    // SG-AUD-16: Never silently delete DAILY_SAVE_KEY during menu/read checks; only prune when explicitly requested.
+    if (pruneExpired && storedDate && storedDate < actualToday && !startedLive) clearSavedDaily();
     return null;
   }
   if (!isPlainObject(data.state) || !data.state.daily || !data.state.daily.active) return null;
   const stateDate = normalizeDailyDate(data.state.daily.dateStr);
-  if (stateDate !== todayIso) {
-    if (stateDate && stateDate < actualToday) clearSavedDaily();
+  const stateMatches = Boolean(
+    stateDate
+    && (stateDate === todayIso || (allowMidnightLive && startedLive && stateDate <= actualToday)),
+  );
+  if (!stateMatches) {
+    if (pruneExpired && stateDate && stateDate < actualToday && !startedLive) clearSavedDaily();
     return null;
   }
   const validState = validateAndMigrateSavedState(data.state);
   if (!validState || !validState.daily || !validState.daily.active) return null;
+  if (startedLive) validState.daily.startedAsLiveToday = true;
   return {
     ...data,
     state: validState,
@@ -3042,7 +3057,9 @@ function persistActiveState() {
   }
   if (S.daily && S.daily.active) {
     const today = getTodayDateStr();
-    if (normalizeDailyDate(S.daily.dateStr) !== today) return;
+    const runDate = normalizeDailyDate(S.daily.dateStr);
+    const startedLive = Boolean(S.daily.startedAsLiveToday);
+    if (runDate !== today && !startedLive) return;
     if (!canMutateSessionKey(DAILY_SAVE_KEY)) {
       showStaleSessionNotice('daily');
       return;
@@ -3065,7 +3082,8 @@ function persistActiveState() {
       sessionId: activeSessionId,
       writerId: TAB_WRITER_ID,
       rev: nextRev,
-      dateStr: today,
+      dateStr: runDate,
+      startedAsLiveToday: startedLive,
       state: snapshot,
       hintsUsed,
       runHintsUsed,
@@ -3252,6 +3270,7 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
     log: [],
     ...GAME_RULES.makeDailyState(info.dateStr, { rand: () => rng.rand() }, {
       hideBadgesFromAct1: true,
+      startedAsLiveToday: Boolean(resolvedScope === 'personal' && targetDate === today),
     }),
   };
   next._rng = rng.state;
@@ -3604,7 +3623,7 @@ function resumeSavedFreeRun() {
 
 function resumeSavedDaily(todayIso = getTodayDateStr()) {
   const rawBeforeLoad = readRawStorage(DAILY_SAVE_KEY);
-  return restoreSavedSession(loadSavedDaily(todayIso), 'daily', clearSavedDaily, rawBeforeLoad);
+  return restoreSavedSession(loadSavedDaily(todayIso, { allowMidnightLive: true }), 'daily', clearSavedDaily, rawBeforeLoad);
 }
 
 function resumeLastActiveMode() {
@@ -6649,18 +6668,6 @@ function showTrophyToast(trophyId) {
 
 let pendingTurnTrophyIds = [];
 
-function awardDuelChallengerWithToast() {
-  if (staleSession || isResetGenerationStale()) return false;
-  if (!unlockTrophy('duel_challenger')) return false;
-  if (!lastRunEarnedTrophies.includes('duel_challenger')) {
-    lastRunEarnedTrophies.push('duel_challenger');
-  }
-  showTrophyToast('duel_challenger');
-  soundEngine.playCue('trophy');
-  syncDOM();
-  return true;
-}
-
 function syncMilestoneRecords(view) {
   if (staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return { changed: false, newlyEarned: [] };
   if (!view || !view.run || !view.run.active) {
@@ -6753,7 +6760,7 @@ function syncOutcomeRecords(view) {
       unlockStrip('strip_boss_matt_twist');
     }
   } else if (isDaily) {
-    if (!recordDailyOutcome(view.daily, view.status === 'won', view.resources.repoHealth)) savedOutcomeOk = false;
+    if (!recordDailyOutcome(view.daily, view.status === 'won', view.resources.repoHealth, view.rank)) savedOutcomeOk = false;
   } else if (isRun) {
     const runCleared = view.status === 'won' || Boolean(view.run && view.run.victoryLocked);
     const shouldCountFinish = runCleared && !fridayMilestoneRecorded;
@@ -8331,10 +8338,9 @@ function renderTrophiesModal() {
     ui.menuTrophiesBtn.textContent = t('menuTrophiesBtn', { done: unlockedCount, total: TROPHIES.length });
   }
 
-  // Rewards bar: Golden Bot skin + 7-Day Daily Archive status & quick jump
+  // Rewards bar: Golden Bot skin + 7-Day Daily Archive quick jump (open to everyone)
   if (ui.trophiesRewardsBar) {
     const hasGolden = hasTrophy('survived_vibecode');
-    const hasArchive = hasTrophy('daily_streak_3');
     const goldenText = hasGolden
       ? t(meta.goldenBot ? 'trophyRewardGoldenOn' : 'trophyRewardGoldenOff')
       : t('trophyRewardGoldenLocked');
@@ -8344,13 +8350,11 @@ function renderTrophiesModal() {
       + `${escapeHtml(goldenText)}`
       + `</button>`
       + `</div>`
-      + (hasArchive
-        ? `<div class="archive-row is-unlocked">`
-          + `<img class="archive-row-art" src="assets/run-map/archive_trophy.webp" alt="" width="84" height="28" loading="lazy" decoding="async">`
-          + `<span class="archive-status">${escapeHtml(t('trophyRewardArchiveUnlocked'))}</span>`
-          + `<button type="button" class="ga-button tab-btn" id="trophies-open-archive-btn">${escapeHtml(t('openDailyArchiveBtn'))}</button>`
-          + `</div>`
-        : `<div class="archive-row is-locked">${escapeHtml(t('trophyRewardArchiveLocked'))}</div>`);
+      + `<div class="archive-row is-unlocked">`
+      + `<img class="archive-row-art" src="assets/run-map/archive_trophy.webp" alt="" width="84" height="28" loading="lazy" decoding="async">`
+      + `<span class="archive-status">${escapeHtml(t('trophyRewardArchiveUnlocked'))}</span>`
+      + `<button type="button" class="ga-button tab-btn" id="trophies-open-archive-btn">${escapeHtml(t('openDailyArchiveBtn'))}</button>`
+      + `</div>`;
 
     const gBtn = ui.trophiesRewardsBar.querySelector('#toggle-golden-bot');
     if (gBtn && hasGolden) {
@@ -9112,13 +9116,19 @@ function syncDOM(precomputedView = null) {
       const titleHtml = banner.nickname
         ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
         : escapeHtml(banner.title);
-      ui.duelBanner.innerHTML = `<span>⚔️ <strong>${titleHtml}</strong> ${escapeHtml(banner.targetText)}</span>`;
+      const goalsHtml = banner.goals
+        ? `<span class="duel-goals-pair">`
+          + `<span class="duel-goal-chip is-s-goal">${escapeHtml(banner.goals.sGoalText)}</span>`
+          + `<span class="duel-goal-chip is-peer-goal">${escapeHtml(banner.goals.duelGoalText)}</span>`
+          + `</span>`
+        : '';
+      ui.duelBanner.innerHTML = `<span>⚔️ <strong>${titleHtml}</strong> ${escapeHtml(banner.targetText)}</span>${goalsHtml}`;
     }
   }
 
   // 1. Top HUD (#mast)
   const isArchiveDaily = Boolean(
-    isDaily && daily.dateStr && normalizeDailyDate(daily.dateStr) !== getTodayDateStr()
+    isDaily && daily.dateStr && normalizeDailyDate(daily.dateStr) !== getTodayDateStr() && !daily.startedAsLiveToday
   );
   const dailyShortDate = isDaily && daily.dateStr
     ? formatDate(currentLocale, daily.dateStr, { month: 'short', day: 'numeric' })
@@ -11771,13 +11781,10 @@ ui.dailyShareCopyBtn.addEventListener('click', async () => {
   soundEngine.playClick();
   const startResetGen = localResetGeneration;
   const startRunToken = currentRunToken;
-  const view = getViewModel(kernel.S, currentLocale);
-  const canAwardShare = view.status === 'won' && !(view.campaign && view.campaign.startStage > 1);
   const txt = ui.dailyShareCopyBtn.dataset.shareText || ui.dailySharePreview.textContent || '';
   const ok = await copyToClipboard(txt);
   if (startResetGen !== localResetGeneration || startRunToken !== currentRunToken || isResetGenerationStale()) return;
   if (ok) {
-    if (canAwardShare) awardDuelChallengerWithToast();
     ui.dailyShareCopyBtn.textContent = t('dailyShareCopied');
   } else {
     selectElementText(ui.dailySharePreview);
@@ -11964,13 +11971,10 @@ if (ui.endSharePngBtn) {
     const startResetGen = localResetGeneration;
     const startRunToken = currentRunToken;
     const view = getViewModel(kernel.S, currentLocale);
-    const partialWeek = Boolean(view.campaign && view.campaign.startStage > 1);
     const pass = buildReleasePassData(view, currentLocale);
     const res = await generateAndShareResultPng(view);
     if (startResetGen !== localResetGeneration || startRunToken !== currentRunToken || isResetGenerationStale()) return;
     if (res === 'shared' || res === 'downloaded') {
-      const isWin = view.status === 'won' || Boolean(view.run && view.run.victoryLocked);
-      if (isWin && !partialWeek) awardDuelChallengerWithToast();
       ui.endSharePngBtn.textContent = pass.readyStatus;
       setTimeout(() => {
         if (startResetGen === localResetGeneration && startRunToken === currentRunToken) {
@@ -11993,13 +11997,10 @@ if (ui.endDuelBtn) {
     const startResetGen = localResetGeneration;
     const startRunToken = currentRunToken;
     const view = getViewModel(kernel.S, currentLocale);
-    const partialWeek = Boolean(view.campaign && view.campaign.startStage > 1);
     const url = buildDuelUrl(view);
     const shareText = buildDuelShareText(view, url, currentLocale);
     const ok = await copyToClipboard(shareText);
     if (startResetGen !== localResetGeneration || startRunToken !== currentRunToken || isResetGenerationStale()) return;
-    const isWin = view.status === 'won' || Boolean(view.run && view.run.victoryLocked);
-    if (ok && isWin && !partialWeek) awardDuelChallengerWithToast();
     ui.endDuelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
     setTimeout(() => {
       if (startResetGen === localResetGeneration && startRunToken === currentRunToken) {

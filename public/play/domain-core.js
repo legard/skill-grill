@@ -564,8 +564,16 @@ export function computeRank(S, locale = DEFAULT_LOCALE, opts = {}) {
   const N = isRun
     ? Math.max(5, Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0)
     : Math.max(1, S.totalStages || 10);
-  const sThreshold = 180 * N + 160;
-  const aThreshold = 130 * N + 130;
+  const dailyModId = isDaily && S.daily && S.daily.modifier ? S.daily.modifier.id : null;
+  let sThreshold = 180 * N + 160;
+  let aThreshold = 130 * N + 130;
+  if (dailyModId === 'tight_clock') {
+    sThreshold -= 80;
+    aThreshold -= 50;
+  } else if (dailyModId === 'single_implement') {
+    sThreshold -= 50;
+    aThreshold -= 30;
+  }
   const badLimit = isDaily ? 0 : 1;
   const breakdown = {
     baseScore,
