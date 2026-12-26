@@ -30293,3 +30293,417 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
     assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sMat), matFpBefore, 'Fingerprint must react to stack block materialId');
   }
 });
+
+test('M3: buildDeadline() & requestHint() honor 0h monorepo_steroids finish and denis_hack rescue while keeping genuine fatal deadlines', () => {
+  const makeNightShiftMultiTicketState = ({
+    seed = 77,
+    personaId = 'default',
+    retroChips = [],
+    hoursLeft = 1,
+    repoHealth = 80,
+    stack = [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    ticketsRemaining = 2,
+    dailyModId = null,
+    denisHackUsedThisStage = false,
+  } = {}) => {
+    const { api } = loadKernel();
+    if (dailyModId) {
+      startDaily(api, '2026-01-06');
+    } else {
+      startRun(api, seed, { personaId });
+      assert.equal(api.step('choose_node_0'), true);
+    }
+    const st = api.state();
+    if (dailyModId) {
+      st.daily.modifier = { id: dailyModId, title: dailyModId, desc: dailyModId };
+      st.mission.dailyModifierId = dailyModId;
+    }
+    st.shelf.retroChips = retroChips.slice();
+    st.shelf.docsAgents = true;
+    st.shelf.glossary = true;
+    st.synergyState = { usesThisStage: {}, triggeredThisStep: [], triggeredThisStage: [], freeActionsUsedThisStage: 0 };
+    st.mission.multiTicket = true;
+    st.mission.bugOnly = false;
+    st.mission.offRepo = false;
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.backlogChaos = false;
+    st.mission.triaged = true;
+    st.mission.bugActive = false;
+    st.mission.bugFixed = true;
+    st.mission.externalUnknown = false;
+    st.mission.researched = true;
+    st.mission.stakeholderBlocked = false;
+    st.mission.questionnaireDone = true;
+    st.mission.epicScale = false;
+    st.mission.wayfound = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.handoffExternal = false;
+    st.mission.handoffExternalDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.mudDebt = false;
+    st.mission.archRefactored = true;
+    st.mission.grilled = true;
+    st.mission.grillSource = 'docs';
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.ticketsTotal = Math.max(2, ticketsRemaining);
+    st.mission.ticketsRemaining = ticketsRemaining;
+    st.mission.implementDirtyInWindow = false;
+    st.mission.pendingReviewChoice = null;
+    st.mission.pendingGlossaryChoice = null;
+    st.mission.pendingWayfinderChoice = null;
+    st.mission.retroWindow = false;
+    st.mission.freeActionsUsed = 0;
+    st.mission.freeActionsCap = null;
+    st.mission.denisHackUsedThisStage = denisHackUsedThisStage;
+    st.mission.reviewBouncedOnce = true; // deterministic clean finish when executing the recommended rescue
+    st.stack = stack.map((b) => ({ ...b }));
+    st.contextK = st.stack.reduce((sum, b) => sum + b.tokensK, 0);
+    st.tokens = st.contextK;
+    st.hoursLeft = hoursLeft;
+    st.repoHealth = repoHealth;
+    api.restore(st);
+    return api;
+  };
+
+  // 1. monorepo_steroids makes /implement-spec cost 0h -> not false-fatal, and requestHint returns actionable hint
+  {
+    // 1a. Direct 0h check (immediate 0h legal finish must report requiredHours === 0 and fatal === false)
+    const apiZero = makeNightShiftMultiTicketState({
+      seed: 101,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 0,
+      stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    });
+    const stZero = apiZero.state();
+    assert.equal(hourCost(stZero, 'implement-spec'), 0);
+    assert.ok(legalActionIds(stZero).includes('implement-spec'), '0h /implement-spec must be legal at 0h left');
+    const dlZero = RULES_MOD.buildDeadline(stZero);
+    assert.ok(dlZero, 'buildDeadline must evaluate multiTicket build phase');
+    assert.equal(dlZero.fatal, false, '0h /implement-spec under monorepo_steroids must NOT declare false-fatal deadline');
+    assert.equal(dlZero.requiredHours, 0);
+    assert.equal(dlZero.fanFirst, 'implement-spec');
+
+    const hintZeroL1 = requestHint(stZero, 'en', { level: 1 });
+    assert.equal(hintZeroL1.blocked, false, 'Ask Matt L1 must not be blocked when 0h /implement-spec can finish');
+    assert.notEqual(hintZeroL1.deadline, true);
+    assert.equal(hintZeroL1.canRevealDirect, true);
+
+    const hintZeroL2 = requestHint(stZero, 'en', { level: 2 });
+    assert.equal(hintZeroL2.blocked, false, 'Ask Matt L2 must not be blocked when 0h /implement-spec can finish');
+    assert.notEqual(hintZeroL2.deadline, true);
+    assert.equal(hintZeroL2.actionId, 'implement-spec');
+
+    // 1b. Live playable 1h stage with dirty window (serial needs 2h > 1h) -> 0h /implement-spec wins spending 0h
+    const apiLive = makeNightShiftMultiTicketState({
+      seed: 101,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 1,
+      ticketsRemaining: 1,
+      stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 80, noise: false, jargon: false }],
+    });
+    const stLive = apiLive.state();
+    stLive.mission.implementDirtyInWindow = true;
+    apiLive.restore(stLive);
+    const dlLive = RULES_MOD.buildDeadline(apiLive.state());
+    assert.equal(dlLive.fatal, false);
+    assert.equal(dlLive.requiredHours, 0);
+    assert.equal(dlLive.fanoutOnly, true);
+    assert.equal(requestHint(apiLive.state(), 'en', { level: 2 }).actionId, 'implement-spec');
+    assert.equal(apiLive.step('implement-spec'), true);
+    assert.notEqual(apiLive.state().lastCause, 'deadline', 'Executing 0h /implement-spec must not lose on deadline');
+    assert.notEqual(GAME_RULES.status(apiLive.state()), 'lost');
+  }
+
+  // 2. monorepo_steroids with !fits(contextK) at 1h left and 1h /clear (no denis_hack) IS genuinely fatal
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 102,
+      retroChips: ['monorepo_steroids'],
+      hoursLeft: 1,
+      stack: [{ id: 'core', kind: 'task', label: 'Heavy task', tokensK: 135, noise: false, jargon: false }],
+    });
+    const st = api.state();
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, true, '1h /clear before 0h /implement-spec at 1h left drops hoursLeft to 0 -> genuinely fatal');
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, true);
+    assert.equal(hintL2.deadline, true);
+    assert.equal(hintL2.actionId, null);
+  }
+
+  // 3. denis_hack (hack_ts_ignore, 0h) rescues fan-out at 1h left when heavy noise pushes /implement-spec past 145k
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 103,
+      hoursLeft: 1,
+      repoHealth: 80,
+      stack: [
+        { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+        { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+      ],
+    });
+    const st = api.state();
+    assert.equal(RULES_MOD.getAvailableDenisHack(st)?.id, 'hack_ts_ignore');
+    assert.ok(legalActionIds(st).includes('denis_hack'), 'denis_hack must be legal');
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, false, 'Legal survivable hack_ts_ignore rescue must NOT be flagged fatal');
+    assert.equal(dl.requiredHours, 1);
+    assert.equal(dl.rescueAction, 'denis_hack');
+    assert.equal(dl.fanFirst, 'denis_hack');
+
+    const hintL1 = requestHint(st, 'en', { level: 1 });
+    assert.equal(hintL1.blocked, false);
+    assert.notEqual(hintL1.deadline, true);
+    assert.equal(hintL1.canRevealDirect, true);
+
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, false);
+    assert.notEqual(hintL2.deadline, true);
+    assert.equal(hintL2.actionId, 'denis_hack');
+
+    // Executing denis_hack -> implement-spec genuinely rescues and clears the stage
+    assert.equal(api.step('denis_hack'), true);
+    assert.equal(api.state().hoursLeft, 1);
+    assert.equal(api.state().contextK, 114);
+    assert.equal(requestHint(api.state(), 'en', { level: 2 }).actionId, 'implement-spec');
+    assert.equal(api.step('implement-spec'), true);
+    assert.notEqual(api.state().lastCause, 'deadline');
+    assert.notEqual(GAME_RULES.status(api.state()), 'lost');
+  }
+
+  // 4. denis_hack rescues serial final ticket under single_implement Daily modifier at 1h left
+  {
+    const api = makeNightShiftMultiTicketState({
+      seed: 104,
+      dailyModId: 'single_implement',
+      ticketsRemaining: 1,
+      hoursLeft: 1,
+      repoHealth: 80,
+      stack: [
+        { id: 'core', kind: 'task', label: 'Task', tokensK: 112, noise: false, jargon: false },
+        { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 26, noise: true, jargon: false },
+      ],
+    });
+    const st = api.state();
+    const dl = RULES_MOD.buildDeadline(st);
+    assert.equal(dl.fatal, false, 'hack_ts_ignore removing overflow noise rescues 1-ticket serial /implement at 1h');
+    assert.equal(dl.rescueAction, 'denis_hack');
+    const hintL2 = requestHint(st, 'en', { level: 2 });
+    assert.equal(hintL2.blocked, false);
+    assert.equal(hintL2.actionId, 'denis_hack');
+  }
+
+  // 5. Genuine fatal deadlines remain fatal when denis_hack cannot rescue (fatal HP, Persona Matt, already used, or no noise)
+  {
+    const fatalCases = [
+      {
+        label: 'fatal Repo Health (<=10 HP)',
+        opts: {
+          repoHealth: 10,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'Persona Matt (noDenisHacks)',
+        opts: {
+          personaId: 'matt',
+          repoHealth: 80,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'denisHackUsedThisStage already true',
+        opts: {
+          denisHackUsedThisStage: true,
+          repoHealth: 80,
+          stack: [
+            { id: 'core', kind: 'task', label: 'Task', tokensK: 114, noise: false, jargon: false },
+            { id: 'noise', kind: 'logs', label: 'Noise', tokensK: 24, noise: true, jargon: false },
+          ],
+        },
+      },
+      {
+        label: 'no heavy noise block to offload',
+        opts: {
+          repoHealth: 80,
+          stack: [{ id: 'core', kind: 'task', label: 'Task', tokensK: 138, noise: false, jargon: false }],
+        },
+      },
+    ];
+    for (const tc of fatalCases) {
+      const api = makeNightShiftMultiTicketState({ seed: 105, hoursLeft: 1, ...tc.opts });
+      const st = api.state();
+      const dl = RULES_MOD.buildDeadline(st);
+      assert.equal(dl.fatal, true, `${tc.label}: deadline must remain fatal`);
+      const hintL2 = requestHint(st, 'en', { level: 2 });
+      assert.equal(hintL2.blocked, true, `${tc.label}: Ask Matt must report deadline block`);
+      assert.equal(hintL2.deadline, true, `${tc.label}: Ask Matt must flag deadline: true`);
+      assert.equal(hintL2.actionId, null, `${tc.label}: Ask Matt must not suggest an action on genuine fatal deadline`);
+    }
+  }
+});
+
+test('M3: spare_4h caprice is excluded on short run days (Persona Matt / hLimit <= 6) and Overtime days (hLimit <= 6)', async () => {
+  const RUN_MOD = await import('../public/play/run.js');
+
+  // 1. Direct getCapriceExcludeIds contract regardless of dailyModId
+  assert.ok(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 6 }, { dailyModId: null, hoursLimit: 6 }).includes('spare_4h'),
+    'hLimit === 6 without dailyModId must exclude spare_4h',
+  );
+  assert.ok(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 5 }, { dailyModId: null, hoursLimit: 5 }).includes('spare_4h'),
+    'hLimit === 5 without dailyModId must exclude spare_4h',
+  );
+  assert.equal(
+    RUN_MOD.getCapriceExcludeIds({ startStack: [], hoursBudget: 7 }, { dailyModId: null, hoursLimit: 7 }).includes('spare_4h'),
+    false,
+    'hLimit === 7 should still allow spare_4h',
+  );
+
+  // 2. Live Run Mode with Persona Matt (hoursDelta: -1) across 60 seeds
+  let mattShortDaysSeen = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    for (const choiceAct of ['choose_node_0', 'choose_node_1']) {
+      const { api } = loadKernel();
+      startRun(api, seed, { personaId: 'matt' });
+      assert.equal(api.step(choiceAct), true);
+      const st = api.state();
+      if (st.hoursLimit <= 6) {
+        mattShortDaysSeen += 1;
+        assert.notEqual(
+          st.mission.caprice && st.mission.caprice.id,
+          'spare_4h',
+          `Persona Matt seed=${seed} ${choiceAct} (${st.mission.runNodeType}, ${st.hoursLimit}h) must never receive spare_4h caprice`,
+        );
+      }
+    }
+  }
+  assert.ok(mattShortDaysSeen > 0, 'Test must cover Persona Matt short days (hoursLimit <= 6)');
+
+  // 3. Live Overtime days (overtimeDay = 1..6) across seeds where hLimit <= 6
+  let overtimeShortDaysSeen = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    for (const otDay of [1, 2, 3, 4, 5, 6]) {
+      const dayNum = 5 + otDay;
+      const fork = buildRunDayFork(seed, dayNum, [], otDay, { locale: 'en' });
+      for (const node of fork) {
+        const { api } = loadKernel();
+        startRun(api, seed, { personaId: seed % 2 === 0 ? 'matt' : 'default' });
+        const st = api.state();
+        st.run.day = dayNum;
+        st.run.overtimeDay = otDay;
+        st.run.isOvertime = true;
+        st.run.bossDefeated = true;
+        st.run.phase = 'map';
+        st.run.currentChoices = fork;
+        api.restore(st);
+        const pickAct = node.choiceIndex === 1 ? 'choose_node_1' : 'choose_node_0';
+        assert.equal(api.step(pickAct), true);
+        const loaded = api.state();
+        if (loaded.hoursLimit <= 6) {
+          overtimeShortDaysSeen += 1;
+          assert.notEqual(
+            loaded.mission.caprice && loaded.mission.caprice.id,
+            'spare_4h',
+            `Overtime OT${otDay} seed=${seed} (${node.type}, ${loaded.hoursLimit}h) must never receive spare_4h caprice`,
+          );
+        }
+      }
+    }
+  }
+  assert.ok(overtimeShortDaysSeen > 20, `Expected substantial Overtime hLimit <= 6 coverage, saw ${overtimeShortDaysSeen}`);
+});
+
+test('M3: buildReleasePassData() returns all 4–5+ unlocked synergies without silent .slice(0, 3) truncation', () => {
+  const cyrillicRe = /[А-Яа-яЁё]/;
+  const fiveChips = ['quick_clear', 'smart_compact', 'tdd_seams', 'spec_fanout', 'monorepo_steroids'];
+  const fourChips = ['quick_clear', 'double_review', 'clean_pr', 'iron_lint'];
+
+  // 1. Persona Lena 5-slot Run across en / zh / ru + cross-locale ViewModel parity
+  {
+    const { api } = loadKernel();
+    startRun(api, 404, { personaId: 'lena' });
+    const st = api.state();
+    st.repoHealth = 92;
+    st.score = 2240;
+    st.shelf.retroChips = fiveChips.slice();
+    st.run.completedNodes = [
+      { day: 1, overtimeDay: 0, nodeId: 'n1', type: 'prod_bug', scenarioId: 'pay-double-charge' },
+      { day: 2, overtimeDay: 0, nodeId: 'n2', type: 'debt_audit', scenarioId: 'db-legacy-monolith' },
+      { day: 3, overtimeDay: 0, nodeId: 'n3', type: 'product_feature', scenarioId: 'cart-oneclick-ui' },
+      { day: 4, overtimeDay: 0, nodeId: 'n4', type: 'wayfinder_epic', scenarioId: 'pay-v2-wayfinder' },
+      { day: 5, overtimeDay: 0, nodeId: 'n5', type: 'friday_boss', scenarioId: 'pay-friday-release' },
+    ];
+
+    for (const loc of ['en', 'zh', 'ru']) {
+      const pass = buildReleasePassData(st, loc);
+      assert.equal(pass.mode, 'run');
+      assert.equal(Array.isArray(pass.synergies), true, `${loc}: pass.synergies must be an array`);
+      assert.equal(pass.synergies.length, 5, `${loc}: all 5 synergies must be preserved without .slice(0, 3)`);
+      assert.deepEqual(pass.synergies.map((s) => s.id), fiveChips);
+      for (const s of pass.synergies) {
+        assert.equal(typeof s.name, 'string');
+        assert.ok(s.name.length > 0, `${loc}: synergy ${s.id} name must be non-empty`);
+        assert.equal(typeof s.cursed, 'boolean');
+        assert.equal(typeof s.rarity, 'string');
+        assert.ok(
+          pass.detailsLine1.includes(s.name),
+          `${loc}: detailsLine1 must include all 5 chips including ${s.name}, got: ${pass.detailsLine1}`,
+        );
+      }
+      assert.equal(pass.synergies.find((s) => s.id === 'monorepo_steroids').cursed, true);
+      assert.equal(pass.synergies.find((s) => s.id === 'quick_clear').cursed, false);
+    }
+
+    const passEn = buildReleasePassData(st, 'en');
+    const passEnFromEnView = buildReleasePassData(getViewModel(st, 'en'), 'en');
+    const passEnFromRuView = buildReleasePassData(getViewModel(st, 'ru'), 'en');
+    assert.deepEqual(passEnFromEnView, passEn, 'ViewModel and raw state must produce identical pass data');
+    assert.deepEqual(passEnFromRuView, passEn, 'Cross-locale RU ViewModel must re-localize all 5 synergies to EN');
+    assert.equal(cyrillicRe.test(JSON.stringify(passEnFromRuView)), false, 'EN pass from RU view must have 0 Cyrillic');
+  }
+
+  // 2. Standard 4-slot Run preserves all 4 synergies
+  {
+    const { api } = loadKernel();
+    startRun(api, 405, { personaId: 'default' });
+    const st = api.state();
+    st.shelf.retroChips = fourChips.slice();
+    const pass = buildReleasePassData(st, 'en');
+    assert.equal(pass.synergies.length, 4);
+    assert.deepEqual(pass.synergies.map((s) => s.id), fourChips);
+    for (const s of pass.synergies) {
+      assert.ok(pass.detailsLine1.includes(s.name), `4-slot run detailsLine1 must include ${s.name}`);
+    }
+  }
+
+  // 3. Campaign exposes all guardrail files in synergies, and Boss exposes []
+  {
+    const { api } = loadKernel();
+    api.reset(11);
+    const campSt = api.state();
+    campSt.stagesCleared = 10;
+    campSt.shelf.retroChips = fourChips.slice();
+    const campPass = buildReleasePassData(campSt, 'en');
+    assert.equal(campPass.synergies.length, 4);
+    for (const s of campPass.synergies) {
+      assert.ok(campPass.detailsLine1.includes(s.name), `Campaign detailsLine1 must include ${s.name}`);
+    }
+
+    const bossSt = { _rng: 55, seed: 55, turn: 0, log: [], ...GAME_RULES.makeBossState(55, { rand: () => 0.5 }) };
+    const bossPass = buildReleasePassData(bossSt, 'en');
+    assert.deepEqual(bossPass.synergies, []);
+  }
+});

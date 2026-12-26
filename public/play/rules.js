@@ -4197,7 +4197,7 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
   const mismatch = !choice && policy.independentGlossaryCheck && m.glossaryWordingReadyForProof
     && ambiguousCoupon(S) ? GLOSSARY_FIX_HOURS : 0;
   const repeatClear = hasChip(S, 'iron_lint') ? 2 : 1;
-  const serial = (m.graph ? remaining
+  let serial = (m.graph ? remaining
     : remaining * hourCost(S, 'implement')) + mismatch
     + (clears ? clearH + (clears - 1) * repeatClear : 0);
   const known = knownSkills(m.num || 1, S);
@@ -4206,33 +4206,86 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
     && !(S.daily?.active && S.daily.modifier?.id === 'single_implement');
   let fan = Infinity;
   let fanFirst = 'implement-spec';
+  let fanCost = 0;
+  let fanRework = 0;
+  const fitsFan = (k) => k + tokenCost({ ...S, contextK: k }, 'implement-spec') <= ZONE_THRESHOLDS.RISK_MAX;
   if (canFan) {
-    const cost = hourCost(S, 'implement-spec');
+    fanCost = hourCost(S, 'implement-spec');
     const conflict = policy.focusedTable && !choice && !m.reviewBouncedOnce
       && getD4CompromiseFactors(S).length && !hasContractReview(S);
-    const rework = conflict ? integrationFix(m,getSynergyUsesLeft(S,'spec_fanout')>0) : 0;
-    const fits = k => k + tokenCost({ ...S, contextK: k }, 'implement-spec') <= ZONE_THRESHOLDS.RISK_MAX;
-    fan = cost + mismatch + rework;
-    if (!fits(S.contextK)) {
+    fanRework = conflict ? integrationFix(m, getSynergyUsesLeft(S, 'spec_fanout') > 0) : 0;
+    fan = fanCost + mismatch + fanRework;
+    if (!fitsFan(S.contextK)) {
       fanFirst = 'clear';
-      fan += clearH;
+      // Non-finishing /clear must leave >= 1h so checkLossCause does not fire before /implement-spec.
+      fan = clearH + Math.max(1, fanCost + mismatch + fanRework);
     }
     // A pre-check can make a merge conflict uncertain, or offload enough noise to fit.
     if (known.has('subagent')) {
       const noise = policy.projectHistory ? 0 : Math.max(0, ...S.stack.filter(b => b.noise && !b.jargon && b.tokensK >= 18).map(b => b.tokensK));
       const subH = hourCost(S, 'subagent');
       const after = S.contextK - noise + tokenCost(S, 'subagent');
-      const checked = subH + cost + mismatch;
-      if ((noise || (conflict && canNightSubagentPrecheck(S))) && fits(after) && checked < fan) {
+      const checked = subH + Math.max(1, fanCost + mismatch);
+      if ((noise || (conflict && canNightSubagentPrecheck(S))) && fitsFan(after) && checked < fan) {
         fanFirst = 'subagent';
         fan = checked;
       }
     }
   }
-  const requiredHours = fix + (remaining ? Math.max(1, Math.min(serial, fan)) : 0);
+  const immediateZeroHourFinish = !choice && remaining > 0 && canFan
+    && fanFirst === 'implement-spec' && fan === 0;
+  const cleanRequiredHours = fix + (remaining ? (immediateZeroHourFinish ? 0 : Math.max(1, Math.min(serial, fan))) : 0);
+
+  let requiredHours = cleanRequiredHours;
+  let rescueAction = null;
+
+  // If no clean path beats the deadline, check whether a legal Denis Shortcut (hack_ts_ignore)
+  // can offload heavy noise at 0h without fatal Repo Health loss and unlock a legal finish.
+  if (remaining > 0 && cleanRequiredHours > S.hoursLeft && left >= 1) {
+    const hackState = choice
+      ? { ...S, hoursLeft: left, mission: { ...m, pendingReviewChoice: null } }
+      : S;
+    const availHack = getAvailableDenisHack(hackState);
+    if (availHack && availHack.id === 'hack_ts_ignore') {
+      const hackH = hourCost(hackState, 'denis_hack');
+      const hackHpLoss = damageAmount(hackState, m.bugOnly ? 16 : 10);
+      const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
+      const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
+      const firstNoise = (S.stack || []).find((b) => b.noise && !b.jargon);
+      if (hackSurvivable && firstNoise) {
+        const afterHackK = Math.max(0, S.contextK - firstNoise.tokensK);
+        let hackFan = Infinity;
+        if (canFan && fitsFan(afterHackK)) {
+          hackFan = hackH + Math.max(1, fanCost + mismatch + fanRework);
+        }
+        let hackSerial = Infinity;
+        if (!dirty && needsClear && afterHackK + tokenCost(S, 'implement') <= ZONE_THRESHOLDS.RISK_MAX) {
+          const hackClears = m.graph ? 0 : (manualBuild(S) ? 0 : Math.max(0, remaining - 1));
+          const serialBody = (m.graph ? remaining : remaining * hourCost(S, 'implement'))
+            + mismatch
+            + (hackClears ? clearH + (hackClears - 1) * repeatClear : 0);
+          hackSerial = hackH + Math.max(1, serialBody);
+        }
+        const hackBest = Math.min(hackSerial, hackFan);
+        if (Number.isFinite(hackBest)) {
+          const hackRequired = fix + Math.max(1, hackBest);
+          if (hackRequired <= S.hoursLeft) {
+            requiredHours = hackRequired;
+            rescueAction = 'denis_hack';
+            if (hackFan <= hackSerial) {
+              fanFirst = 'denis_hack';
+            } else {
+              serial = hackSerial;
+            }
+          }
+        }
+      }
+    }
+  }
+
   const fatal = requiredHours > S.hoursLeft;
   return { requiredHours, remainingHours: S.hoursLeft, fatal, needsClear,
-    hoursAfterFix: Math.max(0, left), serial, fanoutOnly: !fatal && left < serial, fanFirst };
+    hoursAfterFix: Math.max(0, left), serial, fanoutOnly: !fatal && left < serial, fanFirst, rescueAction };
 }
 
 function analyzeReviewFixDeadline(S, choice) {
@@ -4247,6 +4300,9 @@ export function recommendAction(S, legal) {
   const legalList = Array.isArray(legal) ? legal : legalActionIds(S);
   const observation = observe(S);
   if (observation.buildDeadline?.fatal && (!S.mission.pendingReviewChoice || !observation.policy.allowReviewPush)) return null;
+  if (observation.buildDeadline?.rescueAction && legalList.includes(observation.buildDeadline.rescueAction)) {
+    return observation.buildDeadline.rescueAction;
+  }
   return chooseOptimalAction(observation, legalList, { mode: 'optimal' });
 }
 
@@ -6794,7 +6850,7 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
       seed: view.run.seed || 1,
     });
     subtitle = i18nT(loc, 'pass_metrics_default', { hp: repoHealth, score, tornados });
-    const chipNames = (view.synergies || []).map((s) => s.name).filter(Boolean).slice(0, 3);
+    const chipNames = (view.synergies || []).map((s) => s.name).filter(Boolean);
     detailsLine1 = i18nT(loc, 'pass_line1_chips', {
       chips: chipNames.length ? chipNames.join(', ') : i18nT(loc, 'pass_clean_stack'),
     });
@@ -6846,6 +6902,24 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
     detailsLine2 = i18nT(loc, 'pass_line2_campaign_v2', { autonomy, attempts });
   }
 
+  const synergies = isBoss
+    ? []
+    : (view.synergies || [])
+      .map((s) => {
+        if (!s) return null;
+        const label = (!isRun && !isDaily)
+          ? (s.envFile || CAMPAIGN_RETRO_FILE_BY_ID[s.id] || s.name)
+          : s.name;
+        if (!label) return null;
+        return {
+          id: s.id || '',
+          name: label,
+          cursed: Boolean(s.cursed),
+          rarity: s.rarity || 'common',
+        };
+      })
+      .filter(Boolean);
+
   return {
     locale: loc,
     mode,
@@ -6858,6 +6932,7 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
     subtitle,
     detailsLine1,
     detailsLine2,
+    synergies,
     footer: i18nT(loc, 'pass_footer'),
     filename: opts.filename || 'skill-grill-pass.png',
     shareTitle: i18nT(loc, 'pass_share_title'),

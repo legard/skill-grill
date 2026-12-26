@@ -572,7 +572,7 @@ export function getCapriceExcludeIds(mission, { dailyModId = null, startStack = 
   ) {
     excludeIds.push('no_compact');
   }
-  if (dailyModId === 'tight_clock' && hLimit <= 6) {
+  if (hLimit <= 6) {
     excludeIds.push('spare_4h');
   }
   return excludeIds;
