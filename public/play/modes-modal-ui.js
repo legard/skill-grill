@@ -3,7 +3,7 @@
 
 import { PERSONAS } from './rules.js';
 import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate } from './scenarios.js';
-import { formatUnit } from './i18n/plural.js';
+import { formatDate, formatUnit } from './i18n/plural.js';
 
 export const PERSONA_AVATARS = {
   default: 'assets/characters/bot-smart.webp',
@@ -195,9 +195,9 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       cls: 'mode-daily',
       headerArt: 'assets/cutscenes/strip_friday_boss-p1.webp',
       active: inDaily,
-      badge: t('modesDailyBadge', { n: dailyInfo.dayNumber, date: today }),
+      badge: t('modesDailyBadge', { n: dailyInfo.dayNumber, date: formatDate(currentLocale, today, { month: 'short', day: 'numeric' }) }),
       title: t('modesDailyTitle'),
-      desc: t('modesDailyDesc', { date: today }),
+      desc: t('modesDailyDesc', { date: formatDate(currentLocale, today) }),
       meta: dailyHistory.streak > 0
         ? `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaStreak', { days: formatUnit(currentLocale, 'day', dailyHistory.streak), wins: dailyHistory.wins })}`
         : `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaWins', { wins: dailyHistory.wins })}`,
@@ -383,11 +383,15 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
           + `<div class="daily-archive-chips">`
           + archiveEntries.map((entry) => {
             const statusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
-            const tip = `${entry.dateStr} · ${entry.modifierTitle} (${statusText})`;
+            const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric' });
+            const fullDateLabel = formatDate(currentLocale, entry.dateStr);
+            const tip = `${fullDateLabel} · ${entry.modifierTitle} (${statusText})`;
             return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" title="${escapeHtml(tip)}">`
-              + `<span class="archive-day-date">${entry.cleared ? '✓ ' : '○ '}${escapeHtml(entry.shortDate)}</span>`
-              + `<span class="archive-day-mod">${escapeHtml(entry.modifierTitle)}</span>`
+              + `<span class="archive-day-top">`
+              + `<span class="archive-day-date">${entry.cleared ? '✓ ' : '○ '}${escapeHtml(shortDateLabel)}</span>`
               + `<span class="archive-day-status">${escapeHtml(statusText)}</span>`
+              + `</span>`
+              + `<span class="archive-day-mod">${escapeHtml(entry.modifierTitle)}</span>`
               + `</button>`;
           }).join('')
           + `</div>`;

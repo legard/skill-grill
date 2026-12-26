@@ -1344,6 +1344,66 @@ body.in-boss-fight[data-boss-phase="2"] {
   border: 1.5px solid var(--ga-ink);
 }
 
+.archive-day-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-family: var(--comic-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: #3c2670;
+  color: #ffe174;
+  border: 1.5px solid var(--ga-ink);
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+#stage[data-shift="night"] .archive-day-pill {
+  background: #ffe174;
+  color: #241f3a;
+  border-color: #ffe174;
+}
+
+.daily-archive-note {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 4px 7px;
+  background: #241f3a;
+  color: #fffdf4;
+  border: 1.5px solid #241f3a;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.daily-archive-note-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  background: #ffe174;
+  color: #241f3a;
+  border-radius: 4px;
+  font-family: var(--comic-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#stage[data-shift="night"] .daily-archive-note {
+  background: #2b2149;
+  color: #fffdf4;
+  border-color: #ffe174;
+}
+
 .daily-strip-pill {
   font-family: var(--comic-mono);
   font-size: 12px;
@@ -6743,22 +6803,29 @@ body.in-boss-fight[data-boss-phase="2"] {
     white-space: normal;
     line-height: 1.15;
   }
-  /* Compact 6-button row on mobile: Modes, Matt+?, ? (44px), RU/EN, Mute (44px), Menu */
+  .archive-day-pill {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    line-height: 1.15;
+  }
+  /* Compact 6-button row on mobile: Modes, Matt+ⓘ, ? (44px), EN/中文/RU, Mute (44px), Menu */
   .tools {
     width: 100%;
     order: 2;
     display: grid;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) 44px auto 44px auto;
+    grid-template-columns: auto minmax(0, 1fr) 44px auto 44px auto;
     gap: 3px;
   }
   .tool-matt-group .tool-matt {
     white-space: normal;
-    line-height: 1.1;
+    line-height: 1.08;
+    overflow-wrap: break-word;
+    padding: 2px 4px;
   }
   .tool-matt-info {
-    min-width: 26px;
+    min-width: 24px;
     min-height: 44px;
-    padding: 2px 4px;
+    padding: 2px 3px;
   }
   #codex-btn {
     display: none;
@@ -7157,17 +7224,26 @@ body.in-boss-fight[data-boss-phase="2"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tools {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) 44px auto 44px auto;
-    gap: 3px;
+    grid-template-columns: auto minmax(0, 1fr) 44px auto 44px auto;
+    gap: 2px;
+  }
+  .tool-matt-group .tool-matt {
+    font-size: 10px;
+    line-height: 1.08;
+    padding: 2px 3px;
   }
   .tool-matt-info {
-    min-width: 24px;
-    padding: 2px 3px;
+    min-width: 22px;
+    padding: 2px 2px;
   }
   .tool-btn {
     font-size: 10px;
-    padding: 2px 3px;
+    padding: 2px 4px;
     min-height: 44px;
+  }
+  #modes-btn,
+  #pause {
+    white-space: nowrap;
   }
   #guide-btn,
   #mute-btn {
@@ -7176,7 +7252,9 @@ body.in-boss-fight[data-boss-phase="2"] {
   }
   .tool-btn.tool-lang {
     min-width: 44px;
-    padding: 2px 4px;
+    padding: 2px 3px;
+    font-size: 9.5px;
+    letter-spacing: 0;
   }
 }
 
@@ -8577,34 +8655,58 @@ body.in-boss-fight[data-boss-phase="2"] {
 .archive-day-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  font-size: 11px;
-  line-height: 1.25;
+  gap: 6px;
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.3;
   text-align: left;
   white-space: normal;
+  background: #fffdf5;
+  color: #241f3a;
+  border-color: #241f3a;
 }
 .archive-day-btn.is-cleared {
-  background: #e7f7ee;
-  border-color: #1f6e4a;
-  color: #164e34;
+  background: #e3f6eb;
+  border-color: #196643;
+  color: #10422b;
+}
+.archive-day-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
 }
 .archive-day-date {
   font-family: var(--comic-mono);
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 .archive-day-mod {
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.28;
 }
 .archive-day-status {
   font-family: var(--comic-mono);
-  font-size: 10px;
-  opacity: 0.85;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ede7f7;
+  color: #312752;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+.archive-day-btn.is-cleared .archive-day-status {
+  background: #c5edd7;
+  color: #0f4029;
 }
 .archive-row.is-locked {
-  opacity: 0.7;
+  opacity: 0.78;
 }
 .archive-row.is-unlocked {
   justify-content: space-between;
@@ -8615,60 +8717,87 @@ body.in-boss-fight[data-boss-phase="2"] {
 .daily-archive-strip {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
   min-width: 0;
   max-width: 100%;
-  padding: 6px 7px;
+  padding: 8px 9px;
   background: #fffdf5;
   border: 2px solid var(--ga-ink);
 }
 .daily-archive-head {
   font-family: var(--comic-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.3;
   color: var(--ga-ink);
 }
 .daily-archive-chips {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 .daily-archive-chips .archive-day-btn {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
+  min-height: 44px;
   max-width: 100%;
   margin-top: 0;
-  padding: 4px 5px;
-  font-size: 10px;
-  line-height: 1.2;
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 1.28;
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .daily-archive-chips .archive-day-date {
-  font-size: 10px;
+  font-size: 12px;
 }
 .daily-archive-chips .archive-day-mod {
-  font-size: 9.5px;
+  font-size: 12px;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .daily-archive-chips .archive-day-status {
-  font-size: 9px;
+  font-size: 12px;
+}
+@media (max-width: 480px) {
+  .daily-archive-chips {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+#stage[data-shift="night"] .modal-card .daily-archive-chips .archive-day-btn:not(.is-cleared) {
+  background: #272142;
+  color: #fffdf4;
+  border-color: #9e90c4;
+}
+#stage[data-shift="night"] .modal-card .daily-archive-chips .archive-day-btn:not(.is-cleared) .archive-day-status {
+  background: #3b3161;
+  color: #ffe174;
+}
+#stage[data-shift="night"] .modal-card .daily-archive-chips .archive-day-btn.is-cleared {
+  background: #173d2f;
+  color: #e4fff3;
+  border-color: #3be0b2;
+}
+#stage[data-shift="night"] .modal-card .daily-archive-chips .archive-day-btn.is-cleared .archive-day-status {
+  background: #225c46;
+  color: #d7ffec;
 }
 .daily-archive-progress {
-  padding: 5px 7px;
+  padding: 7px 9px;
   background: #f5f0e4;
   border: 1.5px dashed var(--ga-ink);
   font-family: var(--comic-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ga-ink);
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  line-height: 1.35;
+  overflow-wrap: break-word;
 }
 .trophies-grid {
   flex: 1 1 auto;
@@ -13043,9 +13172,23 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
   overflow-wrap: break-word;
 }
 
+.dh-head .dh-hk-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 5px;
+  background: #fffdf4;
+  color: #241f3a;
+  border: 1.5px solid var(--ga-ink);
+  border-radius: 4px;
+  font-family: var(--comic-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
 .dh-head .denis-hack-info-trigger {
   position: static;
-  margin-left: auto;
+  margin-left: 0;
   border-radius: 5px;
   background: var(--comic-gold);
   color: var(--ga-ink);
@@ -13242,6 +13385,14 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
 
   .denis-hack-slot::before {
     display: none;
+  }
+
+  .dh-head .dh-hk-pill {
+    display: none;
+  }
+
+  .dh-head .denis-hack-info-trigger {
+    margin-left: auto;
   }
 
   .ga-button.denis-hack-btn {
@@ -13487,13 +13638,35 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
   #stage:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
     display: block !important;
     font-family: var(--comic-mono);
-    font-size: 8px;
-    opacity: 0.78;
-    line-height: 1.1;
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 1;
+    color: #433a5e;
+    line-height: 1.12;
     white-space: normal;
     text-align: center;
     overflow-wrap: break-word;
     max-width: 100%;
+  }
+
+  #stage[data-zone="risk"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
+    color: #5c3700;
+  }
+
+  #stage[data-zone="dumb"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
+    color: #6b1118;
+  }
+
+  #stage[data-shift="night"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
+    color: #e4dcf7;
+  }
+
+  #stage[data-shift="night"][data-zone="risk"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
+    color: #ffe3a8;
+  }
+
+  #stage[data-shift="night"][data-zone="dumb"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
+    color: #ffd7dc;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) .flask-wrap {
@@ -14126,6 +14299,26 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
     display: none;
   }
 
+  #hand-cards .playing-card.is-wayfinder-branch-card .c-badges {
+    position: static;
+    transform: none;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+
+  #hand-cards .playing-card.is-wayfinder-branch-card .c-ru {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-top: 2px;
+  }
+
   #phase-tray .phase-switch .p-forecast {
     display: block;
   }
@@ -14196,16 +14389,17 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
     min-height: 46px;
   }
 
-  /* Denis Hack separate tilted striped row outside honest hand */
+  /* Denis Hack separate striped row outside honest hand (no rotation on narrow phones to prevent overflow) */
   .denis-hack-pocket {
     width: 100%;
+    max-width: 100%;
     margin-top: 6px;
-    padding: 0 2px;
+    padding: 0;
     overflow: visible;
   }
 
   .denis-hack-slot {
-    transform: rotate(-0.6deg);
+    transform: none;
     box-shadow: 2px 3px 0 var(--ga-ink);
   }
 
@@ -15927,7 +16121,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   font-weight: 700;
 }
 
-#stage[data-focused-table="1"] .c-pill.pill-wf-branch {
+.c-pill.pill-wf-branch {
   background: #3c2670;
   color: #ffffff;
   border: 1px solid #c3a6ff;

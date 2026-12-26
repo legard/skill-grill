@@ -66,6 +66,7 @@ import {
   lessons, lessonForCard, lessonReview, couponAvailable,
 } from './guide.js';
 import {
+  formatDate,
   formatTokens,
   formatUnit,
 } from './i18n/plural.js';
@@ -117,6 +118,7 @@ const ui = {
   canvas: $('#world-canvas'),
   stageBadge: $('#stage-badge'),
   shiftPill: $('#shift-pill'),
+  archiveDayPill: $('#archive-day-pill'),
   cleanRunPill: $('#clean-run-pill'),
   stats: $('#stats'),
   modesBtn: $('#modes-btn'),
@@ -4612,8 +4614,14 @@ function orchestrateMoveVfx({
   }
 
   // 1) TACTICAL TORNADO (> 145k): shake ONLY #bot-world (8px, <=1°, 280ms, hit-stop 60ms)
+  const isOvertimeLockedWin = Boolean(
+    view.run && view.run.active && view.status === 'lost'
+    && (view.run.overtimeStopped || view.run.victoryLocked)
+  );
+  const isEffectiveWin = view.status === 'won' || isOvertimeLockedWin;
+
   if (isTornado) {
-    lastVfxEvent = { type: 'tornado', actId };
+    lastVfxEvent = { type: isOvertimeLockedWin ? 'overtime_stopped' : 'tornado', actId };
     vfxEngine.triggerHitStop(60);
     vfxEngine.shakeElement(ui.botWorld, 8, 280, -1, 1);
     const riskMax = (view.resources && view.resources.riskMax) || 145;
@@ -4622,6 +4630,21 @@ function orchestrateMoveVfx({
     vfxEngine.spawnBurst(flaskPt.x, flaskPt.y - 20, { count: 12, kind: 'gold', speedMin: 80, speedMax: 210, gravity: 190 });
     vfxEngine.spawnComicStamp(flaskPt.x + 18, flaskPt.y - 44, t('vfxStampTornado', { k: riskMax }), '#d93842', '#ffffff', 800);
     if (hpDelta < 0) flashHealthDeltaBadge(hpDelta);
+    if (isOvertimeLockedWin) {
+      const cx = window.innerWidth * 0.5;
+      const cy = window.innerHeight * 0.36;
+      vfxEngine.spawnBurst(cx, cy, { count: 24, kind: 'gold', speedMin: 90, speedMax: 250, gravity: 240 });
+    }
+    return;
+  }
+
+  // 1b) VICTORY CELEBRATION (campaign, 5-day run, daily, or locked Overtime stop):
+  // Run before /implement-spec or repo-commit early returns so every winning move fires celebratory particles.
+  if (isEffectiveWin) {
+    lastVfxEvent = { type: isOvertimeLockedWin ? 'overtime_stopped' : 'won', actId };
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.36;
+    vfxEngine.spawnBurst(cx, cy, { count: 24, kind: 'gold', speedMin: 90, speedMax: 250, gravity: 240 });
     return;
   }
 
@@ -4809,16 +4832,7 @@ function orchestrateMoveVfx({
     return;
   }
 
-  // 10) STAGE VICTORY: finite celebratory burst (canvas returns to sleep after burst!)
-  if (view.status === 'won') {
-    lastVfxEvent = { type: 'won', actId };
-    const cx = window.innerWidth * 0.5;
-    const cy = window.innerHeight * 0.36;
-    vfxEngine.spawnBurst(cx, cy, { count: 24, kind: 'gold', speedMin: 90, speedMax: 250, gravity: 240 });
-    return;
-  }
-
-  // 11) ROUTINE MOVE: stack squash-and-stretch 300ms + soft arc <= 12 particles, STRICTLY NO stamp!
+  // 10) ROUTINE MOVE: stack squash-and-stretch 300ms + soft arc <= 12 particles, STRICTLY NO stamp!
   if (!isRetroChipSelectionId(actId)) {
     lastVfxEvent = { type: 'routine', actId };
     if (hpDelta !== 0) flashHealthDeltaBadge(hpDelta);
@@ -4866,6 +4880,27 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+const audioObservedDialogs = new WeakSet();
+
+function bindNativeDialogAudioSync(dialogEl) {
+  if (!dialogEl || audioObservedDialogs.has(dialogEl)) return;
+  audioObservedDialogs.add(dialogEl);
+  dialogEl.addEventListener('close', () => syncAudioMood());
+  if (typeof MutationObserver === 'function') {
+    const obs = new MutationObserver(() => syncAudioMood());
+    obs.observe(dialogEl, { attributes: true, attributeFilter: ['open'] });
+  }
+}
+
+function isEffectiveVictoryView(view) {
+  if (!view) return false;
+  if (view.status === 'won') return true;
+  return Boolean(
+    view.run && view.run.active && view.status !== 'playing'
+    && (view.run.overtimeStopped || view.run.victoryLocked)
+  );
+}
+
 function syncAudioMood() {
   const S = kernel.S;
   if (!S) return;
@@ -4877,10 +4912,22 @@ function syncAudioMood() {
   const healthTension = (isBoss || !getModePolicy(S).hasRepoHealth) ? 0 : Math.max(0, (45 - S.repoHealth) / 45);
   const isTwistComic = Boolean(activeComic && activeComic.stripId === 'strip_boss_matt_twist');
   const isPaused = activeModal === 'pause';
+  const journalDialog = $('#project-journal');
+  const weekDeskDialog = $('#week-desk');
+  const workshopDialog = $('#workshop');
+  if (journalDialog) bindNativeDialogAudioSync(journalDialog);
+  if (weekDeskDialog) bindNativeDialogAudioSync(weekDeskDialog);
+  if (workshopDialog) bindNativeDialogAudioSync(workshopDialog);
+  const hasNativeDialogOpen = Boolean(
+    (journalDialog && journalDialog.open)
+    || (weekDeskDialog && weekDeskDialog.open)
+    || (workshopDialog && workshopDialog.open)
+  );
   const reading = Boolean(
     (!isTwistComic && activeComic !== null)
     || activeTour !== null
     || (activeModal !== null && !isPaused)
+    || hasNativeDialogOpen
   );
 
   soundEngine.setMood({
@@ -6625,7 +6672,8 @@ function completeAcceptedStep(payload, uiCtx = null) {
     } else if (!showStageResult && !view.run.active && !(view.daily && view.daily.active) && !(view.boss && view.boss.active) && (S.stage !== prevStage || view.status === 'won')) {
       maybeOpenStripForCurrentState();
     }
-    if (showStageResult || (view.status === 'won' && !view.boss?.active && !activeComic)) {
+    const isEffectiveWin = isEffectiveVictoryView(view);
+    if (showStageResult || (isEffectiveWin && !view.boss?.active && !activeComic)) {
       playVictory(view, showStageResult);
     }
     if (!showStageResult && S.ok && !S.rolledBack && S.project && !activeComic && activeModal === null) {
@@ -6659,6 +6707,7 @@ function stepAction(actIdOrObj, extra = null) {
   if (!actIdOrObj.target && getModePolicy(kernel.S).projectHistory && openWorkshop(kernel.S,actId,t,stepAction,buildActionForecast,G.legalActions)) {
     hideCardInfo();
     clearStackHoverPreview();
+    syncAudioMood();
     return;
   }
   if (kernel.S.project && kernel.S.mission.num <= 3 && !actIdOrObj.target && ['grill','triage','diagnose'].includes(actId)) {
@@ -6672,6 +6721,7 @@ function stepAction(actIdOrObj, extra = null) {
         stepAction(choice);
         if (kernel.S.turn>turn && kernel.S.ok) rememberReplay(key,choice.target);
       },kernel.S,buildActionForecast,loadPlainObject(REPLAY_KEY)[key]);
+      syncAudioMood();
       return;
     }
   }
@@ -6691,6 +6741,7 @@ function stepAction(actIdOrObj, extra = null) {
         body.append(button);
       }
       dialog.showModal();
+      syncAudioMood();
       return;
     }
   }
@@ -6776,6 +6827,7 @@ function stepAction(actIdOrObj, extra = null) {
     G.step(payload);
     if (actId === 'wayfinder' && kernel.S.mission.release?.map && kernel.S.ok && G.status() === 'playing') {
       openWayfinderMap(kernel.S,t,stepAction,buildActionForecast,G.legalActions);
+      syncAudioMood();
     }
   } finally {
     activeUiStepContext = null;
@@ -6819,9 +6871,15 @@ function playVictory(view, stageDone) {
   if (isMotionReduced() || document.hidden) return;
   const panel = stageDone ? ui.debriefModal : ui.end;
   if (!isElementRendered(panel)) return;
-  const fullWeek = !stageDone && view.campaign.startStage === 1 && GAME_RULES.resolveMode(kernel.S) === 'campaign';
+  const mode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : 'campaign';
+  const isEffectiveWin = isEffectiveVictoryView(view);
+  const grandCelebration = !stageDone && isEffectiveWin && (
+    (mode === 'campaign' && view.campaign.startStage === 1)
+    || mode === 'run'
+    || mode === 'daily'
+  );
   triggerOverlayAnim(panel, 'is-celebrating', 1700);
-  celebrate(panel, fullWeek);
+  celebrate(panel, grandCelebration);
   if (stageDone) {
     const frame = panel.querySelector('.result-task .portrait-frame');
     const perfect = !view.lastStageDebrief.hadEvents;
@@ -8663,6 +8721,16 @@ function syncDOM(precomputedView = null) {
   }
 
   // 1. Top HUD (#mast)
+  const isArchiveDaily = Boolean(
+    isDaily && daily.dateStr && normalizeDailyDate(daily.dateStr) !== getTodayDateStr()
+  );
+  const dailyShortDate = isDaily && daily.dateStr
+    ? formatDate(currentLocale, daily.dateStr, { month: 'short', day: 'numeric' })
+    : '';
+  const dailyFullDate = isDaily && daily.dateStr
+    ? formatDate(currentLocale, daily.dateStr)
+    : '';
+
   ui.modesBtn.classList.toggle('in-run', Boolean(run.active));
   ui.modesBtn.classList.toggle('in-daily', isDaily);
   if (isBoss) {
@@ -8674,7 +8742,7 @@ function syncDOM(precomputedView = null) {
     ui.stageBadge.textContent = t('dailyBadge', { n: daily.dayNumber });
     ui.stageBadge.title = t('stageBadgeModesTitle');
     ui.stageBadge.classList.add('side-mode-badge');
-    ui.shiftPill.textContent = `🔥 ${daily.dateStr} · ${dailyStageNum}/${daily.totalStages} · ${shift.label}`;
+    ui.shiftPill.textContent = `🔥 ${dailyShortDate} · ${dailyStageNum}/${daily.totalStages} · ${shift.label}`;
   } else if (run.active) {
     ui.stageBadge.textContent = run.isOvertime
       ? t('runBadgeOvertime', { n: run.day })
@@ -8695,6 +8763,14 @@ function syncDOM(precomputedView = null) {
       : `☀ ${shift.label} · ${shift.subtitle}`;
   }
   ui.stageBadge.setAttribute('aria-description', ui.stageBadge.title);
+
+  if (ui.archiveDayPill) {
+    ui.archiveDayPill.hidden = !isArchiveDaily;
+    if (isArchiveDaily) {
+      ui.archiveDayPill.textContent = t('dailyArchiveHudBadge');
+      ui.archiveDayPill.title = t('dailyArchiveHudNote', { date: dailyFullDate });
+    }
+  }
 
   if (ui.cleanRunPill) {
     const showCleanRun = Boolean(isBoss && boss && boss.hardcoreQualified);
@@ -9024,11 +9100,14 @@ function syncDOM(precomputedView = null) {
       const culpritHtml = daily.modifier.culprit
         ? `<span class="daily-culprit">${escapeHtml(daily.modifier.culprit)}</span>`
         : '';
+      const archiveNoteHtml = isArchiveDaily
+        ? `<div class="daily-archive-note" role="status"><span class="daily-archive-note-tag">${escapeHtml(t('dailyArchiveHudBadge'))}</span> <span>${escapeHtml(t('dailyArchiveHudNote', { date: dailyFullDate }))}</span></div>`
+        : '';
       setHtmlIfChanged(
         ui.dailyModBanner,
         `<span class="daily-mod-tag">🔥 ${escapeHtml(daily.modifier.title)}</span>`
         + `<span>${escapeHtml(daily.modifier.desc)}</span>`
-        + culpritHtml + stripHtml + streakHtml,
+        + culpritHtml + stripHtml + streakHtml + archiveNoteHtml,
       );
     } else {
       ui.dailyModBanner.hidden = true;
@@ -9277,6 +9356,7 @@ function syncDOM(precomputedView = null) {
       box.replaceChildren();
       diagnosisTrace(box,view.project,diagnosis,t);
       journal.showModal();
+      syncAudioMood();
       journal.scrollTop=0;
     };
   }
@@ -9657,6 +9737,7 @@ function syncDOM(precomputedView = null) {
           hideCardInfo();
           soundEngine.playClick();
           openWayfinderMap(kernel.S,t,stepAction,buildActionForecast,G.legalActions);
+          syncAudioMood();
         });
       } else {
         bindDisclosureTrigger(
@@ -10278,7 +10359,7 @@ function renderDeck(view) {
     const baseActId = act.baseId || (String(act.id).startsWith('wayfinder_pick_') ? 'wayfinder' : act.id);
     const cm = CARD_META[baseActId] || CARD_META[act.id] || { suit: act.suit || 'flow', tagKey: 'cardTag_default', icon: 'spark', art: 'retro.webp' };
     const isBoundaryCard = Boolean(isFocusedTable && (act.isBoundary || cm.isBoundary));
-    const isWfBranchCard = Boolean(isFocusedTable && String(act.id).startsWith('wayfinder_pick_'));
+    const isWfBranchCard = Boolean(String(act.id).startsWith('wayfinder_pick_'));
     const cardTagLabel = t(cm.tagKey || 'cardTag_default');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -10776,13 +10857,15 @@ function renderDeck(view) {
         ? `<span class="c-pill pill-tornado dh-final-warn">⚠ ${escapeHtml(t(finalWarnKey))}</span>`
         : '';
       const badgesHtml = `<span class="dh-badges">${hpBadge}${noSBadge}${finalStageBadge}${tornadoBadge}</span>`;
+      const hackAria = t('denisHackBtnAria', { cmd: hack.cmd, title: hack.title, key: 'D' });
       ui.denisHackPocket.innerHTML =
         `<div class="denis-hack-slot">`
         + `<div class="dh-head">`
         + `<span class="dh-head-title"><span aria-hidden="true">😈 </span>${escapeHtml(t('denisHackStickerHead'))}</span>`
+        + `<span class="hk-pill dh-hk-pill" aria-hidden="true">D</span>`
         + `<button type="button" class="c-info-trigger boundary-info-trigger info-disclosure-btn denis-hack-info-trigger" title="${escapeHtml(t('cardInfoBtnTitle'))}" aria-label="${escapeHtml(t('cardInfoBtnAria', { cmd: hack.cmd }))}" aria-expanded="false" aria-controls="card-info">ⓘ</button>`
         + `</div>`
-        + `<button type="button" class="ga-button denis-hack-btn" data-ga-action="denis_hack">`
+        + `<button type="button" class="ga-button denis-hack-btn" data-ga-action="denis_hack" aria-keyshortcuts="D" aria-label="${escapeHtml(hackAria)}">`
         + `<span class="dh-art" aria-hidden="true"><img src="assets/cards/denis-hack.webp" alt="" loading="lazy" decoding="async"></span>`
         + `<span class="dh-body">`
         + `<span class="dh-left">`
@@ -10814,6 +10897,13 @@ function renderDeck(view) {
         dBtn.addEventListener('pointerleave', () => {
           clearStackHoverPreview();
           if (!infoPinned && infoOwner === dBtn) hideCardInfo();
+        });
+        dBtn.addEventListener('focus', () => {
+          showStackHoverPreview('denis_hack');
+          if (isDesktopAnchoredInspector() && !infoPinned && !activeModal && !activeTour && !activeComic && !pendingRetroReplaceChoice) {
+            const payload = buildDenisHackDisclosurePayload(hack);
+            if (payload) showCustomInfo(payload, dBtn, { pin: false, anchorMeta: { type: 'denis-hack' } });
+          }
         });
         dBtn.addEventListener('blur', () => {
           clearStackHoverPreview();
@@ -11854,7 +11944,9 @@ journal.addEventListener('close', () => {
   journalOpener = null;
   journal.dataset.mode = '';
   restoreJournalOpener(restoreEl);
+  syncAudioMood();
 });
+bindNativeDialogAudioSync(journal);
 
 for (const el of [ui.missionScalePill, ui.missionDetails]) el.addEventListener('click', event => {
   if (!kernel.S || !getModePolicy(kernel.S).projectHistory) return;
@@ -12017,6 +12109,7 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
     add('p', t('projectOld'));
     if (!journal.open) journal.showModal();
     journal.scrollTop = 0;
+    syncAudioMood();
     return;
   }
 
@@ -12082,6 +12175,7 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
     }
     if (!journal.open) journal.showModal();
     journal.scrollTop = 0;
+    syncAudioMood();
     return;
   }
 
@@ -12410,6 +12504,7 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
   };
   if (!journal.open) journal.showModal();
   journal.scrollTop = 0;
+  syncAudioMood();
 }
 
 function sessionChange(id) {
@@ -12436,12 +12531,34 @@ function sessionChange(id) {
 }
 
 const weekDesk = $('#week-desk');
+bindNativeDialogAudioSync(weekDesk);
+if (typeof MutationObserver === 'function' && document.body) {
+  const workshopBodyObserver = new MutationObserver((mutations) => {
+    let workshopChanged = false;
+    for (const mut of mutations) {
+      for (const node of mut.addedNodes) {
+        if (node && node.id === 'workshop') {
+          bindNativeDialogAudioSync(node);
+          workshopChanged = true;
+        }
+      }
+      for (const node of mut.removedNodes) {
+        if (node && node.id === 'workshop') {
+          workshopChanged = true;
+        }
+      }
+    }
+    if (workshopChanged) syncAudioMood();
+  });
+  workshopBodyObserver.observe(document.body, { childList: true });
+}
 const openWeekDesk = createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
 function showWeekDesk(button, item) {
   const S = kernel.S;
   if (!isMainCampaignState(S) || S.campaignStart > 1 || activeDuelChallenge) return;
   hideCardInfo();
   openWeekDesk(S, formatUnit(currentLocale, 'hour', S.hoursLeft), button, item);
+  syncAudioMood();
 }
 for (const button of document.querySelectorAll('.desk-open')) {
   button.addEventListener('click', () => showWeekDesk(button));
@@ -13016,6 +13133,16 @@ window.addEventListener('keydown', (e) => {
     tryBoundaryHotkey('subagent');
   } else if (e.key === 'k' || e.key === 'K' || e.key === 'л' || e.key === 'Л') {
     tryBoundaryHotkey('compact');
+  } else if (!view.mission.retroWindow && (e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В')) {
+    if (view.denisHack) {
+      e.preventDefault();
+      if (isMobileM2Viewport()) {
+        focusMobileAction('denis', 'denis_hack');
+      } else {
+        hideCardInfo();
+        stepAction('denis_hack');
+      }
+    }
   }
 });
 

@@ -966,6 +966,194 @@ export async function dailyMobileAndLocalesHygiene(browser) {
   console.log('✓ daily-mobile-and-locales (390x844 EN/ZH/RU Daily Table, 7-day Archive, 2-tap play, End Modal + Share Card)');
 }
 
+// 6. M4 UX Polish: locale formatDate everywhere, Archive Day HUD badge & note, readable >=12px Archive cards,
+//    Daily victory celebration parity, and 390x844 RU mobile top-bar hygiene
+export async function dailyUxPolishM4(browser) {
+  const RAW_ISO_RE = /\b20\d{2}-\d{2}-\d{2}\b/;
+  const RAW_SHORT_RE = /\b\d{2}-\d{2}\b/;
+
+  // 6A. Past Archive Day across EN/ZH/RU on 390x844 mobile: Archive Day HUD badge & note, formatted dates, >=12px Archive cards, zero RU button clip
+  for (const [lang, expectedBadge] of [['en', 'Archive Day'], ['zh', '往期补玩'], ['ru', 'Архивный день']]) {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=${lang}`,
+      viewport: { width: 390, height: 844 },
+      mobile: true,
+      meta: { trophies: ['daily_streak_3'] },
+      dailyHistory: {
+        playedDates: {
+          '2026-06-14': { won: true, liveWin: true, peakContextK: 68, tornadoCount: 0, repoHealth: 100 },
+        },
+      },
+    });
+    try {
+      await page.waitForSelector('#daily-mod-banner:not([hidden])');
+      await page.waitForSelector('#archive-day-pill:not([hidden])');
+
+      const hud = await page.evaluate(() => {
+        const shiftPill = document.getElementById('shift-pill')?.textContent?.trim() || '';
+        const archivePill = document.getElementById('archive-day-pill')?.textContent?.trim() || '';
+        const archiveNote = document.querySelector('#daily-mod-banner .daily-archive-note')?.textContent?.trim() || '';
+        const hintBtn = document.getElementById('hint-btn');
+        return {
+          shiftPill,
+          archivePill,
+          archiveNote,
+          hintClipped: Boolean(hintBtn && hintBtn.scrollWidth > hintBtn.clientWidth + 1),
+        };
+      });
+      assert.equal(hud.archivePill, expectedBadge, `${lang}: #archive-day-pill must display "${expectedBadge}"`);
+      assert.ok(hud.archiveNote.length > 10, `${lang}: .daily-archive-note must explain streak & autosave semantics`);
+      assert.equal(RAW_ISO_RE.test(hud.shiftPill), false, `${lang}: #shift-pill must use locale formatDate, not raw YYYY-MM-DD: ${hud.shiftPill}`);
+      assert.equal(RAW_ISO_RE.test(hud.archiveNote), false, `${lang}: .daily-archive-note must use locale formatDate, not raw YYYY-MM-DD: ${hud.archiveNote}`);
+      assert.equal(hud.hintClipped, false, `${lang}: 390px mobile #hint-btn must not clip horizontally`);
+
+      // Open Modes Modal -> verify formatted dates & >=12px readable Archive cards
+      await page.locator('#modes-btn').tap();
+      await page.waitForSelector('#modes-daily-archive .archive-day-btn');
+      const archiveMetrics = await page.evaluate(() => {
+        const badge = document.querySelector('#modes-modal .mode-daily .mode-card-badge')?.textContent?.trim() || '';
+        const desc = document.querySelector('#modes-modal .mode-daily p')?.textContent?.trim() || '';
+        const cards = [...document.querySelectorAll('#modes-daily-archive .archive-day-btn')].map((btn) => {
+          const dateEl = btn.querySelector('.archive-day-date');
+          const modEl = btn.querySelector('.archive-day-mod');
+          const stEl = btn.querySelector('.archive-day-status');
+          return {
+            dataDate: btn.dataset.dailyDate || '',
+            dateText: dateEl?.textContent?.trim() || '',
+            dateSize: parseFloat(window.getComputedStyle(dateEl).fontSize),
+            modSize: parseFloat(window.getComputedStyle(modEl).fontSize),
+            statusSize: parseFloat(window.getComputedStyle(stEl).fontSize),
+            height: Math.round(btn.getBoundingClientRect().height),
+          };
+        });
+        return { badge, desc, cards };
+      });
+      assert.equal(RAW_ISO_RE.test(archiveMetrics.badge), false, `${lang}: Modes daily badge must use formatDate: ${archiveMetrics.badge}`);
+      assert.equal(RAW_ISO_RE.test(archiveMetrics.desc), false, `${lang}: Modes daily desc must use formatDate: ${archiveMetrics.desc}`);
+      assert.equal(archiveMetrics.cards.length, 7);
+      for (const c of archiveMetrics.cards) {
+        assert.match(c.dataDate, /^\d{4}-\d{2}-\d{2}$/, `${lang}: data-daily-date must remain machine ISO`);
+        assert.equal(RAW_ISO_RE.test(c.dateText), false, `${lang}: Archive date label must not be raw ISO: ${c.dateText}`);
+        assert.equal(RAW_SHORT_RE.test(c.dateText), false, `${lang}: Archive date label must not be raw MM-DD: ${c.dateText}`);
+        assert.ok(c.dateSize >= 12, `${lang}: .archive-day-date must be >= 12px, got ${c.dateSize}px`);
+        assert.ok(c.modSize >= 12, `${lang}: .archive-day-mod must be >= 12px, got ${c.modSize}px`);
+        assert.ok(c.statusSize >= 12, `${lang}: .archive-day-status must be >= 12px, got ${c.statusSize}px`);
+        assert.ok(c.height >= 44, `${lang}: mobile .archive-day-btn must be >= 44px tall, got ${c.height}px`);
+      }
+
+      await assertLayoutHygiene(page, `m4-daily-archive-mobile-${lang}`, {
+        consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
+      });
+      await page.locator('#modes-close').tap();
+      await page.waitForFunction(() => document.getElementById('modes-modal')?.hidden === true);
+
+      // Win Daily Grill (with the winning move executed via real UI click/tap to verify victory celebrations)
+      for (let step = 0; step < 120; step += 1) {
+        const snap = await page.evaluate(() => {
+          const debrief = document.getElementById('debrief-modal');
+          if (debrief && !debrief.hidden) document.getElementById('debrief-close')?.click();
+          return {
+            state: window.__GA__.state(),
+            legal: window.__GA__.legalActions(),
+            status: window.__GA__.status(),
+          };
+        });
+        if (snap.status !== 'playing') break;
+        const actionId = chooseOptimalAction(observe(snap.state), snap.legal, { mode: 'optimal' });
+        // Click via real UI on stage 2 (where the winning move occurs) so stepAction/uiCtx fires full VFX + audio
+        if ((snap.state.stagesCleared || 0) >= 1) {
+          const clickedUi = await page.evaluate((id) => {
+            const btn = [...document.querySelectorAll(`[data-ga-action="${CSS.escape(id)}"]`)]
+              .find((el) => !el.disabled && el.offsetWidth > 0 && el.offsetHeight > 0);
+            if (!btn) return false;
+            btn.click();
+            const confirmBtn = document.getElementById('mobile-confirm-play');
+            if (confirmBtn && !confirmBtn.hidden && !confirmBtn.disabled) confirmBtn.click();
+            return true;
+          }, actionId);
+          if (!clickedUi) {
+            await page.evaluate((id) => window.__GA__.step(id), actionId);
+          }
+        } else {
+          await page.evaluate((id) => window.__GA__.step(id), actionId);
+        }
+      }
+      await page.waitForSelector('#end:not([hidden])');
+      const endCheck = await page.evaluate(() => ({
+        status: window.__GA__.status(),
+        archetype: document.getElementById('end-archetype')?.textContent?.trim() || '',
+        celebrating: document.getElementById('end')?.classList.contains('is-celebrating'),
+        hasConfettiCanvas: Boolean(document.querySelector('#end .fx-confetti')),
+        vfxEvent: window.__GA_VFX__?.lastEvent?.type || null,
+        soundCue: window.__GA_SOUND__?.lastCueKind || null,
+      }));
+      assert.equal(endCheck.status, 'won');
+      assert.equal(RAW_ISO_RE.test(endCheck.archetype), false, `${lang}: Daily End Modal archetype must use formatDate: ${endCheck.archetype}`);
+      assert.equal(endCheck.celebrating, true, `${lang}: Daily victory must trigger playVictory (is-celebrating)`);
+      assert.equal(endCheck.hasConfettiCanvas, true, `${lang}: Daily victory must render celebrate() confetti canvas`);
+      assert.equal(endCheck.vfxEvent, 'won', `${lang}: Daily victory must trigger vfxEngine victory burst`);
+      assert.equal(endCheck.soundCue, 'won', `${lang}: Daily victory must play won cue`);
+
+      // Verify Release Pass PNG canvas draws locale-formatted date (not raw YYYY-MM-DD)
+      const passCanvasTexts = await page.evaluate(async () => {
+        const texts = [];
+        const origFillText = CanvasRenderingContext2D.prototype.fillText;
+        const origCreateObjUrl = URL.createObjectURL;
+        const origRevokeObjUrl = URL.revokeObjectURL;
+        CanvasRenderingContext2D.prototype.fillText = function patchedFillText(text, ...rest) {
+          texts.push(String(text));
+          return origFillText.call(this, text, ...rest);
+        };
+        URL.createObjectURL = () => 'blob:mock-release-pass';
+        URL.revokeObjectURL = () => {};
+        const origClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = () => {};
+        try {
+          const { generateAndShareResultPng } = await import('./end-modal-ui.js');
+          const { getViewModel } = await import('./rules.js');
+          const view = getViewModel(window.__GA__.state(), document.documentElement.lang);
+          await generateAndShareResultPng(view, document.documentElement.lang);
+        } finally {
+          CanvasRenderingContext2D.prototype.fillText = origFillText;
+          URL.createObjectURL = origCreateObjUrl;
+          URL.revokeObjectURL = origRevokeObjUrl;
+          HTMLAnchorElement.prototype.click = origClick;
+        }
+        return texts;
+      });
+      const joinedPassTexts = passCanvasTexts.join(' | ');
+      assert.ok(passCanvasTexts.length >= 4, `${lang}: Release Pass canvas must draw text lines`);
+      assert.equal(RAW_ISO_RE.test(joinedPassTexts), false, `${lang}: Release Pass PNG must use formatDate, not raw YYYY-MM-DD: ${joinedPassTexts}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 6B. Today's live Daily must NOT show Archive Day badge/note
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#daily-mod-banner:not([hidden])');
+      const liveCheck = await page.evaluate(() => ({
+        archivePillHidden: Boolean(document.getElementById('archive-day-pill')?.hidden),
+        hasArchiveNote: Boolean(document.querySelector('#daily-mod-banner .daily-archive-note')),
+      }));
+      assert.equal(liveCheck.archivePillHidden, true, 'Live today Daily must keep #archive-day-pill hidden');
+      assert.equal(liveCheck.hasArchiveNote, false, 'Live today Daily must not render .daily-archive-note');
+
+      await assertLayoutHygiene(page, 'm4-daily-live-no-archive-badge', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-ux-polish-m4 (locale formatDate everywhere, Archive Day HUD badge/note, >=12px Archive cards, Daily victory celebration parity)');
+}
+
 const SUITES = [
   { name: 'daily-smoke', fn: dailySmoke },
   { name: 'daily-modifiers-matrix', fn: dailyModifiersMatrix },
@@ -973,6 +1161,7 @@ const SUITES = [
   { name: 'daily-cross-language-duels', fn: dailyCrossLanguageDuels },
   { name: 'daily-share-and-release-pass', fn: dailyShareCardAndReleasePass },
   { name: 'daily-mobile-and-locales', fn: dailyMobileAndLocalesHygiene },
+  { name: 'daily-ux-polish-m4', fn: dailyUxPolishM4 },
 ];
 
 export async function dailyE2eSuite(browser, options = {}) {

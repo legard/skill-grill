@@ -1085,6 +1085,280 @@ export async function runNavAndStorageSync(browser) {
   console.log('✓ run-nav-and-storage-sync (hotkey L routing in run/daily/campaign + cross-tab StorageEvent sync for records, daily history, audio & clear)');
 }
 
+// 7. M4 UX Polish: Victory celebrations (5-day run + Overtime stop), native <dialog> audio mood,
+//    Denis Hack focus preview + hotkey D, and 390x844 mobile visual fixes (RU Ask Matt + dark red-shift limit 100k)
+export async function runUxPolishM4(browser) {
+  // 7A. Native <dialog> syncAudioMood(): #project-journal, #week-desk, and #workshop engage reading mood & restore on close
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?level=1&lang=en&fast=1`,
+    });
+    try {
+      await page.evaluate(() => {
+        const scene = document.getElementById('scene-modal');
+        if (scene && !scene.hidden) document.getElementById('scene-ok-btn')?.click();
+      });
+      await page.waitForSelector('#hand-cards .playing-card');
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), false, 'Gameplay baseline must have reading=false');
+
+      // #project-journal
+      await page.click('#mission-brief-btn');
+      await page.waitForFunction(() => document.getElementById('project-journal')?.open === true);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), true, 'Opening #project-journal must set reading=true');
+      await page.click('#project-ok-btn');
+      await page.waitForFunction(() => document.getElementById('project-journal')?.open === false);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), false, 'Closing #project-journal must restore reading=false');
+
+      // #week-desk (opened via .desk-shortcut or Menu -> #menu-desk; close pause modal afterwards)
+      await page.click('#pause');
+      await page.waitForSelector('#menu-desk:not([hidden])');
+      await page.click('#menu-desk');
+      await page.waitForFunction(() => document.getElementById('week-desk')?.open === true);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), true, 'Opening #week-desk must set reading=true');
+      await page.evaluate(() => document.getElementById('week-desk')?.close());
+      await page.waitForFunction(() => document.getElementById('week-desk')?.open === false);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), false, 'Closing #week-desk must restore reading=false');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => document.getElementById('menu')?.hidden === true);
+
+      // #workshop (Act 1 grill picker dialog)
+      await page.click('#hand-cards .playing-card[data-ga-action="grill"]');
+      await page.waitForFunction(() => document.getElementById('workshop')?.open === true);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), true, 'Opening #workshop must set reading=true');
+      await page.click('#workshop-cancel');
+      await page.waitForFunction(() => !document.getElementById('workshop')?.open);
+      assert.equal(await page.evaluate(() => window.__GA_SOUND__.reading), false, 'Closing #workshop must restore reading=false');
+
+      await assertLayoutHygiene(page, 'm4-native-dialogs-audio-mood', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 7B. Keyboard focus/blur preview + hotkey D + a11y attributes on .denis-hack-btn
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#run-fork-grid .run-node-btn');
+      await page.click('#run-fork-grid .run-node-btn[data-ga-action="choose_node_0"]');
+      await page.waitForSelector('#denis-hack-pocket:not([hidden]) .denis-hack-btn');
+
+      const attrs = await page.evaluate(() => {
+        const btn = document.querySelector('#denis-hack-pocket .denis-hack-btn');
+        const pill = document.querySelector('#denis-hack-pocket .dh-hk-pill');
+        return {
+          keyshortcuts: btn?.getAttribute('aria-keyshortcuts') || '',
+          ariaLabel: btn?.getAttribute('aria-label') || '',
+          pillText: pill?.textContent?.trim() || '',
+          pillVisible: Boolean(pill && window.getComputedStyle(pill).display !== 'none'),
+        };
+      });
+      assert.equal(attrs.keyshortcuts, 'D', '.denis-hack-btn must expose aria-keyshortcuts="D"');
+      assert.ok(attrs.ariaLabel.includes('D'), `.denis-hack-btn aria-label must mention hotkey D, got: ${attrs.ariaLabel}`);
+      assert.equal(attrs.pillText, 'D', '.denis-hack-pocket must render visible keycap hint D');
+      assert.equal(attrs.pillVisible, true, 'Desktop keycap hint D must be visible');
+
+      // Keyboard focus shows preview (#card-info), blur hides it
+      await page.evaluate(() => document.querySelector('#denis-hack-pocket .denis-hack-btn')?.focus());
+      await page.waitForFunction(() => {
+        const ci = document.getElementById('card-info');
+        return ci && !ci.hidden && (ci.textContent || '').trim().length > 0;
+      });
+      await page.evaluate(() => document.querySelector('#denis-hack-pocket .denis-hack-btn')?.blur());
+      await page.waitForFunction(() => document.getElementById('card-info')?.hidden === true);
+
+      // Press hotkey D to execute denis_hack
+      await page.keyboard.press('d');
+      await page.waitForFunction(() => window.__GA__.state().mission?.denisHackUsedThisStage === true);
+      assert.equal(await page.evaluate(() => window.__GA__.state().trail?.denisHacksUsed), 1, 'Hotkey D must commit denis_hack');
+
+      await assertLayoutHygiene(page, 'm4-denis-hack-keyboard-a11y', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 7C. Victory celebrations parity: clean 5-day run victory AND locked Overtime stop (overtimeStopped: true)
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=101&lang=en`,
+    });
+    try {
+      await page.waitForSelector('#run-fork-grid .run-node-btn');
+      await autoplayRunUntil(page, ({ state }) => state.run?.phase === 'overtime_choice', { maxSteps: 220 });
+      await page.waitForSelector('#overtime-modal:not([hidden])');
+      await page.click('#overtime-finish-btn');
+      await page.waitForSelector('#end:not([hidden])');
+
+      const win5Celebration = await page.evaluate(() => ({
+        status: window.__GA__.status(),
+        celebrating: document.getElementById('end')?.classList.contains('is-celebrating'),
+        hasConfettiCanvas: Boolean(document.querySelector('#end .fx-confetti')),
+        vfxEvent: window.__GA_VFX__?.lastEvent?.type || null,
+        soundCue: window.__GA_SOUND__?.lastCueKind || null,
+      }));
+      assert.equal(win5Celebration.status, 'won');
+      assert.equal(win5Celebration.celebrating, true, 'Clean 5-day run victory must trigger playVictory (is-celebrating)');
+      assert.equal(win5Celebration.hasConfettiCanvas, true, 'Clean 5-day run victory must render celebrate() confetti canvas');
+      assert.equal(win5Celebration.vfxEvent, 'won', 'Clean 5-day run victory must trigger vfxEngine victory burst');
+      assert.equal(win5Celebration.soundCue, 'won', 'Clean 5-day run victory must play won cue');
+
+      await assertLayoutHygiene(page, 'm4-run-5day-victory-celebration', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=101&lang=en`,
+    });
+    try {
+      await page.waitForSelector('#run-fork-grid .run-node-btn');
+      await autoplayRunUntil(page, ({ state }) => state.run?.phase === 'overtime_choice', { maxSteps: 220 });
+      await page.waitForSelector('#overtime-modal:not([hidden])');
+      await page.click('#overtime-enter-btn');
+      await page.waitForSelector('#run-map-panel:not([hidden])');
+      await page.click('#run-fork-grid .run-node-btn[data-ga-action="choose_node_0"]');
+      await page.waitForSelector('#hand-cards .playing-card');
+
+      // Organically trigger Overtime stop on Day 6 by burning hours/stack until status !== 'playing'
+      for (let i = 0; i < 40; i += 1) {
+        const done = await page.evaluate(() => {
+          const debrief = document.getElementById('debrief-modal');
+          if (debrief && !debrief.hidden) document.getElementById('debrief-close')?.click();
+          if (window.__GA__.status() !== 'playing') return true;
+          const st = window.__GA__.state();
+          if (st.run?.phase === 'map') {
+            document.querySelector('#run-fork-grid .run-node-btn')?.click();
+            return false;
+          }
+          if (st.run?.phase === 'overtime_choice') {
+            document.getElementById('overtime-enter-btn')?.click();
+            return false;
+          }
+          const reviewPush = document.querySelector('#review-choice-modal:not([hidden]) [data-ga-action="review_push"]');
+          if (reviewPush) { reviewPush.click(); return false; }
+          const wfBtn = document.querySelector('#wayfinder-choice-modal:not([hidden]) button[data-ga-action]');
+          if (wfBtn) { wfBtn.click(); return false; }
+          const glossBtn = document.querySelector('#glossary-choice-modal:not([hidden]) button[data-ga-action]');
+          if (glossBtn) { glossBtn.click(); return false; }
+          // Prefer high-token or wait/implement moves to force an organic Overtime stop
+          const cards = [...document.querySelectorAll('#hand-cards .playing-card:not([disabled])')];
+          const preferred = cards.find((c) => ['implement', 'implement-spec', 'grill', 'to-spec'].includes(c.dataset.gaAction))
+            || cards[0];
+          if (preferred) preferred.click();
+          return false;
+        });
+        if (done) break;
+        await page.waitForTimeout(25);
+      }
+
+      await page.waitForSelector('#end:not([hidden])');
+      const otStop = await page.evaluate(() => ({
+        status: window.__GA__.status(),
+        overtimeDay: window.__GA__.state().run?.overtimeDay || 0,
+        daysCleared: (window.__GA__.state().run?.completedNodes || []).length,
+        endLostClass: document.getElementById('end')?.classList.contains('lost'),
+        celebrating: document.getElementById('end')?.classList.contains('is-celebrating'),
+        hasConfettiCanvas: Boolean(document.querySelector('#end .fx-confetti')),
+        vfxEvent: window.__GA_VFX__?.lastEvent?.type || null,
+        soundCue: window.__GA_SOUND__?.lastCueKind || null,
+      }));
+      assert.equal(otStop.status, 'lost');
+      assert.ok(otStop.overtimeDay >= 1 && otStop.daysCleared >= 5, `Day 6 stop must have overtimeDay>=1 and daysCleared>=5, got ${JSON.stringify(otStop)}`);
+      assert.equal(otStop.endLostClass, false, 'Locked Overtime stop must render #end as victory (without .lost class)');
+      assert.equal(otStop.celebrating, true, 'Locked Overtime stop must trigger playVictory (is-celebrating)');
+      assert.equal(otStop.hasConfettiCanvas, true, 'Locked Overtime stop must render celebrate() confetti canvas');
+      assert.equal(otStop.vfxEvent, 'overtime_stopped', 'Locked Overtime stop must trigger celebratory VFX burst');
+      assert.equal(otStop.soundCue, 'overtime_stopped', 'Locked Overtime stop must play overtime_stopped fanfare');
+
+      await assertLayoutHygiene(page, 'm4-run-overtime-stop-celebration', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 7D. Mobile 390x844 RU Ask Matt zero-clipping & dark red-shift limit 100k contrast check
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+      url: `${BASE_URL}/?mode=run&seed=42&lang=ru&fast=1`,
+      viewport: { width: 390, height: 844 },
+      mobile: true,
+    });
+    try {
+      await page.waitForSelector('#run-fork-grid .run-node-btn');
+      await page.locator('#run-fork-grid .run-node-btn[data-ga-action="choose_node_0"]').tap();
+      await page.waitForSelector('#hand-cards .playing-card');
+
+      const mobileChecks = await page.evaluate(() => {
+        const hintBtn = document.getElementById('hint-btn');
+        const toolBtns = [...document.querySelectorAll('#settings .tool-btn')].filter((el) => (
+          window.getComputedStyle(el).display !== 'none'
+        ));
+        const clippedTools = toolBtns
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => `${el.id}(scroll=${el.scrollWidth},client=${el.clientWidth})`);
+
+        // Verify dark night-shift red-shift (dumb zone) .stack-thresh computed contrast
+        const stage = document.getElementById('stage');
+        const prevShift = stage.dataset.shift;
+        const prevZone = stage.dataset.zone;
+        stage.dataset.shift = 'night';
+        stage.dataset.zone = 'dumb';
+        const threshEl = document.getElementById('stack-thresh');
+        const threshStyle = threshEl ? window.getComputedStyle(threshEl) : null;
+        const threshColor = threshStyle ? threshStyle.color : '';
+        const threshOpacity = threshStyle ? Number(threshStyle.opacity) : 0;
+        const rgb = threshColor.match(/\d+/g)?.map(Number) || [0, 0, 0];
+        const luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+        stage.dataset.shift = prevShift;
+        stage.dataset.zone = prevZone;
+
+        return {
+          hintText: hintBtn?.textContent?.trim() || '',
+          hintScrollW: hintBtn?.scrollWidth || 0,
+          hintClientW: hintBtn?.clientWidth || 0,
+          clippedTools,
+          threshColor,
+          threshOpacity,
+          threshLuma: Number(luma.toFixed(3)),
+        };
+      });
+
+      assert.equal(mobileChecks.hintText, 'Спросить Мэтта');
+      assert.ok(
+        mobileChecks.hintScrollW <= mobileChecks.hintClientW + 1,
+        `RU mobile #hint-btn must not clip horizontally (scrollWidth=${mobileChecks.hintScrollW}, clientWidth=${mobileChecks.hintClientW})`,
+      );
+      assert.deepEqual(mobileChecks.clippedTools, [], `RU mobile top-bar buttons must not clip: ${mobileChecks.clippedTools.join(', ')}`);
+      assert.equal(mobileChecks.threshOpacity, 1, 'Mobile .stack-thresh must render at full opacity=1');
+      assert.ok(
+        mobileChecks.threshLuma >= 0.72,
+        `Mobile dark red-shift .stack-thresh must have high-contrast light color, got ${mobileChecks.threshColor} (luma=${mobileChecks.threshLuma})`,
+      );
+
+      await assertLayoutHygiene(page, 'm4-mobile-390-ru-visual-fixes', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'ru', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ run-ux-polish-m4 (native <dialog> audio mood, Denis Hack focus+D hotkey, 5-day & Overtime stop celebrations, 390px RU Ask Matt & red-shift contrast)');
+}
+
 const SUITES = [
   { name: 'run-smoke', fn: runSmoke },
   { name: 'run-map-and-forks', fn: runMapAndForks },
@@ -1093,6 +1367,7 @@ const SUITES = [
   { name: 'run-denis-hack', fn: runDenisHackFlow },
   { name: 'run-mobile-hybrid-m2', fn: runMobileHybridM2AndLocales },
   { name: 'run-nav-and-storage-sync', fn: runNavAndStorageSync },
+  { name: 'run-ux-polish-m4', fn: runUxPolishM4 },
 ];
 
 export async function runE2eSuite(browser, options = {}) {

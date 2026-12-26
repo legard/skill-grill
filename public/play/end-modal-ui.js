@@ -12,7 +12,7 @@ import GAME_RULES, {
 } from './rules.js';
 import { getDailyInfo } from './scenarios.js';
 import { buildTomorrowPlan, getCodexCardArtPath } from './codex.js';
-import { formatUnit } from './i18n/plural.js';
+import { formatDate, formatUnit } from './i18n/plural.js';
 
 const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
 const HAN_CHAR_RE = /\p{Script=Han}/u;
@@ -418,8 +418,26 @@ export async function generateAndShareResultPng(view, locale) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return 'failed';
 
-  const pass = buildReleasePassData(view, locale);
-  const passLocale = pass.locale || locale || 'en';
+  const rawPass = buildReleasePassData(view, locale);
+  const passLocale = rawPass.locale || locale || 'en';
+  const rawDailyDate = rawPass.mode === 'daily' && view?.daily?.dateStr ? String(view.daily.dateStr) : '';
+  const formattedDailyDate = rawDailyDate ? formatDate(passLocale, rawDailyDate) : '';
+  const localizePassDate = (value) => (
+    rawDailyDate && formattedDailyDate && typeof value === 'string' && value.includes(rawDailyDate)
+      ? value.replaceAll(rawDailyDate, formattedDailyDate)
+      : value
+  );
+  const pass = rawDailyDate
+    ? {
+      ...rawPass,
+      header: localizePassDate(rawPass.header),
+      title: localizePassDate(rawPass.title),
+      subtitle: localizePassDate(rawPass.subtitle),
+      detailsLine1: localizePassDate(rawPass.detailsLine1),
+      detailsLine2: localizePassDate(rawPass.detailsLine2),
+      footer: localizePassDate(rawPass.footer),
+    }
+    : rawPass;
   const synergyLabels = resolveReleasePassSynergies(pass, view);
   const rootStyles = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
     ? window.getComputedStyle(document.documentElement)
@@ -856,7 +874,7 @@ function buildDailyEndSpec(view, ctx, { won }) {
     },
     seal: won ? t('dailyEndSealWon', { n: daily.dayNumber }) : t('dailyEndSealLost', { n: daily.dayNumber }),
     title: won ? t('dailyWonTitle', { n: daily.dayNumber }) : t('dailyLostTitle', { n: daily.dayNumber }),
-    archetype: t('dailyEndArchetype', { date: daily.dateStr, mod: daily.modifier.title }),
+    archetype: t('dailyEndArchetype', { date: formatDate(currentLocale, daily.dateStr), mod: daily.modifier.title }),
     cause: won
       ? t('dailyEndCauseWon')
       : (feedback.cause === 'tornado'
