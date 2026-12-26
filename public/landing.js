@@ -89,10 +89,11 @@ let renderSeq = 0;
 async function applyLocale(locale) {
   const loc = normalizeLocale(locale) || DEFAULT_LOCALE;
   const seq = ++renderSeq;
-  syncRoutesAndButtons(loc);
+  let effectiveLoc = loc;
   try {
     await loadLocale(loc, { baseUrl: I18N_BASE_URL });
   } catch {
+    effectiveLoc = DEFAULT_LOCALE;
     if (loc !== DEFAULT_LOCALE) {
       try {
         await loadLocale(DEFAULT_LOCALE, { baseUrl: I18N_BASE_URL });
@@ -102,9 +103,14 @@ async function applyLocale(locale) {
     }
   }
   if (seq !== renderSeq) return;
-  const copy = getLocaleEntry(loc, 'landing');
+  const copy = getLocaleEntry(effectiveLoc, 'landing');
   if (copy && typeof copy === 'object') {
-    render(loc, copy);
+    activeLocale = effectiveLoc;
+    render(effectiveLoc, copy);
+  } else {
+    activeLocale = DEFAULT_LOCALE;
+    syncRoutesAndButtons(DEFAULT_LOCALE);
+    document.documentElement.lang = DEFAULT_LOCALE;
   }
 }
 

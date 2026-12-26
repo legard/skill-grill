@@ -732,11 +732,15 @@ export class MotionVfxEngine {
             ctx.fill();
             ctx.stroke();
             if (a.label) {
-              ctx.fillStyle = '#241f3a';
-              ctx.font = `700 10px ${this.getStampFontStack('mono')}`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(String(a.label).slice(0, 10), 0, 1);
+              const rawLabel = String(a.label).trim();
+              const safeLabel = /^choose_node_\d+$/.test(rawLabel) ? '' : rawLabel.slice(0, 10);
+              if (safeLabel) {
+                ctx.fillStyle = '#241f3a';
+                ctx.font = `700 10px ${this.getStampFontStack('mono')}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(safeLabel, 0, 1);
+              }
             }
           }
         }

@@ -226,8 +226,10 @@ const ui = {
   stackZonePreview: $('#stack-zone-preview'),
   stackBlocks: $('#stack-blocks'),
   stackClearPreview: $('#stack-clear-preview'),
+  stackClearToggle: $('#stack-clear-toggle'),
   stackClearTitle: $('#stack-clear-title'),
   stackClearDetail: $('#stack-clear-detail'),
+  srLiveRegion: $('#sr-live-region'),
 
   shelfSpace: $('#shelf-space'),
   shelfSub: $('#shelf-sub'),
@@ -1356,9 +1358,8 @@ function renderMobileConfirmDock(view) {
     ui.mobileConfirmPlay.disabled = mobileCommitInFlight || Boolean(resolved.unaffordable);
   }
   if (ui.mobileConfirmCancel) {
-    const isFocused = Boolean(view.policy && view.policy.focusedTable);
-    ui.mobileConfirmCancel.hidden = !isFocused;
-    if (isFocused) ui.mobileConfirmCancel.textContent = t('mobileConfirmCancel');
+    ui.mobileConfirmCancel.hidden = false;
+    ui.mobileConfirmCancel.textContent = t('mobileConfirmCancel');
   }
   if (ui.mobileConfirmInfo) {
     ui.mobileConfirmInfo.textContent = t('mobileConfirmInfo');
@@ -1372,6 +1373,14 @@ function renderMobileConfirmDock(view) {
 function focusMobileAction(type, id) {
   if (!kernel.S || !usesCardConfirmation()) return;
   hideCardInfo();
+  if (mobileFocusedAction && mobileFocusedAction.type === type && mobileFocusedAction.id === id) {
+    mobileFocusedAction = null;
+    mobileCommitInFlight = false;
+    soundEngine.playClick();
+    clearStackHoverPreview();
+    renderMobileConfirmDock(getViewModel(kernel.S, currentLocale));
+    return;
+  }
   mobileFocusedAction = { type, id };
   mobileCommitInFlight = false;
   soundEngine.playClick();
@@ -2135,6 +2144,7 @@ function applyStaticI18n() {
 
 let resetAllArmed = false;
 let resetAllArmTimer = null;
+let localeSwitchSeq = 0;
 
 async function switchLocale(targetLocale, { persist = true } = {}) {
   disarmResetAll();
@@ -2144,12 +2154,15 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   const next = SUPPORTED_LOCALES.includes(targetLocale)
     ? targetLocale
     : nextLocaleInCycle(currentLocale);
+  const seq = ++localeSwitchSeq;
   try {
     await loadLocale(next);
   } catch {
+    if (seq !== localeSwitchSeq) return;
     showNoticeToast(t('noticeLocaleLoadStamp'), t('noticeLocaleLoadText'), { tone: 'danger', durationMs: 4200 });
     return;
   }
+  if (seq !== localeSwitchSeq) return;
   currentLocale = next;
   dict = getLocalePack(currentLocale);
   if (persist) {
@@ -3213,7 +3226,10 @@ function renderSideModeBridgeModal() {
   if (ui.sideModeBridgeTitle) ui.sideModeBridgeTitle.textContent = t(titleKey);
   if (ui.sideModeBridgeLead) ui.sideModeBridgeLead.textContent = t(leadKey);
   if (ui.sideModeBridgeList) {
-    const items = Array.isArray(bullets) ? bullets : [];
+    const rawItems = Array.isArray(bullets) ? bullets : [];
+    const items = (!isBossMode && isMobileM2Viewport() && rawItems.length > 1)
+      ? rawItems.map((line, idx) => (idx === 1 ? t('sideModeBridgeRogueliteBoundaryBulletMobile') : line))
+      : rawItems;
     ui.sideModeBridgeList.innerHTML = items.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
   }
   if (ui.sideModeBridgeGo) ui.sideModeBridgeGo.textContent = t('sideModeBridgeGo');
@@ -4240,11 +4256,22 @@ function renderComicOverlay() {
 
   ui.comicPanels.innerHTML = '';
   ui.comicPanels.dataset.count = String(total);
+  ui.comicPanels.setAttribute('role', 'region');
+  ui.comicPanels.setAttribute('aria-label', activeComic.title || '');
   activeComic.panels.forEach((panel, idx) => {
     const card = document.createElement('article');
     card.className = 'comic-panel';
-    if (idx === cur) card.classList.add('is-active');
-    else if (idx > cur) card.classList.add('is-future');
+    if (idx === cur) {
+      card.classList.add('is-active');
+      card.setAttribute('aria-current', 'step');
+      card.removeAttribute('aria-hidden');
+      card.inert = false;
+    } else {
+      if (idx > cur) card.classList.add('is-future');
+      card.removeAttribute('aria-current');
+      card.setAttribute('aria-hidden', 'true');
+      card.inert = true;
+    }
 
     const art = document.createElement('div');
     art.className = 'comic-art-box';
@@ -4329,6 +4356,16 @@ function renderComicOverlay() {
   const activePanelEl = ui.comicPanels.querySelector('.comic-panel.is-active');
   if (activePanelEl && typeof activePanelEl.scrollIntoView === 'function') {
     activePanelEl.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  }
+  const activePanelData = activeComic.panels[cur];
+  if (activePanelData) {
+    const speech = (activePanelData.bubbles || [])
+      .map((b) => `${t('speaker_' + b.speaker)}: ${b.text}`)
+      .join(' ');
+    const summary = [ui.comicCounter.textContent, activePanelData.slug || '', speech || activePanelData.caption || '']
+      .filter(Boolean)
+      .join(' — ');
+    announceSr(summary);
   }
 }
 
@@ -5130,9 +5167,14 @@ function orchestrateMoveVfx({
       ? getElCenter(ui.shelfItems.querySelector('[data-shelf-id="tickets"]'),
         getElCenter(ui.mobileShelfToggle.querySelector('.shelf-latest'), shelfPt))
       : landedStackPt;
+    const routineLabel = built
+      ? `${S.shelf.ticketsDoneCount}/${S.shelf.ticketsTotal}`
+      : (/^choose_node_\d+$/.test(actId)
+        ? t('vfxTokenRoute')
+        : actId);
     vfxEngine.spawnArcProjectile(fromPt, target, {
       color: built ? '#3be0b2' : '#ffe174',
-      label: built ? `${S.shelf.ticketsDoneCount}/${S.shelf.ticketsTotal}` : actId,
+      label: routineLabel,
       durationMs: 255,
       lift: 64,
       onArrive: () => {
@@ -7825,7 +7867,7 @@ function syncDialogFocusAndInert() {
 }
 
 // Book pages share the existing modal focus trap. Only navigation state lives here.
-const book = createGuideCopy(t, escapeHtml);
+const book = createGuideCopy(t, escapeHtml, () => currentLocale);
 let standaloneCodex = false;
 let bookPage = 'catalog';
 let bookAxis = 0;
@@ -9365,6 +9407,17 @@ function syncDOM(precomputedView = null) {
     const showScale = !inRunMapNow && !mission.retroWindow;
     ui.missionScalePill.hidden = !showScale;
     if (showScale) {
+      if (modePolicy.projectHistory) {
+        ui.missionScalePill.setAttribute('aria-haspopup', 'dialog');
+        ui.missionScalePill.setAttribute('aria-controls', 'project-journal');
+        ui.missionScalePill.removeAttribute('aria-expanded');
+      } else {
+        ui.missionScalePill.removeAttribute('aria-haspopup');
+        ui.missionScalePill.setAttribute('aria-controls', 'card-info');
+        if (!ui.missionScalePill.hasAttribute('aria-expanded')) {
+          ui.missionScalePill.setAttribute('aria-expanded', 'false');
+        }
+      }
       setDisclosurePillText(ui.missionScalePill, mission.taskCode || (view.project && mission.scenarioId === 'pay-checkout-setup' && !mission.ticketsTotal ? t('payIdea') : mission.offRepo
         ? t('core_scale_off_repo')
         : (mission.bugOnly
@@ -9897,13 +9950,32 @@ function syncDOM(precomputedView = null) {
       ui.stackBlocks.appendChild(btn);
     }
   }
+  const clearStageKey = `${modePolicy.id}:${campaign.stageNum}:${mission.scenarioId || ''}`;
+  if (clearStageKey !== lastStackClearStageKey) {
+    lastStackClearStageKey = clearStageKey;
+    stackClearPreviewExpanded = false;
+  }
   const clearForecast = isFocusedTablePolicy && !mission.retroWindow && S.contextK > 0 && view.actions.all.some(a=>a.id === 'clear')
     ? buildActionForecast('clear') : null;
   ui.stackClearPreview.hidden = !clearForecast?.lossWarning;
   if (!ui.stackClearPreview.hidden) {
+    const isEarlyStage1 = Boolean(mission.tutorial && (Number(S.goodMoves) || 0) === 0);
+    const isCollapsedEarly = isEarlyStage1 && !stackClearPreviewExpanded;
+    ui.stackClearPreview.classList.toggle('is-early-collapsed', isCollapsedEarly);
+    if (ui.stackClearToggle) {
+      ui.stackClearToggle.hidden = !isEarlyStage1;
+      if (isEarlyStage1) {
+        ui.stackClearToggle.setAttribute('aria-expanded', String(stackClearPreviewExpanded));
+        const curK = Math.round(Number(S.contextK) || 0);
+        ui.stackClearToggle.textContent = `/clear · ${curK}k → 0k ${stackClearPreviewExpanded ? '▴' : '▾'}`;
+      }
+    }
     ui.stackClearTitle.textContent = `/clear · ${clearForecast.text}`;
     ui.stackClearDetail.textContent = clearForecast.lossWarning;
     renderClearSummary(ui.stackClearPreview, ui.stackClearTitle, ui.stackClearDetail, clearForecast.clearSummary);
+  } else if (ui.stackClearToggle) {
+    ui.stackClearToggle.hidden = true;
+    ui.stackClearPreview.classList.remove('is-early-collapsed');
   }
   syncFlaskProportions();
 
@@ -10715,7 +10787,7 @@ function renderDeck(view) {
     }
     if (activeDilemmas.length > 0) {
       ui.dilemmaBanner.hidden = false;
-      setDisclosurePillText(ui.dilemmaBanner, `⚖ ${t('dilemmaLabel')}: ${activeDilemmas[0].title}`);
+      setDisclosurePillText(ui.dilemmaBanner, t('dilemmaBannerText', { label: t('dilemmaLabel'), title: activeDilemmas[0].title }));
       ui.dilemmaBanner.removeAttribute('title');
     } else {
       ui.dilemmaBanner.hidden = true;
@@ -10764,6 +10836,23 @@ function renderDeck(view) {
   const deckForecasts = deckForecastIds.length
     ? getHandForecastMap(GAME_RULES, kernel.S, deckForecastIds, { locale: currentLocale, sessionChange })
     : {};
+  const workshopActionIds = new Set();
+  if (!mission.retroWindow && kernel.S && view.policy?.projectHistory) {
+    const legalNow = G.legalActions();
+    for (const legalAct of legalNow) {
+      if (legalAct.workshop) {
+        workshopActionIds.add(legalAct.id);
+      } else if (
+        kernel.S.project
+        && kernel.S.mission.num <= 3
+        && ['grill', 'triage', 'diagnose'].includes(legalAct.id)
+        && Array.isArray(legalAct.targets)
+        && legalAct.targets.length > 0
+      ) {
+        workshopActionIds.add(legalAct.id);
+      }
+    }
+  }
 
   handList.forEach((act, idx) => {
     const slotNum = Number.isInteger(act.slotIndex) ? act.slotIndex + 1 : idx + 1;
@@ -10900,7 +10989,13 @@ function renderDeck(view) {
       artSrc = `assets/cards/${getRetroCardArtFile(act.id)}`;
     }
 
+    const isWorkshopCard = !mission.retroWindow && !isUnaffordable && workshopActionIds.has(act.id);
+    btn.dataset.cardKind = isWorkshopCard ? 'workshop' : 'instant';
+    if (isWorkshopCard) btn.classList.add('is-workshop-card');
     const badges = [];
+    if (isWorkshopCard) {
+      badges.push(`<span class="c-pill pill-workshop">${escapeHtml(t('cardWorkshopBadge'))}</span>`);
+    }
     if (isBoundaryCard) {
       badges.push(`<span class="c-pill pill-boundary">${escapeHtml(t('focusedBoundaryBadge'))}</span>`);
     }
@@ -11639,10 +11734,16 @@ ui.codexBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(
 ui.hintBtn.addEventListener('click', toggleAskMatt);
 ui.guideBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(activeModal === 'guide' ? null : 'guide'); });
 function handleLocaleButtonClick(ev) {
-  soundEngine.playClick();
   const opt = ev && ev.target && ev.target.closest ? ev.target.closest('[data-lang-opt]') : null;
   const chosen = opt ? opt.getAttribute('data-lang-opt') : null;
-  switchLocale(chosen && chosen !== currentLocale ? chosen : undefined);
+  if (chosen) {
+    if (chosen === currentLocale) return;
+    soundEngine.playClick();
+    switchLocale(chosen);
+    return;
+  }
+  soundEngine.playClick();
+  switchLocale(undefined);
 }
 
 for (const btn of getLocaleSwitchButtons()) {
@@ -11757,12 +11858,19 @@ ui.codexShowAll.addEventListener('change', () => {
   ui.codexScroll.scrollTop = 0;
   renderCodexModal();
 });
-ui.codexSearch.addEventListener('input', () => {
+ui.codexSearch.addEventListener('input', (ev) => {
+  if (ev && ev.isComposing) return;
+  if (ui.codexSearch.value.trim() && codexSeen.size === 0) ui.codexShowAll.checked = true;
+  ui.codexScroll.scrollTop = 0;
+  renderCodexModal();
+});
+ui.codexSearch.addEventListener('compositionend', () => {
   if (ui.codexSearch.value.trim() && codexSeen.size === 0) ui.codexShowAll.checked = true;
   ui.codexScroll.scrollTop = 0;
   renderCodexModal();
 });
 ui.codexSearch.addEventListener('keydown', (ev) => {
+  if (ev.isComposing || ev.keyCode === 229) return;
   if (ev.key === 'Escape' && ui.codexSearch.value) {
     ev.preventDefault();
     ev.stopPropagation();
@@ -12160,12 +12268,39 @@ ui.toggleHideBadges.addEventListener('change', () => {
 });
 
 let audioToastTimer = null;
+let lastSrAnnouncement = '';
+let stackClearPreviewExpanded = false;
+let lastStackClearStageKey = '';
+
+function announceSr(text) {
+  const msg = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!ui.srLiveRegion || !msg) return;
+  if (msg === lastSrAnnouncement) {
+    ui.srLiveRegion.textContent = '';
+    requestAnimationFrame(() => {
+      if (ui.srLiveRegion) ui.srLiveRegion.textContent = msg;
+    });
+  } else {
+    lastSrAnnouncement = msg;
+    ui.srLiveRegion.textContent = msg;
+  }
+}
+
+if (ui.stackClearToggle) {
+  ui.stackClearToggle.addEventListener('click', () => {
+    soundEngine.playClick();
+    stackClearPreviewExpanded = !stackClearPreviewExpanded;
+    if (kernel.S) syncDOM();
+  });
+}
 
 function showAudioStatusToast(isMuted) {
   if (!ui.audioToast) return;
-  ui.audioToast.textContent = isMuted ? t('audioToastMuted') : t('audioToastUnmuted');
+  const text = isMuted ? t('audioToastMuted') : t('audioToastUnmuted');
+  ui.audioToast.textContent = text;
   ui.audioToast.dataset.muted = isMuted ? 'true' : 'false';
   ui.audioToast.hidden = false;
+  announceSr(text);
   clearTimeout(audioToastTimer);
   audioToastTimer = setTimeout(() => {
     if (ui.audioToast) ui.audioToast.hidden = true;
@@ -12194,8 +12329,9 @@ function syncAudioControlsUI() {
   if (ui.sfxVolVal) ui.sfxVolVal.textContent = `${sPct}%`;
 }
 
-function handleQuickMuteToggle({ showToast = false } = {}) {
+function handleQuickMuteToggle({ showToast = false, trusted = true } = {}) {
   const muted = soundEngine.toggleMasterMute();
+  if (!muted && trusted) soundEngine.unlock();
   syncAudioButtonsUI();
   if (showToast) showAudioStatusToast(muted);
   return muted;
@@ -12203,27 +12339,37 @@ function handleQuickMuteToggle({ showToast = false } = {}) {
 
 for (const btn of [ui.muteBtn, ui.comicMuteBtn, ui.tourMuteBtn]) {
   if (!btn) continue;
-  btn.addEventListener('click', () => {
-    handleQuickMuteToggle({ showToast: false });
+  btn.addEventListener('click', (ev) => {
+    handleQuickMuteToggle({ showToast: false, trusted: ev?.isTrusted !== false });
   });
 }
 if (ui.musicVolSlider) {
-  ui.musicVolSlider.addEventListener('input', () => {
+  ui.musicVolSlider.addEventListener('input', (ev) => {
     const pct = Number(ui.musicVolSlider.value) || 0;
     soundEngine.setMusicVolume(pct / 100, { preview: true });
-    if (ui.musicVolVal) ui.musicVolVal.textContent = `${Math.round(soundEngine.musicVolume * 100)}%`;
+    if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
+    syncAudioControlsUI();
   });
 }
 if (ui.sfxVolSlider) {
-  ui.sfxVolSlider.addEventListener('input', () => {
+  ui.sfxVolSlider.addEventListener('input', (ev) => {
     const pct = Number(ui.sfxVolSlider.value) || 0;
     soundEngine.setSfxVolume(pct / 100, { preview: true });
-    if (ui.sfxVolVal) ui.sfxVolVal.textContent = `${Math.round(soundEngine.sfxVolume * 100)}%`;
+    if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
+    syncAudioControlsUI();
   });
 }
 
-ui.soundBtn.addEventListener('click', () => { soundEngine.toggleSfx(); syncAudioButtonsUI(); });
-ui.musicBtn.addEventListener('click', () => { soundEngine.toggleMusic(); syncAudioButtonsUI(); });
+ui.soundBtn.addEventListener('click', (ev) => {
+  soundEngine.toggleSfx();
+  if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
+  syncAudioButtonsUI();
+});
+ui.musicBtn.addEventListener('click', (ev) => {
+  soundEngine.toggleMusic();
+  if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
+  syncAudioButtonsUI();
+});
 
 ui.comicsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
 ui.levelsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
@@ -12246,6 +12392,7 @@ if (ui.guideTabQuick && ui.guideTabRef) {
   ui.guideTabQuick.addEventListener('click', () => { soundEngine.playClick(); setGuideTab('quick'); });
   ui.guideTabRef.addEventListener('click', () => { soundEngine.playClick(); setGuideTab('ref'); });
   const handleGuideTabKey = (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       soundEngine.playClick();
@@ -12281,6 +12428,7 @@ window.addEventListener('resize', () => {
     positionTourElements();
   }
   if (activeModal === 'guide') updateGuideScrollHint();
+  if (activeModal === 'side-mode-bridge' && activeSideModeBridgeMode) renderSideModeBridgeModal();
   const nowMobile = window.innerWidth <= 780;
   if (nowMobile !== lastWasMobileViewport) {
     lastWasMobileViewport = nowMobile;
@@ -12417,6 +12565,7 @@ for (const tabBtn of [journalTabDossier, journalTabWeek].filter(Boolean)) {
 }
 if (journalTabsBar) {
   journalTabsBar.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     const tabs = [journalTabDossier, journalTabWeek].filter(Boolean);
     const idx = tabs.indexOf(document.activeElement);
     if (idx === -1) return;
@@ -13066,7 +13215,15 @@ ui.watchEpilogueBtn.addEventListener('click', () => {
   openComicStrip('strip_victory_epilogue', { archetypeId: arch, isRewatch: true });
 });
 $('#skip-cards').addEventListener('click', () => {
-  $('#hand-cards .playing-card:not(:disabled)')?.focus();
+  const target =
+    (!ui.runMapPanel?.hidden && ui.runMapPanel.querySelector('.run-node-btn:not(:disabled), button:not(:disabled)'))
+    || (!ui.bossArena?.hidden && ui.bossArena.querySelector('.boss-move-btn:not(:disabled), button:not(:disabled)'))
+    || $('#hand-cards .playing-card:not(:disabled)')
+    || $('#boundary-controls button:not(:disabled)');
+  if (target) {
+    target.focus();
+    if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' });
+  }
 });
 
 const BUILD_ID = '0.3.0-rc.20261216.2';
@@ -13274,16 +13431,76 @@ if (ui.cardInfo) {
   });
 }
 
-window.addEventListener('keydown', (e) => {
-  // The native desk dialog owns Tab and Escape. Keep the global mute shortcut.
-  if ($('#project-journal').open || $('#workshop')?.open) return;
-  if (weekDesk.open && !['m', 'M', 'ь', 'Ь'].includes(e.key)) return;
-  if (ui.objects && ui.objects.classList.contains('is-retro-defer')) {
-    ui.objects.classList.remove('is-retro-defer');
+function matchKeyCode(e, code, fallbackKeys) {
+  if (e.code) return e.code === code;
+  return fallbackKeys.includes(e.key);
+}
+
+function getDigitShortcut(e) {
+  if (e.shiftKey) return null;
+  if (e.key >= '1' && e.key <= '9') return e.key;
+  if (e.code && /^Digit[1-9]$/.test(e.code)) return e.code.slice(5);
+  return null;
+}
+
+function isPlayAreaShortcutTarget(target) {
+  if (!target || target === window || target === document || target === document.body || target === document.documentElement) {
+    return true;
   }
+  if (!(target instanceof Element)) return true;
+  if (target.closest('#skip-cards, #mast, #mission-callout, #news, #card-info, #mobile-confirm-dock, #duel-challenge-banner, #mobile-sticky-bar')) {
+    return false;
+  }
+  return true;
+}
+
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLElement)) return;
+  if (!ui.mobileConfirmDock || ui.mobileConfirmDock.hidden) return;
+  if (ui.mobileConfirmDock.contains(el)) return;
+  if (getActiveDialogEl() || getActiveMobileSheetEl()) return;
+  if (el.closest('dialog[open]')) return;
+  const dockRect = ui.mobileConfirmDock.getBoundingClientRect();
+  if (dockRect.height <= 0) return;
+  const elRect = el.getBoundingClientRect();
+  const stickyRect = (ui.mobileStickyBar && !ui.mobileStickyBar.hidden)
+    ? ui.mobileStickyBar.getBoundingClientRect()
+    : { bottom: 0 };
+  const safeTop = Math.max(0, stickyRect.bottom) + 8;
+  const safeBottom = dockRect.top - 8;
+  if (elRect.bottom > safeBottom) {
+    window.scrollBy({ top: elRect.bottom - safeBottom + 12, behavior: 'instant' });
+  } else if (elRect.top < safeTop) {
+    window.scrollBy({ top: elRect.top - safeTop - 12, behavior: 'instant' });
+  }
+});
+
+window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!kernel || !kernel.S) return;
+
+  const isEditableTarget = Boolean(
+    e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select, [contenteditable="true"]'),
+  );
+
+  // Universal M master mute hotkey (layout-independent via e.code): works inside #project-journal, #workshop, #week-desk, comic & tour overlays
+  if (
+    !isEditableTarget
+    && !e.repeat
+    && matchKeyCode(e, 'KeyM', ['m', 'M', 'ь', 'Ь'])
+  ) {
+    e.preventDefault();
+    handleQuickMuteToggle({ showToast: true });
+    return;
+  }
+
+  // Native dialogs (#project-journal, #workshop, #week-desk) own their own Tab / Escape / shortcuts.
+  if ($('#project-journal').open || $('#workshop')?.open || weekDesk.open) return;
+  if (ui.objects && ui.objects.classList.contains('is-retro-defer')) {
+    ui.objects.classList.remove('is-retro-defer');
+  }
   // Contain Tab / Shift+Tab inside any open modal dialog or mobile bottom sheet (F7 / F1)
   if (e.key === 'Tab') {
     const activeDialog = getActiveDialogEl();
@@ -13334,23 +13551,6 @@ window.addEventListener('keydown', (e) => {
   const isInteractiveKeyTarget = (target) => Boolean(
     target && typeof target.closest === 'function' && target.closest('button, a, [role="button"]'),
   );
-  const isEditableTarget = Boolean(
-    e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select, [contenteditable="true"]'),
-  );
-
-  // Universal M / Ь master mute hotkey: works across comic & tour overlays, ignores editable inputs & OS modifiers
-  if (
-    !isEditableTarget
-    && !e.repeat
-    && !e.ctrlKey
-    && !e.metaKey
-    && !e.altKey
-    && (e.key === 'm' || e.key === 'M' || e.key === 'ь' || e.key === 'Ь')
-  ) {
-    e.preventDefault();
-    handleQuickMuteToggle({ showToast: true });
-    return;
-  }
 
   if (activeTour) {
     if (e.key === 'Escape') { e.preventDefault(); closeSpotlightTour(); return; }
@@ -13465,24 +13665,27 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+  if (e.key === '?' || e.key === '？' || (e.shiftKey && (e.key === '/' || e.code === 'Slash'))) {
     if (blockingModal || G.status() !== 'playing') return;
+    e.preventDefault();
     setModal(activeModal === 'guide' ? null : 'guide');
     return;
   }
-  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д')) {
+  if (matchKeyCode(e, 'KeyL', ['l', 'L', 'д', 'Д'])) {
     if (blockingModal || G.status() !== 'playing') return;
     const targetModal = getStageBadgeModalTarget();
     setModal(activeModal === targetModal ? null : targetModal);
     return;
   }
-  if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З') {
+  if (matchKeyCode(e, 'KeyP', ['p', 'P', 'з', 'З'])) {
     if (blockingModal || isInFreeRunMap()) return;
     toggleAskMatt();
     return;
   }
   if (activeModal !== null || G.status() !== 'playing') return;
+  if (!isPlayAreaShortcutTarget(e.target)) return;
 
+  const digitKey = getDigitShortcut(e);
   const view = getViewModel(kernel.S, currentLocale);
   if (view.boss && view.boss.active) {
     if (e.key === ' ' || e.code === 'Space') {
@@ -13493,7 +13696,7 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
-    const moveByKey = (view.boss.moves || []).find((mv) => mv.key === e.key && !mv.locked);
+    const moveByKey = digitKey && (view.boss.moves || []).find((mv) => mv.key === digitKey && !mv.locked);
     if (moveByKey) {
       e.preventDefault();
       stepAction(moveByKey.id);
@@ -13503,19 +13706,19 @@ window.addEventListener('keydown', (e) => {
   if (view.mission.pendingReviewChoice) {
     const fixHours = view.mission.pendingReviewChoice.fixHours ?? 1;
     const allowReviewPush = view.policy ? Boolean(view.policy.allowReviewPush) : true;
-    if (e.key === '1' && view.resources.hoursLeft >= fixHours) { e.preventDefault(); stepAction('review_fix'); }
-    else if (e.key === '2' && allowReviewPush) { e.preventDefault(); stepAction('review_push'); }
+    if (digitKey === '1' && view.resources.hoursLeft >= fixHours) { e.preventDefault(); stepAction('review_fix'); }
+    else if (digitKey === '2' && allowReviewPush) { e.preventDefault(); stepAction('review_push'); }
     return;
   }
   if (view.mission.pendingGlossaryChoice) {
     const opts = view.mission.pendingGlossaryChoice.options || [];
-    if (e.key === '1' && opts[0]) { e.preventDefault(); stepAction(opts[0].id); }
-    else if (e.key === '2' && opts[1]) { e.preventDefault(); stepAction(opts[1].id); }
+    if (digitKey === '1' && opts[0]) { e.preventDefault(); stepAction(opts[0].id); }
+    else if (digitKey === '2' && opts[1]) { e.preventDefault(); stepAction(opts[1].id); }
     return;
   }
   if (view.mission.pendingWayfinderChoice) {
     const opts = view.mission.pendingWayfinderChoice.options || [];
-    const idx = Number(e.key) - 1;
+    const idx = digitKey ? Number(digitKey) - 1 : -1;
     if (idx >= 0 && idx < opts.length) {
       e.preventDefault();
       stepAction(opts[idx].id);
@@ -13523,13 +13726,13 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (view.run.active && view.run.phase === 'map') {
-    if (e.key === '1') { e.preventDefault(); stepAction('choose_node_0'); }
-    else if (e.key === '2') { e.preventDefault(); stepAction('choose_node_1'); }
+    if (digitKey === '1') { e.preventDefault(); stepAction('choose_node_0'); }
+    else if (digitKey === '2') { e.preventDefault(); stepAction('choose_node_1'); }
     return;
   }
   if (view.run.active && view.run.phase === 'overtime_choice') {
-    if (e.key === '1') { e.preventDefault(); stepAction('finish_run'); }
-    else if (e.key === '2') { e.preventDefault(); stepAction('enter_overtime'); }
+    if (digitKey === '1') { e.preventDefault(); stepAction('finish_run'); }
+    else if (digitKey === '2') { e.preventDefault(); stepAction('enter_overtime'); }
     return;
   }
 
@@ -13537,8 +13740,8 @@ window.addEventListener('keydown', (e) => {
     const isCampaignRetro = Boolean(view.policy && view.policy.retroMode === 'campaign_interceptors');
     const maxSlots = view.maxRetroSlots || 4;
     const shelfFull = !isCampaignRetro && (view.synergies || []).length >= maxSlots;
-    if (pendingRetroReplaceChoice && shelfFull && e.key >= '1' && e.key <= String(maxSlots)) {
-      const slotIdx = Number(e.key) - 1;
+    if (pendingRetroReplaceChoice && shelfFull && digitKey && Number(digitKey) <= maxSlots) {
+      const slotIdx = Number(digitKey) - 1;
       if (slotIdx < (view.synergies || []).length) {
         e.preventDefault();
         stepAction({ id: pendingRetroReplaceChoice, replaceSlot: slotIdx });
@@ -13546,8 +13749,8 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     const retroCards = view.actions.retro.filter((a) => !a.id.startsWith('retro-salvage-') && a.id !== 'retro_skip');
-    if (e.key >= '1' && e.key <= '5') {
-      const target = retroCards[Number(e.key) - 1];
+    if (digitKey && Number(digitKey) <= 5) {
+      const target = retroCards[Number(digitKey) - 1];
       if (target) {
         e.preventDefault();
         selectRetroCard(target.id, shelfFull);
@@ -13555,7 +13758,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   } else if (
-    (e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У')
+    matchKeyCode(e, 'KeyE', ['e', 'E', 'у', 'У'])
     && view.policy
     && view.policy.focusedTable
     && !view.mission.retroWindow
@@ -13564,14 +13767,14 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     toggleMoreDrawer();
     return;
-  } else if (e.key >= '1' && e.key <= '5') {
+  } else if (digitKey && Number(digitKey) <= 5) {
     const isFocused = Boolean(view.policy && view.policy.focusedTable && Array.isArray(view.actions.focused));
     const slots = isFocused
       ? view.actions.focused
       : ((Array.isArray(view.actions.skillSlots) && view.actions.skillSlots.length)
         ? view.actions.skillSlots
         : view.actions.skills);
-    const target = slots[Number(e.key) - 1];
+    const target = slots[Number(digitKey) - 1];
     if (target && !target.empty && !target.unaffordable) {
       e.preventDefault();
       stepAction(target.id);
@@ -13584,15 +13787,15 @@ window.addEventListener('keydown', (e) => {
       stepAction(id);
     }
   };
-  if (e.key === 'c' || e.key === 'C' || e.key === 'с' || e.key === 'С') {
+  if (matchKeyCode(e, 'KeyC', ['c', 'C', 'с', 'С'])) {
     tryBoundaryHotkey('clear');
-  } else if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') {
+  } else if (matchKeyCode(e, 'KeyH', ['h', 'H', 'р', 'Р'])) {
     tryBoundaryHotkey('handoff');
-  } else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') {
+  } else if (matchKeyCode(e, 'KeyS', ['s', 'S', 'ы', 'Ы'])) {
     tryBoundaryHotkey('subagent');
-  } else if (e.key === 'k' || e.key === 'K' || e.key === 'л' || e.key === 'Л') {
+  } else if (matchKeyCode(e, 'KeyK', ['k', 'K', 'л', 'Л'])) {
     tryBoundaryHotkey('compact');
-  } else if (!view.mission.retroWindow && (e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В')) {
+  } else if (!view.mission.retroWindow && matchKeyCode(e, 'KeyD', ['d', 'D', 'в', 'В'])) {
     if (view.denisHack) {
       e.preventDefault();
       if (isMobileM2Viewport()) {

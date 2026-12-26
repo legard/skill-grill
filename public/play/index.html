@@ -29,11 +29,12 @@
   <main data-ga-world data-ga-art-stage id="stage" data-shift="day" data-zone="smart">
     <div class="shift-lamp-beam" aria-hidden="true"></div>
     <canvas id="world-canvas" hidden aria-hidden="true"></canvas>
+    <div id="sr-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <button id="skip-cards" type="button" data-i18n="skipCards">Jump to cards</button>
     <div class="app-shell">
-      <div id="mobile-sticky-bar" class="mobile-sticky-bar" hidden aria-live="polite"></div>
-      <div id="duel-challenge-banner" class="duel-challenge-banner" hidden aria-live="polite"></div>
+      <div id="mobile-sticky-bar" class="mobile-sticky-bar" hidden></div>
+      <div id="duel-challenge-banner" class="duel-challenge-banner" hidden></div>
 
       <aside id="bot-world" class="bot-world" data-i18n-aria="botWorldAria" aria-label="Bot session panel">
         <div class="bot-zone-overlay" aria-hidden="true"></div>
@@ -110,6 +111,7 @@
             </div>
           </div>
           <div class="stack-clear-preview" id="stack-clear-preview" hidden>
+            <button type="button" class="stack-clear-toggle" id="stack-clear-toggle" hidden aria-expanded="false" aria-controls="stack-clear-detail" data-i18n-aria="stackClearToggleAria"></button>
             <strong id="stack-clear-title"></strong>
             <span id="stack-clear-detail"></span>
           </div>
@@ -165,14 +167,14 @@
       </header>
 
       <section class="story-row" data-i18n-aria="storyRowAria" aria-label="Mission and feedback">
-        <article id="mission-callout" class="mission-bubble" aria-live="polite">
+        <article id="mission-callout" class="mission-bubble">
           <div class="portrait-frame" id="mission-portrait" aria-hidden="true"></div>
           <div class="mission-body">
             <div class="mission-meta">
               <span class="mission-day" id="mission-day"></span>
               <span class="mission-domain" id="mission-domain"></span>
               <span class="mission-speaker" id="mission-speaker"></span>
-              <button type="button" class="mission-scale-pill info-disclosure-btn" id="mission-scale-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
+              <button type="button" class="mission-scale-pill info-disclosure-btn" id="mission-scale-pill" hidden aria-expanded="false"></button>
               <button type="button" class="mission-brief-btn info-disclosure-btn" id="mission-brief-btn" hidden aria-haspopup="dialog" aria-controls="project-journal"></button>
               <button type="button" class="mission-scene-btn info-disclosure-btn" id="mission-scene-btn" hidden aria-haspopup="dialog" aria-controls="scene-modal"></button>
               <button type="button" class="mission-check-shift-pill info-disclosure-btn" id="mission-check-shift-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
@@ -190,7 +192,7 @@
               <button type="button" class="ga-button tab-btn retro-debrief-btn" id="retro-debrief-btn"></button>
             </div>
             <div class="mission-edge-chips">
-              <div class="jit-cue-banner" id="jit-cue-banner" hidden role="status" aria-live="polite"></div>
+              <div class="jit-cue-banner" id="jit-cue-banner" hidden></div>
               <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
               <div class="mid-event-banner" id="mid-event-banner" hidden></div>
             </div>
@@ -199,7 +201,7 @@
           </div>
         </article>
 
-        <aside id="news" class="feedback-strip" data-ga-feedback data-tone="neutral" aria-live="polite">
+        <aside id="news" class="feedback-strip" data-ga-feedback data-tone="neutral">
           <div class="portrait-frame portrait-sm" id="news-portrait" aria-hidden="true"></div>
           <div class="news-body">
             <div class="news-head">
@@ -351,7 +353,7 @@
           <button type="button" class="mobile-phase-trigger" id="mobile-phase-trigger" hidden aria-expanded="false" aria-controls="phase-tray">⚡ Phase Boundary (4) ▾</button>
         </div>
         <p id="hand-skill-intro" class="hand-skill-intro" hidden></p>
-        <aside id="hand-feedback" class="hand-feedback" data-tone="neutral" data-rolled-back="false" aria-live="polite" hidden>
+        <aside id="hand-feedback" class="hand-feedback" data-tone="neutral" data-rolled-back="false" hidden>
           <div class="hf-head">
             <span class="hf-stamp" id="hand-feedback-stamp"></span>
           </div>
@@ -383,7 +385,7 @@
       </div>
     </div>
 
-    <div id="mobile-confirm-dock" class="mobile-confirm-dock" hidden aria-live="polite">
+    <div id="mobile-confirm-dock" class="mobile-confirm-dock" hidden>
       <div class="mcd-idle" id="mcd-idle" data-i18n="mobileConfirmIdle">Tap a card for a preview. Tap Play to make your move.</div>
       <div class="mcd-active" id="mcd-active" hidden>
         <div class="mcd-top">
@@ -400,8 +402,8 @@
     </div>
     <div id="mobile-sheet-backdrop" class="mobile-sheet-backdrop" hidden aria-hidden="true"></div>
     <div id="modal-backdrop" class="modal-backdrop" hidden aria-hidden="true"></div>
-    <div id="mobile-toast" class="mobile-feedback-toast" hidden role="status" aria-live="polite"></div>
-    <div id="audio-toast" class="audio-status-toast" hidden role="status" aria-live="polite"></div>
+    <div id="mobile-toast" class="mobile-feedback-toast" hidden></div>
+    <div id="audio-toast" class="audio-status-toast" hidden></div>
 
     <!-- Interactive 4-Step Spotlight Tour by Matt -->
     <section id="tour-overlay" class="tour-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="tour-title">
@@ -540,7 +542,7 @@
             <p class="end-archetype" id="end-archetype" hidden></p>
           </div>
           <div class="end-head-summary">
-            <div class="end-rank-stamp" id="end-rank-stamp" data-rank="C" aria-live="polite">C</div>
+            <div class="end-rank-stamp" id="end-rank-stamp" data-rank="C">C</div>
             <div class="end-head-metrics" id="end-head-metrics"></div>
           </div>
           <button type="button" class="ga-button tab-btn tool-lang end-locale-btn" id="end-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
@@ -686,7 +688,7 @@
       <div class="guide-header">
         <div class="codex-title-group">
           <h2 id="codex-modal-title" data-i18n="codexModalTitle">Skill Codex · 20 skills + 5 phase boundaries</h2>
-          <span id="codex-progress" class="codex-progress" aria-live="polite">Unlocked 0/25</span>
+          <span id="codex-progress" class="codex-progress">Unlocked 0/25</span>
         </div>
         <div class="guide-tabs">
           <button type="button" class="ga-button tab-btn tool-lang" id="codex-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
@@ -1062,7 +1064,7 @@
       <nav data-i18n-aria="deskDays"></nav>
       <div class="week-panel">
         <svg id="desk-scene" role="group" data-i18n-aria="deskExplore"></svg>
-        <div class="week-caption" aria-live="polite" aria-atomic="true">
+        <div class="week-caption">
           <strong id="desk-object"></strong>
           <p id="desk-memory"></p>
         </div>

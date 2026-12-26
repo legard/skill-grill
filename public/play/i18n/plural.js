@@ -129,6 +129,21 @@ export function formatNumber(locale, n, options = {}) {
 }
 
 /**
+ * Format a ruble currency amount according to the active locale:
+ * RU -> "1 000 ₽" (trailing symbol with NBSP), EN/ZH -> "₽1,000" (leading symbol).
+ */
+export function formatRub(locale, amount) {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return String(amount ?? '');
+  const absFormatted = formatNumber(locale, Math.abs(num));
+  const sign = num < 0 ? MINUS : '';
+  if (isRuLocale(locale)) {
+    return `${sign}${absFormatted}${NBSP}₽`;
+  }
+  return `${sign}₽${absFormatted}`;
+}
+
+/**
  * Format a Date or YYYY-MM-DD ISO date string for the target locale.
  */
 export function formatDate(locale, value, options) {
@@ -182,6 +197,7 @@ export default {
   formatCountZh,
   formatUnit,
   formatNumber,
+  formatRub,
   formatDate,
   formatHours,
   formatTickets,

@@ -29,6 +29,7 @@ import { runSmoke } from './run.e2e.mjs';
 import { stageClarity } from './stage-clarity.e2e.mjs';
 import { stageEntry } from './stage-entry.e2e.mjs';
 import { thursday } from './thursday.e2e.mjs';
+import { ux0009MobileA11yAudioI18n } from './ux-0009.e2e.mjs';
 import { workshops } from './workshops.e2e.mjs';
 
 export { BASE_URL, GAME_DIR, MIME, createGamePage, mountGameRoute };
@@ -1257,6 +1258,7 @@ export const SUITE_REGISTRY = [
   { id: 'storage-resilience', groups: ['campaign'], fn: storageResilience },
   { id: 'stability-0005-persistence-and-isolation', groups: ['campaign'], fn: stability0005PersistenceAndIsolation },
   { id: 'security-0004-csp-and-storage-xss', groups: ['campaign'], fn: security0004CspAndStorageXss },
+  { id: 'ux-0009-mobile-a11y-audio-i18n', groups: ['campaign'], fn: ux0009MobileA11yAudioI18n },
   { id: 'mobile-campaign-zh', groups: ['campaign'], fn: mobileCampaignZh },
   { id: 'subpath-hosting', groups: ['campaign'], fn: subpathHosting },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },

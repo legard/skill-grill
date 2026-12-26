@@ -1895,7 +1895,7 @@ body.in-boss-fight[data-boss-phase="2"] {
 }
 
 #stage[data-shift="night"] .shelf-track-sep {
-  color: rgba(255, 255, 255, 0.48);
+  color: #c9c3dc;
 }
 
 #stage[data-shift="night"] .prep-pill {
@@ -2312,7 +2312,7 @@ body.in-boss-fight[data-boss-phase="2"] {
 }
 
 .shelf-track-sep {
-  color: rgba(36, 31, 58, 0.45);
+  color: #4c4564;
   font-weight: 700;
   font-size: 10px;
 }
@@ -6049,12 +6049,12 @@ body.in-boss-fight[data-boss-phase="2"] {
 
 .boss-telegraph-card.is-feint {
   background: #fff3c7;
-  border-color: #d15b00;
-  box-shadow: 5px 5px 0 #d15b00;
+  border-color: #9a3e00;
+  box-shadow: 5px 5px 0 #9a3e00;
 }
 
 .boss-telegraph-card.is-feint .boss-telegraph-badge {
-  background: #d15b00;
+  background: #9a3e00;
   color: #fffdf5;
 }
 
@@ -6078,7 +6078,7 @@ body.in-boss-fight[data-boss-phase="2"] {
   padding: 2px 7px;
   font-size: 10.5px;
   font-weight: 700;
-  background: #ff5468;
+  background: #b51d32;
   color: #ffffff;
   border: 2px solid var(--ga-ink);
 }
@@ -7908,9 +7908,9 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
     white-space: nowrap;
   }
 
-  .ruler-mark.m145 { bottom: calc(var(--flask-pad, 5px) + (100% - var(--flask-pad, 5px) * 2) * 0.843); color: #b5262e; }
-  .ruler-mark.m100 { bottom: calc(var(--flask-pad, 5px) + (100% - var(--flask-pad, 5px) * 2) * var(--smart-ratio, 0.5814)); color: #9c5b00; }
-  .ruler-mark.m0 { bottom: var(--flask-pad, 5px); transform: none; color: #166352; }
+  .ruler-mark.m145 { bottom: calc(var(--flask-pad, 5px) + (100% - var(--flask-pad, 5px) * 2) * 0.843); color: #9c1a24; }
+  .ruler-mark.m100 { bottom: calc(var(--flask-pad, 5px) + (100% - var(--flask-pad, 5px) * 2) * var(--smart-ratio, 0.5814)); color: #6e3c00; }
+  .ruler-mark.m0 { bottom: var(--flask-pad, 5px); transform: none; color: #135446; }
 
   #stage[data-shift="night"] .ruler-mark.m145 { color: #ff7c80; }
   #stage[data-shift="night"] .ruler-mark.m100 { color: var(--comic-gold); }
@@ -10472,6 +10472,16 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash {
   border-color: var(--ga-ink);
 }
 
+.playing-card .c-badges .pill-workshop {
+  background: #4c2f85;
+  color: #ffffff;
+  border: 1.5px solid var(--ga-ink);
+}
+
+.playing-card.is-workshop-card {
+  border-style: solid;
+}
+
 .playing-card .c-badges .pill-risk {
   background: #c4232d;
   color: #ffffff;
@@ -11799,7 +11809,58 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   width: 100%;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .stack-clear-preview {
+  display: none;
+}
+
+.stack-clear-toggle {
+  display: none;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: rgba(36, 31, 58, 0.06);
+  color: inherit;
+  font-family: var(--comic-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stack-clear-toggle:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stack-clear-preview.is-early-collapsed.has-clear-summary:not([hidden]) {
+  grid-template-rows: auto;
+}
+
+.stack-clear-toggle:focus-visible {
+  outline: 2.5px solid var(--ga-accent);
+  outline-offset: -2px;
+}
+
+.stack-clear-preview.is-early-collapsed #stack-clear-title,
+.stack-clear-preview.is-early-collapsed #stack-clear-detail {
   display: none;
 }
 
@@ -15138,7 +15199,9 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 #workshop #migration-map.release-map details p { text-align: left; padding: 0 6px 4px; }
 #workshop #migration-map.release-map > button { margin-top: 12px; text-align: center; }
 #route-choice { padding: 4px; min-width: 0; }
-#route-choice:focus { outline: none; }
+#route-choice:focus { outline: 2.5px solid var(--ga-accent); outline-offset: 2px; border-radius: 6px; }
+#route-choice:focus:not(:focus-visible) { outline: none; }
+#route-choice:focus-visible { outline: 3px solid var(--ga-accent); outline-offset: 2px; border-radius: 6px; }
 #route-choice > strong { display: block; font-size: 17px; }
 #workshop #route-choice label { padding: 8px; background: white; border: 2px solid #c4b9ae; border-radius: 8px; }
 #workshop #route-choice label:has(:checked), #workshop #route-choice button[aria-pressed=true] { background: #c5f6e4; border-color: #155549; }
@@ -16993,21 +17056,24 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   .shelf-track {
-    padding: 2px 4px;
-    gap: 1px 3px;
-    font-size: 8.5px;
-    line-height: 1.15;
+    padding: 3px 4px;
+    gap: 3px 4px;
+    font-size: 11px;
+    line-height: 1.2;
     border-width: 1.5px;
   }
 
   .shelf-track-step {
-    padding: 0 2px;
-    gap: 1.5px;
+    min-height: 28px;
+    padding: 3px 6px;
+    gap: 2px;
+    font-size: 11px;
+    line-height: 1.2;
     border-width: 1px;
   }
 
   .shelf-track-sep {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .mobile-sticky-bar[hidden] {
@@ -17116,15 +17182,17 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   .tool-matt-group .tool-matt {
     white-space: normal;
-    line-height: 1.08;
-    overflow-wrap: break-word;
+    line-height: 1.12;
+    word-break: normal;
+    overflow-wrap: normal;
     padding: 2px 4px;
   }
 
   .tool-matt-info {
-    min-width: 24px;
-    min-height: 44px;
-    padding: 2px 3px;
+    min-width: 28px;
+    min-height: 36px;
+    font-size: 12px;
+    padding: 2px 4px;
   }
 
   #codex-btn {
@@ -17958,7 +18026,15 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #stage.has-mobile-dock .app-shell {
-    padding-bottom: calc(var(--m2-dock-total-h, 112px) + 8px);
+    padding-bottom: calc(var(--m2-dock-total-h, 136px) + 28px);
+  }
+
+  #stage.has-mobile-dock button,
+  #stage.has-mobile-dock a,
+  #stage.has-mobile-dock summary,
+  #stage.has-mobile-dock [tabindex]:not([tabindex="-1"]) {
+    scroll-margin-bottom: calc(var(--m2-dock-total-h, 136px) + 20px);
+    scroll-margin-top: 52px;
   }
 
   /* Mini Two-World Grid on active stage board (Boss Arena & Free Run Map stay 100% full-width) */
@@ -18451,9 +18527,19 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > * {
-    font-size: 8.5px;
-    line-height: 1.18;
-    padding: 0 3px;
+    font-size: 11px;
+    line-height: 1.2;
+    padding: 2px 5px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 1.2;
+    box-sizing: border-box;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > *,
@@ -18645,10 +18731,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space.is-mobile-collapsed .shelf-track {
-    padding: 1px 3px;
-    font-size: 8px;
-    line-height: 1.1;
-    gap: 1px 2px;
+    padding: 2px 3px;
+    font-size: 11px;
+    line-height: 1.2;
+    gap: 3px 4px;
   }
 
   /* Open Compact 2x2 Hand (#objects) + Phase Boundary Trigger + Denis Hack Row */
@@ -18774,7 +18860,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #hand-cards .playing-card .c-body {
-    padding: 9px 6px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 6px 5px;
     border-top: 2px solid var(--ga-ink);
     background: var(--comic-card-paper);
   }
@@ -18784,13 +18873,17 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #hand-cards .playing-card .c-badges {
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    top: 0;
-    transform: translateY(-74%);
-    justify-content: flex-end;
+    position: static;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    transform: none;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 2px;
     margin-top: 0;
+    margin-bottom: 2px;
     padding-right: 0;
   }
 
@@ -19506,7 +19599,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   #stage[data-focused-table="1"] #shelf-track.is-prep-track .shelf-track-step {
-    padding: 3px 5px;
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 1.2;
   }
 
   /* Once a file exists, its status is in the summary. Open it for the full path. */
@@ -19617,9 +19713,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage[data-focused-table="1"] .mission-brief-btn,
   #stage[data-focused-table="1"] .mission-scene-btn {
-    padding: 0 4px;
-    font-size: 8.5px;
-    line-height: 1.25;
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 1.2;
   }
 
   #stage[data-focused-table="1"] #news.is-stage-summary:not(.is-expanded) .news-consequence {
@@ -19799,21 +19896,27 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tools {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto 44px auto;
+    grid-template-columns: auto minmax(0, 1fr) 34px auto 34px auto;
     gap: 2px;
   }
   .tool-matt-group .tool-matt {
-    font-size: 10px;
-    line-height: 1.08;
+    font-size: 11px;
+    line-height: 1.12;
+    word-break: normal;
+    overflow-wrap: normal;
+    letter-spacing: 0;
     padding: 2px 3px;
   }
   .tool-matt-info {
-    min-width: 22px;
-    padding: 2px 2px;
+    min-width: 28px;
+    min-height: 36px;
+    font-size: 12px;
+    padding: 2px 3px;
   }
   .tool-btn {
-    font-size: 10px;
-    padding: 2px 4px;
+    font-size: 11px;
+    padding: 2px 3px;
+    letter-spacing: 0;
     min-height: 44px;
   }
   #modes-btn,
@@ -19822,14 +19925,19 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
   #guide-btn,
   #mute-btn {
-    min-width: 44px;
-    padding: 2px 4px;
+    min-width: 34px;
+    padding: 2px 2px;
   }
+  .ga-button.tool-lang,
   .tool-btn.tool-lang {
-    min-width: 44px;
+    min-width: 0;
+    gap: 0;
     padding: 2px 3px;
-    font-size: 9.5px;
+    font-size: 10px;
     letter-spacing: 0;
+  }
+  .tool-lang .lang-opt {
+    padding: 0 1px;
   }
 }
 

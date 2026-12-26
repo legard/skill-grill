@@ -5607,7 +5607,7 @@
   "workDeadlineRisk": "超时风险 {risk}%（返工将差 {short}）",
   "planDeadlineRiskWarn": "超时风险 {risk}%：若触发返工共需 {worst}，但仅剩 {left}。",
   "planReviewSafeDeadline": "评审风险 {risk}% · 超时风险 0%",
-  "demoPilotPay": "应用 SAVE200、支付 800 ₽ 并核验事件",
+  "demoPilotPay": "应用 SAVE200、支付 ₽800 并核验事件",
   "demoPilotEvents": "压测并发重投 E42 ∥ E42 并继续",
   "demoReport": "打开访客沙盒报表",
   "demoOptionalChecks": "可选深度检查",
@@ -5653,5 +5653,10 @@
   "duelGoalSRank": "冲击 S 级：{current}/{threshold} 分",
   "duelGoalBeatDaily": "击败同事：>{score} 分（{rank} 级，{hp}%）",
   "duelGoalBeatRun": "击败同事：{days} / {score} 分",
-  "duelVerdictGoalsPair": "S 级目标：{myRank}（{myScore}/{sThreshold} 分）· 同事目标：{myScore} 对 {targetScore} 分（{targetRank} 级）"
+  "duelVerdictGoalsPair": "S 级目标：{myRank}（{myScore}/{sThreshold} 分）· 同事目标：{myScore} 对 {targetScore} 分（{targetRank} 级）",
+  "dilemmaBannerText": "⚖ {label}：{title}",
+  "cardWorkshopBadge": "💬 对话",
+  "sideModeBridgeRogueliteBoundaryBulletMobile": "手牌上方的「阶段边界（4）」抽屉（烧瓶下方可一键 /clear），且 /handoff 上限放宽至 42k。",
+  "vfxTokenRoute": "路线",
+  "stackClearToggleAria": "展开或收起 /clear 预测详情"
 }

@@ -1,5 +1,6 @@
 // Read-only projections. No solver, simulation, or writes to the run snapshot.
 import { getCodexCardArtPath, toBareAgentPrompt } from './codex.js';
+import { formatRub } from './i18n/plural.js';
 
 export const groups = {
   memory: ['clear', 'compact', 'handoff'],
@@ -370,7 +371,10 @@ export function lessonReview(log, stage) {
   return latest;
 }
 
-export function createGuideCopy(t, escape) {
+export function createGuideCopy(t, escape, getLocale = null) {
+  const resolveLocale = () => (typeof getLocale === 'function' ? getLocale() : getLocale)
+    || (typeof document !== 'undefined' && document.documentElement?.lang)
+    || 'en';
   const text = (key, vars) => escape(t(key, vars));
   const link = (page, label, aria = label) =>
     `<button type="button" class="book-link" data-book="${page}" aria-label="${escape(aria)}">${escape(label)} <span aria-hidden="true">↗</span></button>`;
@@ -486,7 +490,14 @@ export function createGuideCopy(t, escape) {
   function comic(id, cards) {
     const copy = field => text('lessons.' + id + '.' + field);
     const { example, template } = prompts(id, cards.find(card => card.id === id));
-    const math = id === 'coupon' ? ['', '1 000 − 100 − 200 = 700', '1 000 − 200 = 800'] : [];
+    const loc = resolveLocale();
+    const math = id === 'coupon'
+      ? [
+        '',
+        `${formatRub(loc, 1000)} − ${formatRub(loc, 100)} − ${formatRub(loc, 200)} = ${formatRub(loc, 700)}`,
+        `${formatRub(loc, 1000)} − ${formatRub(loc, 200)} = ${formatRub(loc, 800)}`,
+      ]
+      : [];
     const panels = lessons[id].map((who,i) =>
       `<article><header><img src="assets/characters/${who}.webp" alt=""><b>${copy('tag'+i)}</b></header>
         <strong>0${i+1} · ${text('speaker_' + who.split('-')[0])}</strong><p>${copy('line'+i)}</p>

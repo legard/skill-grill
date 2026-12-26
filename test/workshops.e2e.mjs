@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { formatNumber, formatRub } from '../public/play/i18n/plural.js';
 import { BASE_URL, createGamePage } from './e2e-helper.mjs';
 
 export async function workshops(browser) {
@@ -42,11 +43,11 @@ export async function workshops(browser) {
       await page.waitForSelector('#workshop',{state:'detached'});
       assert.deepEqual(await page.evaluate(() => __GA__.snapshot()),before);
       await open('prototype');
-      for (const [op,sum] of [['welcome','900'],['stack','700'],['replace','800'],['invalid','800'],['remove','1 000']]) {
+      for (const [op,amount] of [['welcome',900],['stack',700],['replace',800],['invalid',800],['remove',1000]]) {
         await activate('#coupon-'+op);
         assert.equal(await page.isDisabled('#workshop-submit'),['welcome','stack'].includes(op));
         const output = await page.innerText('#workshop output');
-        assert.ok(output.includes(sum),output);
+        assert.ok(output.includes(formatRub(lang, amount)), output);
         if (op === 'invalid') assert.ok(output.includes('SAVE200'));
       }
       assert.ok(await page.locator('#workshop').evaluate(el => el.scrollWidth === el.clientWidth));
@@ -93,9 +94,9 @@ export async function workshops(browser) {
       await activate('#pitch-explain');
       await activate('#pitch-all');
       assert.equal(await page.locator('#pitch-proof').count(), 0, '1-button #pitch-proof chain must not exist');
-      for (const [key,value] of [['Home','88 000'],['ArrowRight','100 000'],['End','112 000']]) {
+      for (const [key,amount] of [['Home',88000],['ArrowRight',100000],['End',112000]]) {
         await page.press('#pitch-buyers',key);
-        assert.ok((await page.innerText('#workshop output')).includes(value));
+        assert.ok((await page.innerText('#workshop output')).includes(formatNumber(lang, amount)));
       }
       await activate('#pitch-control');
       await activate('#workshop-submit');

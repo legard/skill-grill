@@ -7201,7 +7201,7 @@ export function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts 
   const isRun = Boolean(!isBoss && !isDaily && view.run && view.run.active);
   const mode = isBoss ? 'boss' : (isDaily ? 'daily' : (isRun ? 'run' : 'campaign'));
 
-  const headerColor = isBoss ? '#842950' : (isDaily ? '#d96b1f' : (isRun ? '#20584d' : '#1b1713'));
+  const headerColor = isBoss ? '#842950' : (isDaily ? '#8c3500' : (isRun ? '#20584d' : '#1b1713'));
   let stampValue = isBoss ? 'KO' : ((view.rank && view.rank.rank) || 'A');
   let stampLabel = isBoss ? i18nT(loc, 'boss_png_stamp') : i18nT(loc, 'pass_stamp_rank');
   let stampHighlight = stampValue === 'S' || stampValue === 'KO';

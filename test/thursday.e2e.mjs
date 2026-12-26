@@ -166,7 +166,7 @@ export async function thursday(browser) {
       });
       const beforeChurn = await page.evaluate(()=>__GA__.snapshot());
       await open('grill');
-      assert.match(await page.innerText('#workshop dl'),/1 000.*90.*50.*200/s);
+      assert.match(await page.innerText('#workshop dl'),/1[,\s\u00A0]000.*90.*50.*200/s);
       assert.ok(await page.isEnabled('#workshop-submit'), 'ANALYTICS-108 churn must not submit-lock on single-target decision');
       for (const key of ['gross','new','cohort']) {
         await activate('#churn-'+key);
@@ -201,7 +201,7 @@ export async function thursday(browser) {
       await activate(consoleRoot+' > summary');
       await pick('B','report');
       await activate(consoleRoot+' output summary');
-      assert.match(await result(),/40.*1 000.*4%/s);
+      assert.match(await result(),/40.*1[,\s\u00A0]000.*4%/s);
       await pick('C','report');
       assert.doesNotMatch(await result(),/4%/);
       await page.goto(BASE_URL+'/?level=6&seed=1000&fast=1&lang='+lang,{waitUntil:'networkidle'});

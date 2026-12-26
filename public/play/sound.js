@@ -1304,7 +1304,7 @@ export class SoundEngine {
   }
 
   unlock() {
-    if (this.audioUnavailable || this._isDocumentHidden()) return;
+    if (this.audioUnavailable || this._isDocumentHidden() || this.isEffectivelyMuted()) return;
     const ac = this._ensureGraph();
     if (!ac) return;
     const firstUnlock = !this.unlocked;
@@ -1365,6 +1365,10 @@ export class SoundEngine {
         this._unlockEvents = null;
         return;
       }
+      if (this.isEffectivelyMuted()) return;
+      if (ev && ev.type === 'keydown' && ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Escape'].includes(ev.key)) {
+        return;
+      }
       if (this.ctx && this.ctx.state === 'running' && this.unlocked) return;
       this.unlock();
     };
@@ -1389,7 +1393,7 @@ export class SoundEngine {
       return;
     }
     if (!this.ctx || this.audioUnavailable) return;
-    if (this.unlocked && !this.masterMuted && (this.sfxEnabled || this.musicEnabled)) {
+    if (this.unlocked && !this.isEffectivelyMuted()) {
       try {
         const p = this.ctx.resume();
         if (p && typeof p.then === 'function') {
@@ -1550,7 +1554,9 @@ export class SoundEngine {
   }
 
   isEffectivelyMuted() {
-    return Boolean(this.masterMuted || (!this.sfxEnabled && !this.musicEnabled));
+    const musicSilent = !this.musicEnabled || this.musicVolume <= 0;
+    const sfxSilent = !this.sfxEnabled || this.sfxVolume <= 0;
+    return Boolean(this.masterMuted || (musicSilent && sfxSilent));
   }
 
   toggleMasterMute() {
@@ -1561,12 +1567,26 @@ export class SoundEngine {
         this.musicEnabled = true;
         saveAudioPrefs(this.sfxEnabled, this.musicEnabled, this._storage);
       }
+      if (this.musicVolume <= 0 && this.sfxVolume <= 0) {
+        this.musicVolume = 1;
+        this.sfxVolume = 1;
+      }
       this._persistMix();
-    } else if (!this.sfxEnabled && !this.musicEnabled) {
-      this.sfxEnabled = true;
-      this.musicEnabled = true;
+    } else if (this.isEffectivelyMuted()) {
+      if (!this.sfxEnabled && !this.musicEnabled) {
+        this.sfxEnabled = true;
+        this.musicEnabled = true;
+        saveAudioPrefs(this.sfxEnabled, this.musicEnabled, this._storage);
+      }
+      if (this.musicVolume <= 0 && this.sfxVolume <= 0) {
+        this.musicVolume = 1;
+        this.sfxVolume = 1;
+      } else if (!this.musicEnabled && this.sfxVolume <= 0) {
+        this.sfxVolume = 1;
+      } else if (!this.sfxEnabled && this.musicVolume <= 0) {
+        this.musicVolume = 1;
+      }
       this.masterMuted = false;
-      saveAudioPrefs(this.sfxEnabled, this.musicEnabled, this._storage);
       this._persistMix();
     } else {
       this.masterMuted = true;

@@ -5653,5 +5653,10 @@
   "duelGoalSRank": "До S: {current}/{threshold} очков",
   "duelGoalBeatDaily": "Обойти коллегу: >{score} очков ({rank}, {hp}%)",
   "duelGoalBeatRun": "Обойти коллегу: {days} / {score} очков",
-  "duelVerdictGoalsPair": "Цель S: {myRank} ({myScore}/{sThreshold} очков) · Цель коллеги: {myScore} против {targetScore} очков ({targetRank})"
+  "duelVerdictGoalsPair": "Цель S: {myRank} ({myScore}/{sThreshold} очков) · Цель коллеги: {myScore} против {targetScore} очков ({targetRank})",
+  "dilemmaBannerText": "⚖ {label}: {title}",
+  "cardWorkshopBadge": "💬 Диалог",
+  "sideModeBridgeRogueliteBoundaryBulletMobile": "Шторка «Граница фазы (4)» над рукой (плюс быстрый /clear под колбой) и /handoff до 42k.",
+  "vfxTokenRoute": "КУРС",
+  "stackClearToggleAria": "Показать или скрыть прогноз /clear"
 }

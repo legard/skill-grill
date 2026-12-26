@@ -5,6 +5,40 @@ import {matchesSource} from './sources.js';
 import { schedule } from './build-graph.js';
 import { billingView, reportParts } from './thursday.js';
 import { churnQuestions, isAnalytics, isPitch, pitchDraft, couponDetail, couponTrial, packageSizes } from './workshops.js';
+import { formatNumber, formatRub } from './i18n/plural.js';
+
+function activeLocale() {
+  return (typeof document !== 'undefined' && document.documentElement?.lang) || 'en';
+}
+
+function isElementFocusable(el) {
+  if (!el || !el.isConnected || el.disabled) return false;
+  if (typeof el.closest === 'function' && el.closest('[hidden], [inert]')) return false;
+  if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+  return true;
+}
+
+function restoreWorkshopFocus(trigger, actionId) {
+  if (isElementFocusable(trigger)) {
+    trigger.focus({ preventScroll: true });
+    return;
+  }
+  const safeId = actionId && typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(actionId)
+    : actionId;
+  const candidates = [
+    safeId ? document.querySelector(`#hand-cards .playing-card[data-ga-action="${safeId}"]`) : null,
+    safeId ? document.querySelector(`#boundary-controls [data-ga-action="${safeId}"]`) : null,
+    document.querySelector('#hand-cards .playing-card:not(:disabled)'),
+    document.querySelector('#boundary-controls button:not(:disabled)'),
+  ];
+  for (const el of candidates) {
+    if (isElementFocusable(el)) {
+      el.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
 
 function element(parent, tag, text, id) {
   const el = document.createElement(tag);
@@ -20,11 +54,12 @@ function button(parent, id, label, action) {
   return node;
 }
 
-function makeWorkshop(t,card) {
+function makeWorkshop(t,card,actionId) {
   const dialog = element(document.body,'dialog',null,'workshop');
   dialog.setAttribute('aria-labelledby','workshop-title');
   // A held key must never confirm the next scene, even when focus moves.
   dialog.addEventListener('keydown',event=>{
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.repeat && (event.key==='Enter' || event.key===' ')) event.preventDefault();
   });
   const header = element(dialog,'header');
@@ -34,7 +69,7 @@ function makeWorkshop(t,card) {
   const body = element(dialog,'section');
   dialog.onclose = () => {
     dialog.remove();
-    if (!dialog.returnValue && trigger?.isConnected) trigger.focus({preventScroll:true});
+    if (!dialog.returnValue) restoreWorkshopFocus(trigger, actionId);
   };
   if (card) {
     dialog.classList.add('action-sheet');
@@ -44,7 +79,7 @@ function makeWorkshop(t,card) {
       : 'assets/cards/'+(card==='subagent'?'implement-spec':card)+'.webp';
     header.prepend(image);
   }
-  return {dialog,title,body};
+  return {dialog,title,body,trigger};
 }
 
 export function openWorkshop(S, id, t, step, forecast, legalActions) {
@@ -58,7 +93,7 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
   const art = id==='begin-demo' ? 'pr'
     : route ? 'wayfinder'
     : workshop==='graph' || analytics || id==='prototype' ? id : null;
-  const {dialog,title,body} = makeWorkshop(t,art);
+  const {dialog,title,body,trigger} = makeWorkshop(t,art,id);
   const price = element(dialog,'p',forecast(id)?.text);
   const confirm = target => {
     if (id==='begin-demo') {
@@ -76,8 +111,18 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
     }
     dialog.close('commit');
     dialog.remove();
-    if (id!=='begin-demo') step({id,target});
-    else document.querySelector('#end:not([hidden]) #end-locale-btn')?.focus({preventScroll:true});
+    if (id!=='begin-demo') {
+      step({id,target});
+      if (
+        !document.querySelector('dialog[open]')
+        && !document.querySelector('#end:not([hidden]), #debrief-modal:not([hidden]), #scene-modal:not([hidden])')
+        && (!document.activeElement || document.activeElement === document.body)
+      ) {
+        restoreWorkshopFocus(trigger, id);
+      }
+    } else {
+      document.querySelector('#end:not([hidden]) #end-locale-btn')?.focus({preventScroll:true});
+    }
   };
   const submit = button(dialog,'workshop-submit','',() => confirm(options[0].target));
   const ui = {S,id,t,title,body,price,submit,confirm,options,step,forecast,actions,check,dialog,legalActions};
@@ -120,6 +165,7 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
 
 // Both the trial and the live demo show the order from their own model.
 function basket(output,t,total,code) {
+  const loc = activeLocale();
   output.replaceChildren();
   const line=element(output,'span');
   line.className='basket-line';
@@ -127,9 +173,9 @@ function basket(output,t,total,code) {
   element(item,'strong',t('basketItem'));
   if (code) element(item,'code',code);
   const sum=element(line,'span');
-  if (total<1000) element(sum,'del','1 000 ₽');
+  if (total<1000) element(sum,'del',formatRub(loc, 1000));
   else element(sum,'small',t('basketPrice'));
-  element(sum,'b',(total===1000?'1 000':total)+' ₽');
+  element(sum,'b',formatRub(loc, total));
 }
 
 function cardBudget({S,id,price,t,actions,forecast}) {
@@ -158,7 +204,6 @@ function cartDrawer(ui) {
   comparePrompt.className='coupon-compare-prompt';
   const actions=element(body,'div',null,'trial-coupons');
   const notes=element(body,'aside',null,'trial-notes');
-  notes.setAttribute('aria-live','polite');
   const help=element(body,'details');
   const summary=element(help,'summary',t('basketRules'));
   const guide=element(help,'p',t('couponGuide'));
@@ -192,7 +237,7 @@ function cartDrawer(ui) {
       guide.textContent=t(couponDetail(examples));
       if (op==='invalid') element(notes,'strong',t('couponError'));
       if (op!=='remove') element(notes,'span',t('basketOptional'));
-      if (compared) element(notes,'code','700 ₽ → 800 ₽');
+      if (compared) element(notes,'code',`${formatRub(activeLocale(), 700)} → ${formatRub(activeLocale(), 800)}`);
     }
     const promptKey = !op ? 'couponCompareInit' : op === 'welcome' ? 'couponCompareNow' : op === 'stack' ? 'couponCompareFinish' : '';
     comparePrompt.hidden = !promptKey;
@@ -326,7 +371,6 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
   if (m.pitchCleared) element(body,'strong',t('pitchRestore')+' · +22k');
   const question = element(body,'section');
   const next = element(body,'section');
-  next.setAttribute('aria-live','polite');
   element(question,'p',t('pitchRequest'));
   submit.disabled = true;
   submit.textContent = t('pitchDraft');
@@ -349,7 +393,7 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     const result = element(next,'output');
     const update = () => {
       const {buyers,revenue} = pitchDraft(selected());
-      result.textContent = t('pitchCalc',{buyers,revenue:(revenue/1000)+' 000'});
+      result.textContent = t('pitchCalc',{buyers,revenue:formatNumber(activeLocale(), revenue)});
     };
     slider.oninput = update;
     update();
@@ -682,8 +726,6 @@ export function guestConsole(parent,access,t,attempt,churn) {
     }
   }
   const output = element(box,'output');
-  output.setAttribute('aria-live','polite');
-  output.setAttribute('aria-atomic','true');
 
   function refresh() {
     for (const btn of roles.querySelectorAll('button')) {
@@ -793,7 +835,7 @@ function releaseLanes(map,nodes,t,choose) {
 // Keep one native dialog while each paid answer still goes through G.step.
 // A file click opens the graph without selecting or charging for a move.
 export function openWayfinderMap(S,t,step,forecast,legalActions) {
-  const {dialog,title,body} = makeWorkshop(t,'wayfinder');
+  const {dialog,title,body} = makeWorkshop(t,'wayfinder','wayfinder');
   const price = element(dialog,'p');
   const submit = button(dialog,'workshop-submit','',null);
   wayfinderMap({S,t,step,forecast,legalActions,dialog,title,body,price,submit});
@@ -808,7 +850,6 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
   const release = S.mission.release;
   if (release) map.className='release-map';
   const panel = element(body,'section',null,'route-choice');
-  panel.setAttribute('aria-live','polite');
   panel.tabIndex = -1;
   const close = dialog.querySelector('#workshop-cancel');
   let actions;
@@ -979,7 +1020,8 @@ function compareChurn({S,t,body,submit},cost) {
   const answer = S.project.materials.find(item=>item.id===S.mission.questionnaire.answer);
   const {base,cancelled,restored,newCustomers} = answer.example;
   const lost = cancelled-restored;
-  const number = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  const loc = activeLocale();
+  const number = n => formatNumber(loc, n);
   element(body,'strong',t('churnQuestion'));
   element(body,'p',t('churnRule'));
   const facts = element(body,'dl');
@@ -1050,7 +1092,7 @@ function releaseChoice({S,id,title,body,t,submit}) {
   element(body,'strong',t('relConfirm'));
   submit.textContent=t('routeConfirm');
   submit.disabled=false;
-  element(body,'p','WELCOME100 → SAVE200 · 900 ₽ → 800 ₽');
+  element(body,'p',`WELCOME100 → SAVE200 · ${formatRub(activeLocale(), 900)} → ${formatRub(activeLocale(), 800)}`);
   const output=element(body,'output',t('relPaid'));
   const control=element(body,'div');
   control.className='release-proto-controls';
@@ -1175,7 +1217,7 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
       element(body,'output',t('authAction_report')+' · '+S.project.churn.percent+'%');
       if (d.metric) {
         const {lost,base,percent}=d.metric;
-        element(body,'strong',lost+' / '+base.toLocaleString('en').replace(',',' ')+' = '+percent+'%');
+        element(body,'strong',formatNumber(activeLocale(), lost)+' / '+formatNumber(activeLocale(), base)+' = '+percent+'%');
         element(body,'p',t('churnFormula'));
         element(body,'b',t('surveyIrina')+' · '+t('demoIrina'));
       }
@@ -1184,7 +1226,7 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
   if (d.scene==='refund') {
     const staff=d.role==='staff';
     element(body,'strong',t(staff?'demoStaff':'demoBuyer')+' · '+o.id);
-    element(body,'output',staff ? (o.refundKopecks?t('demoRefunded'):o.amount+' ₽') : t('demoBalance',o));
+    element(body,'output',staff ? (o.refundKopecks?t('demoRefunded'):formatRub(activeLocale(), o.amount)) : t('demoBalance',o));
   }
   const controls=element(body,'div',null,'demo-controls');
   // Separate minimal pilot route from optional extra checks while preserving fixed order.
@@ -1259,14 +1301,19 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
 
 // A choice belongs to the active card. Only committed actions enter history.
 export function askActOne(action,t,confirm,S,forecast,previous) {
-  const {dialog,title,body}=makeWorkshop(t,action.id);
+  const {dialog,title,body,trigger}=makeWorkshop(t,action.id,action.id);
   title.textContent={grill:'/grill-with-docs',triage:'/triage',diagnose:'/diagnosing-bugs'}[action.id];
   const price=element(dialog,'p');
   cardBudget({S,id:action.id,price,t,actions:[action],forecast});
   body.className='interview';
   dialog.addEventListener('keydown',event=>{
-    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
-    const answer=body.querySelector('[data-index="'+event.key+'"]');
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const digit = /^[1-9]$/.test(event.key)
+      ? event.key
+      : (/^Digit([1-9])$/.test(event.code) ? event.code.slice(5) : null);
+    if (!digit) return;
+    const answer=body.querySelector('[data-index="'+digit+'"]');
     if (answer) {
       event.preventDefault();
       answer.click();
@@ -1302,6 +1349,13 @@ export function askActOne(action,t,confirm,S,forecast,previous) {
     dialog.close('commit');
     dialog.remove();
     confirm({id:action.id,target});
+    if (
+      !document.querySelector('dialog[open]')
+      && !document.querySelector('#end:not([hidden]), #debrief-modal:not([hidden]), #scene-modal:not([hidden])')
+      && (!document.activeElement || document.activeElement === document.body)
+    ) {
+      restoreWorkshopFocus(trigger, action.id);
+    }
   }
   if (action.id==='grill') {
     prompt('lena-pitch','payAsk','payLine');

@@ -160,7 +160,7 @@ export async function partner(browser) {
         await demo(target);
         assert.doesNotMatch(await page.innerText('#workshop'),/TEST-42|E42|800/);
       }
-      assert.match(await page.innerText('#workshop'),/40 \/ 1 000 = 4%/);
+      assert.match(await page.innerText('#workshop'),/40 \/ 1[,\s\u00A0]000 = 4%/);
       await demo('exit');
       await demo('refund');
       await use('#workshop-cancel');
