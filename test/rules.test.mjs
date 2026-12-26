@@ -31359,7 +31359,7 @@ test('Orca Review R1-F1: buildDeadline() and requestHint() use exact Denis Hack 
   pendingProbe.repoHealth = 16;
   assert.equal(buildDeadline(pendingProbe).fatal, true, '16 HP dies on closing compacted force-push after review_fix');
 
-  // 4. Exact survival boundaries for hack_ts_ignore (raw 10 HP in side mode, not scaled to 13)
+  // 4. Exact survival boundaries for hack_ts_ignore (both Smart-Zone follow-up and Risk-Zone follow-up with live outcomes)
   startRun(api, 7, { personaId: 'default' });
   api.step('choose_node_0');
   const tsProbe = api.state();
@@ -31380,17 +31380,93 @@ test('Orca Review R1-F1: buildDeadline() and requestHint() use exact Denis Hack 
   tsProbe.mission.epicScale = false;
   tsProbe.mission.windowCompacted = false;
   tsProbe.mission.denisHackUsedThisStage = false;
+  tsProbe.mission.reviewBouncedOnce = true;
+  // 4a. Smart-Zone follow-up: 60k noise + 75k spec -> after hack_ts_ignore: 75k + 20k = 95k (Smart Zone, 0 followup dmg)
+  tsProbe.stack = [
+    { id: 'noise-heavy', kind: 'logs', msgKey: 'comp_stale-logs_block', tokensK: 60, noise: true, jargon: false },
+    { id: 'spec-core', kind: 'spec', msgKey: 'stack_spec', tokensK: 75, noise: false, jargon: false },
+  ];
+  tsProbe.contextK = 135;
+  assert.equal(getAvailableDenisHack(tsProbe)?.id, 'hack_ts_ignore');
+  tsProbe.repoHealth = 11;
+  assert.equal(buildDeadline(tsProbe).fatal, false, '11 HP survives 10 HP hack_ts_ignore + Smart-Zone implement (0 followup dmg)');
+  assert.equal(buildDeadline(tsProbe).rescueAction, 'denis_hack');
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.state().repoHealth, 1, 'Smart-Zone follow-up after 11 HP hack_ts_ignore finishes at 1 HP');
+  tsProbe.repoHealth = 10;
+  assert.equal(buildDeadline(tsProbe).fatal, true, '10 HP dies immediately on hack_ts_ignore');
+
+  // 4b. Risk-Zone follow-up: 50k noise + 85k spec -> after hack_ts_ignore: 85k + 20k = 105k (Risk Zone, -5 HP followup dmg)
   tsProbe.stack = [
     { id: 'noise-heavy', kind: 'logs', msgKey: 'comp_stale-logs_block', tokensK: 50, noise: true, jargon: false },
     { id: 'spec-core', kind: 'spec', msgKey: 'stack_spec', tokensK: 85, noise: false, jargon: false },
   ];
   tsProbe.contextK = 135;
-  assert.equal(getAvailableDenisHack(tsProbe)?.id, 'hack_ts_ignore');
-  tsProbe.repoHealth = 11;
-  assert.equal(buildDeadline(tsProbe).fatal, false, '11 HP survives raw 10 HP hack_ts_ignore in side mode');
+  tsProbe.repoHealth = 15;
+  assert.equal(buildDeadline(tsProbe).fatal, true, '15 HP must be fatal for 10 HP hack_ts_ignore + 5 HP Risk-Zone implement');
+  assert.equal(buildDeadline(tsProbe).rescueAction, null);
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'lost', '15 HP Risk-Zone follow-up loses at 0 HP');
+  tsProbe.repoHealth = 16;
+  assert.equal(buildDeadline(tsProbe).fatal, false, '16 HP survives 10 HP hack_ts_ignore + 5 HP Risk-Zone implement at 1 HP');
   assert.equal(buildDeadline(tsProbe).rescueAction, 'denis_hack');
-  tsProbe.repoHealth = 10;
-  assert.equal(buildDeadline(tsProbe).fatal, true, '10 HP is fatal for raw 10 HP hack_ts_ignore');
+  api.restore(structuredClone(tsProbe));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.state().repoHealth, 1, '16 HP Risk-Zone follow-up completes stage at 1 HP');
+
+  // 5. R2-F1 unedited Daily 2026-06-07 two-ticket compacted replay: 15 HP and 16 HP lose to -4 HP compactCollapseFatal; 17 HP wins at 1 HP
+  startDaily(api, '2026-06-07');
+  const twoTicketReplay = [
+    'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+    'implement', 'compact', 'wait', 'wait-what', 'denis_hack', 'implement', 'retro-b',
+    'research', 'wait-what', 'research', 'questionnaire', 'wizard', 'wayfinder',
+    'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'handoff', 'prototype', 'handoff', 'to-spec', 'to-tickets', 'handoff', 'handoff', 'compact',
+  ];
+  stepAllViaKernel(api, twoTicketReplay, 'R2-F1 Daily 2026-06-07 two-ticket compacted replay');
+  const stTwoTicket = api.state();
+  assert.equal(stTwoTicket.repoHealth, 15, 'Expected 15 HP at R2-F1 decision point');
+  assert.equal(stTwoTicket.hoursLeft, 1);
+  assert.equal(stTwoTicket.mission.ticketsRemaining, 2);
+  assert.equal(stTwoTicket.mission.windowCompacted, true);
+  assert.equal(getAvailableDenisHack(stTwoTicket)?.id, 'hack_force_push');
+
+  // At 15 HP (unedited replay): fatal=true, Ask Matt blocked
+  assert.equal(buildDeadline(stTwoTicket).fatal, true, 'R2-F1: 15 HP non-closing force push + compacted implement (12 + 4 = 16 HP) must be fatal');
+  assert.equal(buildDeadline(stTwoTicket).rescueAction, null);
+  const hint15 = requestHint(stTwoTicket, 'en', 1);
+  assert.equal(hint15.blocked, true, `R2-F1: Ask Matt must block guaranteed loss at 15 HP, got ${JSON.stringify(hint15)}`);
+  assert.equal(hint15.actionId, null);
+
+  // Exact 16 HP vs 17 HP boundary with live final outcomes
+  const st16 = structuredClone(stTwoTicket);
+  st16.repoHealth = 16;
+  assert.equal(buildDeadline(st16).fatal, true, 'R2-F1: 16 HP non-closing force push + 4 HP compact close must be fatal');
+  assert.equal(buildDeadline(st16).rescueAction, null);
+  assert.equal(requestHint(st16, 'en', 1).blocked, true);
+  api.restore(structuredClone(st16));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'lost', '16 HP non-closing force push + implement must lose on compactCollapseFatal');
+  assert.equal(api.state().lastNotice, 'compactCollapseFatal');
+
+  const st17 = structuredClone(stTwoTicket);
+  st17.repoHealth = 17;
+  assert.equal(buildDeadline(st17).fatal, false, 'R2-F1: 17 HP survives 12 HP force push + 4 HP compact close at 1 HP');
+  assert.equal(buildDeadline(st17).rescueAction, 'denis_hack');
+  const hint17 = requestHint(st17, 'en', 1);
+  assert.equal(hint17.blocked, false);
+  assert.equal(hint17.actionId, 'denis_hack');
+  api.restore(structuredClone(st17));
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.step('implement'), true);
+  assert.equal(api.status(), 'won', '17 HP non-closing force push + implement must win at 1 HP');
+  assert.equal(api.state().repoHealth, 1);
 });
 
 test('Orca Review R1-F2: non-logged Run transitions never duplicate mastery evidence and 300-entry runLog cap preserves monotonic logSeq', () => {

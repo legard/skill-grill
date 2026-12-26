@@ -4368,25 +4368,61 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
       }
       : S;
     const availHack = getAvailableDenisHack(hackState);
+    const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
+    const hpAfterPending = S.repoHealth - pendingHpLoss;
+    const riskPerBuild = hasChip(hackState, 'yolo_deploy') ? 10 : 5;
+    const smartMax = getEffectiveSmartMax(hackState);
+    const hasCompactedPenalty = Boolean(
+      m.windowCompacted
+      && !m.offRepo
+      && !hasChip(hackState, 'smart_compact')
+      && !hasChip(hackState, 'iron_lint')
+    );
+    const debtCloseHpLoss = getDebtSettlementHpLoss(hackState);
+    const followupBuildHpLoss = (routeKind, startK, ticketsLeft, clearsCount, clearsBeforeFirst) => {
+      if (!policy.hasRepoHealth || ticketsLeft <= 0) return 0;
+      const compactedHp = (hasCompactedPenalty && clearsCount === 0) ? 4 : 0;
+      let riskHp = 0;
+      if (routeKind === 'fan') {
+        const fanStartK = clearsBeforeFirst ? 0 : startK;
+        const fanEndK = fanStartK + tokenCost({ ...hackState, contextK: fanStartK }, 'implement-spec');
+        if (fanEndK > smartMax) riskHp += riskPerBuild;
+      } else {
+        const impK = tokenCost(hackState, 'implement');
+        let k = clearsBeforeFirst ? 0 : startK;
+        for (let t = 0; t < ticketsLeft; t += 1) {
+          k += impK;
+          if (k > smartMax) riskHp += riskPerBuild;
+          if (t < ticketsLeft - 1 && !manualBuild(S) && !m.graph) k = 0;
+        }
+      }
+      return riskHp + compactedHp + debtCloseHpLoss;
+    };
     if (availHack && availHack.id === 'hack_ts_ignore') {
       const hackH = hourCost(hackState, 'denis_hack');
       const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
-      const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
-      const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
+      const hpAfterHack = hpAfterPending - hackHpLoss;
+      const hackSurvivable = !policy.hasRepoHealth || hpAfterHack > 0;
       const firstNoise = (S.stack || []).find((b) => b.noise && !b.jargon);
       if (hackSurvivable && firstNoise) {
         const afterHackK = Math.max(0, S.contextK - firstNoise.tokensK);
         let hackFan = Infinity;
         if (canFan && fitsFan(afterHackK)) {
-          hackFan = hackH + Math.max(1, fanCost + mismatch + fanRework);
+          const fanFollowupHp = followupBuildHpLoss('fan', afterHackK, remaining, 0, false);
+          if (!policy.hasRepoHealth || hpAfterHack > fanFollowupHp) {
+            hackFan = hackH + Math.max(1, fanCost + mismatch + fanRework);
+          }
         }
         let hackSerial = Infinity;
         if (!dirty && needsClear && afterHackK + tokenCost(S, 'implement') <= ZONE_THRESHOLDS.RISK_MAX) {
           const hackClears = m.graph ? 0 : (manualBuild(S) ? 0 : Math.max(0, remaining - 1));
-          const serialBody = (m.graph ? remaining : remaining * hourCost(S, 'implement'))
-            + mismatch
-            + (hackClears ? clearH + (hackClears - 1) * repeatClear : 0);
-          hackSerial = hackH + Math.max(1, serialBody);
+          const serialFollowupHp = followupBuildHpLoss('serial', afterHackK, remaining, hackClears, false);
+          if (!policy.hasRepoHealth || hpAfterHack > serialFollowupHp) {
+            const serialBody = (m.graph ? remaining : remaining * hourCost(S, 'implement'))
+              + mismatch
+              + (hackClears ? clearH + (hackClears - 1) * repeatClear : 0);
+            hackSerial = hackH + Math.max(1, serialBody);
+          }
         }
         const hackBest = Math.min(hackSerial, hackFan);
         if (Number.isFinite(hackBest)) {
@@ -4408,28 +4444,56 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
       const afterHackK = S.contextK + hackAddK;
       if (afterHackK <= ZONE_THRESHOLDS.RISK_MAX) {
         const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
-        const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
-        const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
+        const hpAfterHack = hpAfterPending - hackHpLoss;
+        const hackSurvivable = !policy.hasRepoHealth || hpAfterHack > 0;
         if (hackSurvivable) {
           const remAfter = Math.max(0, remaining - 1);
-          let hackTotal;
+          let hackTotal = Infinity;
           if (remAfter === 0) {
             hackTotal = hackH;
           } else {
             const needClearAfter = dirty || (afterHackK + tokenCost(S, 'implement') > ZONE_THRESHOLDS.RISK_MAX);
             const clearsAfter = (manualBuild(S) ? 0 : Math.max(0, remAfter - 1)) + Number(needClearAfter);
-            const serialAfter = remAfter * hourCost(S, 'implement') + mismatch
-              + (clearsAfter ? clearH + (clearsAfter - 1) * repeatClear : 0);
+            let serialAfter = Infinity;
+            const serialHp = followupBuildHpLoss('serial', afterHackK, remAfter, clearsAfter, needClearAfter);
+            if (!policy.hasRepoHealth || hpAfterHack > serialHp) {
+              serialAfter = remAfter * hourCost(S, 'implement') + mismatch
+                + (clearsAfter ? clearH + (clearsAfter - 1) * repeatClear : 0);
+            } else if (!needClearAfter) {
+              const clearClears = clearsAfter + 1;
+              const clearSerialHp = followupBuildHpLoss('serial', afterHackK, remAfter, clearClears, true);
+              if (hpAfterHack > clearSerialHp) {
+                serialAfter = remAfter * hourCost(S, 'implement') + mismatch
+                  + clearH + (clearClears - 1) * repeatClear;
+              }
+            }
             let fanAfter = Infinity;
             if (canFan && (!policy.focusedTable || remAfter >= 2)) {
-              fanAfter = fitsFan(afterHackK)
-                ? (fanCost + mismatch + fanRework)
-                : (clearH + Math.max(1, fanCost + mismatch + fanRework));
+              const directFanFits = fitsFan(afterHackK);
+              if (directFanFits) {
+                const directFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 0, false);
+                if (!policy.hasRepoHealth || hpAfterHack > directFanHp) {
+                  fanAfter = fanCost + mismatch + fanRework;
+                } else {
+                  const clearFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 1, true);
+                  if (hpAfterHack > clearFanHp) {
+                    fanAfter = clearH + Math.max(1, fanCost + mismatch + fanRework);
+                  }
+                }
+              } else {
+                const clearFanHp = followupBuildHpLoss('fan', afterHackK, remAfter, 1, true);
+                if (!policy.hasRepoHealth || hpAfterHack > clearFanHp) {
+                  fanAfter = clearH + Math.max(1, fanCost + mismatch + fanRework);
+                }
+              }
             }
-            hackTotal = hackH + Math.max(1, Math.min(serialAfter, fanAfter));
+            const bestAfter = Math.min(serialAfter, fanAfter);
+            if (Number.isFinite(bestAfter)) {
+              hackTotal = hackH + Math.max(1, bestAfter);
+            }
           }
           const hackRequired = fix + hackTotal;
-          if (hackRequired <= S.hoursLeft) {
+          if (Number.isFinite(hackRequired) && hackRequired <= S.hoursLeft) {
             requiredHours = hackRequired;
             rescueAction = 'denis_hack';
             fanFirst = 'denis_hack';
