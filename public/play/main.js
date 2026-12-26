@@ -23,7 +23,6 @@ import GAME_RULES, {
   buildDuelUrl as buildDuelChallengeUrl,
   buildReleasePassData,
   buildAgentsMdSnippet,
-  DUEL_RULESET_VERSION,
   evaluateOutcomeTrophies,
   migrateTrophyIds,
   parseDuelFromSearch,
@@ -1442,6 +1441,7 @@ function markStripSeen(stripId) {
   if (isResetGenerationStale()) return;
   seenStrips.add(stripId);
   unlockedStrips.add(stripId);
+  if (!canRecordPersonalProfile()) return;
   const freshSeen = loadStringArray(SEEN_STRIPS_KEY, []);
   for (const id of freshSeen) seenStrips.add(id);
   const freshUnlocked = loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open']);
@@ -1454,6 +1454,7 @@ function unlockStrip(stripId) {
   if (!stripId) return;
   if (isResetGenerationStale()) return;
   unlockedStrips.add(stripId);
+  if (!canRecordPersonalProfile()) return;
   const freshUnlocked = loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open']);
   for (const id of freshUnlocked) unlockedStrips.add(id);
   saveJson(UNLOCKED_STRIPS_KEY, [...unlockedStrips]);
@@ -3479,8 +3480,8 @@ function startFreshCampaign(seed, { incrementRun = false, skipRecordPlayed = fal
     log: [],
     ...GAME_RULES.makeCampaignState(s, { rand: () => rng.rand() }, {
       stageIndex: stageIndex ?? 0,
-      campaignRunCount: stageIndex === null ? meta.campaignRunCount : 0,
-      recentScenarios: meta.recentScenarios,
+      campaignRunCount: resolvedScope === 'personal' && stageIndex === null ? meta.campaignRunCount : 0,
+      recentScenarios: resolvedScope === 'personal' ? meta.recentScenarios : [],
       hideBadgesFromAct1: meta.hideBadgesFromAct1,
     }),
   };
@@ -13663,32 +13664,30 @@ async function boot() {
   const parsedChallenge = parseDuelFromSearch(location.search);
   let pendingBootNotice = null;
   if (parsedChallenge) {
-    const hasRulesetMismatch = parsedChallenge.ruleset !== undefined
-      && Number(parsedChallenge.ruleset) !== DUEL_RULESET_VERSION;
-    activeDuelChallenge = hasRulesetMismatch ? null : parsedChallenge;
-    if (hasRulesetMismatch) {
-      pendingBootNotice = {
-        stamp: t('noticeDuelRulesetStamp'),
-        text: t('noticeDuelRulesetText', { got: parsedChallenge.ruleset, cur: DUEL_RULESET_VERSION }),
-      };
-    }
+    activeDuelChallenge = parsedChallenge;
     if (parsedChallenge.mode === 'daily') {
-      startDailyGrill(parsedChallenge.date || getTodayDateStr(), { keepDuel: !hasRulesetMismatch, isolated: true, scope: 'duel' });
+      startDailyGrill(parsedChallenge.date || getTodayDateStr(), { keepDuel: true, isolated: true, scope: 'duel' });
     } else if (parsedChallenge.mode === 'run') {
       startFreeRun(Number(parsedChallenge.seed) || generateFreshRunSeed(), parsedChallenge.personaId || 'default', {
         allowDuelPersona: true,
-        keepDuel: !hasRulesetMismatch,
+        keepDuel: true,
         isolated: true,
         scope: 'duel',
       });
     }
+  } else if (rawDuelParam !== null) {
+    // Rejected / incompatible ?challenge= links (including ruleset mismatch) stay strictly isolated as guest sessions.
+    activeDuelChallenge = null;
+    pendingBootNotice = {
+      stamp: t('noticeDuelInvalidStamp'),
+      text: t('noticeDuelInvalidText'),
+    };
+    startFreshCampaign(initialSeed, {
+      skipRecordPlayed: true,
+      allowAutosave: false,
+      scope: 'duel',
+    });
   } else {
-    if (rawDuelParam) {
-      pendingBootNotice = {
-        stamp: t('noticeDuelInvalidStamp'),
-        text: t('noticeDuelInvalidText'),
-      };
-    }
     if (query.get('mode') === 'boss') {
       startBossFight(hasSeedParam ? initialSeed : generateFreshRunSeed(), { scope: hasSeedParam ? 'seeded' : 'personal' });
     } else if (query.get('mode') === 'daily') {
