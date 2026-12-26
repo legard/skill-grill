@@ -43,6 +43,24 @@ export const DENIS_HACKS = [
     bombDesc: 'Мгновенно заменяет прожарку и спеку, но Бот сорвётся в жаргон на следующих этапах.',
     bark: 'Зачем гриль? И так ясно!',
   },
+  {
+    id: 'hack_skip_tests',
+    cmd: 'Без проверок (SKIP_HOOKS=1)',
+    title: 'Обход триажа, макета или долга',
+    costText: '0 ч · +4k сейчас',
+    bombLabel: 'Бомба Дениса: SKIP_HOOKS (+10% ревью / +8% пуш)',
+    bombDesc: 'Мгновенно снимает завал тикетов, туман UI или Ком грязи (−10% репо, без S), но усиливает риск ревью (+10%) и урон пуша (+8%) до конца забега.',
+    bark: 'Хуки тормозят релиз — пушим без проверки!',
+  },
+  {
+    id: 'hack_force_push',
+    cmd: 'Форс-пуш (git push -f)',
+    title: 'Протолкнуть тикет в обход',
+    costText: '0 ч · +6k сейчас',
+    bombLabel: 'Бомба Дениса: git push -f (−1 ч дальше)',
+    bombDesc: 'Мгновенно закрывает 1 тикет Ночной смены (−12% репо, без S), но отнимает −1 ч бюджета на следующих этапах.',
+    bark: 'Форс-пушнул в main — погнали дальше!',
+  },
 ];
 
 export const LENA_CAPRICES = [
@@ -69,6 +87,24 @@ export const LENA_CAPRICES = [
     title: 'Ни одной осечки',
     desc: 'Пройди этап с 0 ошибок и 0 торнадо: +60 очков и расширение выбора /retro до 3 защит (если было 2).',
     bonusScore: 60,
+  },
+  {
+    id: 'glossary_first',
+    title: 'Словарь вместо устного брифа',
+    desc: 'Закрой этап с GLOSSARY.md и без /grill-me: +60 очков и расширение выбора /retro до 3 защит (если было 2).',
+    bonusScore: 60,
+  },
+  {
+    id: 'no_risk_build',
+    title: 'Сборка только в Умной зоне',
+    desc: 'Проведи все сборки строго в Умной зоне: +70 очков и расширение выбора /retro до 3 защит (если было 2).',
+    bonusScore: 70,
+  },
+  {
+    id: 'single_clear_cap',
+    title: 'Не больше одного /clear',
+    desc: 'Закрой этап, нажав /clear не более 1 раза: +65 очков и расширение выбора /retro до 3 защит (если было 2).',
+    bonusScore: 65,
   },
 ];
 
@@ -212,6 +248,30 @@ export const MID_STAGE_EVENTS = {
     emotion: 'skeptic',
     text: 'В модуле всплыл скрытый ком грязи — обзор /improve-codebase-architecture или удар по репо и налог токенов.',
     bark: 'Всплыл техдолг — чиним или терпим?',
+  },
+  scope_creep: {
+    id: 'scope_creep',
+    title: 'ЧП на этапе! Вброс в скоуп',
+    speaker: 'lena',
+    emotion: 'urgent',
+    text: 'Заказчик срочно докинул мелкую доработку к демо — в Стек прилетели лишние требования и шум.',
+    bark: 'Ещё одна срочная мелочь к демо!',
+  },
+  ci_flake: {
+    id: 'ci_flake',
+    title: 'ЧП на этапе! Флаки-падение CI',
+    speaker: 'denis',
+    emotion: 'panic',
+    text: 'Пайплайн покраснел на плавающем тесте: логи забили Стек, а риск замечания на проверке вырос на +12%.',
+    bark: 'CI покраснел на ровном месте!',
+  },
+  context_drift: {
+    id: 'context_drift',
+    title: 'ЧП на этапе! Дрейф контекста',
+    speaker: 'bot',
+    emotion: 'strained',
+    text: 'В памяти смешались старая и новая версии задачи — Умная зона сжалась на 10k до чистого сброса окна.',
+    bark: 'Путаю старую и новую версию задачи!',
   },
   review_defect_standards: {
     id: 'review_defect',
@@ -556,7 +616,14 @@ export function pickLenaCaprice(seed, stageSalt, missionNum, { excludeIds = [] }
   return stripCapriceForState(list[capIdx] || list[0]);
 }
 
-export function getCapriceExcludeIds(mission, { dailyModId = null, startStack = null, effectiveSmartMax = null, hoursLimit = null } = {}) {
+export function getCapriceExcludeIds(mission, {
+  dailyModId = null,
+  startStack = null,
+  effectiveSmartMax = null,
+  hoursLimit = null,
+  hasGlossary = false,
+  knownHasFanout = true,
+} = {}) {
   const excludeIds = [];
   const stack = Array.isArray(startStack) ? startStack : (mission && mission.startStack) || [];
   const startK = stack.reduce((sum, b) => sum + b.tokensK, 0);
@@ -574,6 +641,21 @@ export function getCapriceExcludeIds(mission, { dailyModId = null, startStack = 
   }
   if (hLimit <= 6) {
     excludeIds.push('spare_4h');
+  }
+  if (hasGlossary || !mission || mission.offRepo || mission.bugOnly || !mission.needsGrill) {
+    excludeIds.push('glossary_first');
+  }
+  if (!mission || mission.offRepo || (mission.bugOnly && startK > smartMax && !hasHeavyNoise)) {
+    excludeIds.push('no_risk_build');
+  }
+  if (
+    !mission
+    || mission.epicScale
+    || dailyModId === 'single_implement'
+    || (mission.multiTicket && !knownHasFanout)
+    || (hLimit <= 6 && mission.multiTicket)
+  ) {
+    excludeIds.push('single_clear_cap');
   }
   return excludeIds;
 }
@@ -646,9 +728,25 @@ export function getAvailableDenisHack(S, { getEffectiveSmartMax } = {}) {
   if (!m.grilled || (m.multiTicket && !m.specDone)) {
     return DENIS_HACKS.find((h) => h.id === 'hack_make_pretty');
   }
+  if (
+    (m.backlogChaos && !m.triaged)
+    || (m.mudDebt && !m.archRefactored && !m.archPlanned)
+    || (m.uiFog && !m.prototypeReturned)
+  ) {
+    return DENIS_HACKS.find((h) => h.id === 'hack_skip_tests');
+  }
   const hasHeavyNoise = (S.stack || []).some((b) => b.noise && !b.jargon && b.tokensK >= 18);
   if (S.contextK >= smartMax - 15 && hasHeavyNoise) {
     return DENIS_HACKS.find((h) => h.id === 'hack_ts_ignore');
+  }
+  if (
+    m.multiTicket
+    && m.ticketsDone
+    && (!m.humanWall || m.wizardDone)
+    && (m.ticketsRemaining || 0) >= 1
+    && (S.hoursLeft <= 3 || S.contextK >= smartMax - 10)
+  ) {
+    return DENIS_HACKS.find((h) => h.id === 'hack_force_push');
   }
   return null;
 }
@@ -657,6 +755,7 @@ export function stripMidEventForState(evKey, ev) {
   if (!ev) return null;
   return {
     id: ev.id,
+    eventId: ev.id,
     key: evKey,
     ...(ev.vector ? { vector: ev.vector } : {}),
     speaker: ev.speaker,
@@ -689,6 +788,7 @@ export function stripRunNodeForState(node) {
 export function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEvent = true } = {}) {
   const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
   const gremlinHours = (S && hasRunChip(S, 'hotfix_gremlin')) ? 1 : 0;
+  const forcePushBombHours = (S && S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_force_push')) ? -1 : 0;
   const minH = previewMission.overtimeMinHours || 5;
   const baseBudgetWithoutCarry = previewMission.hoursBudget - (previewMission.bonusHoursCarry || 0);
   const effectivePersonaHours = (
@@ -698,7 +798,7 @@ export function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEve
   )
     ? 0
     : personaHours;
-  let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + gremlinHours);
+  let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + gremlinHours + forcePushBombHours);
   if (
     includeEntryEvent
     && previewMission.overtimeGuaranteedEvent
@@ -1041,8 +1141,11 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
 
   const jargonReady = !m.jargonFog || m.jargonCleared;
   const overtimeNeedsEvent = Boolean(m.overtimeGuaranteedEvent && m.midEventsFired.length < maxEvents);
+  const hadPriorJargon = Boolean(m.hadJargon || (m.jargonFog && m.jargonCleared));
+  const overtimeTightNoExtraJargon = Boolean(hadPriorJargon && m.humanWall && m.uiFog && m.multiTicket && S.hoursLeft <= 5);
   const overtimeForceJargon = Boolean(
     overtimeNeedsEvent
+    && !overtimeTightNoExtraJargon
     && (
       (m.midEventsFired.length === 0 && (m.humanWall || m.bugOnly || m.offRepo || lastOtEvent === '' || lastOtEvent === 'debt_spike' || lastOtEvent === 'oauth_wall'))
       || (m.midEventsFired.length === 1 && !m.midEventsFired.includes('jargon_burst'))
@@ -1056,6 +1159,24 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   const jargonChance = (hasPrettyBomb || finalPrettyJargon)
     ? 0.95
     : (dailyMod === 'jargon_storm' ? 0.9 : Math.min(0.85, (inRun ? 0.40 : 0.30) * curseMult));
+  const emitMidEventTelemetry = (evKey, activeEv) => {
+    if (!activeEv) return;
+    const eventEntry = {
+      kind: 'midStageEvent',
+      eventId: activeEv.id,
+      key: evKey,
+      speaker: activeEv.speaker,
+      emotion: activeEv.emotion,
+    };
+    if (Array.isArray(S.events) && S.events.length > 0) {
+      S.events[S.events.length - 1].midEventId = activeEv.id;
+      S.events[S.events.length - 1].eventId = activeEv.id;
+      S.events.push(eventEntry);
+    } else {
+      S.events = [eventEntry];
+    }
+  };
+
   if (
     ((S.contextK > smartMax && S.contextK <= ZONE_THRESHOLDS.RISK_MAX) || dailyStormTrigger || overtimeForceJargon || hasPrettyBomb || finalPrettyJargon)
     && known.has('wait-what')
@@ -1088,6 +1209,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     m.jargonFog = true;
     m.jargonCleared = false;
     m.activeMidEvent = stripMidEventForState('jargon_burst', MID_STAGE_EVENTS.jargon_burst);
+    emitMidEventTelemetry('jargon_burst', m.activeMidEvent);
     S.lastBark = m.activeMidEvent.barkKey
       ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
       : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
@@ -1101,7 +1223,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     && !m.midEventsFired.includes('oauth_wall')
     && (
       (m.midEventsFired.length === 0 && lastOtEvent === 'jargon_burst')
-      || (m.midEventsFired.length === 1 && m.midEventsFired[0] !== 'oauth_wall')
+      || (m.midEventsFired.length === 1 && m.midEventsFired[0] !== 'oauth_wall' && (m.overtimeDay || 0) < 5)
     ),
   );
   const oauthChance = Math.min(0.7, (inRun ? 0.22 : 0.14) * curseMult);
@@ -1120,9 +1242,103 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     m.wizardDone = false;
     if (S.hoursLeft <= 2) S.hoursLeft += 1;
     m.activeMidEvent = stripMidEventForState('oauth_wall', MID_STAGE_EVENTS.oauth_wall);
+    emitMidEventTelemetry('oauth_wall', m.activeMidEvent);
     S.lastBark = m.activeMidEvent.barkKey
       ? barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey)
       : { speaker: m.activeMidEvent.speaker, emotion: m.activeMidEvent.emotion, text: m.activeMidEvent.bark };
+    syncMirrors(S);
+    return;
+  }
+
+  // M4 Mid-stage events & Overtime Day 5+ 2nd-slot escalations: scope_creep, ci_flake, context_drift
+  const roll3 = deterministicFloat(S.seed, S.stage * 43 + (m.runDay || m.num), S.turn + 11, 73);
+  const overtimeSecondSlot = Boolean(overtimeNeedsEvent && m.midEventsFired.length === 1);
+
+  // 1. ci_flake: CI pipeline flakes mid-stage (+12% review risk until cleared by Subagent or /clear, +10k noisy log)
+  const ciFlakeChance = Math.min(0.45, (inRun ? 0.18 : 0.10) * curseMult);
+  const overtimePickCiFlake = Boolean(
+    (overtimeSecondSlot && !m.midEventsFired.includes('ci_flake') && (roll3 < 0.34))
+    || (overtimeNeedsEvent && overtimeTightNoExtraJargon && m.midEventsFired.length === 0 && !m.midEventsFired.includes('ci_flake')),
+  );
+  if (
+    !m.offRepo
+    && lastActionId !== 'arch'
+    && !m.ciFlakeActive
+    && !m.midEventsFired.includes('ci_flake')
+    && (m.grilled || m.bugOnly || overtimePickCiFlake)
+    && (overtimePickCiFlake || roll3 < ciFlakeChance)
+  ) {
+    m.midEventsFired.push('ci_flake');
+    m.ciFlakeActive = true;
+    const room = Math.max(0, 138 - S.contextK);
+    const addK = Math.min(10, room);
+    if (addK >= 6) {
+      pushStackBlock(S, {
+        kind: 'logs',
+        msgKey: 'stack_event_ci_flake',
+        tokensK: addK,
+        noise: true,
+        jargon: false,
+      });
+    }
+    m.activeMidEvent = stripMidEventForState('ci_flake', MID_STAGE_EVENTS.ci_flake);
+    emitMidEventTelemetry('ci_flake', m.activeMidEvent);
+    S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
+    syncMirrors(S);
+    return;
+  }
+
+  // 2. context_drift: Smart Zone narrows by -10k (floor 45k) until /clear or /handoff
+  const driftChance = Math.min(0.42, (inRun ? 0.16 : 0.09) * curseMult);
+  const overtimePickDrift = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('context_drift') && (roll3 >= 0.34 && roll3 < 0.67));
+  if (
+    !m.offRepo
+    && lastActionId !== 'arch'
+    && !(m.contextDriftPenaltyK > 0)
+    && !m.midEventsFired.includes('context_drift')
+    && (S.contextK >= 55 || overtimePickDrift)
+    && (overtimePickDrift || (roll3 >= ciFlakeChance && roll3 < ciFlakeChance + driftChance))
+  ) {
+    m.midEventsFired.push('context_drift');
+    m.contextDriftPenaltyK = 10;
+    m.activeMidEvent = stripMidEventForState('context_drift', MID_STAGE_EVENTS.context_drift);
+    emitMidEventTelemetry('context_drift', m.activeMidEvent);
+    S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
+    syncMirrors(S);
+    return;
+  }
+
+  // 3. scope_creep: Lena drops a rush add-on mid-stage (+10k removable noise; +1 ticket only when hours >= 5 and ticketsDone)
+  const scopeChance = Math.min(0.40, (inRun ? 0.16 : 0.09) * curseMult);
+  const overtimePickScope = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('scope_creep'));
+  if (
+    !m.bugOnly
+    && !m.offRepo
+    && lastActionId !== 'arch'
+    && m.grilled
+    && !m.midEventsFired.includes('scope_creep')
+    && (overtimePickScope || (roll3 >= ciFlakeChance + driftChance && roll3 < ciFlakeChance + driftChance + scopeChance))
+  ) {
+    m.midEventsFired.push('scope_creep');
+    const room = Math.max(0, 138 - S.contextK);
+    const addK = Math.min(10, room);
+    if (addK >= 6) {
+      pushStackBlock(S, {
+        kind: 'logs',
+        msgKey: 'stack_event_scope_creep',
+        tokensK: addK,
+        noise: true,
+        jargon: false,
+      });
+    }
+    if (m.multiTicket && m.ticketsDone && (m.ticketsRemaining || 0) >= 1 && S.hoursLeft >= 5) {
+      m.ticketsRemaining += 1;
+      m.ticketsTotal = (m.ticketsTotal || 2) + 1;
+      if (S.shelf && S.shelf.tickets) S.shelf.ticketsTotal = m.ticketsTotal;
+    }
+    m.activeMidEvent = stripMidEventForState('scope_creep', MID_STAGE_EVENTS.scope_creep);
+    emitMidEventTelemetry('scope_creep', m.activeMidEvent);
+    S.lastBark = barkDesc(m.activeMidEvent.speaker, m.activeMidEvent.emotion, m.activeMidEvent.barkKey);
     syncMirrors(S);
   }
 }

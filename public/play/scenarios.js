@@ -20,6 +20,7 @@ import {
 } from './run.js';
 import {
   DAILY_MODIFIERS,
+  DAILY_ROTATION,
   applyDailyOutcome,
   buildDailyArchiveEntries,
   buildDailyQueue,
@@ -33,6 +34,7 @@ import {
 
 export {
   DAILY_MODIFIERS,
+  DAILY_ROTATION,
   DENIS_HACKS,
   LENA_CAPRICES,
   MID_STAGE_EVENTS,
@@ -2542,6 +2544,7 @@ export default {
   get RUN_NODE_TYPES() { return RUN_NODE_TYPES; },
   get MID_STAGE_EVENTS() { return MID_STAGE_EVENTS; },
   get DAILY_MODIFIERS() { return DAILY_MODIFIERS; },
+  get DAILY_ROTATION() { return DAILY_ROTATION; },
   get getRunDayDescriptor() { return getRunDayDescriptor; },
   get getOvertimeDayLabel() { return getOvertimeDayLabel; },
   get getOvertimeSmartMax() { return getOvertimeSmartMax; },

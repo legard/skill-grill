@@ -10,6 +10,8 @@ export const CURSED_RETRO_SET = new Set([
   'async_senior',
   'iron_lint',
   'hotfix_gremlin',
+  'blitz_grill',
+  'glass_cannon_tdd',
 ]);
 
 const RISK_MAX = ZONE_THRESHOLDS.RISK_MAX;
@@ -77,11 +79,11 @@ function estimateRemainingHours(O) {
     const rem = Math.max(1, (O.wayfinderTotal || 3) - (O.wayfinderResolved || 0));
     h += (O.wayfinderCharted ? rem * 2 - 1 : rem * 2);
   }
-  if (O.uiFog && !O.prototyped) h += (O.handoffReady ? 2 : 3);
-  else if (O.uiFog && !O.prototypeReturned) h += 1;
-  if (O.handoffExternal && !O.handoffExternalDone) h += 1;
-  if (!O.grilled) h += (O.offRepo || O.personaId === 'matt') ? 1 : 2;
-  if (O.multiTicket && !O.specDone) h += 1;
+  if (O.uiFog && !O.prototyped) h += (O.handoffReady ? 2 : (hasChip(O, 'handoff_relay') ? 2 : 3));
+  else if (O.uiFog && !O.prototypeReturned) h += hasChip(O, 'handoff_relay') ? 0 : 1;
+  if (O.handoffExternal && !O.handoffExternalDone) h += hasChip(O, 'handoff_relay') ? 0 : 1;
+  if (!O.grilled || (O.archSurveyed && !O.archPlanned)) h += (O.offRepo || O.personaId === 'matt' || hasChip(O, 'blitz_grill')) ? 1 : 2;
+  if (O.multiTicket && !O.specDone) h += hasChip(O, 'blitz_grill') ? 0 : 1;
   if (O.multiTicket && !O.ticketsDone) h += 1;
   if (O.humanWall && !O.wizardDone) h += hasChip(O, 'auto_wizard') ? 0 : 1;
   if (!O.bugOnly && !O.offRepo) {
@@ -334,18 +336,22 @@ export function chooseOptimalAction(O, legal, opts = {}) {
         if (cid === 'iron_lint') return (O.dailyModifierId === 'strict_review' ? 50 : (mode === 'risky' ? 20 : -5));
         if (cid === 'hotfix_gremlin') return mode === 'risky' ? 35 : 5;
         if (cid === 'monorepo_steroids') return O.dailyModifierId === 'single_implement' ? -50 : (mode === 'risky' ? 40 : 12);
-        if (cid === 'async_senior') return (O.dailyModifierId === 'narrow_smart' ? -30 : 10);
+        if (cid === 'async_senior') return (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent' ? -30 : 10);
+        if (cid === 'blitz_grill') return (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'friday_95k' ? -25 : (mode === 'risky' ? 35 : 14));
+        if (cid === 'glass_cannon_tdd') return (O.dailyModifierId === 'strict_review' ? -30 : (mode === 'risky' ? 28 : 16));
         return 0;
       }
       const weights = {
-        quick_clear: 48,
-        subagent_pool: 46,
+        quick_clear: O.dailyModifierId === 'clear_tax' ? 56 : 48,
+        subagent_pool: O.dailyModifierId === 'heavy_logs' ? 58 : 46,
         double_review: 44,
         spec_fanout: 42,
         clean_pr: 40,
+        prompt_cache: 39,
         deep_modules: 38,
         tdd_seams: 36,
-        smart_compact: 34,
+        handoff_relay: 35,
+        smart_compact: (O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 34,
         auto_wizard: 30,
         fresh_glossary: 28,
       };
@@ -409,10 +415,10 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     ? ((O.stage * 17 + (O.runDay || 0) * 31 + Math.floor(contextK) * 7 + (O.hoursLeft || 0) * 13) % 100)
     : 99;
   if (mode === 'realistic') {
-    if (realisticRoll < 14 && has(legalIds, 'compact') && hasOpenWork(O) && contextK >= compactMinK && hrsLeft >= compactH + 4 && !O.windowCompacted) {
+    if (realisticRoll < 18 && has(legalIds, 'compact') && hasOpenWork(O) && contextK >= compactMinK && hrsLeft >= compactH + 3 && !O.windowCompacted) {
       return 'compact';
     }
-    if (realisticRoll < 40 && has(legalIds, 'denis_hack') && hrsLeft >= 5 && (O.repoHealth ?? 100) > 25) {
+    if (realisticRoll < 36 && has(legalIds, 'denis_hack') && hrsLeft >= 5 && (O.repoHealth ?? 100) > 25) {
       return 'denis_hack';
     }
   }
@@ -496,7 +502,19 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     if (onlyJargonBlocksNight && has(legalIds, 'clear') && clearH <= 1 && hrsLeft > clearH && contextK >= smartMax - 15) {
       return 'clear';
     }
-    if ((O.overtimeDay || 0) > 0 && contextK >= 120 && !O.grilled && !O.specDone && !O.bugActive && !O.wayfinderCharted && has(legalIds, 'clear') && clearH <= 1 && hrsLeft > clearH) {
+    if (
+      (O.overtimeDay || 0) > 0
+      && contextK >= 120
+      && !O.grilled
+      && !O.specDone
+      && !O.bugActive
+      && !O.wayfinderCharted
+      && !(clearH > 0 && O.uiFog && !O.prototyped && contextK + costK('wait-what') <= RISK_MAX)
+      && !(canSubOffload && subH === 0 && subAfterK + costK('wait-what') <= RISK_MAX)
+      && has(legalIds, 'clear')
+      && clearH <= 1
+      && hrsLeft > clearH
+    ) {
       return 'clear';
     }
     if (has(legalIds, 'wait-what')) return safeExec('wait-what');
@@ -523,6 +541,8 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     && hrsLeft > subH
     && (
       (O.dailyModifierId === 'no_compact' && contextK >= 68)
+      || (O.dailyModifierId === 'heavy_logs' && heaviestNoiseK >= 18 && hrsLeft >= subH + Math.max(1, estRemH))
+      || (O.ciFlakeActive && hrsLeft >= subH + Math.max(1, estRemH))
       || (contextK >= smartMax && hrsLeft >= subH + Math.max(1, estRemH))
       || (subH === 0 && heaviestNoiseK >= 24)
     )
@@ -552,7 +572,8 @@ export function chooseOptimalAction(O, legal, opts = {}) {
     const archH = costH('arch');
     const extraGrillH = O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0;
     const postArchK = contextK + costK('arch');
-    const riskBuf = postArchK >= smartMax ? 2 : 1;
+    const estGrillK = costK('grill') || 22;
+    const riskBuf = (postArchK >= smartMax || (O.grilled && postArchK + estGrillK > safePlanMax)) ? 2 : 1;
     const minNeededForArch = estRemH + archH + extraGrillH + riskBuf;
     const shouldArch = d3Force === 'arch'
       ? hrsLeft >= (estRemH + archH + extraGrillH)
@@ -595,7 +616,8 @@ export function chooseOptimalAction(O, legal, opts = {}) {
   if (!O.grilled) {
     const grillDocsH = costH('grill');
     const grillMeH = costH('grill-me');
-    const canUseGrillMe = has(legalIds, 'grill-me') && O.personaId !== 'matt' && O.glossary;
+    const wantGlossaryCaprice = Boolean(O.caprice && O.caprice.id === 'glossary_first' && hrsLeft >= grillDocsH + estRemH - 1);
+    const canUseGrillMe = has(legalIds, 'grill-me') && O.personaId !== 'matt' && O.glossary && !wantGlossaryCaprice;
     if (d1Force === 'grill-me' && has(legalIds, 'grill-me')) return safeExec('grill-me');
     if (d1Force === 'grill' && has(legalIds, 'grill')) return safeExec('grill');
     if (mode !== 'cautious' && canUseGrillMe && grillMeH < grillDocsH) {

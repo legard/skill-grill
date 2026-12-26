@@ -802,17 +802,17 @@ test('Ticket 03 (Slice 2): All 4 Tactical Dilemmas and all 15 Retro Chips render
     assert.notEqual(dEn.title, dRu.title, `EN dilemma ${dEn.id} title must differ from RU`);
   }
 
-  // Test all 15 Retro Chips (10 standard + 5 cursed) in both synergies and mission.retroChoices
+  // Test all 19 Retro Chips (12 standard + 7 cursed) in both synergies and mission.retroChoices
   const allChipIds = RETRO_UPGRADES.map((u) => u.id);
-  assert.equal(allChipIds.length, 15);
+  assert.equal(allChipIds.length, 19);
   stDil.shelf.retroChips = allChipIds.slice();
   stDil.mission.retroWindow = true;
   stDil.mission.retroChoices = allChipIds.slice();
 
   const vmChipsRu = getViewModel(stDil, 'ru');
   const vmChipsEn = getViewModel(stDil, 'en');
-  assert.equal(vmChipsEn.synergies.length, 15);
-  assert.equal(vmChipsEn.mission.retroChoices.length, 15);
+  assert.equal(vmChipsEn.synergies.length, 19);
+  assert.equal(vmChipsEn.mission.retroChoices.length, 19);
   for (const list of [vmChipsEn.synergies, vmChipsEn.mission.retroChoices]) {
     for (const chip of list) {
       assert.ok(chip.name && !cyrillicRe.test(chip.name), `EN chip ${chip.id} name leaked Cyrillic: ${chip.name}`);
@@ -1328,22 +1328,24 @@ test('Honest /wayfinder: multi-session arc on Shelf (chart -> /clear -> pick bra
   assert.equal(api.state().ok, false);
   assert.equal(api.state().lastNotice, 'wayfinderNeedClear');
 
-  // Clear -> open branch picker -> resolve branch 1
+  // Clear -> direct frontier branch cards in hand (no blocking modal!) -> resolve branch 1
   api.step('clear');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().contextK, 0);
   assert.ok(api.state().shelf.wayfinderMap, 'wayfinderMap survives /clear on Shelf');
-  api.step('wayfinder');
-  assert.equal(api.state().ok, true);
-  assert.ok(api.state().mission.pendingWayfinderChoice, 'wayfinder opens branch picker with >=2 open branches');
+  assert.equal(Boolean(api.state().mission.pendingWayfinderChoice), false, 'directWayfinderBranchCards avoids blocking modal');
+  const directLegal1 = api.legalActions().map((a) => a.id);
+  assert.ok(directLegal1.includes('wayfinder_pick_wf-1') && directLegal1.includes('wayfinder_pick_wf-2'), `Expected direct wayfinder branch cards in hand, got ${directLegal1}`);
   api.step('wayfinder_pick_wf-1');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().shelf.wayfinderMap.resolved, 2);
   assert.equal(api.state().mission.wayfound, false);
 
-  // Clear -> resolve last branch -> map cleared!
+  // Clear -> resolve last branch directly from hand -> map cleared!
   api.step('clear');
-  api.step('wayfinder');
+  const directLegal2 = api.legalActions().map((a) => a.id);
+  assert.ok(directLegal2.includes('wayfinder_pick_wf-2'), `Expected final direct branch card in hand, got ${directLegal2}`);
+  api.step('wayfinder_pick_wf-2');
   assert.equal(api.state().ok, true);
   assert.equal(api.state().shelf.wayfinderMap.resolved, 3);
   assert.equal(api.state().mission.wayfound, true);
@@ -1559,8 +1561,8 @@ test('Editorial gate: strict character budgets, valid cast emotions, zero calque
     assert.ok(CAST_EMOTIONS[ep.speaker].includes(ep.emotion), `Invalid epilogue emotion ${ep.speaker}:${ep.emotion}`);
   }
 
-  // Check all 10 synergies & mid-stage events
-  assert.equal(SYNERGIES.length, 15);
+  // Check all 19 synergies & mid-stage events
+  assert.equal(SYNERGIES.length, 19);
   for (const syn of SYNERGIES) {
     assert.ok(syn.bark.text.length <= 45, `Synergy bark > 45 (${syn.bark.text.length}): ${syn.id}`);
     assert.ok(CAST_EMOTIONS[syn.bark.speaker].includes(syn.bark.emotion), `Invalid synergy emotion: ${syn.id}`);
@@ -2169,14 +2171,15 @@ test('Round 07 Daily Grill Auto-Solver: beats ALL 365 calendar days of 2026 (all
     );
   }
 
+  const minPerMod = Math.floor(365 / DAILY_MODIFIERS.length);
   for (const mod of DAILY_MODIFIERS) {
-    assert.ok(modCounts[mod.id] >= 45, `Modifier ${mod.id} should appear evenly (~45-46 times/year), got ${modCounts[mod.id]}`);
+    assert.ok(modCounts[mod.id] >= minPerMod, `Modifier ${mod.id} should appear evenly (>=${minPerMod} times/year), got ${modCounts[mod.id]}`);
   }
 });
 
 test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries, editorial budgets & tailored recommendations', () => {
-  // 1. Check all 8 daily modifiers editorial budgets
-  assert.equal(DAILY_MODIFIERS.length, 8);
+  // 1. Check all 11 daily modifiers editorial budgets
+  assert.equal(DAILY_MODIFIERS.length, 11);
   for (const mod of DAILY_MODIFIERS) {
     assert.ok(mod.title.length <= 40, `Daily modifier title > 40 (${mod.title.length}): ${mod.title}`);
     assert.ok(mod.desc.length <= 110, `Daily modifier desc > 110 (${mod.desc.length}): ${mod.desc}`);
@@ -4162,7 +4165,7 @@ test('Ticket 05 (Slice 2): Daily Grill (all 6 modifiers + share card RU/EN) & al
     const info = getDailyInfo(dateStr);
     if (!modDateMap.has(info.modifier.id)) modDateMap.set(info.modifier.id, dateStr);
   }
-  assert.equal(modDateMap.size, 8, 'Must locate all 8 Daily Grill modifiers in Jan 2026');
+  assert.equal(modDateMap.size, DAILY_MODIFIERS.length, `Must locate all ${DAILY_MODIFIERS.length} Daily Grill modifiers in Jan 2026`);
 
   for (const [modId, dateStr] of modDateMap.entries()) {
     const infoRu = getDailyInfo(dateStr, 'ru');
@@ -9535,7 +9538,7 @@ test('Orca Review F8, F9, F10, F11 & F12: 3-chip /retro copy, actual resource-co
   assert.notEqual(afterDebtOt.lastNotice, 'runOvertimeCleared', 'F4 debt-blocked: 14/15 must NOT trigger runOvertimeCleared all-15 bonus');
   assert.equal(afterDebtOt.lastNotice, 'retroDebtLocked', 'F4 debt-blocked: 14/15 debt-blocked empty offer must trigger retroDebtLocked');
   assert.equal(afterDebtOt.repoHealth, 60, `F4 debt-blocked: must get 0 passive auto-heal (60), got ${afterDebtOt.repoHealth}`);
-  assert.equal(afterDebtOt.shelf.collectedRetroChips.length, 14, 'F4 debt-blocked: collection remains 14/15');
+  assert.equal(afterDebtOt.shelf.collectedRetroChips.length, RETRO_UPGRADES.length - 1, 'F4 debt-blocked: collection remains (N-1)/N');
   assert.equal(afterDebtOt.run.phase, 'overtime_choice', 'F4 debt-blocked: must transition cleanly to overtime_choice with zero deadlock');
   const legalAfterDebtOt = api.legalActions().map((a) => a.id);
   assert.ok(legalAfterDebtOt.includes('finish_run') && legalAfterDebtOt.includes('enter_overtime'),
@@ -10876,46 +10879,45 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   assert.equal(api.state().ok, false);
   assert.equal(api.state().lastNotice, 'wayfinderNeedClear');
 
-  // Clear -> /wayfinder opens frontier branch picker modal
+  // Clear -> direct frontier branch cards in hand (no blocking modal!)
   api.step('clear');
-  api.step('wayfinder');
   const sPick = api.state();
   assert.equal(sPick.ok, true);
-  assert.ok(sPick.mission.pendingWayfinderChoice, 'Calling /wayfinder with >=2 open branches must open pendingWayfinderChoice');
+  assert.equal(Boolean(sPick.mission.pendingWayfinderChoice), false, 'roguelite_v1 directWayfinderBranchCards must NOT open blocking pendingWayfinderChoice');
   const legalPick = Array.from(api.legalActions().map((a) => a.id));
-  assert.deepEqual(legalPick, ['wayfinder_pick_wf-1', 'wayfinder_pick_wf-2']);
+  assert.ok(legalPick.includes('wayfinder_pick_wf-1') && legalPick.includes('wayfinder_pick_wf-2'), `Expected direct branch cards in legal actions, got ${legalPick}`);
 
   const vmPickRu = getViewModel(sPick, 'ru');
   const vmPickEn = getViewModel(sPick, 'en');
-  assert.ok(vmPickRu.mission.pendingWayfinderChoice);
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options.length, 2);
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options[0].type, 'grilling');
-  assert.equal(vmPickRu.mission.pendingWayfinderChoice.options[0].hasFogLink, true);
-  assert.equal(cyrillicRe.test(vmPickEn.mission.pendingWayfinderChoice.title), false);
-  assert.equal(cyrillicRe.test(vmPickEn.mission.pendingWayfinderChoice.prompt), false);
-  for (const opt of vmPickEn.mission.pendingWayfinderChoice.options) {
-    assert.equal(cyrillicRe.test(opt.title), false, `EN branch option leaked Cyrillic: ${opt.title}`);
+  const ruBranches = vmPickRu.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  const enBranches = vmPickEn.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  assert.equal(ruBranches.length, 2);
+  assert.equal(ruBranches[0].branchType, 'grilling');
+  assert.equal(ruBranches[0].hasFogLink, true);
+  for (const b of enBranches) {
+    assert.equal(cyrillicRe.test(b.label), false, `EN branch card label leaked Cyrillic: ${b.label}`);
+    assert.equal(cyrillicRe.test(b.branchTitle || ''), false, `EN branch title leaked Cyrillic: ${b.branchTitle}`);
   }
 
-  // Pick key branch wf-1 -> resolves branch, records decision, lifts Fog of War -> Out of Scope with +1h saved!
+  // Pick key branch wf-1 directly -> resolves branch, records decision, lifts Fog of War -> Out of Scope with +1h saved!
   const hoursBeforePick = sPick.hoursLeft;
   api.step('wayfinder_pick_wf-1');
   const sAfter1 = api.state();
   assert.equal(sAfter1.ok, true);
-  assert.equal(sAfter1.mission.pendingWayfinderChoice, null);
+  assert.equal(Boolean(sAfter1.mission.pendingWayfinderChoice), false);
   assert.equal(sAfter1.shelf.wayfinderMap.resolved, 2);
   assert.equal(sAfter1.shelf.wayfinderMap.decisionsSoFar.length, 2);
   assert.equal(sAfter1.shelf.wayfinderMap.fogOfWar[0].status, 'out_of_scope', 'Fog of War item must graduate to out_of_scope');
   assert.ok(sAfter1.shelf.wayfinderMap.outOfScope.some((o) => o.id === 'fog-1' && o.fromFog === true), 'Graduated Fog item must appear in outOfScope');
-  assert.equal(sAfter1.hoursLeft, hoursBeforePick + 1, 'Lifting Fog of War into Out of Scope must save +1 hour');
+  assert.equal(sAfter1.hoursLeft, hoursBeforePick, 'Direct wayfinder_pick costs 1h and lifts Fog of War for +1h net 0h');
   assert.equal(sAfter1.shelf.wayfinderMap.hoursSavedTotal, 1);
 
-  // Clear -> /wayfinder resolves last remaining branch directly -> map cleared -> direct /implement (inplace, no /to-spec!)
+  // Clear -> resolve last remaining branch directly -> map cleared -> direct /implement (inplace, no /to-spec!)
   api.step('clear');
-  api.step('wayfinder');
+  api.step('wayfinder_pick_wf-2');
   const sDone7 = api.state();
   assert.equal(sDone7.ok, true);
-  assert.equal(sDone7.mission.pendingWayfinderChoice, null);
+  assert.equal(Boolean(sDone7.mission.pendingWayfinderChoice), false);
   assert.equal(sDone7.shelf.wayfinderMap.resolved, 3);
   assert.equal(sDone7.shelf.wayfinderMap.decisionsSoFar.length, 3);
   assert.equal(sDone7.mission.wayfound, true);
@@ -10929,7 +10931,7 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   if (api.state().mission.pendingReviewChoice) api.step('review_fix');
   assert.equal(api.state().mission.retroWindow, true, 'Stage 7 inplace /implement completes directly into /retro');
 
-  // 2. roguelite_v1 Stage 10 (pay-friday-boss, destination: spec) uses the exact same live modal cycle and exits to /to-spec
+  // 2. roguelite_v1 Stage 10 (pay-friday-boss, destination: spec) uses direct branch cards in hand and exits to /to-spec
   jumpRogueliteStage(api, 11, 9);
   api.step('subagent');
   if (api.state().mission.jargonFog && !api.state().mission.jargonCleared) api.step('wait-what');
@@ -10937,13 +10939,13 @@ test('BTW Ticket 07 (Slice 2): Frontier branch picker after /clear, Fog of War -
   if (api.state().mission.stakeholderBlocked && !api.state().mission.questionnaireDone) api.step('questionnaire');
   api.step('wayfinder');
   api.step('clear');
-  api.step('wayfinder');
-  assert.ok(api.state().mission.pendingWayfinderChoice, 'Stage 10 must also offer frontier branch picker');
+  const legal10 = api.legalActions().map((a) => a.id);
+  assert.ok(legal10.includes('wayfinder_pick_wf-1') && legal10.includes('wayfinder_pick_wf-2'), 'Stage 10 must deal direct branch cards in hand');
   const h10 = api.state().hoursLeft;
   api.step('wayfinder_pick_wf-1');
-  assert.equal(api.state().hoursLeft, h10 + 1, 'Stage 10 Fog of War graduation also saves +1h');
+  assert.equal(api.state().hoursLeft, h10, 'Stage 10 direct pick (-1h) + Fog of War graduation (+1h) nets 0h');
   api.step('clear');
-  api.step('wayfinder');
+  api.step('wayfinder_pick_wf-2');
   assert.equal(api.state().mission.wayfound, true);
   assert.equal(api.state().mission.multiTicket, true);
   assert.ok(api.legalActions().some((a) => a.id === 'to-spec'), 'Stage 10 spec exit must lead to /to-spec');
@@ -12143,7 +12145,7 @@ test('Ticket 04 (Slice 2): Daily Grill no_compact modifier never collides with L
     );
   }
 
-  assert.ok(noCompactDays >= 45, `Expected >= 45 no_compact days in 2026, got ${noCompactDays}`);
+  assert.ok(noCompactDays >= Math.floor(365 / DAILY_MODIFIERS.length), `Expected >= ${Math.floor(365 / DAILY_MODIFIERS.length)} no_compact days in 2026, got ${noCompactDays}`);
 });
 
 test('Ticket 04 (Slice 3): Lena Stretch Goal description omits /retro bonus on Daily Stage 2, Free Run Friday Boss, and Lena persona (RU + EN)', () => {
@@ -13580,17 +13582,18 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.equal(en.wf_choice_fog_hint, 'Lifts Fog of War (+1 h)');
   assert.equal(/Decisions so far/i.test(ru.notice_wayfinder_pick), false, `RU notice_wayfinder_pick must not leak EN: ${ru.notice_wayfinder_pick}`);
 
-  // Live view-model exposes localized typeLabel on shelf tickets and pendingWayfinderChoice options (roguelite_v1)
+  // Live view-model exposes localized typeLabel on shelf tickets and direct branch cards (roguelite_v1)
   const { api } = loadKernel();
-  jumpRogueliteStage(api, 11, 6); // Stage 7 roguelite_v1 (modal wayfinder)
+  jumpRogueliteStage(api, 11, 6); // Stage 7 roguelite_v1 (direct wayfinder branch cards)
   api.step('wayfinder');
   api.step('clear');
-  api.step('wayfinder');
   const vmRu = getViewModel(api.state(), 'ru');
   const vmEn = getViewModel(api.state(), 'en');
-  assert.ok(vmRu.mission.pendingWayfinderChoice && vmRu.mission.pendingWayfinderChoice.options.length >= 2);
-  const ruTypes = vmRu.mission.pendingWayfinderChoice.options.map((o) => o.typeLabel);
-  const enTypes = vmEn.mission.pendingWayfinderChoice.options.map((o) => o.typeLabel);
+  const ruBranchCards = vmRu.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  const enBranchCards = vmEn.actions.skills.filter((a) => a.id.startsWith('wayfinder_pick_'));
+  assert.ok(ruBranchCards.length >= 2 && enBranchCards.length >= 2);
+  const ruTypes = ruBranchCards.map((o) => o.branchTypeLabel);
+  const enTypes = enBranchCards.map((o) => o.branchTypeLabel);
   assert.ok(ruTypes.every((lbl) => ['исследование', 'прожарка', 'макет', 'задача'].includes(lbl)), `RU option typeLabels must be localized: ${JSON.stringify(ruTypes)}`);
   assert.ok(enTypes.every((lbl) => ['research', 'grilling', 'prototype', 'task'].includes(lbl)), `EN option typeLabels must be canonical: ${JSON.stringify(enTypes)}`);
   const wfShelfRu = vmRu.shelf.find((i) => i.id === 'wayfinder-map');
@@ -14649,9 +14652,17 @@ test('Balance T01 Slice 4: Denis Shortcuts (priority, HP, bombs, final-stage), L
   const startState = (seed) => makeRogueliteStageState(seed, 0);
   const applyAction = (S, id) => GAME_RULES.apply(S, { id });
 
-  // 1. Preserve existing IDs (ADR 0007)
-  assert.deepEqual(DENIS_HACKS.map((h) => h.id), ['hack_ts_ignore', 'hack_copypaste', 'hack_make_pretty'], 'DENIS_HACKS IDs must be preserved');
-  assert.deepEqual(LENA_CAPRICES.map((c) => c.id), ['no_compact', 'spare_4h', 'clean_smart', 'zero_mistakes'], 'LENA_CAPRICES IDs must be preserved');
+  // 1. Preserve existing IDs (ADR 0007) + M4 additions
+  assert.deepEqual(
+    DENIS_HACKS.map((h) => h.id),
+    ['hack_ts_ignore', 'hack_copypaste', 'hack_make_pretty', 'hack_skip_tests', 'hack_force_push'],
+    'DENIS_HACKS IDs must be preserved with M4 additions',
+  );
+  assert.deepEqual(
+    LENA_CAPRICES.map((c) => c.id),
+    ['no_compact', 'spare_4h', 'clean_smart', 'zero_mistakes', 'glossary_first', 'no_risk_build', 'single_clear_cap'],
+    'LENA_CAPRICES IDs must be preserved with M4 additions',
+  );
 
   // 2. Denis Hack priority: bug > external/wall > !grilled/!spec > heavy noise >= 18k near smartMax
   {
@@ -16118,7 +16129,7 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
     'clean_pr', 'quick_clear', 'fresh_glossary', 'smart_compact', 'spec_fanout',
     'yolo_deploy', 'monorepo_steroids', 'async_senior', 'iron_lint', 'hotfix_gremlin',
   ];
-  assert.equal(RETRO_UPGRADES.length, 15, 'RETRO_UPGRADES must have exactly 15 entries');
+  assert.equal(RETRO_UPGRADES.length, 19, 'RETRO_UPGRADES must have 19 entries (15 preserved + 4 M4)');
   const actualIds = RETRO_UPGRADES.map((u) => u.id);
   for (const id of expectedIds) {
     assert.ok(actualIds.includes(id), `RETRO_UPGRADES must preserve ID ${id}`);
@@ -16147,8 +16158,8 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
   // 3. Free Run deck memory S.shelf.offeredRetroIds: prefers unseen guardrails until pool exhausted, then cycles
   startRun(api, 43);
   const seenAcrossRounds = new Set();
-  // Simulate 7 consecutive /retro offers without taking any chips (using retro-skip) -> 14 distinct offers out of 15!
-  for (let round = 0; round < 7; round++) {
+  // Simulate 9 consecutive /retro offers without taking any chips -> 18 distinct offers out of 19!
+  for (let round = 0; round < 9; round++) {
     const st = api.state();
     st.run.phase = 'stage';
     st.run.day = 2; // non-boss day so /retro window opens
@@ -16202,14 +16213,14 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
       assert.ok(stRetro.shelf.offeredRetroIds.includes(cid), `round ${round}: ${cid} must be recorded in offeredRetroIds`);
     }
   }
-  assert.equal(seenAcrossRounds.size, 14, '7 rounds of 2 offers must surface 14 distinct guardrails via offeredRetroIds');
+  assert.equal(seenAcrossRounds.size, 18, '9 rounds of 2 offers must surface 18 distinct guardrails via offeredRetroIds');
 
-  // 8th round: only 1 unseen left -> must include the 15th unseen guardrail + 1 cycled guardrail
+  // 10th round: only 1 unseen left -> must include the 19th unseen guardrail + 1 cycled guardrail
   const st8 = api.state();
   st8.run.phase = 'stage';
   st8.run.day = 2;
-  st8.stage = 7;
-  st8.stagesCleared = 7;
+  st8.stage = 9;
+  st8.stagesCleared = 9;
   st8.mission.retroWindow = false;
   st8.mission.reviewBouncedOnce = true;
   st8.stack = [];
@@ -16220,7 +16231,7 @@ test('Balance T04 (Slice 3): 15 preserved RETRO_UPGRADES IDs, legacy fan_out_imp
   const choices8 = api.state().mission.retroChoices;
   assert.equal(choices8.length, 2);
   const unseenInRound8 = choices8.filter((cid) => !seenAcrossRounds.has(cid));
-  assert.equal(unseenInRound8.length, 1, '8th round must include the remaining 15th unseen guardrail');
+  assert.equal(unseenInRound8.length, 1, '10th round must include the remaining 19th unseen guardrail');
 });
 
 test('Balance T04 (Slice 4): RU/EN Guardrail copy, fallbacks, discDebtRiskRowIronLint, and notice_compact_smart match spec 4.3 with zero Avoid terms', () => {
@@ -16283,14 +16294,17 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
     'denis_mud',
     'narrow_smart',
     'single_implement',
-    'jargon_storm',
-    'strict_review',
     'no_compact',
+    'strict_review',
+    'jargon_storm',
     'tight_clock',
+    'heavy_logs',
+    'clear_tax',
+    'no_subagent',
   ];
 
-  // 1. All 8 modifiers present (6 preserved + 2 new) within editorial budgets
-  assert.equal(DAILY_MODIFIERS.length, 8);
+  // 1. All 11 modifiers present (8 preserved + 3 M4) within editorial budgets
+  assert.equal(DAILY_MODIFIERS.length, 11);
   for (const id of EXPECTED_ROTATION) {
     const mod = DAILY_MODIFIERS.find((m) => m.id === id);
     assert.ok(mod, `Missing DAILY_MODIFIERS entry: ${id}`);
@@ -16298,7 +16312,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
     assert.ok(mod.desc.length <= 110, `Modifier ${id} desc > 110: ${mod.desc}`);
   }
 
-  // 2. Across all 365 dates of 2026: exact DAILY_ROTATION[(dayNumber - 1) % 8], 0 repeats in any 7-day rolling window,
+  // 2. Across all 365 dates of 2026: exact DAILY_ROTATION[(dayNumber - 1) % 11], 0 repeats in any 7-day rolling window,
   //    generator compatibility filters, and zero hidden +h gifts / start trims
   const startUtc = Date.UTC(2026, 0, 1);
   const tierCfg = { totalStages: 2, budgetBonus: 0 };
@@ -16307,7 +16321,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
   for (let dayIdx = 0; dayIdx < 365; dayIdx++) {
     const dateStr = new Date(startUtc + dayIdx * 86400000).toISOString().slice(0, 10);
     const { info, queue } = buildDailyQueue(dateStr, tierCfg);
-    const expectedModId = EXPECTED_ROTATION[(info.dayNumber - 1) % 8];
+    const expectedModId = EXPECTED_ROTATION[(info.dayNumber - 1) % EXPECTED_ROTATION.length];
     assert.equal(info.modifier.id, expectedModId, `${dateStr} (day #${info.dayNumber}): expected ${expectedModId}, got ${info.modifier.id}`);
     yearModIds.push(info.modifier.id);
 
@@ -16453,7 +16467,7 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
   // 5. jargon_storm triggers jargon_burst on Day Shift step above 85k (even while <= 100k Smart Zone)
   {
     let triggeredAbove85InSmart = false;
-    for (let day = 5; day <= 365 && !triggeredAbove85InSmart; day += 8) {
+    for (let day = 7; day <= 365 && !triggeredAbove85InSmart; day += 11) {
       const dateStr = new Date(startUtc + (day - 1) * 86400000).toISOString().slice(0, 10);
       const { api } = loadKernel();
       startDaily(api, dateStr);
@@ -17919,9 +17933,10 @@ test('Balance T08 (Slice 5): Level 1 CI Gate — Daily Grill (365 calendar dates
   assert.equal(opt.wins, 365, `Daily Grill optimal must win 365/365, got ${opt.wins}/365`);
   const optSPct = (opt.sRanks / 365) * 100;
   assert.ok(optSPct >= 70, `Daily Grill optimal yearly S-rate must be >= 70%, got ${optSPct.toFixed(1)}%`);
+  const minModDays = Math.floor(365 / DAILY_MODIFIERS.length);
   for (const m of DAILY_MODIFIERS) {
     const st = opt.byMod[m.id];
-    assert.ok(st.n >= 40, `Modifier ${m.id} must appear evenly across 365 days, got n=${st.n}`);
+    assert.ok(st.n >= minModDays, `Modifier ${m.id} must appear evenly across 365 days (>=${minModDays}), got n=${st.n}`);
     assert.equal(st.wins, st.n, `Modifier ${m.id} optimal must win 100%, got ${st.wins}/${st.n}`);
     const modSPct = (st.sRanks / st.n) * 100;
     assert.ok(modSPct >= 60, `Modifier ${m.id} optimal S-rate must be >= 60%, got ${modSPct.toFixed(1)}%`);
@@ -22887,7 +22902,7 @@ test('Ship Week v2 T01 (Slice 1): S.mode, MODE_POLICIES, getModePolicy(S), and b
     declarativeForecast: false,
     retroMode: 'roguelite_slots',
     twoStepDiagnose: false,
-    directWayfinderBranchCards: false,
+    directWayfinderBranchCards: true,
     epilogueMode: 'roguelite_4_archetypes',
     steppedAct2Badges: false,
   };
@@ -30705,5 +30720,414 @@ test('M3: buildReleasePassData() returns all 4–5+ unlocked synergies without s
     const bossSt = { _rng: 55, seed: 55, turn: 0, log: [], ...GAME_RULES.makeBossState(55, { rand: () => 0.5 }) };
     const bossPass = buildReleasePassData(bossSt, 'en');
     assert.deepEqual(bossPass.synergies, []);
+  }
+});
+
+// =========================================================================
+// Wave M4: Direct Wayfinder Cards, New Upgrades/Caprices/Hacks/Events/Daily Modifiers
+// =========================================================================
+
+test('M4: directWayfinderBranchCards is enabled in roguelite_v1 across Free Run and Daily Grill without blocking modal', () => {
+  assert.equal(GAME_RULES.MODE_POLICIES.roguelite_v1.directWayfinderBranchCards, true);
+  let runWayfinderDirectHits = 0;
+  let dailyWayfinderDirectHits = 0;
+
+  // 1. Free Run multi-seed check (35 seeds): every wayfinder_epic resolves via direct hand cards, never pendingWayfinderChoice
+  for (let s = 1; s <= 35; s++) {
+    const seed = 8100 + s * 17;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 260) {
+      const st = api.state();
+      assert.equal(Boolean(st.mission.pendingWayfinderChoice), false, `Run seed ${seed}: must never open blocking pendingWayfinderChoice`);
+      const legal = publicLegal(api);
+      if (legal.some((a) => a.id.startsWith('wayfinder_pick_'))) {
+        runWayfinderDirectHits += 1;
+        const vm = getViewModel(st, 'en');
+        const skillIds = vm.actions.skills.map((a) => a.id);
+        assert.ok(skillIds.some((id) => id.startsWith('wayfinder_pick_')), `Run seed ${seed}: direct wayfinder branch card must appear in vm.actions.skills`);
+        assert.equal(skillIds.includes('wayfinder'), false, `Run seed ${seed}: generic wayfinder card must not duplicate direct branch cards`);
+      }
+      const act = chooseAction({ targetOvertimeDays: 0 }, { observation: observe(st), legal });
+      assert.equal(api.step(act), true, `Run seed ${seed}: failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `Run seed ${seed} must win cleanly`);
+  }
+  assert.ok(runWayfinderDirectHits >= 10, `Expected >= 10 direct wayfinder branch plays in Free Run, got ${runWayfinderDirectHits}`);
+
+  // 2. Daily Grill multi-date check (45 dates): every wayfinder_epic stage uses direct branch cards with zero blocking modal
+  const startUtc = Date.UTC(2026, 2, 1);
+  for (let i = 0; i < 45; i++) {
+    const dateStr = new Date(startUtc + i * 86400000).toISOString().slice(0, 10);
+    const { api } = loadKernel();
+    startDaily(api, dateStr);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 150) {
+      const st = api.state();
+      assert.equal(Boolean(st.mission.pendingWayfinderChoice), false, `Daily ${dateStr}: must never open blocking pendingWayfinderChoice`);
+      const legal = publicLegal(api);
+      if (legal.some((a) => a.id.startsWith('wayfinder_pick_'))) {
+        dailyWayfinderDirectHits += 1;
+      }
+      const act = chooseAction({}, { observation: observe(st), legal });
+      assert.equal(api.step(act), true, `Daily ${dateStr}: failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `Daily ${dateStr} must win cleanly`);
+  }
+  assert.ok(dailyWayfinderDirectHits >= 8, `Expected >= 8 direct wayfinder branch plays in Daily Grill, got ${dailyWayfinderDirectHits}`);
+});
+
+test('M4: 4 new /retro upgrades (prompt_cache, handoff_relay, blitz_grill, glass_cannon_tdd) mechanics and 35-seed isolated simulation', () => {
+  const newIds = ['prompt_cache', 'handoff_relay', 'blitz_grill', 'glass_cannon_tdd'];
+  for (const id of newIds) {
+    const def = RETRO_UPGRADES.find((u) => u.id === id);
+    assert.ok(def, `RETRO_UPGRADES must contain ${id}`);
+  }
+  assert.equal(RETRO_UPGRADES.find((u) => u.id === 'blitz_grill').cursed, true);
+  assert.equal(RETRO_UPGRADES.find((u) => u.id === 'glass_cannon_tdd').cursed, true);
+
+  // Unit mechanics check
+  const { api } = loadKernel();
+  // 1. prompt_cache: -8k on 1st planning skill, -6% [Spec] risk on clean SPEC
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseGrillK = GAME_RULES.tokenCost(api.state(), 'grill');
+  const sPc = api.state();
+  sPc.shelf.retroChips = ['prompt_cache'];
+  api.restore(sPc);
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'grill'), Math.max(4, baseGrillK - 8), 'prompt_cache must shave 8k off first planning skill');
+
+  // 2. handoff_relay: 1st /handoff 0h, caps at 30k, /prototype & /wayfinder -6k
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseProtoK = GAME_RULES.tokenCost(api.state(), 'prototype');
+  const sHr = api.state();
+  sHr.shelf.retroChips = ['handoff_relay'];
+  api.restore(sHr);
+  assert.equal(hourCost(api.state(), 'handoff'), 0, 'handoff_relay makes first /handoff cost 0h');
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'prototype'), Math.max(4, baseProtoK - 6), 'handoff_relay shaves 6k off /prototype');
+  api.step('handoff');
+  assert.ok(api.state().contextK <= 30, `handoff_relay must cap stack at <=30k, got ${api.state().contextK}`);
+
+  // 3. blitz_grill: /grill 1h (+10k), /to-spec 0h (+10k)
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseToSpecK = GAME_RULES.tokenCost(api.state(), 'to-spec');
+  const sBg = api.state();
+  sBg.shelf.retroChips = ['blitz_grill'];
+  api.restore(sBg);
+  assert.equal(hourCost(api.state(), 'grill'), 1, 'blitz_grill makes /grill-with-docs cost 1h');
+  assert.equal(hourCost(api.state(), 'to-spec'), 0, 'blitz_grill makes /to-spec cost 0h');
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'to-spec'), baseToSpecK + 10, 'blitz_grill adds +10k to /to-spec');
+
+  // 4. glass_cannon_tdd: /implement & /diagnose -8k and -12% risk, review_fix +1h, review_push +10%
+  jumpRogueliteStage(api, 19, 3, { runDay: 2 });
+  const baseImpK = GAME_RULES.tokenCost(api.state(), 'implement');
+  const sGc = api.state();
+  sGc.shelf.retroChips = ['glass_cannon_tdd'];
+  api.restore(sGc);
+  assert.equal(GAME_RULES.tokenCost(api.state(), 'implement'), Math.max(4, baseImpK - 8), 'glass_cannon_tdd shaves 8k off /implement');
+
+  // 5. 35-seed isolated multi-seed simulation for each of the 4 new upgrades
+  const makeLcg = (seed) => {
+    let w = (seed >>> 0) || 42;
+    return { rand() { w = (Math.imul(w, 1664525) + 1013904223) >>> 0; return w / 4294967296; } };
+  };
+  for (const cid of newIds) {
+    let triggeredSeeds = 0;
+    let maxOt = 0;
+    let wins5d = 0;
+    for (let s = 1; s <= 35; s++) {
+      const seed = 9100 + s * 41;
+      const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: 'default' });
+      S.shelf.retroChips = [cid];
+      S.shelf.collectedRetroChips = [cid];
+      S.turn = 0;
+      let steps = 0;
+      let triggered = false;
+      while (GAME_RULES.status(S) === 'playing' && steps++ < 450) {
+        if (S.mission && S.mission.debtAuditCleanEntry) S.mission.debtAuditCleanEntry = false;
+        const O = observe(S);
+        const l = legalActionIds(S);
+        if (!l.length) break;
+        const act = O.retroWindow
+          ? (l.includes('clear') ? 'clear' : l[0])
+          : policyChooseOptimalAction(O, l, { mode: 'optimal', targetOvertimeDays: 20 });
+        GAME_RULES.apply(S, { id: act });
+        S.turn += 1;
+        if (S.synergyState?.triggeredThisStep?.includes(cid)) triggered = true;
+      }
+      if (triggered) triggeredSeeds += 1;
+      if (S.run.bossDefeated) {
+        wins5d += 1;
+        maxOt = Math.max(maxOt, Math.max(0, (S.run.completedNodes || []).length - 5));
+      }
+    }
+    assert.ok(triggeredSeeds >= 25, `Isolated ${cid} must trigger reliably (>=25/35), got ${triggeredSeeds}/35`);
+    assert.ok(wins5d >= 33, `Isolated ${cid} must preserve >=94% 5d winrate, got ${wins5d}/35`);
+    assert.ok(maxOt <= 15, `Isolated ${cid} must stay within Overtime ceiling <= 15d, got ${maxOt}d`);
+  }
+});
+
+test('M4: 3 new Lena Caprices (glossary_first, no_risk_build, single_clear_cap) exclusions, completion & 40-seed simulation', async () => {
+  const RUN_MOD = await import('../public/play/run.js');
+  const newCapIds = ['glossary_first', 'no_risk_build', 'single_clear_cap'];
+  for (const cid of newCapIds) {
+    const cap = LENA_CAPRICES.find((c) => c.id === cid);
+    assert.ok(cap, `LENA_CAPRICES must contain ${cid}`);
+    assert.ok(cap.bonusScore >= 40 && cap.bonusScore <= 80, `Caprice ${cid} bonusScore must be in 40..80`);
+  }
+
+  // Verify clean exclusions
+  const exOffRepo = RUN_MOD.getCapriceExcludeIds({ offRepo: true, needsGrill: true, startStack: [] }, { hoursLimit: 6 });
+  assert.ok(exOffRepo.includes('glossary_first') && exOffRepo.includes('no_risk_build'));
+  const exHasGloss = RUN_MOD.getCapriceExcludeIds({ offRepo: false, bugOnly: false, needsGrill: true, startStack: [] }, { hasGlossary: true, hoursLimit: 10 });
+  assert.ok(exHasGloss.includes('glossary_first'), 'glossary_first must be excluded when GLOSSARY.md is already owned');
+  const exWayfinder = RUN_MOD.getCapriceExcludeIds({ epicScale: true, multiTicket: true, startStack: [] }, { hoursLimit: 12 });
+  assert.ok(exWayfinder.includes('single_clear_cap'), 'single_clear_cap must be excluded on wayfinder_epic stages');
+  const exSingleImpl = RUN_MOD.getCapriceExcludeIds({ multiTicket: true, startStack: [] }, { dailyModId: 'single_implement', hoursLimit: 12 });
+  assert.ok(exSingleImpl.includes('single_clear_cap'), 'single_clear_cap must be excluded under single_implement');
+
+  // 40-seed simulation confirming all 3 new caprices roll and complete cleanly with capriceCompleted event metadata
+  const seen = Object.fromEntries(newCapIds.map((id) => [id, 0]));
+  const done = Object.fromEntries(newCapIds.map((id) => [id, 0]));
+  let telemetryHits = 0;
+
+  for (let s = 1; s <= 40; s++) {
+    const seed = 7200 + s * 29;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    const countedStages = new Set();
+    while (api.status() === 'playing' && steps++ < 260) {
+      const st = api.state();
+      const capId = st.mission?.caprice?.id;
+      const stageKey = `${st.run.day}-${st.stage}`;
+      if (capId && newCapIds.includes(capId) && !countedStages.has(stageKey)) {
+        countedStages.add(stageKey);
+        seen[capId] += 1;
+      }
+      const act = chooseAction({ targetOvertimeDays: 0 }, { observation: observe(st), legal: publicLegal(api) });
+      api.step(act);
+      const after = api.state();
+      const ev = Array.isArray(after.events) ? after.events.find((e) => e && e.capriceCompleted) : null;
+      if (ev && newCapIds.includes(ev.capriceId)) {
+        done[ev.capriceId] += 1;
+        telemetryHits += 1;
+      }
+    }
+  }
+  for (const cid of newCapIds) {
+    assert.ok(seen[cid] >= 3, `Caprice ${cid} must appear across 40 seeds, got ${seen[cid]}`);
+    assert.ok(done[cid] >= 1, `Caprice ${cid} must be achievable by optimal solver, got ${done[cid]}/${seen[cid]}`);
+  }
+  assert.ok(telemetryHits >= 3, `Expected capriceCompleted telemetry hits >= 3, got ${telemetryHits}`);
+});
+
+test('M4: 2 new Denis Hacks (hack_skip_tests, hack_force_push), honest buildDeadline rescue & 30-seed risky 0% S simulation', () => {
+  // 1. hack_skip_tests: bypasses mudDebt/backlogChaos/uiFog, costs 0h +4k -10% HP, adds +10% review risk & +8% push damage
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 31, 5, { runDay: 2 }); // mudDebt stage, grilled=true
+    const avail = GAME_RULES.getAvailableDenisHack(api.state());
+    assert.equal(avail?.id, 'hack_skip_tests', 'mudDebt stage with grilled=true must offer hack_skip_tests');
+    assert.equal(hourCost(api.state(), 'denis_hack'), 0);
+    assert.equal(GAME_RULES.tokenCost(api.state(), 'denis_hack'), 4);
+    const hpBefore = api.state().repoHealth;
+    api.step('denis_hack');
+    const after = api.state();
+    assert.equal(after.ok, true);
+    assert.equal(after.mission.archRefactored, true);
+    assert.ok(after.shelf.denisBombs.includes('hack_skip_tests'));
+    assert.ok(after.repoHealth < hpBefore, 'hack_skip_tests must deal immediate Repo Health damage');
+    assert.equal(after.events[0].denisHackId, 'hack_skip_tests');
+    assert.equal(after.events[0].denisBombArmed, true);
+  }
+
+  // 2. hack_force_push: available on multi-ticket Night Shift crunch, honest buildDeadline rescue (fatal: false, rescueAction: 'denis_hack')
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 33, 3, { runDay: 3 });
+    const st = api.state();
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.uiFog = false;
+    st.mission.prototyped = true;
+    st.mission.prototypeReturned = true;
+    st.mission.grilled = true;
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.multiTicket = true;
+    st.mission.ticketsTotal = 2;
+    st.mission.ticketsRemaining = 2;
+    st.mission.implementDirtyInWindow = true; // serial needs clear(1h)+imp(1h)+clear(1h)+imp(1h) = 4h; daily single_implement disables fan-out
+    st.daily = { active: true, dateStr: '2026-01-04', dayNumber: 4, modifier: { id: 'single_implement' } };
+    st.run.active = false;
+    st.stack = [{ id: 't1', kind: 'task', tokensK: 40, noise: false, jargon: false }];
+    st.contextK = 40;
+    st.hoursLeft = 2; // clean serial needs 4h, but hack_force_push (0h, +6k) closes 1 ticket -> clear (1h) + implement (1h) = 2h!
+    st.repoHealth = 80;
+    api.restore(st);
+    assert.equal(GAME_RULES.getAvailableDenisHack(api.state())?.id, 'hack_force_push');
+    const dl = RULES_MOD.buildDeadline(api.state());
+    assert.equal(dl.fatal, false, 'hack_force_push rescue must prevent false-fatal deadline');
+    assert.equal(dl.rescueAction, 'denis_hack', 'buildDeadline must surface denis_hack rescueAction');
+    assert.equal(GAME_RULES.recommendAction(api.state(), legalActionIds(api.state())), 'denis_hack');
+    api.step('denis_hack');
+    const after = api.state();
+    assert.equal(after.mission.ticketsRemaining, 1, 'hack_force_push must close 1 ticket immediately at 0h');
+    assert.equal(after.hoursLeft, 2, 'hack_force_push costs 0h');
+    assert.ok(after.shelf.denisBombs.includes('hack_force_push'));
+    assert.equal(after.events[0].denisHackId, 'hack_force_push');
+  }
+
+  // 3. 30-seed risky simulation: Denis Hacks used and ALWAYS yield 0% S-rank
+  let hackRuns = 0;
+  let hackSRanks = 0;
+  const hacksSeen = new Set();
+  for (let s = 1; s <= 30; s++) {
+    const seed = 6500 + s * 31;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 260) {
+      const act = chooseAction({ mode: 'risky', targetOvertimeDays: 0 }, { observation: observe(api.state()), legal: publicLegal(api) });
+      api.step(act);
+      for (const b of (api.state().shelf.denisBombs || [])) hacksSeen.add(b);
+    }
+    if ((api.state().trail.denisHacksUsed || 0) > 0) {
+      hackRuns += 1;
+      if (api.status() === 'won' && GAME_RULES.computeRank(api.state(), 'en').rank === 'S') hackSRanks += 1;
+    }
+  }
+  assert.ok(hackRuns >= 20, `Risky policy should use Denis Hacks in >=20/30 runs, got ${hackRuns}`);
+  assert.equal(hackSRanks, 0, 'Denis Hack runs must NEVER receive S rank');
+  assert.ok(hacksSeen.size >= 3, `Expected diverse Denis Hacks triggered across 30 risky runs, got ${[...hacksSeen].join(', ')}`);
+});
+
+test('M4: 3 new Mid-Stage Events (scope_creep, ci_flake, context_drift) expose eventId metadata, zero slash spoilers, and trigger in 40-seed simulation', () => {
+  const newEvIds = ['scope_creep', 'ci_flake', 'context_drift'];
+  const slashCmdRe = /\/(setup|wait-what|triage|research|grill-me|grill-with-docs|grill|to-spec|to-tickets|handoff|prototype|implement-spec|implement|code-review|compact|clear|retro|wayfinder|wizard|questionnaire|arch-review|improve-codebase-architecture|diagnosing-bugs|subagent)\b/i;
+
+  for (const evId of newEvIds) {
+    assert.ok(MID_STAGE_EVENTS[evId], `MID_STAGE_EVENTS must define ${evId}`);
+    for (const loc of ['en', 'zh', 'ru']) {
+      const pack = getLocalePack(loc);
+      assert.equal(slashCmdRe.test(pack[`midEvent_${evId}_text`]), false, `${loc} midEvent_${evId}_text must not spoil slash commands`);
+      assert.equal(slashCmdRe.test(pack[`midEvent_${evId}_bark`]), false, `${loc} midEvent_${evId}_bark must not spoil slash commands`);
+    }
+  }
+
+  // Mechanical checks for ci_flake (+12% risk cleared by subagent/clear) and context_drift (-10k Smart Zone cleared by clear)
+  {
+    const { api } = loadKernel();
+    jumpRogueliteStage(api, 47, 3, { runDay: 2 });
+    const st = api.state();
+    st.mission.jargonFog = false;
+    st.mission.jargonCleared = true;
+    st.mission.uiFog = false;
+    st.mission.prototypeReturned = true;
+    st.mission.grilled = true;
+    st.mission.specDone = true;
+    st.mission.ticketsDone = true;
+    st.mission.humanWall = false;
+    st.mission.wizardDone = true;
+    st.mission.mudDebt = false;
+    st.mission.archRefactored = true;
+    st.shelf.glossary = true;
+    st.stack = [{ id: 'b1', kind: 'task', tokensK: 40, noise: false, jargon: false }];
+    st.contextK = 40;
+    const baseRisk = getReviewRisk(st, 'implement');
+    st.mission.ciFlakeActive = true;
+    assert.equal(getReviewRisk(st, 'implement'), baseRisk + 12, 'ci_flake must add +12% review risk');
+    st.mission.contextDriftPenaltyK = 10;
+    assert.equal(GAME_RULES.getEffectiveSmartMax(st), 90, 'context_drift must shrink Smart Zone by 10k');
+    api.restore(st);
+    api.step('clear');
+    assert.equal(api.state().mission.ciFlakeActive, false, '/clear must clear ciFlakeActive');
+    assert.equal(api.state().mission.contextDriftPenaltyK, 0, '/clear must clear contextDriftPenaltyK');
+  }
+
+  // 40-seed simulation confirming all 3 new events fire with clean eventId metadata and zero deadlocks
+  const firedCounts = Object.fromEntries(newEvIds.map((id) => [id, 0]));
+  let vmEventIdVerified = 0;
+  for (let s = 1; s <= 40; s++) {
+    const seed = 7600 + s * 37;
+    const { api } = loadKernel();
+    startRun(api, seed);
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 350) {
+      const act = chooseAction({ targetOvertimeDays: 2 }, { observation: observe(api.state()), legal: publicLegal(api) });
+      assert.equal(api.step(act), true);
+      const st = api.state();
+      const activeEv = st.mission?.activeMidEvent;
+      if (activeEv && newEvIds.includes(activeEv.eventId)) {
+        firedCounts[activeEv.eventId] += 1;
+        const vm = getViewModel(st, 'en');
+        assert.equal(vm.mission.activeMidEvent.eventId, activeEv.eventId, 'getViewModel activeMidEvent must expose eventId');
+        assert.ok(Array.isArray(st.events) && st.events.some((e) => e.eventId === activeEv.eventId), 'S.events must expose eventId');
+        vmEventIdVerified += 1;
+      }
+    }
+  }
+  for (const evId of newEvIds) {
+    assert.ok(firedCounts[evId] >= 3, `Mid-stage event ${evId} must trigger across 40 seeds, got ${firedCounts[evId]}`);
+  }
+  assert.ok(vmEventIdVerified >= 9, `Expected >= 9 eventId verifications, got ${vmEventIdVerified}`);
+});
+
+test('M4: 3 new Daily Modifiers (heavy_logs, clear_tax, no_subagent) and 365-day rolling 7-day Archive distinctness', () => {
+  const newMods = ['heavy_logs', 'clear_tax', 'no_subagent'];
+  for (const id of newMods) {
+    assert.ok(DAILY_MODIFIERS.some((m) => m.id === id), `DAILY_MODIFIERS must contain ${id}`);
+  }
+
+  const startUtc = Date.UTC(2026, 0, 1);
+  const stats = Object.fromEntries(newMods.map((id) => [id, { n: 0, wins: 0, sRanks: 0 }]));
+
+  for (let dayIdx = 0; dayIdx < 365; dayIdx++) {
+    const dateStr = new Date(startUtc + dayIdx * 86400000).toISOString().slice(0, 10);
+
+    // Every rolling 7-day Archive window across all 365 days displays 7 distinct modifiers!
+    if (dayIdx >= 7) {
+      const archive = buildDailyArchiveEntries(dateStr, {}, 'en', 7);
+      assert.equal(archive.length, 7);
+      const distinct = new Set(archive.map((e) => e.modifierId));
+      assert.equal(distinct.size, 7, `${dateStr}: 7-day Archive must have 7 distinct modifiers, got ${archive.map((e) => e.modifierId).join(',')}`);
+    }
+
+    const info = getDailyInfo(dateStr, 'en');
+    const modId = info.modifier.id;
+    if (!stats[modId]) continue;
+    stats[modId].n += 1;
+
+    const { api } = loadKernel();
+    startDaily(api, dateStr);
+    if (modId === 'heavy_logs') {
+      assert.ok(api.state().stack.some((b) => b.msgKey === 'stack_daily_heavy_logs' && b.noise === true), `${dateStr}: heavy_logs must inject removable noise log block`);
+    }
+    if (modId === 'clear_tax') {
+      assert.equal(hourCost(api.state(), 'clear'), 2, `${dateStr}: clear_tax must set /clear cost to 2h`);
+    }
+    let steps = 0;
+    while (api.status() === 'playing' && steps++ < 150) {
+      const legal = publicLegal(api);
+      if (modId === 'no_subagent') {
+        assert.equal(legal.some((a) => a.id === 'subagent'), false, `${dateStr}: no_subagent must disable subagent`);
+      }
+      const act = chooseAction({}, { observation: observe(api.state()), legal });
+      assert.equal(api.step(act), true, `${dateStr} (${modId}): failed step ${act}`);
+    }
+    assert.equal(api.status(), 'won', `${dateStr} (${modId}) must be won by optimal solver`);
+    stats[modId].wins += 1;
+    if (GAME_RULES.computeRank(api.state(), 'en').rank === 'S') {
+      stats[modId].sRanks += 1;
+    }
+  }
+
+  for (const id of newMods) {
+    const st = stats[id];
+    assert.ok(st.n >= 33, `New daily modifier ${id} must appear >=33 times/year, got ${st.n}`);
+    assert.equal(st.wins, st.n, `New daily modifier ${id} must have 100% optimal winrate`);
+    const sPct = (st.sRanks / st.n) * 100;
+    assert.ok(sPct >= 60, `New daily modifier ${id} S-rate must be >= 60%, got ${sPct.toFixed(1)}%`);
   }
 });

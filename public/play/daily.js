@@ -54,6 +54,24 @@ export const DAILY_MODIFIERS = [
     desc: 'Ненулевой риск ревью ×1.5 (кап 90%), правка +1 ч, пуш ×1.5 урона Здоровью репо.',
     culprit: 'Мэтт: «Сегодня ревью без поблажек — либо 0% риска, либо чини по полной!»',
   },
+  {
+    id: 'heavy_logs',
+    title: 'Поток логов: +24k шума',
+    desc: 'Оба этапа стартуют с +24k блока шумных логов (кап 136k) — разгружай Стек через Subagent.',
+    culprit: 'Денис: «Включил debug-логи на проде и забыл выключить перед выходными!»',
+  },
+  {
+    id: 'clear_tax',
+    title: 'Дорогой /clear: 2 ч',
+    desc: 'Каждый /clear стоит 2 ч (кроме шагов /wayfinder; «Быстрый /clear» режет до 1 ч).',
+    culprit: 'Мэтт: «Холодный старт окружения сегодня 2 часа — береги сбросы!»',
+  },
+  {
+    id: 'no_subagent',
+    title: 'Subagent на профилактике',
+    desc: 'Subagent отключён, лёгкие старты (<88k) +10k — управляй Стеком через /compact и /clear.',
+    culprit: 'Бот: «Помощники-субагенты перезагружаются — вывозим в одном окне!»',
+  },
 ];
 
 const DAILY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -165,6 +183,17 @@ export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
       const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
       const noiseK = blocks.filter((b) => b.noise && !b.jargon).reduce((s, b) => s + b.tokensK, 0);
       if (totalK - noiseK > 95) return false;
+    }
+    if (activeModId === 'heavy_logs') {
+      const blocks = sc.stackBlocks || [];
+      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
+      const noiseK = blocks.filter((b) => b.noise && !b.jargon).reduce((s, b) => s + b.tokensK, 0);
+      if (totalK > 114 || totalK - noiseK > 96) return false;
+    }
+    if (activeModId === 'no_subagent') {
+      const blocks = sc.stackBlocks || [];
+      const totalK = blocks.reduce((s, b) => s + b.tokensK, 0);
+      if (totalK > 110) return false;
     }
     return true;
   };
@@ -423,6 +452,39 @@ export function buildDailyQueue(dateStr, tierCfg) {
       mission.smartZoneOverride = 80;
     } else if (mod.id === 'strict_review') {
       mission.strictReview = true;
+    } else if (mod.id === 'heavy_logs') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      const addK = Math.min(24, Math.max(18, 136 - currentK));
+      mission.startStack.push({
+        id: `daily-heavy-logs-${idx + 1}`,
+        kind: 'logs',
+        msgKey: 'stack_daily_heavy_logs',
+        tokensK: addK,
+        noise: true,
+        jargon: false,
+        ephemeral: true,
+        compacted: false,
+        clarified: false,
+      });
+      mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+    } else if (mod.id === 'clear_tax') {
+      mission.clearTax = true;
+    } else if (mod.id === 'no_subagent') {
+      const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      if (currentK < 88) {
+        mission.startStack.push({
+          id: `daily-nosubagent-${idx + 1}`,
+          kind: 'task',
+          msgKey: 'stack_daily_no_subagent',
+          tokensK: 10,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        });
+        mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
+      }
     }
 
     mission.turnBudget = mission.hoursBudget;
@@ -437,10 +499,13 @@ export const DAILY_ROTATION = Object.freeze([
   'denis_mud',
   'narrow_smart',
   'single_implement',
-  'jargon_storm',
-  'strict_review',
   'no_compact',
+  'strict_review',
+  'jargon_storm',
   'tight_clock',
+  'heavy_logs',
+  'clear_tax',
+  'no_subagent',
 ]);
 
 export function stripDailyModifierForState(mod) {

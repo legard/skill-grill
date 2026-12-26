@@ -54,7 +54,7 @@ export const MODE_POLICIES = Object.freeze({
     declarativeForecast: false,
     retroMode: 'roguelite_slots',
     twoStepDiagnose: false,
-    directWayfinderBranchCards: false,
+    directWayfinderBranchCards: true,
     epilogueMode: 'roguelite_4_archetypes',
     steppedAct2Badges: false,
   }),
