@@ -1589,6 +1589,91 @@
       "derivedFrom": "characters/matt-calm.webp"
     },
     {
+      "path": "run-map/overtime_fire.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a warm amber-gold and crimson Ben-Day halftone sunburst background: a flaming retro workstation monitor displaying abstract colored bar lines and a red heartbeat pulse flanked by a steaming cream coffee mug on the left and a flashing crimson emergency beacon with hazard stripes on the right, surrounded by flying gears and lightning sparks. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "832362ab80deed9efd37de2ea60cfb399a9ea7b51765c811fe243d70a51bf7e2",
+        "at": "2026-12-26T00:26:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/daily_grill.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a warm fiery wine-crimson and canary-gold Ben-Day halftone sunburst background: a blazing charcoal kettle grill with roaring stylized flames in the center, flanked by gleaming metal-and-teal grill tongs on the left and three fanned blank decorative emblem cards on the right. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "1a54f9d8d93176764856fa56c1a6e83c49a5ecf5af56ff4897b2730d59ed4084",
+        "at": "2026-12-26T00:26:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/cursed_upgrade.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a deep wine-plum and coral-red Ben-Day halftone starburst background: a glowing violet crystal mounted on an obsidian-and-teal circuit relic microchip with hazard stripes on the left discharging bright cyan-gold lightning arcs into a cracked emerald-and-gold guardrail shield on the right erupting with coral and violet energy beams. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "c7269ac817f5a01467c7c0a1dfd986d8bf8da350f20e6af45b56d2278e474199",
+        "at": "2026-12-26T00:26:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/mid_event.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on an electric coral-crimson and canary-gold Ben-Day halftone burst background: a bouncing dark-indigo cartoon iron bomb with a sizzling sparking fuse in the center, flanked by a jagged comic flash explosion on the left, a snapped golden padlock and flying gears, and a spinning crimson emergency alarm beacon on the right. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "70c33eeee777aaf61028b5f5bed67017ed6dbc557dbb5ab6f2e05514136390d8",
+        "at": "2026-12-26T00:26:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
+      "path": "run-map/archive_trophy.webp",
+      "kind": "background",
+      "size": {
+        "w": 480,
+        "h": 160
+      },
+      "source": {
+        "kind": "generated",
+        "provider": "antigravity-image-generator",
+        "license": "own",
+        "prompt": "Full-bleed 3:1 panoramic Bold Comic banner illustration on a bright ochre-gold and warm cream Ben-Day halftone sunburst background: an ornate gleaming golden trophy chalice with laurel branches and a blank plaque centered in front of fanned symbolic badge cards decorated with purely geometric shapes, surrounded by festive teal and coral ribbons and comic sparkle stars. Thick ink-indigo #241f3a outlines, flat cel-shading, no border frame. STRICTLY ZERO TEXT, ZERO LETTERS, ZERO NUMBERS, ZERO SPEECH BUBBLES.",
+        "sha256": "5ab097d372b80c9d7a4f129193422f33820ab367b2350e89275b6b4d5e900286",
+        "at": "2026-12-26T00:26:00.000Z"
+      },
+      "derivedFrom": "characters/matt-calm.webp"
+    },
+    {
       "path": "arena/boss-phase-1.webp",
       "kind": "background",
       "size": {

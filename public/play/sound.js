@@ -13,6 +13,14 @@ export function isRetroChipSelectionId(actId) {
   return actId === 'retro-a' || actId === 'retro-b' || actId === 'retro-c' || actId === 'retro-log';
 }
 
+export function midStageEventCueKind(eventId = '') {
+  const key = String(eventId || '').trim().toLowerCase();
+  if (key === 'oauth_wall') return 'mid_event_oauth';
+  if (key === 'jargon_burst') return 'mid_event_jargon';
+  if (key === 'debt_spike') return 'mid_event_debt';
+  return 'mid_event';
+}
+
 export function cueKindForOutcome(view, actId) {
   if (view && view.boss && view.boss.active) {
     const ex = view.boss.lastExchange;
@@ -2786,6 +2794,45 @@ export class SoundEngine {
         [587.33, 880, 1174.66].forEach((f, i) =>
           this._sfxTone(f, i * 0.055, 0.22, 'sine', 0.115, null, 'stinger', false));
         break;
+      case 'caprice_complete':
+        this._duck(0.55);
+        [587.33, 739.99, 880, 1174.66].forEach((f, i) =>
+          this._sfxTone(f, i * 0.055, i === 3 ? 0.26 : 0.15, 'triangle', i === 3 ? 0.14 : 0.115, null, 'stinger', false));
+        this._sfxTone(1479.98, 0.19, 0.24, 'sine', 0.085, null, 'stinger', false);
+        break;
+      case 'mid_event_oauth':
+        this._microDuck(0.34, 0.65);
+        this._whoosh(0, 0.14, 2400, 620, 0.15);
+        this._sfxTone(523.25, 0, 0.09, 'square', 0.085, 392, 'sfx', false);
+        this._sfxTone(293.66, 0.095, 0.15, 'triangle', 0.12, 220, 'sfx', false);
+        break;
+      case 'mid_event_jargon':
+        this._microDuck(0.34, 0.65);
+        this._whoosh(0, 0.2, 800, 2600, 0.14);
+        this._sfxTone(440, 0, 0.075, 'triangle', 0.11, 659.25, 'sfx', false);
+        this._sfxTone(587.33, 0.065, 0.075, 'triangle', 0.105, 369.99, 'sfx', false);
+        this._sfxTone(493.88, 0.13, 0.12, 'sawtooth', 0.085, 739.99, 'sfx', false);
+        break;
+      case 'mid_event_debt':
+        this._duck(0.42, 0.55);
+        this._whoosh(0, 0.18, 920, 240, 0.18);
+        this._sfxTone(164.81, 0, 0.18, 'sawtooth', 0.12, 98, 'stinger', false);
+        this._sfxTone(246.94, 0.07, 0.16, 'triangle', 0.11, 185, 'sfx', false);
+        break;
+      case 'mid_event':
+        this._microDuck(0.34, 0.65);
+        this._whoosh(0, 0.16, 1500, 520, 0.16);
+        this._sfxTone(440, 0, 0.09, 'triangle', 0.115, 587.33, 'sfx', false);
+        this._sfxTone(392, 0.095, 0.16, 'sawtooth', 0.09, 311.13, 'sfx', false);
+        break;
+      case 'denis_bomb':
+        this._duck(0.75, 0.35);
+        this._whoosh(0, 0.08, 3200, 1400, 0.14);
+        this._sfxTone(150, 0.04, 0.32, 'sine', 0.22, 42, 'stinger', false);
+        this._sfxTone(112, 0.045, 0.26, 'triangle', 0.18, 48, 'stinger', false);
+        this._sfxTone(240, 0.05, 0.18, 'sawtooth', 0.13, 78, 'stinger', false);
+        this._whoosh(0.055, 0.28, 1900, 260, 0.24);
+        break;
       case 'miss':
         this._duck(0.45);
         this._sfxTone(220, 0, 0.16, 'sawtooth', 0.11, 118, 'stinger', false);
@@ -2883,6 +2930,18 @@ export class SoundEngine {
         this._sfxTone(680, 0.055, 0.115, 'triangle', 0.14, 820);
     }
   }
+
+  playCapriceComplete() {
+    this.playCue('caprice_complete');
+  }
+
+  playMidStageEvent(eventId = '') {
+    this.playCue(midStageEventCueKind(eventId));
+  }
+
+  playDenisBomb() {
+    this.playCue('denis_bomb');
+  }
 }
 
 export const soundEngine = new SoundEngine();
@@ -2894,4 +2953,13 @@ export function syncAudioFromStorage(key = null) {
 }
 export function playCue(kind) {
   soundEngine.playCue(kind);
+}
+export function playCapriceComplete() {
+  soundEngine.playCapriceComplete();
+}
+export function playMidStageEvent(eventId = '') {
+  soundEngine.playMidStageEvent(eventId);
+}
+export function playDenisBomb() {
+  soundEngine.playDenisBomb();
 }

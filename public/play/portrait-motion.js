@@ -2,6 +2,44 @@
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
+export const MATT_POSES = ['calm', 'explain', 'skeptic', 'approve', 'boss'];
+
+const MATT_EMOTION_ALIASES = {
+  calm: 'calm',
+  idle: 'calm',
+  neutral: 'calm',
+  explain: 'explain',
+  teach: 'explain',
+  hint: 'explain',
+  skeptic: 'skeptic',
+  skeptical: 'skeptic',
+  doubt: 'skeptic',
+  warn: 'warn',
+  warning: 'warn',
+  urgent: 'warn',
+  panic: 'panic',
+  shock: 'panic',
+  alert: 'panic',
+  approve: 'approve',
+  proud: 'approve',
+  happy: 'approve',
+  victory: 'approve',
+  boss: 'boss',
+};
+
+export function resolveMattEmotion(indexOrEmotion, options = {}) {
+  const hint = typeof options.emotion === 'string' && options.emotion
+    ? options.emotion
+    : (typeof options.beat === 'string' && options.beat ? options.beat : '');
+  const raw = typeof indexOrEmotion === 'string' ? indexOrEmotion : hint;
+  if (raw) {
+    const mapped = MATT_EMOTION_ALIASES[raw.trim().toLowerCase()];
+    if (mapped) return mapped;
+  }
+  const idx = Number.isInteger(indexOrEmotion) ? indexOrEmotion : 0;
+  return MATT_POSES[idx] || 'calm';
+}
+
 export function createPortraitPainter(c) {
   let scene, look, signal, focused;
   function line(points, color, width) {
@@ -259,31 +297,58 @@ export function createPortraitPainter(c) {
     c.stroke();
     c.restore();
   }
-  function eyelids(who, t) {
-    const delay = who === 'lena' ? [0.65, 1.12, 0.32, 0.84] : [0.93, 0.39, 0.74, 1.2];
-    const close = smooth(1 - Math.abs((t % 3.3) - delay[scene]) / 0.1);
+  function eyelids(who, t, poseOverride = null) {
+    const delay = who === 'lena'
+      ? [0.65, 1.12, 0.32, 0.84]
+      : who === 'matt'
+        ? [0.78, 0.46, 1.05, 0.62, 0.9]
+        : [0.93, 0.39, 0.74, 1.2];
+    const idx = Number.isInteger(scene) ? Math.max(0, Math.min(delay.length - 1, scene)) : 0;
+    const close = smooth(1 - Math.abs((t % 3.3) - delay[idx]) / 0.1);
     if (close < 0.04) return;
-    const eyes =
-      who === 'lena'
-        ? [
-            [224, 181, 19],
-            [287, 178, 21],
-          ]
-        : [
-            [226, 175, 13],
-            [277, 172, 16],
-          ];
+    let eyes;
+    if (who === 'lena') {
+      eyes = [
+        [224, 181, 19],
+        [287, 178, 21],
+      ];
+    } else if (who === 'matt') {
+      const m = poseOverride || 'calm';
+      if (m === 'boss') {
+        eyes = [[201, 216, 17]];
+      } else if (m === 'approve') {
+        eyes = [
+          [201, 214, 18],
+          [294, 222, 19],
+        ];
+      } else if (m === 'skeptic' || m === 'warn' || m === 'panic') {
+        eyes = [
+          [199, 222, 18],
+          [295, 234, 19],
+        ];
+      } else {
+        eyes = [
+          [203, 220, 18],
+          [294, 231, 19],
+        ];
+      }
+    } else {
+      eyes = [
+        [226, 175, 13],
+        [277, 172, 16],
+      ];
+    }
     for (const [x, y, r] of eyes) {
       c.save();
       c.translate(x, y);
-      const h = who === 'denis' && scene === 2 ? 14 : 10;
+      const h = who === 'denis' && scene === 2 ? 14 : (who === 'matt' ? 11 : 10);
       const lid = -h + close * (h * 1.65);
       c.beginPath();
       c.moveTo(-r, -h - 3);
       c.lineTo(r, -h - 3);
       c.lineTo(r, lid);
       c.quadraticCurveTo(0, lid + close * 9, -r, lid);
-      c.fillStyle = who === 'lena' ? '#ffcdac' : '#eebca1';
+      c.fillStyle = who === 'lena' ? '#ffcdac' : (who === 'matt' ? '#f3c6a5' : '#eebca1');
       c.fill();
       arc(0, lid, r, close * 9, '#170e25', 3.2);
       c.restore();
@@ -426,6 +491,202 @@ export function createPortraitPainter(c) {
       c.restore();
     }
   }
+  function mattGlassesGlint(t, still, { left = [202, 222, 34, 30], right = [294, 232, 36, 31], color = '#fff8dc', alpha = 0.52, sweep = 0.55 } = {}) {
+    const u = still ? 0.45 : clamp((t - 0.14) / sweep);
+    if (!still && (u <= 0 || u >= 1)) return;
+    const fade = still ? 0.65 : Math.sin(u * Math.PI);
+    for (const [cx, cy, rx, ry] of [left, right]) {
+      c.save();
+      c.beginPath();
+      c.ellipse(cx, cy, rx, ry, 0.08, 0, Math.PI * 2);
+      c.clip();
+      const offset = (u - 0.5) * (rx * 2.6);
+      c.globalAlpha = alpha * fade;
+      line(
+        [
+          [cx + offset - 18, cy + ry + 12],
+          [cx + offset + 18, cy - ry - 12],
+        ],
+        color,
+        14,
+      );
+      c.restore();
+    }
+  }
+  function mattMicLeds(t, still, active = false) {
+    const dots = [
+      [96, 351],
+      [105, 357],
+      [114, 363],
+      [123, 369],
+      [132, 375],
+    ];
+    for (let i = 0; i < dots.length; i += 1) {
+      const [x, y] = dots[i];
+      const wave = still ? 0.7 : 0.4 + 0.6 * Math.max(0, Math.sin(t * (active ? 10 : 4.2) - i * 0.65));
+      c.save();
+      c.globalAlpha = 0.35 + wave * 0.65;
+      glow(x, y, active ? 10 : 7, '#55deb188');
+      oval(x, y, 2.8, 2.8, wave > 0.72 ? '#d7fff1' : '#55deb1');
+      c.restore();
+    }
+  }
+  function matt(t, still, emotion) {
+    if (!still) eyelids('matt', t, emotion);
+    if (emotion === 'calm') {
+      mattGlassesGlint(t, still, { alpha: 0.42, sweep: 0.75 });
+      mattMicLeds(t, still, false);
+    } else if (emotion === 'explain') {
+      mattGlassesGlint(t, still, { left: [200, 218, 34, 30], right: [292, 231, 36, 31], alpha: 0.5, sweep: 0.62 });
+      mattMicLeds(t, still, true);
+      // Crisp comic emphasis arcs radiating around Matt's open explaining hand
+      for (let i = 0; i < 3; i += 1) {
+        const ang = -0.82 + i * 0.42;
+        const r0 = 76;
+        const r1 = 104;
+        const ox = 378;
+        const oy = 352;
+        ink(
+          [
+            [ox + r0 * Math.cos(ang), oy + r0 * Math.sin(ang)],
+            [ox + r1 * Math.cos(ang), oy + r1 * Math.sin(ang)],
+          ],
+          still ? 1 : (t - 0.12 - i * 0.09) * 5,
+          '#241f3a',
+          9,
+        );
+        ink(
+          [
+            [ox + r0 * Math.cos(ang), oy + r0 * Math.sin(ang)],
+            [ox + r1 * Math.cos(ang), oy + r1 * Math.sin(ang)],
+          ],
+          still ? 1 : (t - 0.12 - i * 0.09) * 5,
+          '#ffe378',
+          4.5,
+        );
+      }
+    } else if (emotion === 'skeptic' || emotion === 'warn') {
+      const isWarn = emotion === 'warn';
+      mattGlassesGlint(t, still, {
+        left: [198, 224, 34, 30],
+        right: [295, 236, 36, 31],
+        color: isWarn ? '#ffe174' : '#fff8dc',
+        alpha: isWarn ? 0.68 : 0.58,
+        sweep: isWarn ? 0.45 : 0.56,
+      });
+      if (isWarn) {
+        // Pulsing amber-coral alert rays near temple
+        const pulse = still ? 0.9 : 0.5 + 0.5 * Math.sin(t * 14);
+        c.save();
+        c.globalAlpha = pulse;
+        for (let i = 0; i < 3; i += 1) {
+          const ang = -0.95 + i * 0.38;
+          line(
+            [
+              [376 + 24 * Math.cos(ang), 148 + 24 * Math.sin(ang)],
+              [376 + 56 * Math.cos(ang), 148 + 56 * Math.sin(ang)],
+            ],
+            '#241f3a',
+            10,
+          );
+          line(
+            [
+              [376 + 24 * Math.cos(ang), 148 + 24 * Math.sin(ang)],
+              [376 + 56 * Math.cos(ang), 148 + 56 * Math.sin(ang)],
+            ],
+            '#ff7a6b',
+            5,
+          );
+        }
+        c.restore();
+      } else {
+        // Dry skeptical comic beat: three rhythmic ellipsis pips beside raised brow
+        for (let i = 0; i < 3; i += 1) {
+          const pop = still ? 1 : smooth((t - 0.14 - i * 0.14) / 0.22);
+          if (pop <= 0.02) continue;
+          const px = 392 + i * 24;
+          const py = 148 - i * 8 - (1 - pop) * 10;
+          oval(px, py, 8.5 * pop, 8.5 * pop, '#241f3a');
+          oval(px, py, 5.5 * pop, 5.5 * pop, '#ffe378');
+        }
+      }
+    } else if (emotion === 'panic') {
+      mattGlassesGlint(t, still, {
+        left: [198, 224, 34, 30],
+        right: [295, 236, 36, 31],
+        color: '#ff9189',
+        alpha: 0.62,
+        sweep: 0.36,
+      });
+      // Comic shock streaks + flying sweat drops
+      for (const side of [-1, 1]) {
+        const k = still ? 0.4 : clamp((t - 0.08) / 0.78);
+        c.save();
+        c.globalAlpha = still ? 1 : 1 - k * k;
+        const sx = 256 + side * (138 + 46 * k);
+        const sy = 122 - 58 * k + 168 * k * k;
+        oval(sx, sy, 8.5, 11.5, '#17132b');
+        oval(sx, sy, 6, 8.5, '#85eafe');
+        c.restore();
+      }
+      const burst = still ? 0.85 : Math.sin(Math.PI * clamp((t - 0.06) / 0.72));
+      c.save();
+      c.globalAlpha = burst;
+      for (const [x1, y1, x2, y2] of [
+        [72, 112, 118, 134],
+        [62, 168, 110, 174],
+        [442, 112, 396, 134],
+        [452, 168, 404, 174],
+      ]) {
+        line([[x1, y1], [x2, y2]], '#241f3a', 10);
+        line([[x1, y1], [x2, y2]], '#ff5c62', 5);
+      }
+      c.restore();
+    } else if (emotion === 'approve') {
+      mattGlassesGlint(t, still, { left: [200, 215, 34, 30], right: [294, 223, 36, 31], alpha: 0.56, sweep: 0.54 });
+      for (const [i, [x, y, fill]] of [
+        [128, 128, '#55deb1'],
+        [410, 112, '#fff6ba'],
+        [122, 260, '#ffe378'],
+        [390, 320, '#55deb1'],
+        [86, 204, '#fff6ba'],
+      ].entries()) {
+        sparkle(x, y, still ? 15 : 22 * Math.max(0, Math.sin((t - i * 0.11) * 5.2)), fill);
+      }
+      const q = still ? 1 : smooth((t - 0.18) / 0.42);
+      if (q > 0.02) {
+        c.save();
+        c.translate(414, 212);
+        c.rotate(-0.16);
+        oval(0, 0, 28 * q, 28 * q, '#241f3a');
+        oval(0, 0, 24 * q, 24 * q, '#55deb1');
+        ink(
+          [
+            [-12, 0],
+            [-3, 10],
+            [13, -10],
+          ],
+          still ? 1 : (t - 0.44) * 4.5,
+          '#241f3a',
+          6.5,
+        );
+        c.restore();
+      }
+    } else if (emotion === 'boss') {
+      // Dramatic boss glasses star flare + crackling twin lightning accents
+      const starSize = still ? 32 : 24 + 16 * Math.max(0, Math.sin(t * 7.5));
+      glow(292, 225, 42, '#ffe17466');
+      sparkle(292, 225, starSize, '#fff6ba');
+      for (const bolt of [
+        [[48, 54], [96, 134], [66, 132], [108, 198]],
+        [[462, 52], [412, 132], [442, 130], [398, 202]],
+      ]) {
+        const phase = still ? 1 : (t - 0.08) * 3.4;
+        ink(bolt, phase, '#241f3a', 15);
+        ink(bolt, phase, '#ffe174', 7.5);
+      }
+    }
+  }
   function arena(t, still) {
     const burst = still ? 0 : Math.sin(Math.PI * clamp((t - 0.12) / 0.98));
     c.globalAlpha = burst;
@@ -488,6 +749,7 @@ export function createPortraitPainter(c) {
     }
     if (actor === 'lena') lena(ms / 1000, still);
     if (actor === 'denis') denis(ms / 1000, still);
+    if (actor === 'matt') matt(ms / 1000, still, resolveMattEmotion(index, options));
     if (actor === 'dark') arena(ms / 1000, still);
     c.restore();
   };
