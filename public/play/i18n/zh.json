@@ -5506,8 +5506,6 @@
   "noticeStaleSessionStamp": "其他标签页",
   "noticeStaleSessionText": "进度已在其他标签页更新。为避免覆盖最新进度，当前标签页已暂停自动保存。",
   "noticeStaleSessionBtn": "加载最新进度",
-  "noticeDuelRulesetStamp": "对决 · 规则版本不匹配",
-  "noticeDuelRulesetText": "此对决链接来自其他规则版本（ruleset v{got}，当前为 v{cur}）。目标对比已关闭，但你仍可正常游玩。",
   "noticeDuelInvalidStamp": "对决链接",
   "noticeDuelInvalidText": "对决链接格式有误或日期无效，已改为打开标准模式。",
   "landing": {

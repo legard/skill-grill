@@ -5506,8 +5506,6 @@
   "noticeStaleSessionStamp": "ДРУГАЯ ВКЛАДКА",
   "noticeStaleSessionText": "Прогресс обновлён в другой вкладке. Запись из этой вкладки остановлена, чтобы не откатить прогресс.",
   "noticeStaleSessionBtn": "Загрузить актуальное",
-  "noticeDuelRulesetStamp": "ДУЭЛЬ · ВЕРСИЯ ПРАВИЛ",
-  "noticeDuelRulesetText": "Ссылка дуэли создана для другой версии правил (ruleset v{got}, сейчас v{cur}). Сравнение цели отключено — можно сыграть партию без сравнения.",
   "noticeDuelInvalidStamp": "ДУЭЛЬ",
   "noticeDuelInvalidText": "Код дуэли повреждён или содержит неверную дату. Запущен обычный режим.",
   "landing": {

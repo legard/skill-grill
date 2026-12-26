@@ -5506,8 +5506,6 @@
   "noticeStaleSessionStamp": "ANOTHER TAB",
   "noticeStaleSessionText": "Progress was updated in another tab. Saving from this tab is paused to avoid rolling back progress.",
   "noticeStaleSessionBtn": "Load latest",
-  "noticeDuelRulesetStamp": "DUEL · RULESET MISMATCH",
-  "noticeDuelRulesetText": "This duel link was created for another ruleset version (ruleset v{got}, current v{cur}). Target comparison is disabled — you can still play without comparison.",
   "noticeDuelInvalidStamp": "DUEL LINK",
   "noticeDuelInvalidText": "The duel link is malformed or has an invalid date. Opened standard mode instead.",
   "landing": {
