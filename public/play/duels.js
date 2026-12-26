@@ -99,6 +99,24 @@ function resolveDuelView(stateOrView, loc, opts = {}) {
 
 export const DUEL_PAYLOAD_VERSION = 2;
 export const DUEL_RULESET_VERSION = 2;
+export const MAX_DUEL_PAYLOAD_CHARS = 1024;
+
+const MAX_DUEL_DAY_NUMBER = 100000;
+const MAX_DUEL_SCORE = 100000;
+const MAX_DUEL_HP = 100;
+const MAX_DUEL_MOVES = 1000;
+const MAX_DUEL_DAYS = 365;
+const MAX_DUEL_SEED = 0xffffffff;
+
+const VALID_DUEL_RANKS = new Set(['S', 'A', 'B', 'C']);
+const VALID_DAILY_MODIFIER_IDS = new Set(DAILY_MODIFIERS.map((m) => m.id));
+
+function parseBoundedInt(val, min, max, { optional = false, fallback = 0 } = {}) {
+  if (val === undefined) return optional ? fallback : null;
+  if (typeof val !== 'number' || !Number.isSafeInteger(val)) return null;
+  if (val < min || val > max) return null;
+  return val === 0 ? 0 : val;
+}
 
 function toBase64Url(str) {
   try {
@@ -119,14 +137,27 @@ function toBase64Url(str) {
 function fromBase64Url(raw) {
   if (!raw || typeof raw !== 'string') return '';
   try {
-    const cleaned = raw.trim().replace(/-/g, '+').replace(/_/g, '/');
-    if (!cleaned || /[^A-Za-z0-9+/=]/.test(cleaned)) return '';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > MAX_DUEL_PAYLOAD_CHARS) return '';
+    const cleaned = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+    if (
+      !cleaned
+      || /[^A-Za-z0-9+/=]/.test(cleaned)
+      || cleaned.length % 4 === 1
+      || /=[^=]/.test(cleaned)
+      || /={3}/.test(cleaned)
+    ) {
+      return '';
+    }
     const padLen = (4 - (cleaned.length % 4)) % 4;
     const padded = cleaned + '='.repeat(padLen);
     if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(padded, 'base64').toString('utf8');
+      const buf = Buffer.from(padded, 'base64');
+      if (buf.length > MAX_DUEL_PAYLOAD_CHARS) return '';
+      return buf.toString('utf8');
     }
     const bin = atob(padded);
+    if (bin.length > MAX_DUEL_PAYLOAD_CHARS) return '';
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) {
       bytes[i] = bin.charCodeAt(i);
@@ -139,13 +170,18 @@ function fromBase64Url(raw) {
 
 function sanitizeDuelNickname(val) {
   if (typeof val !== 'string') return '';
-  return val.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 24);
+  return val
+    .replace(/[\r\n\t<>]/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
 }
 
 function sanitizeDuelRank(val) {
-  if (typeof val !== 'string') return 'A';
+  if (typeof val !== 'string') return '';
   const norm = val.trim().toUpperCase();
-  return /^[A-Z][+-]?$/.test(norm) && norm.length <= 2 ? norm : 'A';
+  return VALID_DUEL_RANKS.has(norm) ? norm : '';
 }
 
 function sanitizeDuelArchetypeId(val) {
@@ -157,67 +193,77 @@ function sanitizeDuelArchetypeId(val) {
 }
 
 function sanitizeDuelModifierId(val, normDate) {
-  if (typeof val === 'string' && val.trim()) {
-    const trimmed = val.trim();
-    if (DAILY_MODIFIERS.some((m) => m.id === trimmed)) {
-      return trimmed;
-    }
-    return trimmed;
+  if (val === undefined) {
+    const info = normDate ? getDailyInfo(normDate) : null;
+    return (info && info.modifier && info.modifier.id) || DAILY_MODIFIERS[0].id;
   }
-  const info = normDate ? getDailyInfo(normDate) : null;
-  return (info && info.modifier && info.modifier.id) || DAILY_MODIFIERS[0].id;
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return VALID_DAILY_MODIFIER_IDS.has(trimmed) ? trimmed : null;
 }
 
 function normalizeDuelObject(obj) {
-  if (!obj || typeof obj !== 'object') return null;
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
   if (obj.v !== DUEL_PAYLOAD_VERSION) return null;
-  let ruleset;
-  if (Object.prototype.hasOwnProperty.call(obj, 'ruleset') && obj.ruleset !== undefined) {
-    if (typeof obj.ruleset !== 'number' || !Number.isInteger(obj.ruleset) || obj.ruleset < 1) {
-      return null;
-    }
-    ruleset = obj.ruleset;
-  }
+  if (obj.ruleset !== DUEL_RULESET_VERSION) return null;
+  if (obj.nickname !== undefined && typeof obj.nickname !== 'string') return null;
   const nickname = sanitizeDuelNickname(obj.nickname);
   const archetypeId = sanitizeDuelArchetypeId(obj.archetypeId);
+  const rank = sanitizeDuelRank(obj.rank);
+  if (!rank) return null;
 
   if (obj.mode === 'daily') {
     const normDate = parseStrictDailyDate(obj.date);
     if (!normDate) return null;
     const info = getDailyInfo(normDate);
+    const dayNumber = parseBoundedInt(obj.dayNumber, 1, MAX_DUEL_DAY_NUMBER, {
+      optional: true,
+      fallback: info.dayNumber,
+    });
+    const modifierId = sanitizeDuelModifierId(obj.modifierId, normDate);
+    const score = parseBoundedInt(obj.score, 0, MAX_DUEL_SCORE);
+    const hp = parseBoundedInt(obj.hp, 0, MAX_DUEL_HP);
+    const moves = parseBoundedInt(obj.moves, 0, MAX_DUEL_MOVES, { optional: true, fallback: 0 });
+    if (dayNumber === null || !modifierId || score === null || hp === null || moves === null) {
+      return null;
+    }
     const out = {
       v: DUEL_PAYLOAD_VERSION,
+      ruleset: DUEL_RULESET_VERSION,
       mode: 'daily',
       date: normDate,
-      dayNumber: Math.max(1, Math.round(Number(obj.dayNumber) || info.dayNumber)),
-      modifierId: sanitizeDuelModifierId(obj.modifierId, normDate),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
-      moves: Math.max(0, Math.round(Number(obj.moves) || 0)),
+      dayNumber,
+      modifierId,
+      score,
+      rank,
+      hp,
+      moves,
     };
-    if (ruleset !== undefined) out.ruleset = ruleset;
     if (nickname) out.nickname = nickname;
     if (archetypeId) out.archetypeId = archetypeId;
     return out;
   }
 
   if (obj.mode === 'run') {
-    const seedNum = (Number(obj.seed) >>> 0);
-    if (!Number.isFinite(Number(obj.seed)) || seedNum <= 0) return null;
-    const pid = typeof obj.personaId === 'string' ? obj.personaId : 'default';
-    if (!PERSONAS.some((p) => p.id === pid)) return null;
+    const seedNum = parseBoundedInt(obj.seed, 1, MAX_DUEL_SEED);
+    if (seedNum === null) return null;
+    const pid = obj.personaId === undefined ? 'default' : obj.personaId;
+    if (typeof pid !== 'string' || !PERSONAS.some((p) => p.id === pid)) return null;
+    const days = parseBoundedInt(obj.days, 0, MAX_DUEL_DAYS);
+    const score = parseBoundedInt(obj.score, 0, MAX_DUEL_SCORE);
+    const hp = parseBoundedInt(obj.hp, 0, MAX_DUEL_HP);
+    if (days === null || score === null || hp === null) return null;
     const out = {
       v: DUEL_PAYLOAD_VERSION,
+      ruleset: DUEL_RULESET_VERSION,
       mode: 'run',
       seed: seedNum,
       personaId: pid,
-      days: Math.max(0, Math.round(Number(obj.days) || 0)),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
+      days,
+      score,
+      rank,
+      hp,
     };
-    if (ruleset !== undefined) out.ruleset = ruleset;
     if (nickname) out.nickname = nickname;
     if (archetypeId) out.archetypeId = archetypeId;
     return out;
@@ -238,18 +284,20 @@ export function createDuelPayload(stateOrView, opts = {}) {
   const isRawState = Boolean(stateOrView.mission && !stateOrView.resources);
   const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : computeRank;
   const rankObj = isRawState ? rankFn(stateOrView, 'en') : stateOrView.rank;
-  const score = Math.round(
+  const rawScore = Number(
     (rankObj && rankObj.score)
     ?? (stateOrView.campaign && stateOrView.campaign.score)
     ?? stateOrView.score
     ?? 0,
   );
-  const rank = sanitizeDuelRank((rankObj && rankObj.rank) || 'A');
-  const hp = Math.round(
+  const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(MAX_DUEL_SCORE, Math.round(rawScore))) : 0;
+  const rank = sanitizeDuelRank((rankObj && rankObj.rank) || 'A') || 'A';
+  const rawHp = Number(
     (stateOrView.resources && stateOrView.resources.repoHealth)
     ?? stateOrView.repoHealth
     ?? 100,
   );
+  const hp = Number.isFinite(rawHp) ? Math.max(0, Math.min(MAX_DUEL_HP, Math.round(rawHp))) : 0;
   const epilogueId = (stateOrView.campaign && stateOrView.campaign.epilogue && stateOrView.campaign.epilogue.id)
     || (stateOrView.epilogue && stateOrView.epilogue.id)
     || '';
@@ -258,9 +306,10 @@ export function createDuelPayload(stateOrView, opts = {}) {
 
   if (isDaily) {
     const rawModId = stateOrView.daily.modifier && stateOrView.daily.modifier.id;
-    const moves = opts.moves !== undefined
+    const rawMoves = Number(opts.moves !== undefined
       ? opts.moves
-      : (stateOrView.turn ?? (stateOrView.daily && stateOrView.daily.moves) ?? 0);
+      : (stateOrView.turn ?? (stateOrView.daily && stateOrView.daily.moves) ?? 0));
+    const moves = Number.isFinite(rawMoves) ? Math.max(0, Math.min(MAX_DUEL_MOVES, Math.round(rawMoves))) : 0;
     return normalizeDuelObject({
       v: DUEL_PAYLOAD_VERSION,
       ruleset: DUEL_RULESET_VERSION,
@@ -302,7 +351,7 @@ export function encodeDuelPayload(payloadOrState, opts = {}) {
   );
   const isPayloadShape = !isStateOrView && (payloadOrState.mode === 'daily' || payloadOrState.mode === 'run');
   const normalized = isPayloadShape
-    ? normalizeDuelObject({ v: DUEL_PAYLOAD_VERSION, ...payloadOrState })
+    ? normalizeDuelObject({ v: DUEL_PAYLOAD_VERSION, ruleset: DUEL_RULESET_VERSION, ...payloadOrState })
     : createDuelPayload(payloadOrState, opts);
   if (!normalized) return '';
   return toBase64Url(JSON.stringify(normalized));
@@ -394,7 +443,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     };
   }
 
-  const nickname = duel.nickname || '';
+  const nickname = sanitizeDuelNickname(duel.nickname);
   const title = nickname
     ? i18nT(loc, 'duelBannerTitleFrom', { name: nickname })
     : i18nT(loc, 'duelBannerTitle');
@@ -403,7 +452,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     : '';
 
   if (duel.mode === 'daily') {
-    const modId = sanitizeDuelModifierId(duel.modifierId, duel.date);
+    const modId = sanitizeDuelModifierId(duel.modifierId, duel.date) || DAILY_MODIFIERS[0].id;
     const modObj = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
     const localizedMod = localizeDailyModifier(modObj, loc);
     const modifierTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
@@ -517,7 +566,7 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
   const myDays = isRun
     ? (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0)
     : ((view.daily && view.daily.stagesCleared) || 0);
-  const myRank = sanitizeDuelRank((view.rank && view.rank.rank) || 'C');
+  const myRank = sanitizeDuelRank((view.rank && view.rank.rank) || 'C') || 'C';
   const myHp = Math.round((view.resources && view.resources.repoHealth) ?? 0);
   const myMoves = Math.max(0, Math.round(Number(
     (stateOrView && typeof stateOrView.turn === 'number' ? stateOrView.turn : undefined)
@@ -527,7 +576,7 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
 
   const targetScore = Number(duel.score) || 0;
   const targetDays = Number(duel.days) || 0;
-  const targetRank = sanitizeDuelRank(duel.rank || 'A');
+  const targetRank = sanitizeDuelRank(duel.rank || 'A') || 'A';
   const targetHp = Math.max(0, Math.min(100, Math.round(Number(duel.hp) || 0)));
   const targetMoves = Math.max(0, Math.round(Number(duel.moves) || 0));
 
@@ -644,6 +693,7 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
 export default {
   DUEL_PAYLOAD_VERSION,
   DUEL_RULESET_VERSION,
+  MAX_DUEL_PAYLOAD_CHARS,
   createDuelPayload,
   encodeDuelPayload,
   decodeDuelPayload,

@@ -8,6 +8,7 @@ import {
   checkNodeVersion,
   runPreflight,
   verifyAssetManifest,
+  verifyI18nHtmlTags,
   verifyLocalLinks,
 } from '../../scripts/preflight.mjs';
 
@@ -292,6 +293,7 @@ describe('preflight checks', () => {
     assert.equal(res.ok, true, `Expected real repo preflight to pass, got errors: ${res.errors.join('; ')}`);
     assert.equal(res.errors.length, 0);
     assert.equal(res.verifiedAssets, 122);
+    assert.equal(res.checkedHtmlKeys, 78, `Expected 78 data-i18n-html keys verified, got ${res.checkedHtmlKeys}`);
     assert.ok(res.checkedLinks > 40, `Expected >40 checked local HTML/CSS links, got ${res.checkedLinks}`);
   });
 
@@ -442,5 +444,89 @@ describe('preflight checks', () => {
     const manifestRes = verifyAssetManifest(path.join(dir, 'public/play/assets'));
     assert.equal(manifestRes.errors.length, 1, `Expected 1 manifest error, got: ${manifestRes.errors.join('; ')}`);
     assert.match(manifestRes.errors[0], /Unsafe asset path.*\.\.\/scene\.css/);
+  });
+
+  test('verifyI18nHtmlTags & runPreflight enforce strict <b>/<code>/<br> zero-attribute whitelist across en/zh/ru', async (t) => {
+    const dir = createValidFixture(t);
+    writeFile(
+      dir,
+      'public/play/index.html',
+      `<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="style-pack/entry.css">
+  <link rel="stylesheet" href="scene.css">
+  <link rel="stylesheet" href="roguelite.css">
+</head>
+<body>
+  <p data-i18n-html="safeTip"><b>Tip</b> <code>/clear</code><br>done</p>
+  <p data-i18n-html="mappedTip"><b>Base</b></p>
+  <script src="ga-kernel.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>\n`,
+    );
+    writeFile(
+      dir,
+      'public/play/main.js',
+      "const GUIDE_V2_HTML_MAP = Object.freeze({ mappedTip: 'mappedTipV2' });\nexport { GUIDE_V2_HTML_MAP };\n",
+    );
+
+    const patchLocale = (loc, extra) => {
+      const p = path.join(dir, `public/play/i18n/${loc}.json`);
+      const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      Object.assign(data, extra);
+      fs.writeFileSync(p, JSON.stringify(data, null, 2));
+    };
+
+    // Valid baseline: only <b>, <code>, <br> without attributes
+    patchLocale('en', {
+      safeTip: '<b>Tip</b> run <code>/clear</code><br>Next line.',
+      mappedTip: '<b>Base</b> note.',
+      mappedTipV2: '<b>V2</b> note.',
+    });
+    patchLocale('zh', {
+      safeTip: '<b>提示</b> 运行 <code>/clear</code><br>下一行。',
+      mappedTip: '<b>基础</b> 说明。',
+      mappedTipV2: '<b>新版</b> 说明。',
+    });
+    patchLocale('ru', {
+      safeTip: '<b>Совет</b> нажми <code>/clear</code><br>Следующая строка.',
+      mappedTip: '<b>Базовая</b> заметка.',
+      mappedTipV2: '<b>Версия 2</b> заметка.',
+    });
+
+    const okRes = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    assert.equal(okRes.ok, true, `Expected valid data-i18n-html fixture to pass, got: ${okRes.errors.join('; ')}`);
+    assert.equal(okRes.checkedHtmlKeys, 3);
+
+    // Negative 1: disallowed tag (<img onerror>) in zh, attribute on <b> in ru, and disallowed <script> in V2 mapped key in en
+    patchLocale('en', { mappedTipV2: '<b>V2</b> <script>alert(1)</script>' });
+    patchLocale('zh', { safeTip: '<b>提示</b> <img src=x onerror=alert(1)> <code>/clear</code><br>下一行。' });
+    patchLocale('ru', { safeTip: '<b onclick="alert(1)">Совет</b> <code>/clear</code><br>Строка.' });
+
+    const htmlRes = verifyI18nHtmlTags({
+      publicDir: path.join(dir, 'public'),
+      i18nDir: path.join(dir, 'public/play/i18n'),
+    });
+    assert.ok(htmlRes.errors.some((e) => /en mappedTipV2.*<script>/i.test(e)), `Expected <script> error, got: ${htmlRes.errors.join('; ')}`);
+    assert.ok(htmlRes.errors.some((e) => /zh safeTip.*<img/i.test(e)), `Expected <img> error, got: ${htmlRes.errors.join('; ')}`);
+    assert.ok(htmlRes.errors.some((e) => /ru safeTip.*onclick/i.test(e)), `Expected attribute error, got: ${htmlRes.errors.join('; ')}`);
+
+    // Negative 2: stray unclosed angle bracket
+    patchLocale('ru', { safeTip: '<b>Совет</b> <img src=x <code>/clear</code><br>Строка.' });
+    const strayRes = verifyI18nHtmlTags({
+      publicDir: path.join(dir, 'public'),
+      i18nDir: path.join(dir, 'public/play/i18n'),
+    });
+    assert.ok(
+      strayRes.errors.some((e) => /ru safeTip.*(?:disallowed|angle bracket)/i.test(e)),
+      `Expected stray angle bracket rejection, got: ${strayRes.errors.join('; ')}`,
+    );
+
+    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    assert.equal(failPreflight.ok, false);
+    assert.ok(failPreflight.errors.some((e) => /i18n html whitelist/i.test(e)));
   });
 });

@@ -628,6 +628,92 @@ export function verifyLocalLinks(publicDir) {
   return { errors, checkedLinks, htmlCount: htmlFiles.length, cssCount: cssFiles.length };
 }
 
+const ALLOWED_I18N_HTML_TAG_RE = /^(?:<\/?(?:b|code)>|<br>)$/;
+
+export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
+  const errors = [];
+  const htmlKeys = new Set();
+
+  if (publicDir && fs.existsSync(publicDir)) {
+    for (const file of walkFiles(publicDir)) {
+      if (path.extname(file).toLowerCase() !== '.html') continue;
+      const html = fs.readFileSync(file, 'utf8');
+      for (const m of html.matchAll(/\bdata-i18n-html\s*=\s*(?:"([^"]+)"|'([^']+)')/giu)) {
+        const key = (m[1] ?? m[2] ?? '').trim();
+        if (key) htmlKeys.add(key);
+      }
+    }
+
+    const mainJsPath = path.join(publicDir, 'play', 'main.js');
+    if (fs.existsSync(mainJsPath)) {
+      const mainSrc = fs.readFileSync(mainJsPath, 'utf8');
+      const mapMatch = mainSrc.match(/\bGUIDE_V2_HTML_MAP\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/u);
+      if (mapMatch) {
+        for (const m of mapMatch[1].matchAll(/:\s*(?:"([^"]+)"|'([^']+)')/gu)) {
+          const key = (m[1] ?? m[2] ?? '').trim();
+          if (key) htmlKeys.add(key);
+        }
+      }
+    }
+  }
+
+  const resolvedI18nDir = i18nDir || (publicDir ? path.join(publicDir, 'play', 'i18n') : '');
+  if (!htmlKeys.size || !resolvedI18nDir || !fs.existsSync(resolvedI18nDir)) {
+    return { errors, checkedKeys: htmlKeys.size };
+  }
+
+  for (const loc of SUPPORTED_LOCALES) {
+    const file = path.join(resolvedI18nDir, `${loc}.json`);
+    if (!fs.existsSync(file)) continue;
+    let pack;
+    try {
+      pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+
+    for (const key of htmlKeys) {
+      const val = pack?.[key];
+      if (typeof val !== 'string') {
+        errors.push(`i18n html whitelist (${loc} ${key}): missing or non-string value`);
+        continue;
+      }
+
+      const tags = [...val.matchAll(/<[^>]*>/gu)].map((m) => m[0]);
+      for (const tag of tags) {
+        if (!ALLOWED_I18N_HTML_TAG_RE.test(tag)) {
+          errors.push(`i18n html whitelist (${loc} ${key}): disallowed tag or attribute "${tag}" (only <b>, <code>, <br> without attributes allowed)`);
+        }
+      }
+
+      const stripped = val.replace(/<(?:\/?(?:b|code)|br)>/gu, '');
+      if (/[<>]/.test(stripped)) {
+        errors.push(`i18n html whitelist (${loc} ${key}): stray unescaped angle bracket outside allowed tags`);
+      }
+
+      const stack = [];
+      let balanced = true;
+      for (const tag of tags) {
+        if (!ALLOWED_I18N_HTML_TAG_RE.test(tag) || tag === '<br>') continue;
+        if (!tag.startsWith('</')) {
+          stack.push(tag.slice(1, -1));
+        } else {
+          const name = tag.slice(2, -1);
+          if (stack.pop() !== name) {
+            balanced = false;
+            errors.push(`i18n html whitelist (${loc} ${key}): unbalanced closing tag "${tag}"`);
+          }
+        }
+      }
+      if (balanced && stack.length > 0) {
+        errors.push(`i18n html whitelist (${loc} ${key}): unclosed tag(s) ${stack.map((n) => `<${n}>`).join(', ')}`);
+      }
+    }
+  }
+
+  return { errors, checkedKeys: htmlKeys.size };
+}
+
 export function checkNodeVersion(versionStr = process.versions.node) {
   const raw = String(versionStr || '0').replace(/^v/i, '');
   const major = Number(raw.split('.')[0]);
@@ -799,6 +885,18 @@ export async function runPreflight({
     log(`[preflight] i18n parity, placeholders & glossary OK (en / zh / ru, ${enStringCount} strings)`);
   }
 
+  // 6b. data-i18n-html tag whitelist validation across en / zh / ru (only <b>, <code>, <br> without attributes)
+  const i18nHtmlCheck = verifyI18nHtmlTags({
+    publicDir,
+    i18nDir: path.join(gameDir, 'i18n'),
+  });
+  for (const problem of i18nHtmlCheck.errors) {
+    errors.push(problem);
+  }
+  if (!i18nHtmlCheck.errors.length) {
+    log(`[preflight] data-i18n-html whitelist OK (${i18nHtmlCheck.checkedKeys} keys × ${SUPPORTED_LOCALES.length} locales)`);
+  }
+
   // 7. Landing page (public/landing.js + unified i18n `landing` namespace) i18n, verbatim token & glossary validation
   const landingCheck = validateLandingCopy({
     landingPath: path.join(publicDir, 'landing.js'),
@@ -827,6 +925,7 @@ export async function runPreflight({
       jsonCount,
       verifiedAssets: manifestCheck.verifiedAssets,
       checkedLinks: linkCheck.checkedLinks,
+      checkedHtmlKeys: i18nHtmlCheck.checkedKeys,
     };
   }
   log('[preflight] ALL CHECKS PASSED');
@@ -838,6 +937,7 @@ export async function runPreflight({
     jsonCount,
     verifiedAssets: manifestCheck.verifiedAssets,
     checkedLinks: linkCheck.checkedLinks,
+    checkedHtmlKeys: i18nHtmlCheck.checkedKeys,
   };
 }
 

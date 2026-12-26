@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Zero-dependency static dev server for Skill Grill (serves public/).
 
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,54 +26,134 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function resolveFilePath(urlPath) {
-  const cleanPath = decodeURIComponent((urlPath || '/').split('?')[0]);
-  const rel = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
-  const full = path.resolve(PUBLIC_DIR, rel);
-  if (full !== PUBLIC_DIR && !full.startsWith(`${PUBLIC_DIR}${path.sep}`)) {
-    return null;
-  }
-  if (existsSync(full) && statSync(full).isDirectory()) {
-    const indexFile = path.join(full, 'index.html');
-    return existsSync(indexFile) ? indexFile : null;
-  }
-  return existsSync(full) && statSync(full).isFile() ? full : null;
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+};
+
+function hasDotSegment(relPath) {
+  return relPath
+    .split(/[\\/]+/)
+    .some((segment) => segment.length > 0 && segment.startsWith('.'));
 }
 
-const server = http.createServer((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Method Not Allowed');
-    return;
+function isInsideRoot(rootReal, targetReal) {
+  return targetReal === rootReal || targetReal.startsWith(`${rootReal}${path.sep}`);
+}
+
+export function resolveSafeFilePath(urlPath, publicDir = PUBLIC_DIR) {
+  const rawPathname = String(urlPath || '/').split('?')[0];
+  const decoded = decodeURIComponent(rawPathname);
+  if (decoded.includes('\0') || decoded.includes('\\')) {
+    return null;
   }
 
-  let filePath;
+  let rootReal;
   try {
-    filePath = resolveFilePath(req.url);
+    rootReal = realpathSync(publicDir);
   } catch {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Bad Request');
-    return;
+    return null;
   }
 
-  if (!filePath) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
-    return;
+  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  if (!rel || hasDotSegment(rel)) {
+    return null;
   }
 
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
-    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    'Cache-Control': 'no-cache',
+  const candidate = path.resolve(rootReal, rel);
+  if (!isInsideRoot(rootReal, candidate)) {
+    return null;
+  }
+
+  let resolvedTarget = candidate;
+  try {
+    if (!existsSync(resolvedTarget)) return null;
+    if (statSync(resolvedTarget).isDirectory()) {
+      resolvedTarget = path.join(resolvedTarget, 'index.html');
+      if (!existsSync(resolvedTarget)) return null;
+    }
+    const realFile = realpathSync(resolvedTarget);
+    if (!isInsideRoot(rootReal, realFile)) {
+      return null;
+    }
+    const relReal = path.relative(rootReal, realFile);
+    if (!relReal || hasDotSegment(relReal)) {
+      return null;
+    }
+    return statSync(realFile).isFile() ? realFile : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createDevServer({ publicDir = PUBLIC_DIR } = {}) {
+  return http.createServer((req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('Method Not Allowed');
+      return;
+    }
+
+    let filePath;
+    try {
+      filePath = resolveSafeFilePath(req.url, publicDir);
+    } catch {
+      res.writeHead(400, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('Bad Request');
+      return;
+    }
+
+    if (!filePath) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      res.end('Not Found');
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const headers = {
+      ...SECURITY_HEADERS,
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    };
+
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers);
+      res.end();
+      return;
+    }
+
+    const stream = createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
+        res.end('Internal Server Error');
+      } else {
+        res.destroy();
+      }
+    });
+    stream.on('open', () => {
+      if (!res.headersSent) {
+        res.writeHead(200, headers);
+      }
+      stream.pipe(res);
+    });
   });
-  if (req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  createReadStream(filePath).pipe(res);
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Skill Grill dev server running at http://${HOST}:${PORT}/`);
-});
+if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
+  const server = createDevServer({ publicDir: PUBLIC_DIR });
+  server.listen(PORT, HOST, () => {
+    console.log(`Skill Grill dev server running at http://${HOST}:${PORT}/`);
+  });
+}

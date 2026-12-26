@@ -7,6 +7,11 @@ export const groups = {
 };
 export const pilot = ['clear', 'grill', 'handoff'];
 
+function safeRouteCount(val, fallback = 0) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.min(999, Math.floor(n)) : fallback;
+}
+
 export function currentRoute(view, S) {
   const m = view.mission;
   if (!m || view.status !== 'playing' || m.retroWindow || view.boss.active
@@ -36,15 +41,16 @@ export function currentRoute(view, S) {
     if (m.epicScale) {
       const map = files.wayfinderMap;
       add('Map', map);
-      add('Branches', S.mission.wayfound, map ? `${map.resolved}/${map.total}` : '');
+      add('Branches', S.mission.wayfound, map ? `${safeRouteCount(map.resolved)}/${safeRouteCount(map.total)}` : '');
       if (map?.destination === 'spec') add('Plan', files.spec && files.tickets);
       else if (map) add('Direct', S.mission.wayfound);
     } else if (m.multiTicket) {
       if (!S.mission.preloadedOwnTicket) add('Spec', files.spec);
       add('Tickets', files.tickets);
     } else if (S.mission.needsGrill) add('Scope', S.mission.grilled);
-    const total = m.ticketsTotal || 1;
-    add('Build', files.ticketsDoneCount >= total, view.project && !m.ticketsTotal ? '' : `${files.ticketsDoneCount}/${total}`);
+    const total = safeRouteCount(m.ticketsTotal, 1) || 1;
+    const doneCount = safeRouteCount(files.ticketsDoneCount, 0);
+    add('Build', doneCount >= total, view.project && !m.ticketsTotal ? '' : `${doneCount}/${total}`);
     add('Result', false);
   }
   // Fold a completed group, or defer the final result until preparation is complete.
@@ -332,9 +338,9 @@ export function createGuideCopy(t, escape) {
       <div class="book-stats"><b>${escape(r.hoursLabel)}</b><b>${escape(r.tokensLabel)} · ${escape(r.zone.label)}</b></div>
       <h3>${escape(mission.title)}</h3>
       <ol>${nodes.map(({name,done,count},i) => `<li ${done ? 'class="done"' : i === index ? 'aria-current="step"' : ''}>
-        <span>${done ? '✓' : i+1}</span><b>${text('book'+name+(done ? 'Done' : ''))} ${count}</b>
+        <span>${done ? '✓' : i+1}</span><b>${text('book'+name+(done ? 'Done' : ''))} ${escape(String(count ?? ''))}</b>
         ${i===index ? `<strong>${text('guideRouteNow')}</strong>` : ''}</li>`).join('')}</ol>
-      ${files.length ? `<p>${text('bookSaved')} <b>${files.join(' · ')}</b></p>` : ''}
+      ${files.length ? `<p>${text('bookSaved')} <b>${files.map((f) => escape(String(f))).join(' · ')}</b></p>` : ''}
       <div class="book-actions">${link('memory',t('bookMemoryQuestion'))}
         ${mission.multiTicket ? link('build',t('bookBuildQuestion')) : ''}</div>
     </div>`;
