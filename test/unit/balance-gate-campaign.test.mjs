@@ -457,7 +457,8 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   assert.equal(wonBehindVerdict.visible, true);
   assert.equal(wonBehindVerdict.validFinish, true, 'Honest Daily Grill finish behind on score must still set validFinish=true');
   const endModalUiSrc = readFileSync(new URL('../../public/play/end-modal-ui.js', import.meta.url), 'utf8');
-  assert.match(endModalUiSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'end-modal-ui.js must gate duel_challenger on verdict.validFinish');
+  assert.match(mainSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'main.js outcome handler must gate duel_challenger on verdict.validFinish');
+  assert.doesNotMatch(endModalUiSrc, /unlockTrophy\(/, 'end-modal-ui.js render must stay pure and never award trophies');
 
   // 3. overtime_8: mid-run unlock in syncMilestoneRecords on completedNodes.length >= 8
   assert.match(mainSrc, /overtime8MilestoneRecorded/, 'main.js must track overtime8MilestoneRecorded independently of fridayMilestoneRecorded');

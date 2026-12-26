@@ -2345,7 +2345,7 @@ function workTokens(S, actionId) {
     flat -= 8;
   }
   if (actionId === 'implement-spec' && hasChip(S, 'monorepo_steroids')) flat += 8;
-  if ((actionId === 'grill' || actionId === 'to-spec') && hasChip(S, 'blitz_grill')) flat += 10;
+  if ((actionId === 'grill' || (actionId === 'to-spec' && canUseFreeAction(S))) && hasChip(S, 'blitz_grill')) flat += 10;
   if (hasChip(S, 'yolo_deploy') && S.contextK > getEffectiveSmartMax(S)) flat -= 6;
 
   // Tech debt tax (halved by deep_modules synergy, zeroed permanently by archDebtCleared!)
@@ -2457,7 +2457,6 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
       const baseDebtRisk = debtCount >= 2 ? 28 : 18;
       standardsRisk += deepMod ? Math.round(baseDebtRisk * 0.5) : baseDebtRisk;
     }
-    if (hasActiveChip('glass_cannon_tdd')) specRisk = Math.max(0, specRisk - 12);
     if (m.specDone && !m.noisySpec && !m.specCompacted && hasActiveChip('prompt_cache')) {
       specRisk = Math.max(0, specRisk - 6);
     }
@@ -2497,6 +2496,9 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   }
 
   let risk = standardsRisk + specRisk;
+  if (actionId === 'implement' && hasActiveChip('glass_cannon_tdd')) {
+    risk = Math.max(0, risk - 12);
+  }
 
   if (m.subagentReviewed) {
     risk = Math.round(risk * 0.55);
@@ -4363,9 +4365,27 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
     : remaining * hourCost(S, 'implement')) + mismatch
     + (clears ? clearH + (clears - 1) * repeatClear : 0);
   const known = knownSkills(m.num || 1, S);
+  const dailyMod = S.daily?.active && S.daily.modifier ? S.daily.modifier.id : null;
+  const compactImmediateHp = hasOpenWork(S) ? 0 : 8;
+  const compactCloseHp = (hasChip(S, 'smart_compact') || hasChip(S, 'iron_lint')) ? 0 : 4;
+  const canUseCompact = Boolean(
+    known.has('compact')
+    && dailyMod !== 'no_compact'
+    && (!policy.hasRepoHealth || S.repoHealth > compactImmediateHp + compactCloseHp),
+  );
+  const compactH = canUseCompact ? hourCost(S, 'compact') : Infinity;
+  const afterCompactK = canUseCompact ? getCompactAfterK(S) : Infinity;
+  if (!dirty && needsClear && canUseCompact && compactH < clearH) {
+    const fitsSerialCompact = m.graph
+      ? (afterCompactK + remaining * tokenCost({ ...S, contextK: afterCompactK }, 'implement') <= ZONE_THRESHOLDS.RISK_MAX)
+      : (afterCompactK + tokenCost({ ...S, contextK: afterCompactK }, 'implement') <= ZONE_THRESHOLDS.RISK_MAX);
+    if (fitsSerialCompact) {
+      serial -= (clearH - compactH);
+    }
+  }
   const canFan = remaining > 0 && m.ticketsDone && known.has('implement-spec')
     && !(policy.focusedTable && remaining === 1)
-    && !(S.daily?.active && S.daily.modifier?.id === 'single_implement');
+    && dailyMod !== 'single_implement';
   let fan = Infinity;
   let fanFirst = 'implement-spec';
   const fitsFan = (k) => k + tokenCost({ ...S, contextK: k }, 'implement-spec') <= ZONE_THRESHOLDS.RISK_MAX;
@@ -4379,9 +4399,21 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
       fanFirst = 'clear';
       // Non-finishing /clear must leave >= 1h so checkLossCause does not fire before /implement-spec.
       fan = clearH + Math.max(1, fanCost + mismatch + fanRework);
+      if (canUseCompact && fitsFan(afterCompactK)) {
+        const smartCompactReady = hasChip(S, 'smart_compact') && getSynergyUsesLeft(S, 'smart_compact') > 0;
+        const compactConflict = policy.focusedTable && !choice && !m.reviewBouncedOnce
+          && (conflict || !smartCompactReady)
+          && !hasContractReview(S);
+        const compactFanRework = compactConflict ? integrationFix(m, getSynergyUsesLeft(S, 'spec_fanout') > 0) : 0;
+        const compactFan = compactH + Math.max(1, fanCost + mismatch + compactFanRework);
+        if (compactFan < fan) {
+          fanFirst = 'compact';
+          fan = compactFan;
+        }
+      }
     }
     // A pre-check can make a merge conflict uncertain, or offload enough noise to fit.
-    if (known.has('subagent')) {
+    if (known.has('subagent') && dailyMod !== 'no_subagent') {
       const noise = policy.projectHistory ? 0 : Math.max(0, ...S.stack.filter(b => b.noise && !b.jargon && b.tokensK >= 18).map(b => b.tokensK));
       const subH = hourCost(S, 'subagent');
       const after = S.contextK - noise + tokenCost(S, 'subagent');
@@ -5360,9 +5392,14 @@ function completeMissionRelease(S, actionId, {
       if (hasChip(S, 'deep_modules')) markSynergyTriggered(S, 'deep_modules');
       const debtDmg = getDebtSettlementHpLoss(S);
       applyRepoDamage(S, debtDmg);
-      S.trail.unresolvedDebt += 1;
+      S.trail.unresolvedDebt = (S.trail.unresolvedDebt || 0) + 1;
+      S.shelf.archDebtCleared = false;
       debtOutcome = m.archSurveyed ? 'unplanned' : 'skipped';
     }
+  } else if (m.deferredDebtByHack) {
+    m.deferredDebtByHack = false;
+    S.trail.unresolvedDebt = (S.trail.unresolvedDebt || 0) + 1;
+    S.shelf.archDebtCleared = false;
   }
   if (m.auth) verifyGuest(S);
   if (isAnalytics(S)) verifyReport(S);
@@ -7835,7 +7872,7 @@ function applyAction(S, act) {
       } else if (m.mudDebt && !m.archRefactored && !m.archPlanned) {
         m.archRefactored = true;
         m.archCleaned = true;
-        S.trail.unresolvedDebt = (S.trail.unresolvedDebt || 0) + 1;
+        m.deferredDebtByHack = true;
       } else if (m.uiFog && !m.prototypeReturned) {
         m.prototyped = true;
         m.prototypeReturned = true;
@@ -7921,7 +7958,7 @@ function applyAction(S, act) {
   if (!isCampaignRetroMode(S) && id === 'compact' && hCost === 0 && hasChip(S, 'smart_compact')) {
     consumeSynergyUse(S, 'smart_compact');
   }
-  if (!isCampaignRetroMode(S) && id === 'handoff' && hasChip(S, 'handoff_relay') && getSynergyUsesLeft(S, 'handoff_relay') > 0 && (hCost === 0 || !canUseFreeAction(S))) {
+  if (!isCampaignRetroMode(S) && id === 'handoff' && hCost === 0 && hasChip(S, 'handoff_relay') && getSynergyUsesLeft(S, 'handoff_relay') > 0) {
     consumeSynergyUse(S, 'handoff_relay');
   }
   if (!isCampaignRetroMode(S) && (id === 'prototype' || id === 'wayfinder' || String(id).startsWith('wayfinder_pick_')) && hasChip(S, 'handoff_relay')) {
@@ -7930,7 +7967,7 @@ function applyAction(S, act) {
   if (!isCampaignRetroMode(S) && ['grill', 'grill-me', 'to-spec', 'to-tickets'].includes(id) && hasChip(S, 'prompt_cache') && getSynergyUsesLeft(S, 'prompt_cache') > 0) {
     consumeSynergyUse(S, 'prompt_cache');
   }
-  if ((id === 'grill' || id === 'to-spec') && hasChip(S, 'blitz_grill')) {
+  if ((id === 'grill' || (id === 'to-spec' && hCost === 0)) && hasChip(S, 'blitz_grill')) {
     markSynergyTriggered(S, 'blitz_grill');
   }
   if (!isCampaignRetroMode(S) && id === 'implement' && hasChip(S, 'tdd_seams')) {
@@ -8288,8 +8325,9 @@ function applyAction(S, act) {
     const isNoiseOffload = Boolean(heaviestNoise && removedK >= 18);
     const isNightD4Precheck = Boolean(isV2 && !isNoiseOffload && canNightSubagentPrecheck(S));
     const useful = canSubagentHelp(S);
-    const wasFree = S.synergyState.triggeredThisStep.includes('subagent_pool');
-    const summaryCost = wasFree ? 0 : SKILLS.subagent.baseTokens;
+    const wasTokenFree = S.synergyState.triggeredThisStep.includes('subagent_pool');
+    const wasHourFree = wasTokenFree && hCost === 0;
+    const summaryCost = wasTokenFree ? 0 : SKILLS.subagent.baseTokens;
     const netAfterK = S.contextK - (useful && isNoiseOffload ? removedK : 0) + summaryCost;
     if (netAfterK > ZONE_THRESHOLDS.RISK_MAX) {
       if (tryCampaignTddSeamsIntercept(S, id, hCost, 'dumb')) return;
@@ -8333,7 +8371,7 @@ function applyAction(S, act) {
             consequence: savedDesc,
             speaker: 'bot',
             emotion: 'smart',
-            bark: msg(wasFree ? 'bark_subagent_free' : 'bark_subagent_done'),
+            bark: msg(wasHourFree ? 'bark_subagent_free' : 'bark_subagent_done'),
             cascade: ['subagent'],
           });
         }
@@ -8351,7 +8389,7 @@ function applyAction(S, act) {
           consequence: savedDesc,
           speaker: 'bot',
           emotion: 'smart',
-          bark: msg(wasFree ? 'bark_subagent_free' : 'bark_subagent_done'),
+          bark: msg(wasHourFree ? 'bark_subagent_free' : 'bark_subagent_done'),
           cascade: ['subagent'],
         });
       }

@@ -1261,8 +1261,6 @@ export function renderEndModal(view, ctx) {
     lastRunEarnedTrophies,
     getEndWasVisible,
     setEndWasVisible,
-    unlockTrophy,
-    syncUnseenTrophiesUI,
     soundEngine,
     setModal,
     renderPortraitInto,
@@ -1330,12 +1328,6 @@ export function renderEndModal(view, ctx) {
       ui.endDuelVerdict.className = `end-duel-verdict ${verdictClass}`;
       ui.endDuelVerdict.dataset.outcome = verdict.outcome || 'behind';
       ui.endDuelVerdict.textContent = verdict.text;
-      if (verdict.validFinish && unlockTrophy('duel_challenger')) {
-        if (!lastRunEarnedTrophies.includes('duel_challenger')) {
-          lastRunEarnedTrophies.push('duel_challenger');
-        }
-        syncUnseenTrophiesUI();
-      }
     }
   }
 

@@ -184,7 +184,8 @@ export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
 export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DEFAULT_LOCALE, days = 7) {
   const loc = ensureLocale(locale);
   const normToday = normalizeDailyDate(todayIso);
-  const baseMs = Date.parse(`${normToday}T00:00:00Z`) || Date.now();
+  const parsedMs = Date.parse(`${normToday}T00:00:00Z`);
+  const baseMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
   const count = Math.max(1, Math.min(30, Number(days) || 7));
   const map = playedDates && typeof playedDates === 'object' ? playedDates : {};
   const entries = [];
@@ -228,6 +229,12 @@ function defaultTodayIso() {
  * gaps >= 2 calendar days reset streak to 0 while preserving historical bestStreak.
  * Legacy entries without liveWin default to liveWin: true.
  */
+function toSafeStatNum(val) {
+  if (typeof val !== 'number' && typeof val !== 'string') return 0;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
   const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
   const cleanDates = {};
@@ -239,9 +246,9 @@ export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()
         won,
         liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
         moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
-        peakContextK: Number.isFinite(Number(v.peakContextK)) ? Number(v.peakContextK) : 0,
-        tornadoCount: Number.isFinite(Number(v.tornadoCount)) ? Number(v.tornadoCount) : 0,
-        repoHealth: Number.isFinite(Number(v.repoHealth)) ? Number(v.repoHealth) : 0,
+        peakContextK: toSafeStatNum(v.peakContextK),
+        tornadoCount: toSafeStatNum(v.tornadoCount),
+        repoHealth: toSafeStatNum(v.repoHealth),
       };
     }
   }
@@ -307,9 +314,9 @@ export function applyDailyOutcome(playedDatesRaw, {
       won: nextWon,
       liveWin: nextLiveWin,
       moveStrip: typeof moveStrip === 'string' ? moveStrip : '',
-      peakContextK: Number.isFinite(Number(peakContextK)) ? Number(peakContextK) : 0,
-      tornadoCount: Number.isFinite(Number(tornadoCount)) ? Number(tornadoCount) : 0,
-      repoHealth: Number.isFinite(Number(repoHealth)) ? Number(repoHealth) : 0,
+      peakContextK: toSafeStatNum(peakContextK),
+      tornadoCount: toSafeStatNum(tornadoCount),
+      repoHealth: toSafeStatNum(repoHealth),
     },
   };
   return recomputeDailyStats(mergedDates, normToday);

@@ -12,6 +12,21 @@ export const PERSONA_AVATARS = {
   lena: 'assets/characters/lena-pitch.webp',
 };
 
+function stateHasRunProgress(st) {
+  if (!st || typeof st !== 'object') return false;
+  const dayNum = st.run ? (st.run.day || 1) : 1;
+  return Boolean(
+    st.turn > 0
+    || st.stagesCleared > 0
+    || dayNum > 1
+    || (st.run && (st.run.phase !== 'map' || (Array.isArray(st.run.completedNodes) && st.run.completedNodes.length > 0))),
+  );
+}
+
+function stateHasDailyProgress(st) {
+  return Boolean(st && typeof st === 'object' && (st.turn > 0 || st.stagesCleared > 0));
+}
+
 export function openDailyArchiveInModes(ctx) {
   const { setModal } = ctx;
   setModal('modes');
@@ -54,6 +69,9 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     dailyHistory,
     clearedStages,
     isolatedSession,
+    sessionScope,
+    staleSession,
+    isRemoteSaveFresher,
     initialSeed,
     soundEngine,
     getKernelState,
@@ -61,6 +79,8 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     getCurrentView,
     getPreviewPersonaId,
     setPreviewPersonaId,
+    getPendingPersonaId,
+    setPendingPersonaId,
     getTodayDateStr,
     refreshDailyStreakForToday,
     loadSavedCampaign,
@@ -103,23 +123,17 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     && normalizeDailyDate(S.daily.dateStr) === today
   );
 
-  const runStateRef = inPersonalRun ? S : (savedRun ? savedRun.state : null);
-  const hasActiveOrSavedRun = Boolean(runStateRef);
-  const runDayNum = runStateRef && runStateRef.run ? (runStateRef.run.day || 1) : 1;
-  const runHasProgress = Boolean(
-    runStateRef
-    && (
-      runStateRef.turn > 0
-      || runStateRef.stagesCleared > 0
-      || runDayNum > 1
-      || (runStateRef.run && (runStateRef.run.phase !== 'map' || (Array.isArray(runStateRef.run.completedNodes) && runStateRef.run.completedNodes.length > 0)))
-    )
+  const hasActiveOrSavedRun = Boolean(inPersonalRun || savedRun);
+  const runDayNum = Math.max(
+    inPersonalRun && S && S.run ? (S.run.day || 1) : 1,
+    savedRun && savedRun.state && savedRun.state.run ? (savedRun.state.run.day || 1) : 1,
   );
 
-  const dailyStateRef = inPersonalDaily ? S : (savedDaily ? savedDaily.state : null);
-  const hasActiveOrSavedDaily = Boolean(dailyStateRef);
-  const dailyStageNum = dailyStateRef ? Math.min((dailyStateRef.stage || 0) + 1, dailyStateRef.totalStages || 2) : 1;
-  const dailyHasProgress = Boolean(dailyStateRef && (dailyStateRef.turn > 0 || dailyStateRef.stagesCleared > 0));
+  const hasActiveOrSavedDaily = Boolean(inPersonalDaily || savedDaily);
+  const dailyStageNum = Math.max(
+    inPersonalDaily && S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1,
+    savedDaily && savedDaily.state ? Math.min((savedDaily.state.stage || 0) + 1, savedDaily.state.totalStages || 2) : 1,
+  );
 
   ui.modesGrid.innerHTML = '';
 
@@ -160,7 +174,7 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       btnAction: hasActiveOrSavedRun ? 'continue-run' : 'start-run',
       onClick: () => {
         if (hasActiveOrSavedRun) {
-          if (inPersonalRun) {
+          if (inPersonalRun && !staleSession && !(typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('run'))) {
             setModal(null);
             return;
           }
@@ -176,14 +190,27 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
         text: t('modesStartNewBtn'),
         action: 'new-run',
         onClick: () => {
-          if (runHasProgress) {
+          const liveSavedRun = loadSavedFreeRun();
+          const remoteFresher = Boolean(
+            (staleSession && inPersonalRun)
+            || (typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('run')),
+          );
+          const liveProgress = Boolean(
+            (inPersonalRun && stateHasRunProgress(S))
+            || (liveSavedRun && stateHasRunProgress(liveSavedRun.state)),
+          );
+          const liveDayNum = Math.max(
+            inPersonalRun && S && S.run ? (S.run.day || 1) : 1,
+            liveSavedRun && liveSavedRun.state && liveSavedRun.state.run ? (liveSavedRun.state.run.day || 1) : 1,
+          );
+          if (remoteFresher || liveProgress) {
             openConfirmModal({
               titleKey: 'confirmRunTitle',
-              textKey: 'confirmNewRun',
-              textParams: { n: runDayNum },
+              textKey: remoteFresher ? 'confirmOverwriteOtherTabRun' : 'confirmNewRun',
+              textParams: { n: liveDayNum },
               yesKey: 'confirmYes',
               noKey: 'confirmStay',
-              run: () => startFreeRun(),
+              run: () => guardIsolatedLeave(() => startFreeRun()),
             });
             return;
           }
@@ -212,7 +239,7 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
           return;
         }
         if (hasActiveOrSavedDaily) {
-          if (inPersonalDaily) {
+          if (inPersonalDaily && !staleSession && !(typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('daily'))) {
             setModal(null);
             return;
           }
@@ -245,21 +272,34 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
             renderModesModal(getCurrentView(), {}, ctx);
             return;
           }
-          if (dailyHasProgress) {
+          const liveSavedDaily = loadSavedDaily(liveToday);
+          const remoteFresher = Boolean(
+            (staleSession && inPersonalDaily)
+            || (typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('daily')),
+          );
+          const liveProgress = Boolean(
+            (inPersonalDaily && stateHasDailyProgress(S))
+            || (liveSavedDaily && stateHasDailyProgress(liveSavedDaily.state)),
+          );
+          const liveStageNum = Math.max(
+            inPersonalDaily && S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1,
+            liveSavedDaily && liveSavedDaily.state ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
+          );
+          if (remoteFresher || liveProgress) {
             openConfirmModal({
               titleKey: 'confirmDailyTitle',
-              textKey: 'confirmNewDaily',
-              textParams: { n: dailyStageNum },
+              textKey: remoteFresher ? 'confirmOverwriteOtherTabDaily' : 'confirmNewDaily',
+              textParams: { n: liveStageNum },
               yesKey: 'confirmYes',
               noKey: 'confirmStay',
-              run: () => {
+              run: () => guardIsolatedLeave(() => {
                 const confirmToday = getTodayDateStr();
                 if (confirmToday !== today) {
                   setModal('modes');
                   return;
                 }
                 startDailyGrill(confirmToday);
-              },
+              }),
             });
             return;
           }
@@ -325,7 +365,9 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     if (c.cls === 'mode-run') {
       const pWrap = document.createElement('div');
       pWrap.className = 'persona-picker';
-      const activePersona = PERSONAS.find((p) => p.id === meta.selectedPersona && isPersonaUnlocked(p)) || PERSONAS[0];
+      const pendingPersona = typeof getPendingPersonaId === 'function' ? getPendingPersonaId() : null;
+      const chosenPersonaId = pendingPersona || meta.selectedPersona;
+      const activePersona = PERSONAS.find((p) => p.id === chosenPersonaId && isPersonaUnlocked(p)) || PERSONAS[0];
       const previewPersonaId = getPreviewPersonaId();
       const previewPersona = (previewPersonaId && PERSONAS.find((p) => p.id === previewPersonaId)) || activePersona;
       const previewIsLocked = !isPersonaUnlocked(previewPersona);
@@ -357,7 +399,12 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
             return;
           }
           setPreviewPersonaId(null);
-          saveMeta({ selectedPersona: p.id });
+          if (sessionScope === 'duel' || sessionScope === 'seeded') {
+            if (typeof setPendingPersonaId === 'function') setPendingPersonaId(p.id);
+          } else {
+            if (typeof setPendingPersonaId === 'function') setPendingPersonaId(null);
+            saveMeta({ selectedPersona: p.id });
+          }
           renderModesModal(view, { focusPersonaId: p.id }, ctx);
         });
         pWrap.appendChild(pb);
