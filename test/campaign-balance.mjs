@@ -1,10 +1,30 @@
 // Reproduce the paired campaign subset of the pre-v3 survey. The legacy
 // results (including Free Run and Daily Grill) are never opened for writing.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { GAME_RULES, observe } from '../public/play/rules.js';
 import { makePolicy } from '../agents/policy.mjs';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function parseOutPath(argv = process.argv.slice(2)) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith('--out=')) {
+      const value = arg.slice('--out='.length).trim();
+      return path.resolve(value || path.join(REPO_ROOT, '.tmp', 'campaign-balance-v3.json'));
+    }
+    if (arg === '--out') {
+      const next = argv[i + 1];
+      if (next && !next.startsWith('-')) return path.resolve(next);
+      return path.join(REPO_ROOT, '.tmp', 'campaign-balance-v3.json');
+    }
+  }
+  return null;
+}
 
 const context = { window: {} };
 runInNewContext(readFileSync(new URL('../public/play/ga-kernel.js', import.meta.url), 'utf8'), context);
@@ -137,18 +157,23 @@ for (const [target, preflight, expected] of [['display',false,0],['raw',false,10
   risks.push({target,preflight,expected,durations,missed});
 }
 console.log(risks);
-// Store each distinct sequence once. Every pair retains the complete route,
-// per-stage balances and verdict for each reader, including the demo targets.
-const routes = [];
-function compact(run) {
-  const { stages, ...result } = run;
-  const sequence = stages.map(s => s.route.join(' ')).join(' | ');
-  if (!routes.includes(sequence)) routes.push(sequence);
-  return { route: routes.indexOf(sequence), hours: stages.map(s => s.hours), ...result };
+const outPath = parseOutPath();
+if (outPath) {
+  // Store each distinct sequence once. Every pair retains the complete route,
+  // per-stage balances and verdict for each reader, including the demo targets.
+  const routes = [];
+  function compact(run) {
+    const { stages, ...result } = run;
+    const sequence = stages.map(s => s.route.join(' ')).join(' | ');
+    if (!routes.includes(sequence)) routes.push(sequence);
+    return { route: routes.indexOf(sequence), hours: stages.map(s => s.hours), ...result };
+  }
+  const rows = pairs.map(({ manual, direct, ...pair }) => JSON.stringify({
+    ...pair, tasks: manual.stages.map(s => s.id), manual: compact(manual), direct: compact(direct),
+  }));
+  const data = JSON.stringify({ summary, debt, risks, routes }, null, 2);
+  mkdirSync(path.dirname(outPath), { recursive: true });
+  writeFileSync(outPath,
+    data.slice(0,-2) + ',\n  "pairs": [\n    ' + rows.join(',\n    ') + '\n  ]\n}\n');
+  console.log(`Wrote campaign balance report to ${outPath}`);
 }
-const rows = pairs.map(({ manual, direct, ...pair }) => JSON.stringify({
-  ...pair, tasks: manual.stages.map(s => s.id), manual: compact(manual), direct: compact(direct),
-}));
-const data = JSON.stringify({ summary, debt, risks, routes }, null, 2);
-writeFileSync(new URL('../qa/campaign-balance-v3.json', import.meta.url),
-  data.slice(0,-2) + ',\n  "pairs": [\n    ' + rows.join(',\n    ') + '\n  ]\n}\n');
