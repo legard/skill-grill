@@ -114,11 +114,13 @@ function stageTitleKey(entry) {
 function currentStageEvents(log) {
   const last = log.at(-1);
   const lastStage = last.stageNum;
+  const lastMasteryStage = last.masteryStage;
   const lastTitle = stageTitleKey(last);
   const events = [last];
   for (let i = log.length - 2; i >= 0; i -= 1) {
     const entry = log[i];
     if (!entry) continue;
+    if (lastMasteryStage !== undefined && entry.masteryStage !== undefined && entry.masteryStage !== lastMasteryStage) break;
     if (entry.stageNum !== lastStage) break;
     if (valid(entry) && STAGE_END_NOTICES.has(entry.notice)) break;
     const title = stageTitleKey(entry);
@@ -153,11 +155,14 @@ export function masteryStageIdForState(S) {
 }
 
 // Only call on an accepted gameplay step. A restored log never awards historical moves.
-export function confirmations(log, { stageId } = {}) {
+export function confirmations(log, { stageId, lastLogSeq } = {}) {
   if (!Array.isArray(log) || !log.length) return [];
   const last = log.at(-1);
   if (!valid(last)) return [];
-  const stage = stageId !== undefined ? stageId : last.stageNum;
+  if (lastLogSeq !== undefined && !(Number(last.logSeq) > Number(lastLogSeq))) return [];
+  const stage = stageId !== undefined
+    ? stageId
+    : (last.masteryStage !== undefined ? last.masteryStage : last.stageNum);
   if (!isValidMasteryStage(stage)) return [];
   const events = currentStageEvents(log);
   const credits = [];

@@ -55,6 +55,7 @@ import {
   SYNERGIES,
   ZONE_THRESHOLDS,
   buildDailyShareText,
+  buildDeadline,
   buildDuelBannerData,
   buildDuelUrl,
   buildDuelVerdictData,
@@ -65,6 +66,7 @@ import {
   dateToDailySeed,
   decodeDuelPayload,
   encodeDuelPayload,
+  getAvailableDenisHack,
   getContextZone,
   getDailyInfo,
   getDebtTaxK,
@@ -31298,4 +31300,258 @@ test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work 
     assert.ok(revHtml.includes('OAuth Callback'), `${loc}: custom stageLabel must render in book.review`);
     assert.equal(/Stage 10|Этап\s*10|第\s*10\s*关/.test(revHtml), false, `${loc}: book.review must not fall back to Stage 10 when stageLabel is supplied`);
   }
+});
+
+test('Orca Review R1-F1: buildDeadline() and requestHint() use exact Denis Hack HP loss (incl. close costs) and unblock Daily 2026-06-07 force-push win', () => {
+  const { api } = loadKernel();
+
+  // 1. Exact Daily 2026-06-07 replay from R1 review: 14 HP, 1h, 1 dirty ticket, hack_force_push wins at 2 HP
+  startDaily(api, '2026-06-07');
+  const replay = [
+    'handoff', 'prototype', 'handoff', 'grill', 'to-spec', 'to-tickets',
+    'implement', 'compact', 'implement', 'wait-what', 'denis_hack', 'implement', 'retro-b',
+    'research', 'wait-what', 'research', 'questionnaire', 'wizard', 'wayfinder',
+    'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'handoff', 'prototype', 'handoff', 'to-spec', 'to-tickets', 'implement', 'wait', 'wait',
+  ];
+  stepAllViaKernel(api, replay, 'R1-F1 Daily 2026-06-07 replay');
+  const stReplay = api.state();
+  assert.equal(stReplay.repoHealth, 14, 'Expected 14 HP at Daily 2026-06-07 decision point');
+  assert.equal(stReplay.hoursLeft, 1, 'Expected 1h left at Daily 2026-06-07 decision point');
+  assert.equal(getAvailableDenisHack(stReplay)?.id, 'hack_force_push');
+  const dlReplay = buildDeadline(stReplay);
+  assert.equal(dlReplay.fatal, false, `buildDeadline must not mark survivable 14 HP force push fatal: ${JSON.stringify(dlReplay)}`);
+  assert.equal(dlReplay.rescueAction, 'denis_hack');
+  const hintReplay = requestHint(stReplay, 'en', 1);
+  assert.equal(hintReplay.blocked, false, `requestHint must not block winnable force push: ${JSON.stringify(hintReplay)}`);
+  assert.equal(hintReplay.actionId, 'denis_hack');
+  assert.equal(api.step('denis_hack'), true);
+  assert.equal(api.status(), 'won', 'Executing hack_force_push must immediately win the Daily');
+  assert.equal(api.state().repoHealth, 2, 'hack_force_push must subtract exactly 12 HP (14 -> 2)');
+
+  // 2. Exact survival boundaries for hack_force_push (raw 12 HP + optional 4 HP windowCompacted close cost)
+  for (const { hp, compacted, expectFatal, label } of [
+    { hp: 13, compacted: false, expectFatal: false, label: '13 HP clean force-push survives at 1 HP' },
+    { hp: 12, compacted: false, expectFatal: true, label: '12 HP clean force-push is fatal (0 HP)' },
+    { hp: 17, compacted: true, expectFatal: false, label: '17 HP compacted final force-push survives (17 - 12 - 4 = 1 HP)' },
+    { hp: 16, compacted: true, expectFatal: true, label: '16 HP compacted final force-push is fatal (16 - 12 - 4 = 0 HP)' },
+  ]) {
+    const probe = structuredClone(stReplay);
+    probe.repoHealth = hp;
+    probe.mission.windowCompacted = compacted;
+    const dl = buildDeadline(probe);
+    assert.equal(dl.fatal, expectFatal, `${label}: got ${JSON.stringify(dl)}`);
+    assert.equal(dl.rescueAction, expectFatal ? null : 'denis_hack', `${label}: rescueAction mismatch`);
+  }
+
+  // 3. Pending intermediate review_fix followed by closing hack_force_push accounts for post-fix remaining=1 close cost
+  const pendingProbe = structuredClone(stReplay);
+  pendingProbe.hoursLeft = 2;
+  pendingProbe.mission.ticketsRemaining = 2;
+  pendingProbe.mission.windowCompacted = true;
+  pendingProbe.mission.pendingReviewChoice = {
+    fixHours: 1,
+    sourceAction: 'implement',
+    sourceMeta: { multiTicketTicketOnly: true, riskyBuild: false },
+  };
+  pendingProbe.repoHealth = 17;
+  assert.equal(buildDeadline(pendingProbe).fatal, false, '17 HP survives 1h review_fix + closing compacted force-push (12 + 4)');
+  pendingProbe.repoHealth = 16;
+  assert.equal(buildDeadline(pendingProbe).fatal, true, '16 HP dies on closing compacted force-push after review_fix');
+
+  // 4. Exact survival boundaries for hack_ts_ignore (raw 10 HP in side mode, not scaled to 13)
+  startRun(api, 7, { personaId: 'default' });
+  api.step('choose_node_0');
+  const tsProbe = api.state();
+  tsProbe.hoursLeft = 1;
+  tsProbe.mission.multiTicket = true;
+  tsProbe.mission.specDone = true;
+  tsProbe.mission.ticketsDone = true;
+  tsProbe.mission.ticketsRemaining = 1;
+  tsProbe.mission.implementDirtyInWindow = false;
+  tsProbe.mission.bugOnly = false;
+  tsProbe.mission.offRepo = false;
+  tsProbe.mission.grilled = true;
+  tsProbe.mission.humanWall = false;
+  tsProbe.mission.jargonFog = false;
+  tsProbe.mission.mudDebt = false;
+  tsProbe.mission.backlogChaos = false;
+  tsProbe.mission.uiFog = false;
+  tsProbe.mission.epicScale = false;
+  tsProbe.mission.windowCompacted = false;
+  tsProbe.mission.denisHackUsedThisStage = false;
+  tsProbe.stack = [
+    { id: 'noise-heavy', kind: 'logs', msgKey: 'comp_stale-logs_block', tokensK: 50, noise: true, jargon: false },
+    { id: 'spec-core', kind: 'spec', msgKey: 'stack_spec', tokensK: 85, noise: false, jargon: false },
+  ];
+  tsProbe.contextK = 135;
+  assert.equal(getAvailableDenisHack(tsProbe)?.id, 'hack_ts_ignore');
+  tsProbe.repoHealth = 11;
+  assert.equal(buildDeadline(tsProbe).fatal, false, '11 HP survives raw 10 HP hack_ts_ignore in side mode');
+  assert.equal(buildDeadline(tsProbe).rescueAction, 'denis_hack');
+  tsProbe.repoHealth = 10;
+  assert.equal(buildDeadline(tsProbe).fatal, true, '10 HP is fatal for raw 10 HP hack_ts_ignore');
+});
+
+test('Orca Review R1-F2: non-logged Run transitions never duplicate mastery evidence and 300-entry runLog cap preserves monotonic logSeq', () => {
+  const { api } = loadKernel();
+  startRun(api, 1, { personaId: 'default' });
+  stepAllViaKernel(api, [
+    'choose_node_0', 'wayfinder', 'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+    'to-spec', 'to-tickets', 'clear', 'implement-spec',
+  ], 'R1-F2 Run seed 1 Day 1');
+  if (api.legalActions().some((a) => a.id === 'review_fix')) {
+    assert.equal(api.step('review_fix'), true);
+  }
+
+  const afterDay1 = api.state();
+  assert.equal(afterDay1.mission.retroWindow, true, 'Day 1 must reach /retro window');
+  assert.equal(afterDay1.runLogAddedLastStep, true, 'Day 1 finishing move must append a fresh runLog entry');
+  const seqAfterDay1 = afterDay1.runLogSeq;
+  assert.ok(seqAfterDay1 > 0);
+  assert.equal(afterDay1.runLog.at(-1).masteryStage, 'run:d1', 'Day 1 decision must be stamped with run:d1');
+  const day1Credits = confirmations(afterDay1.runLog);
+  assert.deepEqual(day1Credits, [{ id: 'clear', stage: 'run:d1', solo: true }]);
+
+  // retro-a, choose_node_1 (now Day 2!), and wait must NOT append runLog or award run:d2
+  assert.equal(api.step('retro-a'), true);
+  const afterRetro = api.state();
+  assert.equal(afterRetro.runLogAddedLastStep, false, 'retro-a must not mark runLogAddedLastStep');
+  assert.equal(afterRetro.runLogSeq, seqAfterDay1);
+  assert.deepEqual(confirmations(afterRetro.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  assert.equal(api.step('choose_node_1'), true);
+  const afterNode2 = api.state();
+  assert.equal(afterNode2.run.day, 2);
+  assert.equal(afterNode2.runLogAddedLastStep, false, 'choose_node_1 must not mark runLogAddedLastStep');
+  assert.equal(afterNode2.runLogSeq, seqAfterDay1);
+  assert.equal(afterNode2.runLog.at(-1).masteryStage, 'run:d1', 'Last log entry retains its originating run:d1 stage');
+  assert.deepEqual(confirmations(afterNode2.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  assert.equal(api.step('wait'), true);
+  const afterWait = api.state();
+  assert.equal(afterWait.runLogAddedLastStep, false, 'wait must not mark runLogAddedLastStep');
+  assert.equal(afterWait.runLogSeq, seqAfterDay1);
+  assert.deepEqual(confirmations(afterWait.runLog, { lastLogSeq: seqAfterDay1 }), []);
+
+  // 300-entry runLog cap: monotonic logSeq still distinguishes fresh vs stale decisions
+  const capped = structuredClone(afterNode2);
+  capped.runLog = Array.from({ length: 300 }, (_, i) => ({
+    action: 'grill', ok: true, rolledBack: false, usedDirectHint: false,
+    notice: 'grillDocsDone', stageNum: 10, logSeq: i + 1, masteryStage: 'run:d1',
+  }));
+  capped.runLogSeq = 300;
+  api.restore(capped);
+  const move = api.legalActions().find((a) => !['wait', 'denis_hack'].includes(a.id))?.id;
+  assert.ok(move, 'Day 2 must have a legal gameplay move');
+  assert.equal(api.step(move), true);
+  const afterCappedMove = api.state();
+  assert.equal(afterCappedMove.runLog.length, 300, 'runLog stays capped at 300 entries');
+  assert.equal(afterCappedMove.runLogAddedLastStep, true);
+  assert.equal(afterCappedMove.runLogSeq, 301, 'runLogSeq advances monotonically past 300');
+  assert.equal(afterCappedMove.runLog.at(-1).logSeq, 301);
+  assert.equal(afterCappedMove.runLog.at(-1).masteryStage, 'run:d2');
+});
+
+test('Orca Review R1-F3: carried hack_make_pretty bomb cannot let ordinary incidents bypass per-stage maxEvents budget', () => {
+  // 1. Exact Run seed 11 risky policy replay from R1 review
+  const { api } = loadKernel();
+  startRun(api, 11, { personaId: 'default' });
+  for (let i = 0; i < 180 && api.status() === 'playing'; i += 1) {
+    const st = api.state();
+    const m = st.mission;
+    if (m && Array.isArray(m.midEventsFired)) {
+      const maxEvents = m.overtimeMaxEvents || 1;
+      const nonJargon = m.midEventsFired.filter((id) => id !== 'jargon_burst');
+      assert.ok(
+        nonJargon.length <= maxEvents,
+        `Step ${i} Day ${st.run?.day}: non-jargon incidents [${nonJargon}] exceeded maxEvents=${maxEvents} (all=[${m.midEventsFired}])`,
+      );
+      const hasPrettyBomb = Boolean(st.shelf?.denisBombs?.includes('hack_make_pretty'));
+      const allowedCap = hasPrettyBomb ? maxEvents + 1 : maxEvents;
+      assert.ok(
+        m.midEventsFired.length <= allowedCap,
+        `Step ${i} Day ${st.run?.day}: total incidents [${m.midEventsFired}] exceeded allowedCap=${allowedCap}`,
+      );
+    }
+    const choice = chooseAction(
+      { mode: 'risky', targetOvertimeDays: 1 },
+      { observation: observe(st), legal: api.legalActions() },
+    );
+    if (!choice || !api.step(choice)) break;
+  }
+
+  // 2. Direct unit check: maxEvents=1 with hack_make_pretty after jargon_burst blocks all further incidents;
+  //    and Overtime maxEvents=2 with hack_make_pretty blocks a 3rd ordinary incident.
+  for (const { maxEvents, alreadyFired } of [
+    { maxEvents: 1, alreadyFired: ['jargon_burst'] },
+    { maxEvents: 2, alreadyFired: ['jargon_burst', 'ci_flake'] },
+  ]) {
+    startRun(api, 11, { personaId: 'default' });
+    api.step('choose_node_0');
+    const probe = api.state();
+    probe.shelf.denisBombs = ['hack_make_pretty'];
+    probe.mission.overtimeMaxEvents = maxEvents;
+    probe.mission.midEventsFired = alreadyFired.slice();
+    probe.mission.jargonFog = false;
+    probe.mission.jargonCleared = true;
+    probe.mission.grilled = true;
+    probe.contextK = 90;
+    probe._rng = 1; // deterministic low roll if evaluated
+    api.restore(probe);
+    const legal = api.legalActions().map((a) => a.id);
+    const stepId = legal.find((id) => ['to-spec', 'to-tickets', 'grill', 'research', 'questionnaire'].includes(id));
+    if (stepId) {
+      api.step(stepId);
+      assert.deepEqual(
+        Array.from(api.state().mission.midEventsFired),
+        alreadyFired,
+        `maxEvents=${maxEvents} with spent jargon_burst must not fire extra incidents`,
+      );
+    }
+  }
+});
+
+test('Orca Review R1-F4: M4 mid-stage incident rolls route through GAKernel state._rng while forecasts never advance _rng', () => {
+  const { api } = loadKernel();
+  startRun(api, 1, { personaId: 'default' });
+  stepAllViaKernel(api, [
+    'choose_node_0', 'wayfinder', 'clear', 'wayfinder_pick_wf-1', 'clear', 'wayfinder_pick_wf-2',
+  ], 'R1-F4 setup before to-spec');
+
+  const baseSnap = api.snapshot();
+  const rngBefore = baseSnap._rng;
+
+  // 1. Unified forecast MUST NOT advance S._rng
+  const preview = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, baseSnap, 'to-spec', { locale: 'en' });
+  assert.ok(preview && preview.rngSafe === true);
+  assert.equal(baseSnap._rng, rngBefore, 'Forecast must never mutate or advance state._rng');
+
+  // 2. Live kernel step advances state._rng and is 100% deterministic under snapshot/restore
+  assert.equal(api.step('to-spec'), true);
+  const afterLive = api.state();
+  assert.notEqual(afterLive._rng, rngBefore, 'Live step evaluating M4 incident roll must advance GAKernel state._rng');
+
+  api.restore(baseSnap);
+  assert.equal(api.step('to-spec'), true);
+  assert.deepEqual(
+    { rng: api.state()._rng, mid: api.state().mission.midEventsFired },
+    { rng: afterLive._rng, mid: afterLive.mission.midEventsFired },
+    'Restoring snapshot must replay identical _rng and incident outcome',
+  );
+
+  // 3. Changing state._rng on restored snapshot governs whether M4 incident triggers
+  let triggeredState = null;
+  let calmState = null;
+  for (let probeRng = 1; probeRng <= 200 && (!triggeredState || !calmState); probeRng += 1) {
+    const modSnap = structuredClone(baseSnap);
+    modSnap._rng = Math.imul(probeRng, 2654435761) >>> 0;
+    api.restore(modSnap);
+    api.step('to-spec');
+    const st = api.state();
+    if (st.mission.midEventsFired.includes('ci_flake') && !triggeredState) triggeredState = st;
+    if (st.mission.midEventsFired.length === 0 && !calmState) calmState = st;
+  }
+  assert.ok(triggeredState, 'Expected a state._rng value that triggers ci_flake');
+  assert.ok(calmState, 'Expected a state._rng value that triggers no M4 incident');
 });

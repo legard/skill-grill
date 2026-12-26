@@ -29,6 +29,7 @@ import {
   getModePolicy,
   isCampaignRetroMode,
   msg,
+  nextStateRand,
   resolveMode,
   shuffleDeterministic,
 } from './domain-core.js';
@@ -4184,9 +4185,7 @@ export function getGuaranteedActionHpLoss(S, actionId) {
     if (!hack) return empty;
     const addK = tokenCost(S, 'denis_hack');
     if (addK > 0 && (S.contextK || 0) + addK > ZONE_THRESHOLDS.RISK_MAX) return empty;
-    const immediateHpLoss = (hack.id === 'hack_ts_ignore' && m.bugOnly)
-      ? 16
-      : (hack.id === 'hack_force_push' ? 12 : 10);
+    const immediateHpLoss = getDenisHackImmediateHpLoss(S, hack);
     const closesBugOnly = Boolean(
       m.bugOnly
       && ((hack.id === 'hack_ts_ignore' && (!m.humanWall || m.wizardDone))
@@ -4357,12 +4356,21 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
   // can rescue the turn without fatal Repo Health loss and unlock a legal finish.
   if (remaining > 0 && cleanRequiredHours > S.hoursLeft && left >= 1) {
     const hackState = choice
-      ? { ...S, hoursLeft: left, mission: { ...m, pendingReviewChoice: null } }
+      ? {
+        ...S,
+        hoursLeft: left,
+        mission: {
+          ...m,
+          pendingReviewChoice: null,
+          ticketsRemaining: remaining,
+          implementDirtyInWindow: dirty,
+        },
+      }
       : S;
     const availHack = getAvailableDenisHack(hackState);
     if (availHack && availHack.id === 'hack_ts_ignore') {
       const hackH = hourCost(hackState, 'denis_hack');
-      const hackHpLoss = damageAmount(hackState, m.bugOnly ? 16 : 10);
+      const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
       const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
       const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
       const firstNoise = (S.stack || []).find((b) => b.noise && !b.jargon);
@@ -4397,33 +4405,35 @@ export function buildDeadline(S, choice = S.mission?.pendingReviewChoice) {
     } else if (availHack && availHack.id === 'hack_force_push') {
       const hackH = hourCost(hackState, 'denis_hack');
       const hackAddK = tokenCost(hackState, 'denis_hack');
-      const hackHpLoss = damageAmount(hackState, 12);
-      const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
-      const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
       const afterHackK = S.contextK + hackAddK;
-      if (hackSurvivable && afterHackK <= ZONE_THRESHOLDS.RISK_MAX) {
-        const remAfter = Math.max(0, remaining - 1);
-        let hackTotal;
-        if (remAfter === 0) {
-          hackTotal = hackH;
-        } else {
-          const needClearAfter = dirty || (afterHackK + tokenCost(S, 'implement') > ZONE_THRESHOLDS.RISK_MAX);
-          const clearsAfter = (manualBuild(S) ? 0 : Math.max(0, remAfter - 1)) + Number(needClearAfter);
-          const serialAfter = remAfter * hourCost(S, 'implement') + mismatch
-            + (clearsAfter ? clearH + (clearsAfter - 1) * repeatClear : 0);
-          let fanAfter = Infinity;
-          if (canFan && (!policy.focusedTable || remAfter >= 2)) {
-            fanAfter = fitsFan(afterHackK)
-              ? (fanCost + mismatch + fanRework)
-              : (clearH + Math.max(1, fanCost + mismatch + fanRework));
+      if (afterHackK <= ZONE_THRESHOLDS.RISK_MAX) {
+        const hackHpLoss = getGuaranteedActionHpLoss(hackState, 'denis_hack').total;
+        const pendingHpLoss = choice ? getPendingBuildGuaranteedHpLoss(S, choice).total : 0;
+        const hackSurvivable = !policy.hasRepoHealth || (S.repoHealth - pendingHpLoss) > hackHpLoss;
+        if (hackSurvivable) {
+          const remAfter = Math.max(0, remaining - 1);
+          let hackTotal;
+          if (remAfter === 0) {
+            hackTotal = hackH;
+          } else {
+            const needClearAfter = dirty || (afterHackK + tokenCost(S, 'implement') > ZONE_THRESHOLDS.RISK_MAX);
+            const clearsAfter = (manualBuild(S) ? 0 : Math.max(0, remAfter - 1)) + Number(needClearAfter);
+            const serialAfter = remAfter * hourCost(S, 'implement') + mismatch
+              + (clearsAfter ? clearH + (clearsAfter - 1) * repeatClear : 0);
+            let fanAfter = Infinity;
+            if (canFan && (!policy.focusedTable || remAfter >= 2)) {
+              fanAfter = fitsFan(afterHackK)
+                ? (fanCost + mismatch + fanRework)
+                : (clearH + Math.max(1, fanCost + mismatch + fanRework));
+            }
+            hackTotal = hackH + Math.max(1, Math.min(serialAfter, fanAfter));
           }
-          hackTotal = hackH + Math.max(1, Math.min(serialAfter, fanAfter));
-        }
-        const hackRequired = fix + hackTotal;
-        if (hackRequired <= S.hoursLeft) {
-          requiredHours = hackRequired;
-          rescueAction = 'denis_hack';
-          fanFirst = 'denis_hack';
+          const hackRequired = fix + hackTotal;
+          if (hackRequired <= S.hoursLeft) {
+            requiredHours = hackRequired;
+            rescueAction = 'denis_hack';
+            fanFirst = 'denis_hack';
+          }
         }
       }
     }
@@ -5396,7 +5406,17 @@ function checkLossCause(S, fallback = 'repoHealth') {
   }
 }
 
-// --- Deterministic Mid-Stage Events (oauth_wall, jargon_burst) ---
+// --- Deterministic Mid-Stage Events (oauth_wall, jargon_burst, ci_flake, context_drift, scope_creep) ---
+
+let activeKernelTools = null;
+
+function getDenisHackImmediateHpLoss(S, hack) {
+  if (!hack) return 0;
+  const m = S && S.mission;
+  if (hack.id === 'hack_ts_ignore' && m && m.bugOnly) return 16;
+  if (hack.id === 'hack_force_push') return 12;
+  return 10;
+}
 
 function maybeTriggerMidStageEvent(S, lastActionId) {
   maybeTriggerMidStageEventCore(S, lastActionId, {
@@ -5408,6 +5428,7 @@ function maybeTriggerMidStageEvent(S, lastActionId) {
     guardrailInterceptMsg,
     pushStackBlock,
     syncMirrors,
+    nextRand: () => nextStateRand(S, activeKernelTools),
   });
 }
 
@@ -7233,7 +7254,18 @@ function buildTutorialShieldConsequence(noticeType, actionId, stateBefore = null
   });
 }
 
-function applyWithTeaching(S, act) {
+function applyWithTeaching(S, act, tools = null) {
+  const prevKernelTools = activeKernelTools;
+  activeKernelTools = tools;
+  if (S && typeof S === 'object') S.runLogAddedLastStep = false;
+  try {
+    return applyWithTeachingInner(S, act);
+  } finally {
+    activeKernelTools = prevKernelTools;
+  }
+}
+
+function applyWithTeachingInner(S, act) {
   const rawActId = typeof act === 'string' ? act : (act && act.id);
   if (S.mission.release && rawActId==='begin-demo') {
     demoMove(S,act.target || releaseTargets(S,rawActId)[0].target);
@@ -7252,6 +7284,19 @@ function applyWithTeaching(S, act) {
   const inRetro = Boolean(m && m.retroWindow);
   const inMapOrOvertime = Boolean(S.run && S.run.active && S.run.phase !== 'stage');
   const levelNum = m ? m.num : 1;
+  const entryMasteryStage = (S.boss && S.boss.active)
+    ? null
+    : (S.run && S.run.active)
+      ? (Number.isInteger(S.run.day) && S.run.day >= 1 ? `run:d${S.run.day}` : null)
+      : (S.daily && S.daily.active)
+        ? (() => {
+          const slot = Math.max(1, Math.min(2, (Number(S.stage) || 0) + 1));
+          const date = typeof S.daily.dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(S.daily.dateStr)
+            ? S.daily.dateStr
+            : '';
+          return date ? `daily:${date}:s${slot}` : `daily:s${slot}`;
+        })()
+        : (Number.isInteger(levelNum) && levelNum >= 1 && levelNum <= 10 ? levelNum : null);
   const stageTitleDesc = m
     ? (m.titleKey
       ? msg(m.titleKey, m.titleParams)
@@ -7365,6 +7410,8 @@ function applyWithTeaching(S, act) {
     needWizard: 'wizard', wayfinderNeedClear: 'clear', needWaitWhat: 'wait-what',
   }[noticeType];
   const consistent = !immediate || immediate === rec || (immediate === 'wayfinder' && rec?.startsWith('wayfinder_pick_'));
+  S.runLogSeq = (Number(S.runLogSeq) || 0) + 1;
+  S.runLogAddedLastStep = true;
   const logEntry = {
     action: act.id,
     ...(act.target && {target:act.target}),
@@ -7378,6 +7425,8 @@ function applyWithTeaching(S, act) {
     rolledBack: Boolean(S.rolledBack),
     usedDirectHint,
     stageNum: levelNum,
+    logSeq: S.runLogSeq,
+    ...(entryMasteryStage !== null ? { masteryStage: entryMasteryStage } : {}),
     stageTitle: stageTitleDesc ? clone(stageTitleDesc) : '',
     hoursLost,
     consequence: S.lastConsequence ? clone(S.lastConsequence) : '',
@@ -7762,9 +7811,7 @@ function applyAction(S, act) {
     S.trail.denisHacksUsed = (S.trail.denisHacksUsed || 0) + 1;
 
     // Immediate Repo Health cost (-10% HP; -16% on bugOnly hack_ts_ignore; -12% on hack_force_push)
-    const hackHpLoss = (hack.id === 'hack_ts_ignore' && m.bugOnly)
-      ? 16
-      : (hack.id === 'hack_force_push' ? 12 : 10);
+    const hackHpLoss = getDenisHackImmediateHpLoss(S, hack);
     const hackStampMap = {
       hack_ts_ignore: 'stamp_hack_ts_ignore',
       hack_copypaste: 'stamp_hack_copypaste',
@@ -11106,9 +11153,7 @@ export function getViewModel(S, locale = DEFAULT_LOCALE) {
     maxRetroSlots,
     denisHack: denisHack
       ? (() => {
-        const immediateHpLoss = (denisHack.id === 'hack_ts_ignore' && m.bugOnly)
-          ? 16
-          : (denisHack.id === 'hack_force_push' ? 12 : 10);
+        const immediateHpLoss = getDenisHackImmediateHpLoss(S, denisHack);
         let finalStageEffect = 'risk';
         if (onFinalStage) {
           const jargonAlreadyFired = Array.isArray(m.midEventsFired) && m.midEventsFired.includes('jargon_burst');
@@ -12164,8 +12209,8 @@ export const GAME_RULES = {
   tags(S, act) {
     return evaluateTags(S, act.id);
   },
-  apply(S, act) {
-    applyWithTeaching(S, act);
+  apply(S, act, tools) {
+    applyWithTeaching(S, act, tools);
   },
   knownSkills(levelNum) {
     return [...knownSkills(levelNum)];

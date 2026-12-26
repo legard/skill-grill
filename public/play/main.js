@@ -685,11 +685,18 @@ function markLessonViewed(id) {
 }
 
 let mastery = mergeMastery(localResetGeneration, loadJson(MASTERY_KEY, null));
+let lastRecordedMasteryLogSeq = 0;
 function recordMastery(S) {
   if (!supportsCodexProgression(S) || staleSession || isResetGenerationStale() || activeDuelChallenge) return;
-  const stageId = masteryStageIdForState(S);
+  if (S.runLogAddedLastStep === false) return;
+  const last = Array.isArray(S.runLog) ? S.runLog.at(-1) : null;
+  if (!last) return;
+  const seq = Number(last.logSeq);
+  if (Number.isInteger(seq) && seq > 0 && seq <= lastRecordedMasteryLogSeq) return;
+  const stageId = last.masteryStage !== undefined ? last.masteryStage : masteryStageIdForState(S);
   if (!stageId) return;
   const credits = confirmations(S.runLog, { stageId });
+  if (Number.isInteger(seq) && seq > 0) lastRecordedMasteryLogSeq = seq;
   if (!credits.length) return;
   const skills = {};
   for (const { id, stage, solo } of credits) skills[id] = { applied: [stage], solo: solo ? [stage] : [] };
@@ -13303,6 +13310,7 @@ kernel.on((ev, payload) => {
       levelEntrySnapshot = G.snapshot();
     }
     lastKnownStage = kernel.S ? kernel.S.stage : null;
+    lastRecordedMasteryLogSeq = Number(kernel.S?.runLogSeq) || 0;
     const view = kernel.S ? getViewModel(kernel.S, currentLocale) : null;
     if (view) {
       const milestoneSync = syncMilestoneRecords(view);

@@ -1508,10 +1508,17 @@ export async function runCodexLessonReviewAndMastery(browser) {
       { maxSteps: 220 },
     );
     await page.waitForSelector('#overtime-modal:not([hidden])');
+    const masteryBeforeOt = await page.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-mastery-v1') || '{}'));
     await page.click('#overtime-enter-btn');
     await page.waitForSelector('#run-map-panel:not([hidden])');
     await page.click('[data-ga-action="choose_node_0"]');
     await page.waitForFunction(() => document.getElementById('run-map-panel')?.hidden === true);
+    const masteryAtDay6Start = await page.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-mastery-v1') || '{}'));
+    const day6TokensBeforePlay = Object.values(masteryAtDay6Start.skills || {})
+      .flatMap((s) => [...(s.applied || []), ...(s.solo || [])])
+      .filter((tok) => tok === 'run:d6');
+    assert.deepEqual(day6TokensBeforePlay, [], 'R1-F2: enter_overtime + choose_node_0 must not award run:d6 mastery before any Day 6 skill is played');
+    assert.deepEqual(masteryAtDay6Start, masteryBeforeOt, 'R1-F2: Overtime/map transitions alone must leave skill-grill-mastery-v1 unchanged');
 
     // Trigger a reviewable mistake on Overtime Day 6 and verify Skill Codex updates lessonReview
     const otMistake = await page.evaluate(() => {

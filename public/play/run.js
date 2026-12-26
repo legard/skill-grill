@@ -12,6 +12,7 @@ import {
   getModePolicy,
   makeDeterministicRand,
   msg,
+  nextStateRand,
 } from './domain-core.js';
 import { SCENARIO_POOL, buildScenarioStage, computeEpilogueArchetype } from './scenarios.js';
 
@@ -1119,6 +1120,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   guardrailInterceptMsg,
   pushStackBlock,
   syncMirrors,
+  nextRand = null,
 }) {
   if (S && S._forecastNoRng) return;
   if (!getModePolicy(S).hasStageIncidents) return;
@@ -1136,7 +1138,8 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   const finalPrettyJargon = Boolean(m.finalStagePrettyJargon);
   const lastOtEvent = (S.run && S.run.lastOvertimeEvent) || '';
   const maxEvents = m.overtimeMaxEvents || 1;
-  if (m.midEventsFired.length >= maxEvents && !hasPrettyBomb && !finalPrettyJargon) return;
+  const pendingPrettyJargon = Boolean((hasPrettyBomb || finalPrettyJargon) && !m.midEventsFired.includes('jargon_burst'));
+  if (m.midEventsFired.length >= maxEvents && !pendingPrettyJargon) return;
   const roll = deterministicFloat(S.seed, S.stage * 17 + (m.runDay || m.num), S.turn, S.contextK);
 
   const jargonReady = !m.jargonFog || m.jargonCleared;
@@ -1217,6 +1220,9 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     return;
   }
 
+  // Non-bomb incidents strictly respect the per-stage maxEvents budget.
+  if (m.midEventsFired.length >= maxEvents) return;
+
   const roll2 = deterministicFloat(S.seed, S.stage * 29 + (m.runDay || m.num), S.turn + 5, 41);
   const overtimeForceOauth = Boolean(
     overtimeNeedsEvent
@@ -1251,22 +1257,28 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
   }
 
   // M4 Mid-stage events & Overtime Day 5+ 2nd-slot escalations: scope_creep, ci_flake, context_drift
-  const roll3 = deterministicFloat(S.seed, S.stage * 43 + (m.runDay || m.num), S.turn + 11, 73);
+  // Routed through GAKernel state._rng (tools.rand -> nextStateRand) per Hard Invariant #2.
+  if (m.offRepo || lastActionId === 'arch') return;
   const overtimeSecondSlot = Boolean(overtimeNeedsEvent && m.midEventsFired.length === 1);
+  const canEvalCiFlake = !m.ciFlakeActive && !m.midEventsFired.includes('ci_flake')
+    && (m.grilled || m.bugOnly || overtimeSecondSlot || (overtimeNeedsEvent && overtimeTightNoExtraJargon && m.midEventsFired.length === 0));
+  const canEvalDrift = !(m.contextDriftPenaltyK > 0) && !m.midEventsFired.includes('context_drift')
+    && (S.contextK >= 35 || overtimeSecondSlot);
+  const canEvalScope = !m.bugOnly && m.grilled && !m.midEventsFired.includes('scope_creep');
+  if (!canEvalCiFlake && !canEvalDrift && !canEvalScope) return;
+  const rollRand = typeof nextRand === 'function' ? nextRand : () => nextStateRand(S);
+  const roll3 = rollRand();
 
   // 1. ci_flake: CI pipeline flakes mid-stage (+12% review risk until cleared by Subagent or /clear, +10k noisy log)
-  const ciFlakeChance = Math.min(0.45, (inRun ? 0.18 : 0.10) * curseMult);
+  let rollCursor = 0;
+  const ciFlakeChance = Math.min(0.45, (inRun ? 0.13 : 0.10) * curseMult);
   const overtimePickCiFlake = Boolean(
     (overtimeSecondSlot && !m.midEventsFired.includes('ci_flake') && (roll3 < 0.34))
     || (overtimeNeedsEvent && overtimeTightNoExtraJargon && m.midEventsFired.length === 0 && !m.midEventsFired.includes('ci_flake')),
   );
   if (
-    !m.offRepo
-    && lastActionId !== 'arch'
-    && !m.ciFlakeActive
-    && !m.midEventsFired.includes('ci_flake')
-    && (m.grilled || m.bugOnly || overtimePickCiFlake)
-    && (overtimePickCiFlake || roll3 < ciFlakeChance)
+    canEvalCiFlake
+    && (overtimePickCiFlake || roll3 < rollCursor + ciFlakeChance)
   ) {
     m.midEventsFired.push('ci_flake');
     m.ciFlakeActive = true;
@@ -1287,17 +1299,14 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     syncMirrors(S);
     return;
   }
+  if (canEvalCiFlake) rollCursor += ciFlakeChance;
 
   // 2. context_drift: Smart Zone narrows by -10k (floor 45k) until /clear or /handoff
-  const driftChance = Math.min(0.42, (inRun ? 0.16 : 0.09) * curseMult);
+  const driftChance = Math.min(0.42, (inRun ? 0.22 : 0.09) * curseMult);
   const overtimePickDrift = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('context_drift') && (roll3 >= 0.34 && roll3 < 0.67));
   if (
-    !m.offRepo
-    && lastActionId !== 'arch'
-    && !(m.contextDriftPenaltyK > 0)
-    && !m.midEventsFired.includes('context_drift')
-    && (S.contextK >= 55 || overtimePickDrift)
-    && (overtimePickDrift || (roll3 >= ciFlakeChance && roll3 < ciFlakeChance + driftChance))
+    canEvalDrift
+    && (overtimePickDrift || (roll3 >= rollCursor && roll3 < rollCursor + driftChance))
   ) {
     m.midEventsFired.push('context_drift');
     m.contextDriftPenaltyK = 10;
@@ -1307,17 +1316,14 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     syncMirrors(S);
     return;
   }
+  if (canEvalDrift) rollCursor += driftChance;
 
-  // 3. scope_creep: Lena drops a rush add-on mid-stage (+10k removable noise; +1 ticket only when hours >= 5 and ticketsDone)
-  const scopeChance = Math.min(0.40, (inRun ? 0.16 : 0.09) * curseMult);
+  // 3. scope_creep: Lena drops a rush add-on mid-stage (+10k removable noise; +1 ticket only when hours >= 4 and ticketsDone)
+  const scopeChance = Math.min(0.40, (inRun ? 0.20 : 0.09) * curseMult);
   const overtimePickScope = Boolean(overtimeSecondSlot && !m.midEventsFired.includes('scope_creep'));
   if (
-    !m.bugOnly
-    && !m.offRepo
-    && lastActionId !== 'arch'
-    && m.grilled
-    && !m.midEventsFired.includes('scope_creep')
-    && (overtimePickScope || (roll3 >= ciFlakeChance + driftChance && roll3 < ciFlakeChance + driftChance + scopeChance))
+    canEvalScope
+    && (overtimePickScope || (roll3 >= rollCursor && roll3 < rollCursor + scopeChance))
   ) {
     m.midEventsFired.push('scope_creep');
     const room = Math.max(0, 138 - S.contextK);
@@ -1331,7 +1337,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
         jargon: false,
       });
     }
-    if (m.multiTicket && m.ticketsDone && (m.ticketsRemaining || 0) >= 1 && S.hoursLeft >= 5) {
+    if (m.multiTicket && m.ticketsDone && (m.ticketsRemaining || 0) >= 1 && S.hoursLeft >= 4) {
       m.ticketsRemaining += 1;
       m.ticketsTotal = (m.ticketsTotal || 2) + 1;
       if (S.shelf && S.shelf.tickets) S.shelf.ticketsTotal = m.ticketsTotal;

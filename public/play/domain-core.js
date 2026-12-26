@@ -154,6 +154,19 @@ export function deterministicFloat(seed, a, b, c = 0) {
   return mulberry32Step(h).value;
 }
 
+export function nextStateRand(S, tools = null) {
+  if (tools && typeof tools.rand === 'function') return tools.rand();
+  if (S && typeof S._rng === 'number') {
+    const step = mulberry32Step(S._rng >>> 0);
+    S._rng = step.state;
+    return step.value;
+  }
+  const fallbackSeed = Math.imul((Number(S?.seed) || 1) >>> 0, 2654435761) >>> 0;
+  const step = mulberry32Step(fallbackSeed);
+  if (S && typeof S === 'object') S._rng = step.state;
+  return step.value;
+}
+
 export function shuffleDeterministic(list, seed, salt) {
   const arr = list.slice();
   const next = makeDeterministicRand(seed, salt);
@@ -385,6 +398,8 @@ export function createBaseGameState({
     levelLog: [],
     lastStageDebrief: null,
     runLog: [],
+    runLogSeq: 0,
+    runLogAddedLastStep: false,
     moveHistory: [],
     daily: baseDaily,
   };
@@ -410,6 +425,7 @@ export default {
   mulberry32Step,
   makeDeterministicRand,
   deterministicFloat,
+  nextStateRand,
   shuffleDeterministic,
   msg,
   barkDesc,
