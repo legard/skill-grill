@@ -62,7 +62,7 @@ import {
   renderEndModal as renderEndModalUi,
 } from './end-modal-ui.js';
 import {
-  groups, currentRoute, confirmations, mergeMastery, createGuideCopy,
+  groups, currentRoute, confirmations, mergeMastery, masteryStageIdForState, createGuideCopy,
   lessons, lessonForCard, lessonReview, couponAvailable,
 } from './guide.js';
 import {
@@ -686,8 +686,10 @@ function markLessonViewed(id) {
 
 let mastery = mergeMastery(localResetGeneration, loadJson(MASTERY_KEY, null));
 function recordMastery(S) {
-  if (!isMainCampaignState(S)) return;
-  const credits = confirmations(S.runLog);
+  if (!supportsCodexProgression(S) || staleSession || isResetGenerationStale() || activeDuelChallenge) return;
+  const stageId = masteryStageIdForState(S);
+  if (!stageId) return;
+  const credits = confirmations(S.runLog, { stageId });
   if (!credits.length) return;
   const skills = {};
   for (const { id, stage, solo } of credits) skills[id] = { applied: [stage], solo: solo ? [stage] : [] };
@@ -1514,7 +1516,7 @@ function refreshCrossTabProgressViews() {
   }
   if (ui.end && !ui.end.hidden) {
     renderEndModal(view);
-    if (!ui.end.hidden && isMainCampaignState(kernel.S)) {
+    if (!ui.end.hidden && supportsCodexProgression(kernel.S)) {
       ui.endDebrief.querySelector('.book-review')?.remove();
       addStageReview(ui.endDebrief);
     }
@@ -3039,6 +3041,10 @@ function isMainCampaignState(S) {
     && !(S.daily && S.daily.active)
     && !(S.boss && S.boss.active)
   );
+}
+
+function supportsCodexProgression(S) {
+  return Boolean(S && !(S.boss && S.boss.active));
 }
 
 function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false } = {}) {
@@ -7618,15 +7624,27 @@ function bookLinks(root) {
 
 function addStageReview(container, stage) {
   const S = kernel.S;
-  if (!isMainCampaignState(S) || S.mission.pendingReviewChoice) return;
-  const record = lessonReview(S.runLog, stage);
-  if (record) {
-    const entry = getViewModel(S, currentLocale).debrief.runEntries[record.index];
-    const html = book.review(record, getCodex(currentLocale, getModePolicy(S)).cards, entry);
-    const next = container.querySelector('.result-next');
-    if (next) next.insertAdjacentHTML('beforebegin', html);
-    else container.insertAdjacentHTML('beforeend', html);
+  if (!supportsCodexProgression(S) || S.mission?.pendingReviewChoice) return;
+  const isCampaign = isMainCampaignState(S);
+  const useCurrentStageLog = !isCampaign && stage !== undefined;
+  const sourceLog = useCurrentStageLog ? (S.levelLog || []) : (S.runLog || []);
+  const record = lessonReview(sourceLog, isCampaign ? stage : undefined);
+  if (!record) return;
+  const view = getViewModel(S, currentLocale);
+  const entries = useCurrentStageLog ? view.debrief.entries : view.debrief.runEntries;
+  const entry = entries[record.index];
+  if (!entry) return;
+  let stageLabel = null;
+  if (!isCampaign) {
+    stageLabel = entry.stageTitle
+      || (S.daily?.active
+        ? t((S.stage || 0) >= 1 ? 'daily_slot_stage_2' : 'daily_slot_stage_1')
+        : (S.run?.active ? t('runDay_generic', { day: S.run.day || 1 }) : null));
   }
+  const html = book.review(record, getCodex(currentLocale, getModePolicy(S)).cards, entry, stageLabel);
+  const next = container.querySelector('.result-next');
+  if (next) next.insertAdjacentHTML('beforebegin', html);
+  else container.insertAdjacentHTML('beforeend', html);
 }
 
 function renderBookPages(codex, standalone, policy) {
@@ -10086,7 +10104,7 @@ function syncDOM(precomputedView = null) {
 
   // 8. End Modal, Backdrop & Dialog Focus/Inert (F7)
   renderEndModal(view);
-  if (!ui.end.hidden && isMainCampaignState(S)) {
+  if (!ui.end.hidden && supportsCodexProgression(S)) {
     ui.endDebrief.querySelector('.book-review')?.remove();
     addStageReview(ui.endDebrief);
   }

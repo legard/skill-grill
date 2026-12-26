@@ -1154,6 +1154,169 @@ export async function dailyUxPolishM4(browser) {
   console.log('✓ daily-ux-polish-m4 (locale formatDate everywhere, Archive Day HUD badge/note, >=12px Archive cards, Daily victory celebration parity)');
 }
 
+// 7. Wave M5: Skill Codex lessonReview, Skill Mastery persistence & Duel isolation in Daily Grill
+export async function dailyCodexLessonReviewAndMastery(browser) {
+  const RAW_ISO_RE = /\b\d{4}-\d{2}-\d{2}\b/;
+
+  // 7A. Live Daily Grill: lessonReview in Codex + End Modal, and Mastery persistence across EN/ZH/RU
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#daily-mod-banner:not([hidden])');
+      await page.waitForSelector('#hand-cards .playing-card');
+
+      // Trigger a genuine reviewable mistake on Daily Stage 1 without state hacks
+      const dailyMistake = await page.evaluate(() => {
+        const reviewable = new Set([
+          'clearTooEarly', 'clearLostThread', 'clearLostThreadCompact', 'tacticalTornado',
+          'clearWipedGrillMe', 'offRepoUseGrillMe', 'clearWipedRedTest', 'needDiagnose',
+          'compactEarly', 'misalignment', 'needHandoffFirst', 'needHandoffBack', 'uiFogBlocked',
+          'needSpecFirst', 'needSpecAndTickets', 'needTicketsFirst', 'ticketsRepeated',
+          'needClearBetweenTickets', 'useImplementForSingle', 'wayfinderNeedClear', 'needWayfinder',
+        ]);
+        const probeOrder = ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'prototype', 'compact', 'clear'];
+        const legalIds = new Set(window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a?.id)));
+        for (const act of probeOrder) {
+          if (!legalIds.has(act)) continue;
+          const snap = window.__GA__.snapshot();
+          window.__GA__.step(act);
+          const last = window.__GA__.state().runLog?.at(-1);
+          if (last && last.ok === false && reviewable.has(last.notice)) {
+            return { act, notice: last.notice };
+          }
+          window.__GA__.restore(snap);
+        }
+        return null;
+      });
+      assert.ok(dailyMistake, 'Daily Stage 1 must allow triggering a genuine reviewable mistake');
+
+      // Open Skill Codex -> verify live lessonReview renders cleanly across EN/ZH/RU
+      await page.click('#codex-btn');
+      await page.waitForSelector('#codex-modal:not([hidden])');
+      await page.waitForSelector('#book-page .book-review summary');
+      const summaryEn = (await page.textContent('#book-page .book-review summary'))?.trim() || '';
+      assert.ok(summaryEn.includes('Worth revisiting'), `EN Daily lessonReview summary mismatch: ${summaryEn}`);
+      assert.equal(/\bStage 10\b/.test(summaryEn), false, `Daily lessonReview must not display misleading Stage 10: ${summaryEn}`);
+
+      await page.click('#book-page .book-review summary');
+      await page.waitForSelector('#book-page .book-review [data-book^="lesson/"]');
+
+      for (const loc of ['zh', 'ru', 'en']) {
+        await switchLocale(page, loc, '#codex-locale-btn');
+        const reviewText = (await page.innerText('#book-page .book-review'))?.trim() || '';
+        assert.ok(reviewText.length > 12, `${loc}: Daily lessonReview body must be non-empty`);
+        assert.equal(/Stage 10|Этап\s*10|第\s*10\s*关/.test(reviewText), false, `${loc}: Daily review must not show Stage 10: ${reviewText}`);
+        if (loc === 'zh') {
+          assert.match(reviewText, HAN_RE, `ZH Daily lessonReview must render Chinese: ${reviewText}`);
+          assert.equal(CYRILLIC_RE.test(reviewText), false, `ZH Daily lessonReview leaked Cyrillic: ${reviewText}`);
+        } else if (loc === 'ru') {
+          assert.match(reviewText, CYRILLIC_RE, `RU Daily lessonReview must render Russian: ${reviewText}`);
+        } else {
+          assert.equal(CYRILLIC_RE.test(reviewText), false, `EN Daily lessonReview leaked Cyrillic: ${reviewText}`);
+        }
+        await assertLayoutHygiene(page, `daily-m5-codex-review-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+
+      // Navigate to the linked 3-panel comic and back
+      await page.click('#book-page .book-review [data-book^="lesson/"]');
+      await page.waitForSelector('.book-comic article');
+      assert.equal(await page.locator('.book-comic article').count(), 3);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#book-page .book-review');
+      await page.click('#codex-done-btn');
+      await page.waitForFunction(() => document.getElementById('codex-modal')?.hidden === true);
+
+      // Finish both stages of the Daily Grill cleanly
+      const endSnap = await playDailyToEnd(page);
+      assert.equal(endSnap.status, 'won', 'Daily Grill must complete in victory');
+      await page.waitForSelector('#end:not([hidden])');
+      await page.waitForSelector('#end-debrief .book-review summary');
+
+      // Verify Skill Mastery persisted to skill-grill-mastery-v1 with daily:<date>:s1/s2 tokens
+      const masteryRaw = await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1'));
+      assert.ok(masteryRaw, 'Daily completion must persist skill-grill-mastery-v1');
+      const masteryData = JSON.parse(masteryRaw);
+      const pilotSkills = ['clear', 'grill', 'handoff'];
+      const dailyTokens = pilotSkills
+        .flatMap((id) => masteryData.skills?.[id]?.applied || [])
+        .filter((tok) => typeof tok === 'string' && tok.startsWith(`daily:${FIXED_DAILY_DATE}:s`));
+      assert.ok(dailyTokens.length >= 1, `Expected daily:${FIXED_DAILY_DATE}:sN mastery marks, got ${JSON.stringify(masteryData)}`);
+      const masteredIds = pilotSkills.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
+      const appliedIds = pilotSkills.filter((id) => (masteryData.skills?.[id]?.applied?.length || 0) >= 1);
+      assert.ok(appliedIds.length >= 1, `Expected >=1 pilot skill with mastery progress in Daily Grill, got ${JSON.stringify(masteryData)}`);
+
+      // Re-open Daily page in same context (keeping localStorage) and verify Skill Codex status + Mastery collection across EN/ZH/RU
+      await page.goto(`${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      await page.click('#codex-btn');
+      await page.waitForSelector('#codex-modal:not([hidden])');
+
+      const checkId = masteredIds[0] || appliedIds[0];
+      const expectMastered = masteredIds.length > 0;
+      const badgeEn = (await page.textContent(`.codex-card[data-codex-id="${checkId}"] .codex-badge.seen`))?.trim() || '';
+      assert.equal(badgeEn, expectMastered ? 'Mastered' : 'Applied', `EN Codex badge mismatch for ${checkId}: "${badgeEn}"`);
+
+      await page.click('#book-tools [data-book="collection"]');
+      await page.waitForSelector('#book-page .book-tiles article');
+      for (const [loc, expectedMastered, expectedApplied] of [
+        ['zh', '已精通', '已用过'],
+        ['ru', 'Освоено', 'Применено'],
+        ['en', 'Mastered', 'Applied'],
+      ]) {
+        await switchLocale(page, loc, '#codex-locale-btn');
+        const tilesText = (await page.innerText('#book-page .book-tiles'))?.trim() || '';
+        const expectedMark = expectMastered ? expectedMastered : expectedApplied;
+        assert.ok(tilesText.toLowerCase().includes(expectedMark.toLowerCase()), `${loc}: Daily Mastery tiles missing "${expectedMark}": ${tilesText}`);
+        assert.equal(/daily:/.test(tilesText), false, `${loc}: Daily Mastery tiles leaked raw daily: token: ${tilesText}`);
+        assert.equal(RAW_ISO_RE.test(tilesText), false, `${loc}: Daily Mastery tiles leaked raw ISO date: ${tilesText}`);
+        await assertLayoutHygiene(page, `daily-m5-codex-mastery-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 7B. Duel session (?challenge=) must NOT corrupt permanent skill-grill-mastery-v1
+  {
+    const info = getDailyInfo(FIXED_DAILY_DATE);
+    const payload = Buffer.from(JSON.stringify({
+      v: 2,
+      ruleset: 2,
+      mode: 'daily',
+      date: FIXED_DAILY_DATE,
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
+      score: 400,
+      rank: 'A',
+      hp: 95,
+    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#duel-challenge-banner:not([hidden])');
+      const endSnap = await playDailyToEnd(page);
+      assert.equal(endSnap.status, 'won');
+      const duelMastery = await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1'));
+      assert.equal(duelMastery, null, `Duel challenge must not write skill-grill-mastery-v1, got ${duelMastery}`);
+      await assertLayoutHygiene(page, 'daily-m5-duel-mastery-isolated', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-codex-lesson-review-and-mastery (Stage 1 lessonReview, skill-grill-mastery-v1 persistence, EN/ZH/RU Codex Mastery, Duel isolation)');
+}
+
 const SUITES = [
   { name: 'daily-smoke', fn: dailySmoke },
   { name: 'daily-modifiers-matrix', fn: dailyModifiersMatrix },
@@ -1162,6 +1325,7 @@ const SUITES = [
   { name: 'daily-share-and-release-pass', fn: dailyShareCardAndReleasePass },
   { name: 'daily-mobile-and-locales', fn: dailyMobileAndLocalesHygiene },
   { name: 'daily-ux-polish-m4', fn: dailyUxPolishM4 },
+  { name: 'daily-codex-lesson-review-and-mastery', fn: dailyCodexLessonReviewAndMastery },
 ];
 
 export async function dailyE2eSuite(browser, options = {}) {

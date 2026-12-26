@@ -1426,6 +1426,182 @@ export async function runUxPolishM4(browser) {
   console.log('✓ run-ux-polish-m4 (native <dialog> audio mood, Denis Hack focus+D hotkey, 5-day & Overtime stop celebrations, 390px RU Ask Matt & red-shift contrast, direct Wayfinder + Denis Hack mobile)');
 }
 
+// 8. Wave M5: Skill Codex lessonReview & Skill Mastery parity in Run Mode (including Overtime)
+export async function runCodexLessonReviewAndMastery(browser) {
+  const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
+    url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+  });
+  try {
+    await page.waitForSelector('#run-map-panel:not([hidden])');
+    await page.click('[data-ga-action="choose_node_0"]');
+    await page.waitForFunction(() => document.getElementById('run-map-panel')?.hidden === true);
+    await page.waitForSelector('#hand-cards .playing-card');
+
+    // Trigger a genuine reviewable mistake on Run Day 1 without mutating state
+    const day1Mistake = await page.evaluate(() => {
+      const reviewable = new Set([
+        'clearTooEarly', 'clearLostThread', 'clearLostThreadCompact', 'tacticalTornado',
+        'clearWipedGrillMe', 'offRepoUseGrillMe', 'clearWipedRedTest', 'needDiagnose',
+        'compactEarly', 'misalignment', 'needHandoffFirst', 'needHandoffBack', 'uiFogBlocked',
+        'needSpecFirst', 'needSpecAndTickets', 'needTicketsFirst', 'ticketsRepeated',
+        'needClearBetweenTickets', 'useImplementForSingle', 'wayfinderNeedClear', 'needWayfinder',
+      ]);
+      const probeOrder = ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'prototype', 'compact', 'clear'];
+      const legalIds = new Set(window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a?.id)));
+      for (const act of probeOrder) {
+        if (!legalIds.has(act)) continue;
+        const snap = window.__GA__.snapshot();
+        window.__GA__.step(act);
+        const last = window.__GA__.state().runLog?.at(-1);
+        if (last && last.ok === false && reviewable.has(last.notice)) {
+          return { act, notice: last.notice };
+        }
+        window.__GA__.restore(snap);
+      }
+      return null;
+    });
+    assert.ok(day1Mistake, 'Run Day 1 must allow triggering a genuine reviewable mistake');
+
+    // Open Skill Codex -> verify live lessonReview card renders across EN/ZH/RU
+    await page.click('#codex-btn');
+    await page.waitForSelector('#codex-modal:not([hidden])');
+    await page.waitForSelector('#book-page .book-review summary');
+    const summaryEn = (await page.textContent('#book-page .book-review summary'))?.trim() || '';
+    assert.ok(summaryEn.includes('Worth revisiting'), `EN Run lessonReview summary mismatch: ${summaryEn}`);
+    assert.equal(/\bStage 10\b/.test(summaryEn), false, `Run Day 1 lessonReview must not display misleading Stage 10: ${summaryEn}`);
+
+    await page.click('#book-page .book-review summary');
+    await page.waitForSelector('#book-page .book-review [data-book^="lesson/"]');
+    await page.waitForSelector('#book-page .book-review [data-book^="card/"]');
+
+    for (const loc of ['zh', 'ru', 'en']) {
+      await switchLocale(page, loc, '#codex-locale-btn');
+      const reviewText = (await page.innerText('#book-page .book-review'))?.trim() || '';
+      assert.ok(reviewText.length > 12, `${loc}: Run lessonReview body must be non-empty`);
+      assert.equal(/Stage 10|Этап\s*10|第\s*10\s*关/.test(reviewText), false, `${loc}: Run Day 1 review must not show Stage 10: ${reviewText}`);
+      if (loc === 'zh') {
+        assert.match(reviewText, HAN_RE, `ZH Run lessonReview must render Chinese: ${reviewText}`);
+        assert.equal(CYRILLIC_RE.test(reviewText), false, `ZH Run lessonReview leaked Cyrillic: ${reviewText}`);
+      } else if (loc === 'ru') {
+        assert.match(reviewText, CYRILLIC_RE, `RU Run lessonReview must render Russian: ${reviewText}`);
+      } else {
+        assert.equal(CYRILLIC_RE.test(reviewText), false, `EN Run lessonReview leaked Cyrillic: ${reviewText}`);
+      }
+      await assertLayoutHygiene(page, `run-m5-codex-review-${loc}`, {
+        consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+      });
+    }
+
+    // Open linked Skill Comic and navigate back cleanly
+    await page.click('#book-page .book-review [data-book^="lesson/"]');
+    await page.waitForSelector('.book-comic article');
+    assert.equal(await page.locator('.book-comic article').count(), 3, 'Linked lesson comic must show 3 panels');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#book-page .book-review');
+    await page.click('#codex-done-btn');
+    await page.waitForFunction(() => document.getElementById('codex-modal')?.hidden === true);
+
+    // Play organically through Days 1..5 -> Friday Boss -> enter Overtime Day 6
+    await autoplayRunUntil(
+      page,
+      ({ state }) => state.run?.phase === 'overtime_choice',
+      { maxSteps: 220 },
+    );
+    await page.waitForSelector('#overtime-modal:not([hidden])');
+    await page.click('#overtime-enter-btn');
+    await page.waitForSelector('#run-map-panel:not([hidden])');
+    await page.click('[data-ga-action="choose_node_0"]');
+    await page.waitForFunction(() => document.getElementById('run-map-panel')?.hidden === true);
+
+    // Trigger a reviewable mistake on Overtime Day 6 and verify Skill Codex updates lessonReview
+    const otMistake = await page.evaluate(() => {
+      const reviewable = new Set([
+        'clearTooEarly', 'clearLostThread', 'clearLostThreadCompact', 'tacticalTornado',
+        'clearWipedGrillMe', 'offRepoUseGrillMe', 'clearWipedRedTest', 'needDiagnose',
+        'compactEarly', 'misalignment', 'needHandoffFirst', 'needHandoffBack', 'uiFogBlocked',
+        'needSpecFirst', 'needSpecAndTickets', 'needTicketsFirst', 'ticketsRepeated',
+        'needClearBetweenTickets', 'useImplementForSingle', 'wayfinderNeedClear', 'needWayfinder',
+      ]);
+      const beforeLen = window.__GA__.state().runLog?.length || 0;
+      const probeOrder = ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'prototype', 'compact', 'clear'];
+      const legalIds = new Set(window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a?.id)));
+      for (const act of probeOrder) {
+        if (!legalIds.has(act)) continue;
+        const snap = window.__GA__.snapshot();
+        window.__GA__.step(act);
+        const st = window.__GA__.state();
+        const last = st.runLog?.at(-1);
+        if (st.runLog.length > beforeLen && last && last.ok === false && reviewable.has(last.notice)) {
+          return { act, notice: last.notice, day: st.run.day };
+        }
+        window.__GA__.restore(snap);
+      }
+      return null;
+    });
+    assert.ok(otMistake && otMistake.day === 6, `Overtime Day 6 must record a reviewable mistake, got ${JSON.stringify(otMistake)}`);
+
+    await page.click('#codex-btn');
+    await page.waitForSelector('#codex-modal:not([hidden])');
+    await page.waitForSelector('#book-page .book-review summary');
+    await page.click('#codex-done-btn');
+    await page.waitForFunction(() => document.getElementById('codex-modal')?.hidden === true);
+
+    // Complete Overtime Day 6 -> lock in record via Finish Run
+    const afterDay6 = await autoplayRunUntil(
+      page,
+      ({ state }) => state.run?.phase === 'overtime_choice' && state.run?.completedNodes?.length >= 6,
+      { maxSteps: 90 },
+    );
+    assert.equal(afterDay6.state.run.completedNodes.length, 6);
+    await page.waitForSelector('#overtime-modal:not([hidden])');
+    await page.click('#overtime-finish-btn');
+    await page.waitForSelector('#end:not([hidden])');
+    await page.waitForSelector('#end-debrief .book-review summary');
+
+    // Verify Skill Mastery persisted to skill-grill-mastery-v1 with Run day tokens (including Overtime)
+    const masteryRaw = await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1'));
+    assert.ok(masteryRaw, 'Run completion must persist skill-grill-mastery-v1');
+    const masteryData = JSON.parse(masteryRaw);
+    const pilotSkills = ['clear', 'grill', 'handoff'];
+    const masteredIds = pilotSkills.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
+    const runTokens = pilotSkills.flatMap((id) => masteryData.skills?.[id]?.applied || []).filter((tok) => typeof tok === 'string' && tok.startsWith('run:d'));
+    assert.ok(runTokens.length >= 2, `Expected >=2 distinct run:dN mastery marks, got ${JSON.stringify(masteryData)}`);
+    assert.ok(masteredIds.length >= 1, `Expected >=1 pilot skill mastered across 6-day Run, got ${JSON.stringify(masteryData)}`);
+
+    // Reload a fresh Run page in the same context (preserving localStorage) and verify Codex Mastery UI across EN/ZH/RU
+    await page.goto(`${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__GA_READY__ === true);
+    await page.click('#codex-btn');
+    await page.waitForSelector('#codex-modal:not([hidden])');
+
+    // Verify card-level status badge reflects Mastery/Applied
+    const firstMasteredId = masteredIds[0];
+    const badgeEn = (await page.textContent(`.codex-card[data-codex-id="${firstMasteredId}"] .codex-badge.seen`))?.trim() || '';
+    assert.equal(badgeEn, 'Mastered', `EN Codex card badge for ${firstMasteredId} must show Mastered, got "${badgeEn}"`);
+
+    // Open Mastery collection view and verify EN / ZH / RU rendering & zero slug leaks
+    await page.click('#book-tools [data-book="collection"]');
+    await page.waitForSelector('#book-page .book-tiles article');
+    for (const [loc, expectedBadge, expectedDayRe] of [
+      ['zh', '已精通', /第 \d+ 天/],
+      ['ru', 'Освоено', /День \d+/],
+      ['en', 'Mastered', /\bDay \d+/],
+    ]) {
+      await switchLocale(page, loc, '#codex-locale-btn');
+      const tilesText = (await page.innerText('#book-page .book-tiles'))?.trim() || '';
+      assert.ok(tilesText.toLowerCase().includes(expectedBadge.toLowerCase()), `${loc}: Mastery tiles missing "${expectedBadge}": ${tilesText}`);
+      assert.match(tilesText, expectedDayRe, `${loc}: Mastery tiles missing localized Run day label: ${tilesText}`);
+      assert.equal(/run:d\d+/.test(tilesText), false, `${loc}: Mastery tiles leaked raw run:dN token: ${tilesText}`);
+      await assertLayoutHygiene(page, `run-m5-codex-mastery-${loc}`, {
+        consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+      });
+    }
+  } finally {
+    await ctx.close();
+  }
+  console.log('✓ run-codex-lesson-review-and-mastery (Day 1 + Overtime Day 6 lessonReview, skill-grill-mastery-v1 persistence, EN/ZH/RU Codex Mastery)');
+}
+
 const SUITES = [
   { name: 'run-smoke', fn: runSmoke },
   { name: 'run-map-and-forks', fn: runMapAndForks },
@@ -1435,6 +1611,7 @@ const SUITES = [
   { name: 'run-mobile-hybrid-m2', fn: runMobileHybridM2AndLocales },
   { name: 'run-nav-and-storage-sync', fn: runNavAndStorageSync },
   { name: 'run-ux-polish-m4', fn: runUxPolishM4 },
+  { name: 'run-codex-lesson-review-and-mastery', fn: runCodexLessonReviewAndMastery },
 ];
 
 export async function runE2eSuite(browser, options = {}) {

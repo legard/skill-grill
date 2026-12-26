@@ -3,7 +3,7 @@ import { releaseLesson } from '../public/play/release.js';
 import { churnQuestions, packageSizes } from '../public/play/workshops.js';
 import { deskFrame } from '../public/play/desk.js';
 import test from 'node:test';
-import { currentRoute, groups, pilot, confirmations, couponReview, mergeMastery, lessons, lessonReview, lessonForCard, couponAvailable } from '../public/play/guide.js';
+import { currentRoute, groups, pilot, confirmations, couponReview, mergeMastery, masteryStageIdForState, isValidMasteryStage, createGuideCopy, lessons, lessonReview, lessonForCard, couponAvailable } from '../public/play/guide.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -31129,5 +31129,173 @@ test('M4: 3 new Daily Modifiers (heavy_logs, clear_tax, no_subagent) and 365-day
     assert.equal(st.wins, st.n, `New daily modifier ${id} must have 100% optimal winrate`);
     const sPct = (st.sRanks / st.n) * 100;
     assert.ok(sPct >= 60, `New daily modifier ${id} S-rate must be >= 60%, got ${sPct.toFixed(1)}%`);
+  }
+});
+
+test('M5: lessonReview supports mode=run (including Overtime) and mode=daily without Ship Week stage 1..10 restriction', () => {
+  // 1. Run logs where all days share stageNum: 10 segment cleanly across stage completions & distinct titles
+  const runDay1Miss = { stageNum: 10, stageTitle: { key: 'sc_a_title' }, ok: false, action: 'implement', notice: 'needSpecFirst' };
+  const runDay1Clear = { stageNum: 10, stageTitle: { key: 'sc_a_title' }, ok: true, action: 'implement', notice: 'prMergedSingle' };
+  const runDay2Miss = { stageNum: 10, stageTitle: { key: 'sc_b_title' }, ok: false, action: 'implement', notice: 'needSpecFirst' };
+  const runOtDay6Miss = { stageNum: 10, stageTitle: { key: 'sc_ot6_title' }, ok: false, action: 'implement', notice: 'tacticalTornado' };
+  const runOtExplicitStage = { stageNum: 11, ok: false, action: 'compact', notice: 'compactCollapseFatal' };
+  const runOtDayOnly = { day: 6, ok: false, action: 'implement-spec', notice: 'reviewPushFatal' };
+
+  assert.equal(lessonReview([runDay1Miss]).id, 'to-spec');
+  assert.equal(lessonReview([runDay1Miss, runDay1Miss]).id, 'retro', 'Repeated mistake in same Run day escalates to retro');
+  assert.equal(
+    lessonReview([runDay1Miss, runDay1Clear, runDay2Miss]).id,
+    'to-spec',
+    'Mistake on Day 2 after Day 1 completion must NOT falsely escalate to retro even when both have stageNum: 10',
+  );
+  assert.deepEqual(
+    lessonReview([runDay1Miss, runDay1Clear, runOtDay6Miss]),
+    { id: 'clear', stage: 10, index: 2 },
+    'Overtime Day 6 Tactical Tornado maps to clear lesson',
+  );
+  assert.deepEqual(
+    lessonReview([runOtExplicitStage]),
+    { id: 'compact', stage: 11, index: 0 },
+    'Stage numbers > 10 (Overtime) are accepted by lessonReview',
+  );
+  assert.deepEqual(
+    lessonReview([runOtDayOnly]),
+    { id: 'implement-spec', stage: 6, index: 0 },
+    'Entries keyed by day instead of stageNum are accepted by lessonReview',
+  );
+
+  // 2. Real headless Run (including Overtime Day 6) and Daily Grill runLog integration
+  {
+    const { api } = loadKernel();
+    startRun(api, 42);
+    assert.equal(api.step('choose_node_0'), true);
+    const legalIds = new Set(publicLegal(api).map((a) => a.id));
+    let triggered = false;
+    for (const act of ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'compact', 'clear']) {
+      if (!legalIds.has(act)) continue;
+      const snap = api.snapshot();
+      api.step(act);
+      const rev = lessonReview(api.state().runLog);
+      if (rev) {
+        assert.ok(Object.hasOwn(lessons, rev.id), `Expected valid lesson id, got ${rev.id}`);
+        assert.equal(rev.index, api.state().runLog.length - 1);
+        triggered = true;
+        break;
+      }
+      api.restore(snap);
+    }
+    assert.equal(triggered, true, 'Real Run Day 1 mistake must produce a lessonReview record');
+  }
+
+  {
+    const { api } = loadKernel();
+    startDaily(api, '2026-06-15');
+    const legalIds = new Set(publicLegal(api).map((a) => a.id));
+    let triggered = false;
+    for (const act of ['implement', 'implement-spec', 'to-tickets', 'to-spec', 'compact', 'clear']) {
+      if (!legalIds.has(act)) continue;
+      const snap = api.snapshot();
+      api.step(act);
+      const rev = lessonReview(api.state().runLog);
+      if (rev) {
+        assert.ok(Object.hasOwn(lessons, rev.id), `Expected valid lesson id for Daily, got ${rev.id}`);
+        triggered = true;
+        break;
+      }
+      api.restore(snap);
+    }
+    assert.equal(triggered, true, 'Real Daily Grill Stage 1 mistake must produce a lessonReview record');
+  }
+});
+
+test('M5: Skill Mastery confirmations, mergeMastery & localized formatting work across campaign, run (Overtime) and daily', () => {
+  // 1. Validation & deterministic merge/sort of campaign + run + daily mastery tokens
+  assert.equal(isValidMasteryStage(1), true);
+  assert.equal(isValidMasteryStage(10), true);
+  assert.equal(isValidMasteryStage(11), false);
+  assert.equal(isValidMasteryStage('3'), false);
+  assert.equal(isValidMasteryStage('run:d1'), true);
+  assert.equal(isValidMasteryStage('run:d6'), true);
+  assert.equal(isValidMasteryStage('run:d0'), false);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s1'), true);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s2'), true);
+  assert.equal(isValidMasteryStage('daily:2026-06-15:s3'), false);
+
+  const merged = mergeMastery(
+    5,
+    { generation: 5, skills: { clear: { applied: ['run:d6', 2, 'run:d1', '3', 11], solo: ['run:d6', 'run:d1'] } } },
+    { generation: 5, skills: { clear: { applied: ['daily:2026-06-15:s2', 'daily:2026-06-15:s1', 'run:d1'], solo: ['daily:2026-06-15:s1'] } } },
+    { generation: 4, skills: { clear: { applied: ['run:d2'], solo: ['run:d2'] } } },
+  );
+  assert.deepEqual(merged.skills.clear, {
+    applied: [2, 'run:d1', 'run:d6', 'daily:2026-06-15:s1', 'daily:2026-06-15:s2'],
+    solo: ['run:d1', 'run:d6', 'daily:2026-06-15:s1'],
+  });
+
+  // 2. confirmations() segments Run days & Daily stages cleanly (no Day 1 bleed into Day 2) and handles dailyWon / runBossCleared / runOvertimeCleared
+  const okEv = (action, notice, extra = {}) => ({ action, notice, stageNum: 10, ok: true, usedDirectHint: false, ...extra });
+  const runLog = [
+    okEv('grill', 'grillDocsDone', { stageTitle: { key: 'sc_d1' } }),
+    okEv('to-spec', 'specDone', { stageTitle: { key: 'sc_d1' } }),
+    okEv('clear', 'clearClean', { stageTitle: { key: 'sc_d1' } }),
+    okEv('implement', 'prMergedSingle', { stageTitle: { key: 'sc_d1' } }),
+  ];
+  assert.deepEqual(confirmations(runLog, { stageId: 'run:d1' }), [
+    { id: 'clear', stage: 'run:d1', solo: true },
+    { id: 'grill', stage: 'run:d1', solo: true },
+  ]);
+  const runDay2NoGrill = [
+    ...runLog,
+    okEv('diagnose', 'bugFixedInWindow', { stageTitle: { key: 'sc_d2' } }),
+    okEv('implement', 'runBossCleared', { stageTitle: { key: 'sc_d2' } }),
+  ];
+  assert.deepEqual(
+    confirmations(runDay2NoGrill, { stageId: 'run:d5' }),
+    [],
+    'Day 5 without its own /grill or /clear must not inherit Day 1 credits despite identical stageNum: 10',
+  );
+  const dailyLog = [
+    okEv('grill', 'grillDocsDone'),
+    okEv('to-tickets', 'ticketsDone'),
+    okEv('clear', 'clearClean'),
+    okEv('implement-spec', 'dailyWon'),
+  ];
+  assert.deepEqual(confirmations(dailyLog, { stageId: 'daily:2026-06-15:s2' }), [
+    { id: 'clear', stage: 'daily:2026-06-15:s2', solo: true },
+    { id: 'grill', stage: 'daily:2026-06-15:s2', solo: true },
+  ]);
+
+  // 3. masteryStageIdForState resolves exact tokens for Run (including post-map/Overtime), Daily (Stage 1 & 2), and null for Boss
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'stage', day: 3 }, runLog: [] }), 'run:d3');
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'map', day: 3, completedNodes: [{ day: 2 }] }, runLog: [] }), 'run:d2');
+  assert.equal(masteryStageIdForState({ run: { active: true, phase: 'overtime_choice', day: 6, completedNodes: [{ day: 6 }] }, runLog: [] }), 'run:d6');
+  assert.equal(masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 0, stagesCleared: 0, runLog: [] }), 'daily:2026-06-15:s1');
+  assert.equal(
+    masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 1, stagesCleared: 1, mission: { retroWindow: false }, runLog: [okEv('implement', 'prMergedSingle')] }),
+    'daily:2026-06-15:s1',
+  );
+  assert.equal(
+    masteryStageIdForState({ daily: { active: true, dateStr: '2026-06-15' }, stage: 1, stagesCleared: 2, mission: { retroWindow: false }, runLog: [okEv('implement', 'dailyWon')] }),
+    'daily:2026-06-15:s2',
+  );
+  assert.equal(masteryStageIdForState({ boss: { active: true } }), null);
+
+  // 4. Localized book.status & book.review output across EN/ZH/RU never leaks raw slugs or ISO dates
+  const esc = (s) => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const profileRun = mergeMastery(1, { generation: 1, skills: { clear: { applied: ['run:d1', 'run:d6'], solo: ['run:d1', 'run:d6'] } } });
+  const profileDaily = mergeMastery(1, { generation: 1, skills: { grill: { applied: ['daily:2026-06-15:s1', 'daily:2026-06-15:s2'], solo: ['daily:2026-06-15:s1', 'daily:2026-06-15:s2'] } } });
+  for (const loc of ['en', 'zh', 'ru']) {
+    const tLoc = (key, vars) => i18nT(loc, key, vars);
+    const guideUi = createGuideCopy(tLoc, esc);
+    const runStatus = guideUi.status('clear', true, profileRun);
+    const dailyStatus = guideUi.status('grill', true, profileDaily);
+    assert.equal(runStatus.label, i18nT(loc, 'bookMastered'));
+    assert.equal(dailyStatus.label, i18nT(loc, 'bookMastered'));
+    assert.equal(/run:d/.test(runStatus.why), false, `${loc}: runStatus leaked raw token: ${runStatus.why}`);
+    assert.equal(/daily:|\d{4}-\d{2}-\d{2}/.test(dailyStatus.why), false, `${loc}: dailyStatus leaked raw token/ISO: ${dailyStatus.why}`);
+    const cards = CODEX_MOD.getCodex(loc).cards;
+    const revHtml = guideUi.review({ id: 'clear', stage: 10, index: 0 }, cards, { actionCmd: '/clear', consequence: 'test' }, 'OAuth Callback');
+    assert.ok(revHtml.includes('OAuth Callback'), `${loc}: custom stageLabel must render in book.review`);
+    assert.equal(/Stage 10|Этап\s*10|第\s*10\s*关/.test(revHtml), false, `${loc}: book.review must not fall back to Stage 10 when stageLabel is supplied`);
   }
 });

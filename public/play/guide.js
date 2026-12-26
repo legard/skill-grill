@@ -74,14 +74,92 @@ export function couponReview(log, stage) {
   return { stage, hours: Number.isFinite(hours) ? hours : null };
 }
 
-const completed = new Set(['ticketDoneMoreLeft', 'stageTransitionClean', 'prMergedSingle', 'prMergedParallel', 'sprintWon']);
+const STAGE_END_NOTICES = new Set([
+  'stageTransitionClean', 'sprintWon', 'dailyWon', 'runBossCleared', 'runOvertimeCleared',
+  'prMergedSingle', 'prMergedParallel', 'bugFixedRetro', 'grillMeOffRepo', 'denisHackOffRepo',
+  'retroDebtLocked',
+]);
+const completed = new Set([
+  'ticketDoneMoreLeft', 'stageTransitionClean', 'prMergedSingle', 'prMergedParallel',
+  'sprintWon', 'dailyWon', 'runBossCleared', 'runOvertimeCleared', 'retroDebtLocked',
+]);
 
-// Only call on an accepted campaign step. A restored log never awards historical moves.
-export function confirmations(log) {
+const RUN_MASTERY_RE = /^run:d([1-9]\d*)$/;
+const DAILY_MASTERY_RE = /^daily:(?:(\d{4}-\d{2}-\d{2}):)?s([12])$/;
+
+export function isValidMasteryStage(token) {
+  if (Number.isInteger(token)) return token >= 1 && token <= 10;
+  if (typeof token !== 'string') return false;
+  return RUN_MASTERY_RE.test(token) || DAILY_MASTERY_RE.test(token);
+}
+
+function compareMasteryStage(a, b) {
+  const rank = (v) => (typeof v === 'number' ? 0 : (String(v).startsWith('run:') ? 1 : 2));
+  const ra = rank(a);
+  const rb = rank(b);
+  if (ra !== rb) return ra - rb;
+  if (ra === 0) return a - b;
+  if (ra === 1) return Number(RUN_MASTERY_RE.exec(a)[1]) - Number(RUN_MASTERY_RE.exec(b)[1]);
+  return String(a).localeCompare(String(b));
+}
+
+function stageTitleKey(entry) {
+  const title = entry?.stageTitle;
+  if (!title) return '';
+  if (typeof title === 'string') return title;
+  if (typeof title === 'object' && typeof title.key === 'string') return title.key;
+  return '';
+}
+
+function currentStageEvents(log) {
   const last = log.at(-1);
-  if (!valid(last) || !Number.isInteger(last.stageNum) || last.stageNum < 1 || last.stageNum > 10) return [];
-  const stage = last.stageNum;
-  const events = log.filter(e => e.stageNum === stage && valid(e));
+  const lastStage = last.stageNum;
+  const lastTitle = stageTitleKey(last);
+  const events = [last];
+  for (let i = log.length - 2; i >= 0; i -= 1) {
+    const entry = log[i];
+    if (!entry) continue;
+    if (entry.stageNum !== lastStage) break;
+    if (valid(entry) && STAGE_END_NOTICES.has(entry.notice)) break;
+    const title = stageTitleKey(entry);
+    if (lastTitle && title && title !== lastTitle) break;
+    if (valid(entry)) events.push(entry);
+  }
+  return events.reverse();
+}
+
+export function masteryStageIdForState(S) {
+  if (!S || (S.boss && S.boss.active)) return null;
+  if (S.run && S.run.active) {
+    const day = (S.run.phase === 'map' || S.run.phase === 'overtime_choice')
+      ? (S.run.completedNodes?.at(-1)?.day || S.run.day)
+      : S.run.day;
+    return Number.isInteger(day) && day >= 1 ? `run:d${day}` : null;
+  }
+  if (S.daily && S.daily.active) {
+    const last = Array.isArray(S.runLog) ? S.runLog.at(-1) : null;
+    const justFinished = Boolean(valid(last) && STAGE_END_NOTICES.has(last.notice) && !S.mission?.retroWindow);
+    const stageIdx = justFinished
+      ? Math.max(1, Math.min(2, Number(S.stagesCleared) || 1))
+      : Math.max(1, Math.min(2, (Number(S.stage) || 0) + 1));
+    const date = typeof S.daily.dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(S.daily.dateStr)
+      ? S.daily.dateStr
+      : '';
+    return date ? `daily:${date}:s${stageIdx}` : `daily:s${stageIdx}`;
+  }
+  const last = Array.isArray(S.runLog) ? S.runLog.at(-1) : null;
+  const num = last?.stageNum ?? S.mission?.num;
+  return Number.isInteger(num) && num >= 1 && num <= 10 ? num : null;
+}
+
+// Only call on an accepted gameplay step. A restored log never awards historical moves.
+export function confirmations(log, { stageId } = {}) {
+  if (!Array.isArray(log) || !log.length) return [];
+  const last = log.at(-1);
+  if (!valid(last)) return [];
+  const stage = stageId !== undefined ? stageId : last.stageNum;
+  if (!isValidMasteryStage(stage)) return [];
+  const events = currentStageEvents(log);
   const credits = [];
   function credit(id, ...decisions) {
     credits.push({ id, stage, solo: decisions.every(e => e.usedDirectHint === false) });
@@ -92,9 +170,9 @@ export function confirmations(log) {
     if (start >= 0 && prototype > start) credit('handoff', events[start], events[prototype], last);
   }
   if (!completed.has(last.notice) || !['implement', 'implement-spec', 'review_fix'].includes(last.action)) return credits;
-  const clear = events.findLastIndex(e => e.notice === 'clearClean' && e.action === 'clear');
+  const clear = events.findLastIndex(e => e.action === 'clear' && (e.notice === 'clearClean' || e.notice === 'clearWayfinder'));
   const plan = events.findLastIndex((e, i) => i < events.length - 1
-    && ['ticketsDone', 'ticketDoneMoreLeft', 'specDone', 'grillDocsDone', 'archGrilledIntoFlow'].includes(e.notice));
+    && ['ticketsDone', 'ticketDoneMoreLeft', 'specDone', 'grillDocsDone', 'archGrilledIntoFlow', 'wayfinderCharted', 'wayfinderCleared', 'wayfinderTicketDone'].includes(e.notice));
   if (clear > plan && plan >= 0) credit('clear', events[clear]);
   const grill = events.findLast(e => e.action === 'grill' && ['grillDocsDone', 'archGrilledIntoFlow'].includes(e.notice));
   const wording = events.findLast(e => e.notice === 'glossaryWordingChosen');
@@ -114,12 +192,15 @@ export function mergeMastery(generation, ...profiles) {
       const record = profile.skills?.[id];
       if (!Array.isArray(record?.applied) || !Array.isArray(record.solo)) continue;
       for (const n of record.applied) {
-        if (!Number.isInteger(n) || n < 1 || n > 10) continue;
+        if (!isValidMasteryStage(n)) continue;
         applied.add(n);
         if (record.solo.includes(n)) solo.add(n);
       }
     }
-    result.skills[id] = { applied: [...applied].sort((a,b) => a-b), solo: [...solo].sort((a,b) => a-b) };
+    result.skills[id] = {
+      applied: [...applied].sort(compareMasteryStage),
+      solo: [...solo].sort(compareMasteryStage),
+    };
   }
   return result;
 }
@@ -158,42 +239,76 @@ export function couponAvailable(S) {
 
 const topics = new Map([
   ['clearTooEarly', 'clear'], ['clearLostThread', 'clear'], ['clearLostThreadCompact', 'clear'],
+  ['tacticalTornado', 'clear'], ['riskZoneCollapseFatal', 'clear'],
   ['clearWipedGrillMe', 'grill-me'], ['offRepoUseGrillMe', 'grill-me'],
   ['clearWipedRedTest', 'diagnose'], ['needDiagnose', 'diagnose'],
-  ['compactEarly', 'compact'], ['misalignment', 'grill'],
+  ['compactEarly', 'compact'], ['compactCollapseFatal', 'compact'],
+  ['misalignment', 'grill'],
   ['needHandoffFirst', 'handoff'], ['needHandoffBack', 'handoff'], ['uiFogBlocked', 'handoff'],
   ['needSpecFirst', 'to-spec'], ['needSpecAndTickets', 'to-spec'],
   ['needTicketsFirst', 'to-tickets'], ['ticketsRepeated', 'to-tickets'],
   ['needClearBetweenTickets', 'implement'], ['useImplementForSingle', 'implement'],
+  ['reviewPushFatal', 'implement-spec'],
   ['wayfinderNeedClear', 'wayfinder'], ['needWayfinder', 'wayfinder'],
 ]);
 
 // Only cite resolved, observed events. The fictional example is separate from the player's log.
 export function lessonReview(log, stage) {
+  if (!Array.isArray(log) || !log.length) return null;
   let latest = null;
+  let latestSegment = -1;
+  let segment = 0;
+  let prevStage = null;
+  let prevTitle = '';
+  let prevEndedStage = false;
   const counts = new Map();
   for (const [index, entry] of log.entries()) {
-    if (!entry?.stageNum || (stage && entry.stageNum !== stage) || entry.rolledBack) continue;
+    if (!entry || entry.rolledBack) continue;
+    const entryStage = Number.isInteger(entry.stageNum) && entry.stageNum > 0
+      ? entry.stageNum
+      : (Number.isInteger(entry.day) && entry.day > 0 ? entry.day : null);
+    if (!entryStage) continue;
+    const title = stageTitleKey(entry);
+    if (
+      prevEndedStage
+      || (prevStage !== null && entryStage !== prevStage)
+      || (prevTitle && title && title !== prevTitle)
+    ) {
+      segment += 1;
+    }
+    prevStage = entryStage;
+    if (title) prevTitle = title;
+    prevEndedStage = valid(entry) && STAGE_END_NOTICES.has(entry.notice);
+
+    if (stage && entryStage !== stage) continue;
     let id = entry.ok === false ? topics.get(entry.notice) : null;
     if (entry.action === 'review_fix' && valid(entry)) {
       const reason = log[index - 1];
-      if (reason?.stageNum !== entry.stageNum || !valid(reason)) continue;
+      const reasonStage = Number.isInteger(reason?.stageNum) && reason.stageNum > 0
+        ? reason.stageNum
+        : (Number.isInteger(reason?.day) && reason.day > 0 ? reason.day : null);
+      if (reasonStage !== entryStage || !valid(reason)) continue;
       if (mismatch(reason)) {
-        const coupon = couponReview(log, entry.stageNum);
-        if (coupon) latest = { ...coupon, id: 'coupon', index };
+        const coupon = couponReview(log, entryStage);
+        if (coupon) {
+          latest = { ...coupon, id: 'coupon', index };
+          latestSegment = segment;
+        }
         continue;
       }
       if (['review_defect_d4_conflict_text', 'review_defect_d4_conflict_cut_text'].includes(reason.consequence?.key)) {
-        latest = { id: 'implement-spec', stage: entry.stageNum, index: index - 1 };
+        latest = { id: 'implement-spec', stage: entryStage, index: index - 1 };
+        latestSegment = segment;
       }
       continue;
     }
     if (!id) continue;
-    const key = entry.stageNum + '/' + entry.notice;
+    const key = `${segment}/${entryStage}/${entry.notice}`;
     counts.set(key, (counts.get(key) || 0) + 1);
-    if (latest?.stage === entry.stageNum && latest.id === 'coupon') continue;
+    if (latestSegment === segment && latest?.stage === entryStage && latest.id === 'coupon') continue;
     if (counts.get(key) > 1) id = 'retro';
-    latest = { id, stage: entry.stageNum, index };
+    latest = { id, stage: entryStage, index };
+    latestSegment = segment;
   }
   return latest;
 }
@@ -236,10 +351,25 @@ export function createGuideCopy(t, escape) {
       <div class="book-pills book-axis">${criteria.map((key,i) => selector(i, 'book'+key, 'axis', i===axis)).join('')}</div>
       <div class="book-matrix" style="--columns:${columns.length}" data-criterion="${axis}">${columns.join('')}</div>`;
   }
+  function formatStageMark(token) {
+    if (typeof token === 'number') return String(token);
+    const runMatch = typeof token === 'string' && RUN_MASTERY_RE.exec(token);
+    if (runMatch) return t('runDay_generic', { day: Number(runMatch[1]) });
+    const dailyMatch = typeof token === 'string' && DAILY_MASTERY_RE.exec(token);
+    if (dailyMatch) return t(dailyMatch[2] === '2' ? 'daily_slot_stage_2' : 'daily_slot_stage_1');
+    return String(token);
+  }
   function status(id, seen, profile) {
     const record = profile.skills[id];
     if (!seen) return { label: t('codexUnseenBadge'), why: t('bookPreview') };
-    if (record?.solo.length >= 2) return { label: t('bookMastered'), why: t('bookSolo', { stages: record.solo.join(', ') }) };
+    if (record?.solo.length >= 2) {
+      const stages = [];
+      for (const token of record.solo) {
+        const label = formatStageMark(token);
+        if (!stages.includes(label)) stages.push(label);
+      }
+      return { label: t('bookMastered'), why: t('bookSolo', { stages: stages.join(', ') }) };
+    }
     if (record?.applied.length) return { label: t('bookUsed'), why: t('bookUsed_'+id) };
     return { label: t('codexSeenBadge'), why: t('bookDiscovered') };
   }
@@ -260,7 +390,7 @@ export function createGuideCopy(t, escape) {
   function galleryLink() {
     return `<button type="button" class="book-link lesson-open" data-book="gallery">${comicIcon}${text('lessonGallery')}</button>`;
   }
-  function review(record, cards, entry) {
+  function review(record, cards, entry, stageLabel = null) {
     const card = lessonCards(record.id, cards)[0];
     const body = record.id === 'coupon'
       ? `<p>${text('bookReview')}</p><blockquote>${text('glossary_choice_cart_vague_line').replaceAll('**','').replace(/^- /,'')}</blockquote>
@@ -268,7 +398,8 @@ export function createGuideCopy(t, escape) {
         <p>${text('bookCheck')}</p>`
       : `<p><b>${escape(entry.actionCmd)}</b> ${escape(entry.consequence)}</p>
         <p>${text('lessonRelated')} · <b>${text('lessons.' + record.id + '.title')}</b></p>`;
-    return `<details class="book-review"><summary>${text('bookRepeat')} · ${text('debriefStageBadge',{n:record.stage})}</summary>
+    const badge = stageLabel ? escape(stageLabel) : text('debriefStageBadge', { n: record.stage });
+    return `<details class="book-review"><summary>${text('bookRepeat')} · ${badge}</summary>
       ${body}<div class="book-actions">${lessonLink(record.id, card.cmd)}${cardLink(card)}</div></details>`;
   }
   function gallery(cards, shift, ids, viewed, onlyViewed) {
