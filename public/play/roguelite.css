@@ -2311,13 +2311,32 @@ html:not([data-reduced="1"]) #stage #stats .desk-shortcut .desk-new-badge {
 }
 
 #shelf-space.is-pitstop #shelf-collapsible {
+  min-height: 0;
   overflow-y: auto;
   justify-content: flex-start;
 }
 
-#shelf-space.is-pitstop #shelf-chips-bar {
+#shelf-space.is-pitstop #shelf-chips-bar,
+#shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode,
+.desk-world #shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode {
+  flex: none;
+  max-height: none;
+  overflow: visible;
   padding: 4px 6px;
-  gap: 3px;
+  gap: 4px;
+}
+
+#shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode .shelf-chips-row,
+.desk-world #shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode .shelf-chips-row {
+  flex: none;
+  overflow: visible;
+}
+
+#shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode .shelf-chips,
+.desk-world #shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode .shelf-chips {
+  flex: none;
+  max-height: none;
+  overflow: visible;
 }
 
 .retro-pitstop-banner {
