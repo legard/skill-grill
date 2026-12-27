@@ -384,6 +384,8 @@ Object.assign(coord, storage, fx, disclosures, board, modals, {
 
 // Hydrate initial profile state from localStorage via storage controller
 appState.meta = storage.loadMetaFromStorage();
+appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+appState.lastBossPattern = appState.meta.lastBossPattern || null;
 appState.runRecord = storage.loadRunRecordFromStorage();
 appState.dailyHistory = storage.loadDailyHistoryFromStorage();
 appState.codexSeen = new Set(storage.loadCodexSeenFromStorage());
@@ -1002,6 +1004,7 @@ const endModalElements = {
   tomorrowPlanBox: ui.tomorrowPlanBox,
   debrief: ui.endDebrief,
   bossBtn: ui.endBossBtn,
+  bossHardcoreBtn: ui.endBossHardcoreBtn,
   dailyBtn: ui.endDailyBtn,
   archiveBtn: ui.endArchiveBtn,
   freeRunBtn: ui.endFreeRunBtn,
@@ -1209,6 +1212,12 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
   };
   next._rng = rng.state;
   appState.lastBossPattern = next.boss && next.boss.pattern ? next.boss.pattern : 'standard';
+  if (resolvedRematch > 0 && storage.canRecordPersonalProfile()) {
+    storage.saveMeta({
+      bossRematchCount: resolvedRematch,
+      lastBossPattern: appState.lastBossPattern,
+    });
+  }
   coord.unlockStrip('strip_boss_matt_intro');
   for (const id of coord.loadStringArray(SEEN_STRIPS_KEY, [])) appState.seenStrips.add(id);
   appState.activeMattPokeIndex = null;
@@ -1980,6 +1989,26 @@ ui.overtimeFinishBtn.addEventListener('click', () => stepAction('finish_run'));
 ui.overtimeEnterBtn.addEventListener('click', () => stepAction('enter_overtime'));
 
 ui.endBossBtn.addEventListener('click', () => { soundEngine.playClick(); startBossFight(); });
+
+if (ui.endBossHardcoreBtn) {
+  ui.endBossHardcoreBtn.addEventListener('click', () => {
+    soundEngine.playClick();
+    appState.meta.hideBadgesFromAct1 = true;
+    if (ui.toggleHideBadges) ui.toggleHideBadges.checked = true;
+    appState.bossRematchCount = Math.max(appState.bossRematchCount, appState.meta.bossRematchCount || 0) + 1;
+    if (storage.canRecordPersonalProfile()) {
+      storage.saveMeta({
+        hideBadgesFromAct1: true,
+        bossRematchCount: appState.bossRematchCount,
+      });
+    }
+    startBossFight(null, {
+      scope: appState.sessionScope === 'seeded' ? 'seeded' : 'personal',
+      rematchCount: appState.bossRematchCount,
+      prevPattern: (kernel.S && kernel.S.boss && kernel.S.boss.pattern) || appState.lastBossPattern,
+    });
+  });
+}
 
 ui.endDailyBtn.addEventListener('click', () => {
   soundEngine.playClick();

@@ -19,7 +19,6 @@ import { BOSS_ATTACKS, BOSS_MOVES, localizeBossAttack } from './boss.js';
 import { manualBuild } from './act-one.js';
 import { ambiguousCoupon, isAnalytics, isCart } from './workshops.js';
 import { isReceipt } from './receipts.js';
-import { releaseLesson } from './release.js';
 
 export function isCheckShiftStage(S) {
   const m = S && S.mission;
@@ -210,7 +209,9 @@ export function createHintsSubsystem(deps) {
       + (clears ? clearH + (clears - 1) * repeatClear : 0);
     const known = deps.knownSkills(m.num || 1, S);
     const dailyMod = S.daily?.active && S.daily.modifier ? S.daily.modifier.id : null;
-    const compactImmediateHp = deps.hasOpenWork(S) ? 0 : 8;
+    const compactMinK = typeof deps.getCompactMinK === 'function' ? deps.getCompactMinK(S) : 75;
+    const compactIsClean = Boolean(deps.hasOpenWork(S) && S.contextK >= compactMinK);
+    const compactImmediateHp = compactIsClean ? 0 : 8;
     const compactCloseHp = (deps.hasChip(S, 'smart_compact') || deps.hasChip(S, 'iron_lint')) ? 0 : 4;
     const canUseCompact = Boolean(
       known.has('compact')
@@ -219,7 +220,7 @@ export function createHintsSubsystem(deps) {
     );
     const compactH = canUseCompact ? deps.hourCost(S, 'compact') : Infinity;
     const afterCompactK = canUseCompact ? deps.getCompactAfterK(S) : Infinity;
-    if (!dirty && needsClear && canUseCompact && compactH < clearH) {
+    if (!dirty && needsClear && canUseCompact && compactIsClean && compactH < clearH) {
       const fitsSerialCompact = m.graph
         ? (afterCompactK + remaining * deps.tokenCost({ ...S, contextK: afterCompactK }, 'implement') <= ZONE_THRESHOLDS.RISK_MAX)
         : (afterCompactK + deps.tokenCost({ ...S, contextK: afterCompactK }, 'implement') <= ZONE_THRESHOLDS.RISK_MAX);
@@ -242,7 +243,7 @@ export function createHintsSubsystem(deps) {
       if (!fitsFan(S.contextK)) {
         fanFirst = 'clear';
         fan = clearH + Math.max(1, fanCost + mismatch + fanRework);
-        if (canUseCompact && fitsFan(afterCompactK)) {
+        if (canUseCompact && fitsFan(afterCompactK) && (compactIsClean || fan > left)) {
           const smartCompactReady = deps.hasChip(S, 'smart_compact') && deps.getSynergyUsesLeft(S, 'smart_compact') > 0;
           const compactConflict = policy.focusedTable && !choice && !m.reviewBouncedOnce
             && (conflict || !smartCompactReady)
@@ -289,10 +290,13 @@ export function createHintsSubsystem(deps) {
     }
 
     const fatal = requiredHours > S.hoursLeft;
+    const cleanFatal = cleanRequiredHours > S.hoursLeft;
     return {
       requiredHours,
+      cleanRequiredHours,
       remainingHours: S.hoursLeft,
       fatal,
+      cleanFatal,
       needsClear,
       hoursAfterFix: Math.max(0, left),
       serial,
@@ -318,20 +322,83 @@ export function createHintsSubsystem(deps) {
     return !deps.isReadyForClear(S);
   }
 
+  function evaluateMovePenalty(S, actId) {
+    if (!S || !actId || S._hintSimulating || (S.boss && S.boss.active) || (S.run && S.run.active && S.run.phase !== 'stage')) {
+      return { hardPenalty: false, hpLoss: 0, sStripped: false, fatal: false };
+    }
+    if (actId === 'clear' && wouldClearPenalizeNow(S)) {
+      return { hardPenalty: true, hpLoss: 10, sStripped: true, fatal: false };
+    }
+    const sim = clone(S);
+    sim._forecastNoRng = true;
+    sim._hintSimulating = true;
+    const beforeBad = Number(S.badMoves || 0);
+    const beforeTorn = Number((S.trail && S.trail.tornadoHits) || 0);
+    const beforeHp = Number(S.repoHealth ?? 100);
+    const beforeHacks = Number((S.trail && S.trail.denisHacksUsed) || 0);
+    const target = typeof deps.defaultTarget === 'function' ? deps.defaultTarget(sim, actId) : undefined;
+    deps.applyAction(sim, target !== undefined ? { id: actId, target } : { id: actId });
+    const policy = getModePolicy(S);
+    const notOk = sim.ok === false;
+    const bad = Number(sim.badMoves || 0) > beforeBad;
+    const tornado = Number((sim.trail && sim.trail.tornadoHits) || 0) > beforeTorn || sim.lastNotice === 'tacticalTornado';
+    const compactEarly = sim.lastNotice === 'compactEarly';
+    const fatal = deps.status(sim) === 'lost' || Boolean(buildDeadline(sim)?.fatal);
+    const hpLoss = policy.hasRepoHealth ? Math.max(0, beforeHp - Number(sim.repoHealth ?? beforeHp)) : 0;
+    const hackUsed = Number((sim.trail && sim.trail.denisHacksUsed) || 0) > beforeHacks;
+    const sStripped = Boolean(
+      policy.hasRankAndScore
+      && (bad || tornado || hackUsed || (beforeHp >= 85 && Number(sim.repoHealth ?? beforeHp) < 85)),
+    );
+    return {
+      hardPenalty: Boolean(notOk || bad || tornado || compactEarly || fatal),
+      hpLoss,
+      sStripped,
+      fatal,
+      hackUsed,
+    };
+  }
+
   function recommendAction(S, legal) {
     const legalList = Array.isArray(legal) ? legal : deps.legalActionIds(S);
+    const legalIds = legalList.map((a) => (typeof a === 'string' ? a : a?.id)).filter(Boolean);
     const observation = deps.observe(S);
     if (observation.buildDeadline?.fatal && (!S.mission.pendingReviewChoice || !observation.policy.allowReviewPush)) return null;
-    if (observation.buildDeadline?.rescueAction && legalList.includes(observation.buildDeadline.rescueAction)) {
+    if (observation.buildDeadline?.rescueAction && legalIds.includes(observation.buildDeadline.rescueAction)) {
       return observation.buildDeadline.rescueAction;
     }
     const picked = chooseOptimalAction(observation, legalList, { mode: 'optimal' });
-    if (picked === 'clear' && wouldClearPenalizeNow(S)) {
-      const filteredLegal = legalList.filter((a) => (typeof a === 'string' ? a : a?.id) !== 'clear');
-      if (filteredLegal.length > 0) {
-        const alt = chooseOptimalAction(observation, filteredLegal, { mode: 'optimal' });
-        if (alt && alt !== 'clear') return alt;
+    if (!picked || S._hintSimulating || (S.boss && S.boss.active) || (S.run && S.run.active && S.run.phase !== 'stage')) {
+      return picked;
+    }
+
+    const pickedEval = evaluateMovePenalty(S, picked);
+    if (!pickedEval.hardPenalty) return picked;
+
+    // Generalized safety check: reject ANY penalizing recommendation (!sim.ok, compactEarly,
+    // tacticalTornado, badMoves/HP/S-rank strip, or instant loss) whenever a non-penalizing legal move exists.
+    const safePool = [];
+    for (const id of legalIds) {
+      if (id === picked) continue;
+      const ev = evaluateMovePenalty(S, id);
+      if (!ev.hardPenalty) {
+        safePool.push({ id, ev });
       }
+    }
+    if (safePool.length > 0) {
+      const preferredNonIdle = safePool
+        .filter((x) => x.id !== 'wait' && x.id !== 'denis_hack' && !x.ev.sStripped)
+        .map((x) => x.id);
+      const secondary = safePool
+        .filter((x) => x.id !== 'wait' && x.id !== 'denis_hack')
+        .map((x) => x.id);
+      const fallback = safePool.map((x) => x.id);
+      const candidates = preferredNonIdle.length > 0
+        ? preferredNonIdle
+        : (secondary.length > 0 ? secondary : fallback);
+      const alt = chooseOptimalAction(observation, candidates, { mode: 'optimal' });
+      if (alt && candidates.includes(alt)) return alt;
+      return candidates[0];
     }
     return picked;
   }
@@ -346,8 +413,10 @@ export function createHintsSubsystem(deps) {
       const rawAtk = S.boss.currentAttack || BOSS_ATTACKS.find((a) => a.id === S.boss.currentAttackId) || BOSS_ATTACKS[0];
       const atk = localizeBossAttack(rawAtk, loc, { hideSpoilerBadges: false });
       const isSuper = actionId === 'boss_super';
+      const isEx = actionId === 'boss_ex';
       const isGuard = actionId === 'boss_guard';
       const isFeint = Boolean(atk && atk.isFeint);
+      const isFeintSurge = S.boss.pattern === 'feint_surge';
       const requestedLevel = opts && opts.level === 1 ? 1 : 2;
       const isHardMode = Boolean(S.settings && S.settings.hideBadgesFromAct1);
 
@@ -377,9 +446,11 @@ export function createHintsSubsystem(deps) {
         }
         const l1Key = isSuper
           ? 'boss_hint_l1_super'
-          : isGuard
-            ? (isFeint ? 'boss_hint_l1_feint' : 'boss_hint_l1_cd_trap')
-            : 'boss_hint_l1_counter';
+          : isEx
+            ? 'boss_hint_l1_ex'
+            : isGuard
+              ? (isFeint ? 'boss_hint_l1_feint' : 'boss_hint_l1_cd_trap')
+              : 'boss_hint_l1_counter';
         return {
           level: 1,
           actionId: null,
@@ -413,18 +484,22 @@ export function createHintsSubsystem(deps) {
         emotion: 'focus',
         bark: i18nT(loc, 'boss_hint_bark'),
         text: isSuper
-          ? i18nT(loc, 'boss_hint_super', {
+          ? i18nT(loc, isFeintSurge ? 'boss_hint_super_feint_surge' : 'boss_hint_super', {
               dmg: BOSS_MOVES.boss_super.superDmg,
               heal: BOSS_MOVES.boss_super.superHeal || 10,
             })
-          : isGuard
-            ? (isFeint
-              ? i18nT(loc, 'boss_hint_feint', { attackName: atk.name })
-              : i18nT(loc, 'boss_hint_cd_trap', {
-                  dmg: guardDmg,
-                  superGain: BOSS_MOVES.boss_guard.guardSuperGain,
-                }))
-            : i18nT(loc, 'boss_hint_counter', { attackName: atk.name, counterLabel: atk.counterLabel }),
+          : isEx
+            ? i18nT(loc, 'boss_hint_ex', {
+                dmg: BOSS_MOVES.boss_ex.exDmg || 28,
+              })
+            : isGuard
+              ? (isFeint
+                ? i18nT(loc, 'boss_hint_feint', { attackName: atk.name })
+                : i18nT(loc, 'boss_hint_cd_trap', {
+                    dmg: guardDmg,
+                    superGain: BOSS_MOVES.boss_guard.guardSuperGain,
+                  }))
+              : i18nT(loc, 'boss_hint_counter', { attackName: atk.name, counterLabel: atk.counterLabel }),
       };
     }
 
@@ -473,7 +548,18 @@ export function createHintsSubsystem(deps) {
                   : (actionId && actionId.startsWith('wayfinder_pick_'))
                     ? 'hint_l1_wayfinder_pick'
                     : `hint_l1_${actionId}`;
-      const l1Entry = getLocaleEntry(loc, isReceipt(S) ? (S.mission.ticketsDone ? 'amountSymptom' : 'archiveSymptom') : getModePolicy(S).projectHistory && actionId === 'subagent' ? 'projectQuestion' : l1Key);
+      const receiptL1Key = isReceipt(S)
+        ? ((actionId === 'subagent' || actionId === 'research') && !S.mission.ticketsDone
+          ? 'archiveSymptom'
+          : (S.mission.ticketsDone && (actionId === 'implement-spec' || actionId === 'subagent')
+            ? 'amountSymptom'
+            : null))
+        : null;
+      const l1Entry = getLocaleEntry(
+        loc,
+        receiptL1Key
+          || (getModePolicy(S).projectHistory && actionId === 'subagent' ? 'projectQuestion' : l1Key),
+      );
       const text = typeof l1Entry === 'string' ? l1Entry : i18nT(loc, 'hint_l1_default');
       return {
         level: 1,
@@ -510,26 +596,37 @@ export function createHintsSubsystem(deps) {
       }
     }
 
-    const hintKey = S.project && actionId === 'implement-spec' ? 'graphRun' : S.project && actionId === 'diagnose' ? 'raceHint' : S.mission.billing ? (S.mission.wayfound ? 'billHint' : 'billCodex') : isAnalytics(S) && actionId === 'wizard' ? 'wizardHint' : isCart(S) && actionId === 'handoff' ? 'kitWhen' : actionId === 'clear' && S.mission.implementDirtyInWindow ? (manualBuild(S) ? 'manualClearHint' : 'dirtyDirect') : (actionId === 'grill-me' && S.mission && S.mission.offRepo)
-      ? 'hint_grill-me_off_repo'
-      : (actionId === 'grill-me' && S.mission && !S.mission.offRepo)
-        ? 'hint_grill-me_tight'
-        : (actionId === 'handoff' && S.mission && deps.isReadyForHandoffExternal(S.mission))
-          ? 'hint_handoff_external'
-          : (actionId === 'handoff' && getModePolicy(S).focusedTable && deps.getHandoffCapK(S) <= 32)
+    const hintKey = S.project && actionId === 'diagnose'
+      ? 'raceHint'
+      : (S.mission.billing && S.mission.wayfound && actionId === 'to-spec')
+        ? 'billHint'
+        : isAnalytics(S) && actionId === 'wizard'
+          ? 'wizardHint'
+          : isCart(S) && actionId === 'handoff'
             ? 'hint_handoff_32'
-          : (actionId === 'glossary_precise')
-            ? 'hint_glossary_precise'
-            : (actionId === 'retro-b' || actionId === 'retro-c')
-              ? 'hint_retro-a'
-              : (actionId && actionId.startsWith('choose_node_'))
-                ? 'hint_choose_node_0'
-                : (actionId && actionId.startsWith('wayfinder_pick_'))
-                  ? 'hint_wayfinder_pick'
-                  : `hint_${actionId}`;
-    const releaseHint = S.mission.release && releaseLesson(actionId, 'stage');
-    const reasonEntry = getLocaleEntry(loc, releaseHint || (getModePolicy(S).projectHistory && actionId === 'subagent'
-      ? (deps.canNightSubagentPrecheck(S) ? 'projectContracts' : 'projectWhen') : hintKey));
+            : actionId === 'clear' && S.mission.implementDirtyInWindow
+              ? (manualBuild(S) ? 'manualClearHint' : 'dirtyDirect')
+              : (actionId === 'grill-me' && S.mission && S.mission.offRepo)
+                ? 'hint_grill-me_off_repo'
+                : (actionId === 'grill-me' && S.mission && !S.mission.offRepo)
+                  ? 'hint_grill-me_tight'
+                  : (actionId === 'handoff' && S.mission && deps.isReadyForHandoffExternal(S.mission))
+                    ? 'hint_handoff_external'
+                    : (actionId === 'handoff' && getModePolicy(S).focusedTable && deps.getHandoffCapK(S) <= 32)
+                      ? 'hint_handoff_32'
+                      : (actionId === 'glossary_precise')
+                        ? 'hint_glossary_precise'
+                        : (actionId === 'retro-b' || actionId === 'retro-c')
+                          ? 'hint_retro-a'
+                          : (actionId && actionId.startsWith('choose_node_'))
+                            ? 'hint_choose_node_0'
+                            : (actionId && actionId.startsWith('wayfinder_pick_'))
+                              ? 'hint_wayfinder_pick'
+                              : `hint_${actionId}`;
+    const resolvedKey = (getModePolicy(S).projectHistory && actionId === 'subagent')
+      ? (deps.canNightSubagentPrecheck(S) ? 'hint_subagent_contracts' : 'projectWhen')
+      : hintKey;
+    const reasonEntry = getLocaleEntry(loc, resolvedKey);
     const text = typeof reasonEntry === 'string' ? reasonEntry : i18nT(loc, 'hint_default');
     return {
       level: 2,

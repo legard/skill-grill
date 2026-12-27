@@ -3508,6 +3508,14 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           }
           return;
         }
+        if (matchKeyCode(e, 'KeyE', ['e', 'E', 'у', 'У'])) {
+          if (isInteractiveKeyTarget(e.target)) return;
+          if (view.boss.superCharge >= 50) {
+            e.preventDefault();
+            coord.stepAction('boss_ex');
+          }
+          return;
+        }
         const moveByKey = digitKey && (view.boss.moves || []).find((mv) => mv.key === digitKey && !mv.locked);
         if (moveByKey) {
           e.preventDefault();

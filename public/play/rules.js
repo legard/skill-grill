@@ -1390,21 +1390,25 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   if (m.overtimeRiskMult && m.overtimeRiskMult > 1) {
     risk = Math.round(risk * m.overtimeRiskMult);
   }
+  let strictUnreviewedFanout = false;
   if (m.strictReview) {
     if (risk > 0) {
       risk = Math.round(risk * 1.5);
-    } else if (
-      (actionId === 'implement' || actionId === 'implement-spec')
+    }
+    if (
+      actionId === 'implement-spec'
       && !m.subagentReviewed
       && !(S.shelf && S.shelf.glossary && hasActiveChip('double_review'))
     ) {
-      // SG-AUD-17: Strict review imposes baseline scrutiny even in Smart Zone unless pre-checked with /subagent or double_review.
-      risk = 12;
+      // Deterministic Strict /code-review gate: parallel /implement-spec without a Subagent pre-check
+      // (or double_review + GLOSSARY.md) always triggers a review; clean Smart Zone single /implement has 0% RNG bounce.
+      strictUnreviewedFanout = true;
+      risk = 100;
     }
   }
   if (m.tutorial) risk = 0;
 
-  return clamp(risk, 0, m.strictReview ? 90 : 85);
+  return clamp(risk, 0, strictUnreviewedFanout ? 100 : (m.strictReview ? 90 : 85));
 }
 
 /**
@@ -1800,7 +1804,7 @@ function isReadyForClear(S) {
   const dailyMod = S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null;
   if (dailyMod === 'no_compact') {
     if (m.multiTicket && m.specDone && S.shelf.spec && (S.contextK > 45 || m.windowCompacted)) return true;
-    if (!m.grilled && !m.planningInWindow && S.contextK >= 95) return true;
+    if (!m.grilled && S.contextK >= 95) return true;
   }
   // Round 11 P1 fix: In active Night Shift (all required day work on Shelf!), /clear at >=30k is ALWAYS valid!
   // Fix #66 alignment (non-Overtime): flushing the stack also clears mid-stage jargon when all real work (incl. arch survey) is saved on Repo Files.
@@ -3484,6 +3488,8 @@ function startDailyState(dateStr, _tools, options = {}) {
       dayNumber: info.dayNumber,
       modifier: stripDailyModifierForState(info.modifier),
       startedAsLiveToday: Boolean(options.startedAsLiveToday),
+      budgetTotal: queue.reduce((sum, item) => sum + (Number(item && item.hoursBudget) || 0), 0),
+      stageBudgets: queue.map((item) => Number(item && item.hoursBudget) || 0),
     },
     mission: current,
     future: remaining,
@@ -6903,6 +6909,7 @@ const hintsSubsystem = createHintsSubsystem({
   hasChip,
   knownSkills,
   getCompactAfterK,
+  getCompactMinK,
   getD4CompromiseFactors,
   hasContractReview,
   integrationFix,
@@ -6913,6 +6920,7 @@ const hintsSubsystem = createHintsSubsystem({
   isReadyForHandoffExternal,
   getHandoffCapK,
   campaignForecast,
+  defaultTarget: (S, id) => (getModePolicy(S).projectHistory ? campaignChoices(S, id)?.targets?.[0]?.target : undefined),
   observe: (S) => viewModelSubsystem.observe(S),
 });
 

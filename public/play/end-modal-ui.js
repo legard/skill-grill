@@ -727,6 +727,7 @@ function setEndHeadSummary(elements, rankGlyph, metrics, { factual = false, stam
 function applyEndFooterButtons(elements, cfg) {
   const buttons = [
     elements.bossBtn,
+    elements.bossHardcoreBtn,
     elements.dailyBtn,
     elements.archiveBtn,
     elements.freeRunBtn,
@@ -743,6 +744,11 @@ function applyEndFooterButtons(elements, cfg) {
 
   elements.bossBtn.hidden = !cfg.showBossBtn;
   if (cfg.bossBtnText !== undefined) elements.bossBtn.textContent = cfg.bossBtnText;
+
+  if (elements.bossHardcoreBtn) {
+    elements.bossHardcoreBtn.hidden = !cfg.showBossHardcoreBtn;
+    if (cfg.bossHardcoreBtnText !== undefined) elements.bossHardcoreBtn.textContent = cfg.bossHardcoreBtnText;
+  }
 
   elements.dailyBtn.hidden = !cfg.showDailyBtn;
 
@@ -796,6 +802,7 @@ function buildBossEndSpec(view, { elements, data, commands }, { won }) {
     cause: won ? t('bossEndWinCause') : t('bossEndLoseCause'),
     factsList: [
       t('boss_end_fact_rounds', { rounds: boss.round, maxCombo: boss.maxCombo }),
+      ...(boss.mastery ? [t('boss_end_fact_mastery', { done: boss.mastery.completed, total: boss.mastery.total })] : []),
       t(won ? 'boss_end_fact_win' : 'boss_end_fact_lose'),
     ],
     headSummary: {
@@ -833,6 +840,8 @@ function buildBossEndSpec(view, { elements, data, commands }, { won }) {
     },
     footer: {
       showBossBtn: false,
+      showBossHardcoreBtn: Boolean(won && !boss.hideSpoilerBadges),
+      bossHardcoreBtnText: t('bossEndHardcoreRematchBtn'),
       showDailyBtn: true,
       showArchiveBtn: false,
       showFreeRunBtn: true,
