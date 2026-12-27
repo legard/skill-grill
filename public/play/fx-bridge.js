@@ -828,7 +828,11 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
   function playVictory(view, stageDone) {
     if (isMotionReduced() || document.hidden) return;
     const panel = stageDone ? ui.debriefModal : ui.end;
-    if (!isElementRendered(panel)) return;
+    if (!isElementRendered(panel)) {
+      if (!stageDone && !appState.endUiMod) appState.pendingEndVictory = true;
+      return;
+    }
+    if (!stageDone) appState.pendingEndVictory = false;
     const mode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : 'campaign';
     const isEffectiveWin = isEffectiveVictoryView(view);
     const grandCelebration = !stageDone && isEffectiveWin && (

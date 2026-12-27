@@ -2049,7 +2049,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.guide.hidden = appState.activeModal !== 'guide';
     ui.levelsModal.hidden = appState.activeModal !== 'levels';
     ui.comicsModal.hidden = appState.activeModal !== 'comics';
-    ui.modesModal.hidden = appState.activeModal !== 'modes';
+    ui.modesModal.hidden = appState.activeModal !== 'modes' || !appState.modesUiMod;
     ui.codexModal.hidden = appState.activeModal !== 'codex';
     if (ui.trophiesModal) ui.trophiesModal.hidden = appState.activeModal !== 'trophies';
     if (appState.activeModal === 'pause') {

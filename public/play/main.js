@@ -171,6 +171,7 @@ const appState = {
   pendingRetroReplaceChoice: null,
   pendingHandDeal: false,
   endWasVisible: false,
+  pendingEndVictory: false,
   lastBossExchangeSeq: -1,
   lastBossPhase: 0,
   bossPhaseBannerTimer: null,
@@ -899,11 +900,15 @@ function openFreeRunEntry() {
 function renderModesModal(view, opts = {}) {
   if (appState.modesUiMod) {
     appState.modesUiMod.renderModesModal(buildModesRenderArgs(view, opts));
+    ui.modesModal.hidden = appState.activeModal !== 'modes';
     return;
   }
   loadModesUi().then((mod) => {
     if (appState.activeModal !== 'modes' || !kernel.S) return;
     mod.renderModesModal(buildModesRenderArgs(getViewModel(kernel.S, appState.currentLocale), opts));
+    ui.modesModal.hidden = false;
+    ui.modalBackdrop.hidden = false;
+    modals.syncDialogFocusAndInert();
   }).catch(() => {});
 }
 
@@ -1081,13 +1086,14 @@ function renderEndModal(view) {
   if (!shouldShow) {
     ui.end.hidden = true;
     appState.endWasVisible = false;
+    appState.pendingEndVictory = false;
     return;
   }
   if (appState.endUiMod) {
     appState.endUiMod.renderEndModal(buildEndRenderArgs(view));
     return;
   }
-  ui.end.hidden = false;
+  ui.end.hidden = true;
   loadEndUi().then((mod) => {
     if (!kernel.S) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
@@ -1097,6 +1103,14 @@ function renderEndModal(view) {
     if (!ui.end.hidden && supportsCodexProgression(kernel.S)) {
       ui.endDebrief.querySelector('.book-review')?.remove();
       modals.addStageReview(ui.endDebrief);
+    }
+    if (!ui.end.hidden) {
+      ui.modalBackdrop.hidden = false;
+      disclosures.hideCardInfo();
+      if (appState.pendingEndVictory) {
+        appState.pendingEndVictory = false;
+        fx.playVictory(liveView, false);
+      }
     }
     modals.syncDialogFocusAndInert();
   }).catch(() => {});
