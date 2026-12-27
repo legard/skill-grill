@@ -148,23 +148,24 @@
     .fan {
       position: absolute;
       bottom: 4.8%;
-      left: 9%;
-      width: 87%;
-      aspect-ratio: 2.25;
+      left: 7%;
+      width: 90%;
+      aspect-ratio: 2.35;
     }
     .skill {
       position: absolute;
-      left: 33%;
+      left: 33.5%;
       bottom: 0%;
-      width: 34%;
+      width: 32.5%;
+      z-index: 2;
       background: #fff8dc;
       border: max(2px, 0.3cqw) solid var(--ink);
       border-radius: 6%;
       text-align: center;
       padding: 0.35cqw;
-      font: 700 1.78cqw/1.8 var(--display);
+      font: 700 1.62cqw/1.8 var(--display);
       box-shadow: 0.38cqw 0.4cqw 0 var(--ink);
-      transform: rotate(-3deg);
+      transform: rotate(-2deg);
     }
     .skill img {
       display: block;
@@ -174,17 +175,22 @@
       object-fit: cover;
     }
     .skill:first-child {
-      left: 2%;
-      bottom: 1%;
-      transform: rotate(-13deg);
-      text-indent: -0.92em;
-      font-size: 1.65cqw;
-      line-height: 1.95;
+      left: 1%;
+      bottom: 2.5%;
+      z-index: 1;
+      transform: rotate(-12deg);
+      text-indent: -0.55em;
+      font-size: 1.56cqw;
+      line-height: 1.85;
     }
     .skill:nth-child(2) {
-      left: 63%;
-      bottom: 1%;
-      transform: rotate(13deg);
+      left: 66.5%;
+      bottom: 2.5%;
+      z-index: 1;
+      transform: rotate(12deg);
+      text-indent: 0.55em;
+      font-size: 1.56cqw;
+      line-height: 1.85;
     }
     .copy {
       padding: 4.5cqw 0 4.1cqw 4.2cqw;
@@ -263,16 +269,91 @@
       min-height: max(58px, 6cqw);
       background: var(--wine);
       color: #ffffff;
-      font: 700 max(21px, 2.35cqw)/1.2 var(--display);
+      font: 700 max(20px, 2.2cqw)/1.2 var(--display);
       border-width: 3px;
       box-shadow: 3px 4px 0 var(--ink);
       text-transform: uppercase;
       letter-spacing: 0.02em;
+      flex-wrap: wrap;
+      padding: 8px 12px;
     }
     .btn.primary svg {
       width: 1em;
       height: 1em;
       color: var(--gold);
+    }
+    .cta-cue {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      font: 700 11.5px/1.25 var(--mono);
+      letter-spacing: 0.02em;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    .returning-strip {
+      margin-top: 1cqw;
+      max-width: 44cqw;
+      padding: 6px 9px;
+      background: #fff3c7;
+      border: 2.5px solid var(--ink);
+      border-radius: 8px;
+      box-shadow: 3px 3px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .returning-strip[hidden] {
+      display: none;
+    }
+    .returning-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+    }
+    .returning-kicker {
+      font: 700 10.5px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #19574c;
+    }
+    .returning-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .returning-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 2px solid var(--ink);
+      background: #ffffff;
+      color: var(--ink);
+      font: 700 11px/1.25 var(--mono);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .returning-pill.is-primary {
+      background: var(--gold);
+    }
+    .returning-pill.is-done {
+      background: #dff4ec;
+      color: #15533e;
+    }
+    .returning-pill:hover {
+      background: var(--gold);
+    }
+    .returning-collection {
+      font: 700 11.5px/1.3 var(--mono);
+      color: #3b334c;
     }
     .btn.codex {
       grid-column: 1 / -1;
@@ -332,18 +413,22 @@
     }
 
     @media (min-width: 761px) and (max-height: 840px) {
-      body { padding-bottom: 12px; }
-      header { padding: 12px 0 10px; }
-      .copy { padding: 2.6cqw 0 2.4cqw 3.8cqw; }
-      h1.hero-title { font-size: 6.9cqw; margin: 0.7cqw 0 1.4cqw -0.05em; }
-      .desc { margin-top: 0.7cqw; line-height: 1.38; }
-      .actions { margin-top: 1.8cqw; gap: 1cqw; }
-      .btn { min-height: 44px; }
-      .btn.primary { min-height: 52px; }
-      .btn.codex { min-height: 36px; }
-      .about { font-size: 13.5px; margin-top: 10px; }
-      .about p { margin-top: 4px; }
-      footer { padding: 12px 0 2px; font-size: 13px; }
+      body { padding-bottom: 8px; }
+      header { padding: 10px 0 8px; }
+      .copy { padding: 2cqw 0 1.8cqw 3.5cqw; }
+      .genre { font-size: clamp(12px, 1.15cqw, 14px); }
+      h1.hero-title { font-size: 6.2cqw; margin: 0.45cqw 0 0.9cqw -0.05em; }
+      .sub { font-size: 1.95cqw; }
+      .desc { margin-top: 0.55cqw; font-size: max(14.5px, 1.42cqw); line-height: 1.34; }
+      .actions { margin-top: 1.1cqw; gap: 0.75cqw; }
+      .returning-strip { margin-top: 0.8cqw; padding: 5px 8px; gap: 3px; }
+      .btn { min-height: 40px; }
+      .btn.primary { min-height: 46px; font-size: max(18px, 1.95cqw); padding: 6px 10px; }
+      .cta-cue { font-size: 11px; padding: 1.5px 7px; }
+      .btn.codex { min-height: 30px; }
+      .about { font-size: 12.5px; line-height: 1.35; margin-top: 6px; }
+      .about p { margin-top: 3px; }
+      footer { padding: 8px 0 2px; font-size: 12.5px; }
     }
     @media (max-width: 900px) {
       .actions { max-width: 42cqw; }
@@ -421,8 +506,9 @@
       .sub { font-size: clamp(18px, 5cqw, 22px); max-width: none; }
       .desc { margin-top: 8px; font-size: 15px; max-width: none; }
       .actions { margin-top: 18px; max-width: none; gap: 12px 10px; }
+      .returning-strip { max-width: none; margin-top: 12px; }
       .btn { gap: 5px; font-size: clamp(13px, 4cqw, 16px); padding: 6px 4px; }
-      .btn.primary { gap: 10px; font-size: 21px; min-height: 54px; }
+      .btn.primary { gap: 8px; font-size: 19px; min-height: 54px; }
       footer { font-size: 12px; gap: 10px; justify-content: center; padding: 14px 0 0; }
     }
     @media (max-width: 370px) {
@@ -466,15 +552,39 @@
         </div>
 
         <div class="copy">
-          <p class="genre" id="hero-genre">Practice mattpocock/skills · Card strategy</p>
+          <p class="genre" id="hero-genre">AI coding skills (mattpocock/skills) · Card strategy</p>
           <h1 class="hero-title" id="hero-title">Skill <span>Grill</span></h1>
           <p class="sub" id="hero-sub">Build with AI. Five days to ship.</p>
-          <p class="desc" id="hero-desc">Ship two-click checkout by Friday. Bot forgets details, the team is rushing you, and every move costs time. Can you get it live?</p>
+          <p class="desc" id="hero-desc">Practice mattpocock/skills — real slash-command workflows for AI coding agents. Ship two-click checkout by Friday before Bot forgets the spec.</p>
+
+          <div
+            class="returning-strip"
+            id="returning-strip"
+            hidden
+            data-tpl-heading="Welcome back"
+            data-tpl-continue="Continue Stage {n}/10"
+            data-tpl-cleared="Ship Week: {n}/10 cleared"
+            data-tpl-daily-done="Daily Grill: cleared today"
+            data-tpl-daily-open="Daily Grill: open today"
+            data-tpl-streak="Streak {n}"
+            data-tpl-collection="Trophies {trophies}/12 · Stickers {stickers}/4 · Desk {desk}/10"
+            data-tpl-cue-continue="Continue · Stage {n}/10"
+          >
+            <div class="returning-head">
+              <span class="returning-kicker" id="returning-kicker">Welcome back</span>
+              <span class="returning-collection" id="returning-collection"></span>
+            </div>
+            <div class="returning-pills">
+              <a class="returning-pill is-primary" id="returning-campaign-link" href="./play/?mode=campaign&lang=en"></a>
+              <a class="returning-pill" id="returning-daily-link" href="./play/?mode=daily&lang=en"></a>
+            </div>
+          </div>
 
           <div class="actions">
             <a class="btn primary" id="link-campaign" href="./play/?mode=campaign&lang=en">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3Q5 1 7 2L22 11Q23 12 22 13L7 22Q5 23 5 21Z" fill="currentColor"/></svg>
               <span id="label-campaign">Ship Week</span>
+              <span class="cta-cue" id="campaign-cue">Start here · guided</span>
             </a>
             <a class="btn" id="link-run" href="./play/?mode=run&lang=en">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h10l-7 8h6L6 23l4-10H4Z" fill="#ffce3e" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/></svg>

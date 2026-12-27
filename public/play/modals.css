@@ -1427,12 +1427,198 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
+  padding: 8px 10px;
   background: #fff7dc;
   border: 2px solid var(--ga-ink);
-  max-height: 32dvh;
+  max-height: 44dvh;
   overflow-y: auto;
   flex-shrink: 0;
+}
+
+.trophies-rewards-bar .ga-button {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.trophies-rewards-bar .reward-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+#toggle-golden-bot.is-golden-active {
+  background: linear-gradient(135deg, #fff3a1 0%, #ffd447 52%, #e6a800 100%);
+  color: #1f1933;
+  border-color: #8f5c00;
+  box-shadow: 0 0 0 2px #ffe174, 2px 3px 0 var(--ga-ink);
+}
+
+.equipped-badge-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.equipped-badge-pill {
+  font-family: var(--comic-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ga-mid);
+  border: 1.5px solid var(--ga-ink);
+}
+
+.equipped-badge-pill.is-active {
+  background: #ffe174;
+  color: #1f1933;
+}
+
+.ga-button.equipped-clear-btn {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  min-height: 24px;
+}
+
+.trophy-cert-panel {
+  margin: 2px 0 0;
+}
+
+.trophy-cert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trophy-cert-panel .boss-cert-pre {
+  margin: 0;
+  max-height: 118px;
+  overflow: auto;
+  font-family: var(--comic-mono);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.trophy-cert-panel #trophy-cert-copy-btn {
+  align-self: flex-start;
+  width: auto;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+.sticker-book.is-visible {
+  grid-column: 1 / -1;
+  background: #241f3a;
+  color: #fff5cc;
+  border: 2.5px solid var(--ga-ink);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--ga-ink);
+  padding: 8px 10px 10px;
+}
+
+.sticker-book-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.sticker-book-title {
+  font-family: var(--ga-font);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #ffe174;
+}
+
+.sticker-book.is-visible .sticker-row {
+  padding: 0;
+  gap: 8px;
+}
+
+.team-sticker.is-equipped img {
+  border-color: #ffe174;
+  box-shadow: 0 0 0 3px #ffe174, 2px 4px 0 #110e21;
+}
+
+.ga-button.sticker-equip-btn {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  min-height: 24px;
+  margin-top: 2px;
+}
+
+.ga-button.sticker-equip-btn.is-equipped,
+.ga-button.trophy-equip-btn.is-equipped {
+  background: #1c7c66;
+  color: #ffffff;
+  border-color: var(--ga-ink);
+}
+
+.trophy-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: rgba(36, 31, 58, 0.14);
+  border: 1.5px solid var(--ga-ink);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 2px 0;
+}
+
+.trophy-progress-fill {
+  display: block;
+  height: 100%;
+  background: #1c7c66;
+}
+
+.trophy-card.is-locked .trophy-progress-fill {
+  background: #c98618;
+}
+
+.trophy-card.is-equipped {
+  outline: 3px solid #1c7c66;
+  outline-offset: -1px;
+}
+
+.trophy-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.ga-button.trophy-equip-btn,
+.ga-button.trophy-cert-btn {
+  font-size: 10.5px;
+  padding: 3px 7px;
+  min-height: 25px;
+  flex: 1 1 auto;
+}
+
+.ga-button.trophy-cert-btn {
+  background: #0e2420;
+  color: #82ffd2;
+  border-color: #2cd19d;
+}
+
+#stage[data-shift="night"] .equipped-badge-pill,
+#stage.in-boss-fight .equipped-badge-pill {
+  background: #241c3c;
+  color: #e4ddff;
+  border-color: #8b7db8;
+}
+
+#stage[data-shift="night"] .equipped-badge-pill.is-active,
+#stage.in-boss-fight .equipped-badge-pill.is-active {
+  background: #ffe174;
+  color: #1f1933;
+  border-color: #ffe174;
 }
 
 .trophies-grid {

@@ -16,7 +16,7 @@ import GAME_RULES, {
   buildDuelVerdictData,
   parseDuelFromSearch,
 } from './rules.js';
-import { STAGE_SLOTS } from './scenarios.js';
+import { STAGE_SLOTS, TROPHIES } from './scenarios.js';
 import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate, parseStrictDailyDate } from './daily.js';
 import { buildTomorrowPlan } from './codex.js';
 import { hasPreciseGlossaryWin, recordWitnessedProjectScenes } from './project.js';
@@ -72,7 +72,7 @@ import {
 import { createFxBridge } from './fx-bridge.js';
 import { createDisclosuresController } from './disclosures.js';
 import { createBoardUi } from './board-ui.js';
-import { createModalsUi } from './modals-ui.js';
+import { TEAM_STICKERS, createModalsUi } from './modals-ui.js';
 
 const $ = (sel) => document.querySelector(sel);
 const ui = collectUiElements(document);
@@ -144,6 +144,8 @@ const appState = {
   activeDuelChallenge: null,
   bossRematchCount: 0,
   lastBossPattern: null,
+  modesDetailTab: null,
+  trophyBossCertOpen: false,
   resetAllArmed: false,
   resetAllArmTimer: null,
 
@@ -376,6 +378,7 @@ Object.assign(coord, storage, fx, disclosures, board, modals, {
   renderModesModal,
   openDailyArchiveInModes,
   openFreeRunEntry,
+  syncDeskShortcutBadge,
   renderRunMap,
   renderOvertimeModal,
   updateEndScrollHint,
@@ -662,7 +665,16 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
       dailyInfo,
       archiveEntries,
       activeMode,
+      detailTab: appState.modesDetailTab,
       focusPersonaId,
+      collection: {
+        trophiesDone: TROPHIES.filter((tr) => storage.hasTrophy(tr.id)).length,
+        trophiesTotal: TROPHIES.length,
+        stickersDone: TEAM_STICKERS.filter(([id]) => storage.hasTrophy(id)).length,
+        stickersTotal: TEAM_STICKERS.length,
+        deskDone: Math.min(10, Math.max(appState.clearedStages.size, S && isMainCampaignState(S) ? (S.stagesCleared || 0) : 0)),
+        equippedLabel: modals.getEquippedBadgeLabel(),
+      },
       campaign: {
         savedStageNum: saved && saved.state && saved.state.mission ? saved.state.mission.num : null,
         clearedCount: appState.clearedStages.size,
@@ -845,6 +857,7 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         storage.guardIsolatedLeave(() => startBossFight());
       },
       onSelectPersona: (personaId, unlocked) => {
+        appState.modesDetailTab = 'run';
         if (!unlocked) {
           appState.previewPersonaId = personaId;
           renderModesModal(view, { focusPersonaId: personaId });
@@ -859,24 +872,33 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         }
         renderModesModal(view, { focusPersonaId: personaId });
       },
+      onSelectDetailTab: (tabId) => {
+        appState.modesDetailTab = tabId;
+      },
+      onOpenTrophies: () => {
+        modals.setModal('trophies');
+      },
     },
   };
 }
 
 function openDailyArchiveInModes() {
   const openModesModal = () => modals.setModal('modes');
+  const selectDetailTab = (tabId) => { appState.modesDetailTab = tabId; };
   if (appState.modesUiMod) {
-    appState.modesUiMod.openDailyArchiveInModes({ openModesModal });
+    appState.modesUiMod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
     return;
   }
+  selectDetailTab('daily');
   openModesModal();
   loadModesUi().then((mod) => {
-    if (appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal });
+    if (appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
   }).catch(() => {});
 }
 
 function openFreeRunEntry() {
   const unlockedPersonaCount = PERSONAS.filter((p) => storage.isPersonaUnlocked(p)).length;
+  const selectDetailTab = (tabId) => { appState.modesDetailTab = tabId; };
   const args = {
     container: ui.modesGrid,
     unlockedPersonaCount,
@@ -884,6 +906,7 @@ function openFreeRunEntry() {
       appState.previewPersonaId = null;
       modals.setModal('modes');
     },
+    selectDetailTab,
     onStartFreeRun: () => startFreeRun(),
   };
   if (appState.modesUiMod) {
@@ -895,6 +918,53 @@ function openFreeRunEntry() {
   }).catch(() => {
     startFreeRun();
   });
+}
+
+function syncDeskShortcutBadge() {
+  const S = kernel.S;
+  const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge)
+    ? Math.max(0, Number(appState.meta.deskNewItems) || 0)
+    : 0;
+  const menuDesk = $('#menu-desk');
+  if (menuDesk) {
+    menuDesk.classList.toggle('has-new-item', newCount > 0);
+    if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { n: newCount });
+    else delete menuDesk.dataset.newItems;
+  }
+  const shortcut = ui.stats ? ui.stats.querySelector('.desk-shortcut') : null;
+  if (!shortcut) return;
+  let lbl = shortcut.querySelector('.desk-shortcut-label');
+  if (!lbl) {
+    lbl = document.createElement('span');
+    lbl.className = 'desk-shortcut-label';
+    lbl.setAttribute('aria-hidden', 'true');
+    shortcut.appendChild(lbl);
+  }
+  lbl.textContent = t('deskShortLabel');
+  shortcut.classList.toggle('has-new-item', newCount > 0);
+  let badge = shortcut.querySelector('.desk-new-badge');
+  if (newCount > 0) {
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'desk-new-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      shortcut.appendChild(badge);
+    }
+    badge.dataset.newItems = String(newCount);
+    badge.textContent = t('deskNewItemBadge', { n: newCount });
+    const newLabel = t('deskOpenNew', { n: newCount });
+    shortcut.setAttribute('title', newLabel);
+    shortcut.setAttribute('aria-label', newLabel);
+  } else {
+    if (badge) badge.remove();
+    const baseLabel = t('deskOpen');
+    shortcut.setAttribute('title', baseLabel);
+    shortcut.setAttribute('aria-label', baseLabel);
+  }
+}
+
+if (ui.stats && typeof MutationObserver !== 'undefined') {
+  new MutationObserver(() => syncDeskShortcutBadge()).observe(ui.stats, { childList: true });
 }
 
 function renderModesModal(view, opts = {}) {
@@ -1351,6 +1421,9 @@ function startFreshCampaign(seed, {
     }),
   };
   next._rng = rng.state;
+  if (stageIndex === null && resolvedScope === 'personal' && (appState.meta.deskNewItems || 0) > 0) {
+    storage.saveMeta({ deskNewItems: 0 });
+  }
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
   coord.persistActiveState();
@@ -1579,6 +1652,9 @@ function handleAcceptedStep(payload, uiPresentation = null) {
   // Unified gameplay fact processing (identical for UI clicks and window.__GA__.step)
   if (!view.run.active && !(view.daily && view.daily.active) && stageChanged) {
     storage.markStageCleared(prevStage + 1);
+    if (isMainCampaignState(S) && !(S.campaignStart > 1) && !appState.activeDuelChallenge) {
+      storage.saveMeta({ deskNewItems: (Number(appState.meta.deskNewItems) || 0) + 1 });
+    }
     appState.levelEntrySnapshot = G.snapshot();
     appState.hintsUsed = 0;
   }
