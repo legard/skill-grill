@@ -56,6 +56,9 @@ function button(parent, id, label, action) {
 }
 
 function makeWorkshop(t,card,actionId) {
+  for (const stale of document.querySelectorAll('dialog#workshop')) {
+    if (!stale.open) stale.remove();
+  }
   const dialog = element(document.body,'dialog',null,'workshop');
   dialog.setAttribute('aria-labelledby','workshop-title');
   // A held key must never confirm the next scene, even when focus moves.
@@ -84,6 +87,7 @@ function makeWorkshop(t,card,actionId) {
 }
 
 export function openWorkshop(S, id, t, step, forecast, legalActions) {
+  if (document.querySelector('dialog#workshop[open]')) return false;
   const actions=legalActions();
   const check = actions.find(a=>a.id==='subagent' && a.targets?.[0].tickets);
   const {targets:options,workshop}=actions.find(a=>a.id===id) || {};
@@ -864,6 +868,7 @@ function releaseLanes(map,nodes,t,choose) {
 // Keep one native dialog while each paid answer still goes through G.step.
 // A file click opens the graph without selecting or charging for a move.
 export function openWayfinderMap(S,t,step,forecast,legalActions) {
+  if (document.querySelector('dialog#workshop[open]')) return;
   const {dialog,title,body} = makeWorkshop(t,'wayfinder','wayfinder');
   const price = element(dialog,'p');
   const submit = button(dialog,'workshop-submit','',null);
@@ -1363,6 +1368,7 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
 
 // A choice belongs to the active card. Only committed actions enter history.
 export function askActOne(action,t,confirm,S,forecast,previous) {
+  if (document.querySelector('dialog#workshop[open]')) return;
   const {dialog,title,body,trigger}=makeWorkshop(t,action.id,action.id);
   title.textContent={grill:'/grill-with-docs',triage:'/triage',diagnose:'/diagnosing-bugs'}[action.id];
   const price=element(dialog,'p');

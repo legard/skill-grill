@@ -55,6 +55,8 @@ export const RUN_SAVE_KEY = 'skill-grill-run-v1';
 
 export const DAILY_SAVE_KEY = 'skill-grill-daily-v1';
 
+export const BOSS_SAVE_KEY = 'skill-grill-boss-v1';
+
 export const ACTIVE_MODE_KEY = 'skill-grill-active-mode-v1';
 
 export const SEEN_STRIPS_KEY = 'skill-grill-seen-strips-v1';
@@ -82,6 +84,7 @@ export const PROGRESS_STORAGE_KEYS = new Set([
   CAMPAIGN_SAVE_KEY,
   RUN_SAVE_KEY,
   DAILY_SAVE_KEY,
+  BOSS_SAVE_KEY,
   ACTIVE_MODE_KEY,
   SEEN_STRIPS_KEY,
   UNLOCKED_STRIPS_KEY,
@@ -174,6 +177,12 @@ export function validateAndMigrateSavedState(st) {
         if (!isPlainObject(ch) || typeof ch.type !== 'string' || typeof ch.scenarioId !== 'string') return null;
       }
     }
+  }
+  if (st.boss && st.boss.active) {
+    if (!isPlainObject(st.boss) || !isPlainObject(st.boss.currentAttack)) return null;
+    const bossNums = [st.boss.bossHp, st.boss.bossMaxHp, st.boss.playerHp, st.boss.playerMaxHp, st.boss.round, st.boss.phase];
+    if (!bossNums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+    if (!Array.isArray(st.boss.attackBag)) st.boss.attackBag = [];
   }
   // Normalize numeric counters (guards against malformed localStorage strings/HTML)
   st.peakTokens = toSafeNonNegInt(st.peakTokens);
@@ -836,13 +845,60 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function loadActiveMode() {
     const mode = loadJson(ACTIVE_MODE_KEY, null);
-    return (mode === 'campaign' || mode === 'run' || mode === 'daily') ? mode : null;
+    return (mode === 'campaign' || mode === 'run' || mode === 'daily' || mode === 'boss') ? mode : null;
   }
 
   function saveActiveMode(mode) {
     if (!canAutosaveSlot() || appState.isolatedSession || (mode === 'campaign' && appState.campaignAutosaveBlocked)) return;
-    if (mode !== 'campaign' && mode !== 'run' && mode !== 'daily') return;
+    if (mode !== 'campaign' && mode !== 'run' && mode !== 'daily' && mode !== 'boss') return;
     saveJson(ACTIVE_MODE_KEY, mode);
+  }
+
+  function clearOneShotUrlParams({ keepChallenge = false, keepSeed = false } = {}) {
+    const dropKeys = ['mode', 'date', 'level'];
+    if (!keepChallenge) dropKeys.push('challenge');
+    if (!keepSeed) dropKeys.push('seed');
+    for (const k of dropKeys) appState.query.delete(k);
+    if (!keepSeed) appState.hasSeedParam = false;
+    try {
+      const url = new URL(location.href);
+      let changed = false;
+      for (const k of dropKeys) {
+        if (url.searchParams.has(k)) {
+          url.searchParams.delete(k);
+          changed = true;
+        }
+      }
+      if (changed) {
+        history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch { /* ignore history restrictions */ }
+  }
+
+  function loadSavedBoss() {
+    const data = loadJson(BOSS_SAVE_KEY, null);
+    if (data === null) return null;
+    if (!isPlainObject(data) || data.version !== 1 || !isPlainObject(data.state) || !data.state.boss || !data.state.boss.active) {
+      clearSavedBoss();
+      showCorruptSaveNotice('boss');
+      return null;
+    }
+    const validState = validateAndMigrateSavedState(data.state);
+    if (!validState || !validState.boss || !validState.boss.active) {
+      clearSavedBoss();
+      showCorruptSaveNotice('boss');
+      return null;
+    }
+    return {
+      ...data,
+      state: validState,
+    };
+  }
+
+  function clearSavedBoss() {
+    try {
+      localStorage.removeItem(BOSS_SAVE_KEY);
+    } catch { /* ignore */ }
   }
 
   function loadSavedFreeRun() {
@@ -935,7 +991,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function isRemoteSaveFresher(mode) {
-    const key = mode === 'run' ? RUN_SAVE_KEY : (mode === 'daily' ? DAILY_SAVE_KEY : CAMPAIGN_SAVE_KEY);
+    const key = mode === 'run'
+      ? RUN_SAVE_KEY
+      : (mode === 'daily' ? DAILY_SAVE_KEY : (mode === 'boss' ? BOSS_SAVE_KEY : CAMPAIGN_SAVE_KEY));
     const raw = readRawStorage(key);
     if (!raw) return false;
     const inMatchingPersonalMode = Boolean(
@@ -945,6 +1003,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       && (
         (mode === 'run' && kernel.S.run && kernel.S.run.active)
         || (mode === 'daily' && kernel.S.daily && kernel.S.daily.active)
+        || (mode === 'boss' && kernel.S.boss && kernel.S.boss.active)
         || (mode === 'campaign' && isMainCampaignState(kernel.S))
       ),
     );
@@ -1006,7 +1065,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   function showCorruptSaveNotice(mode) {
     const textKey = mode === 'run'
       ? 'noticeCorruptSaveText_run'
-      : (mode === 'daily' ? 'noticeCorruptSaveText_daily' : 'noticeCorruptSaveText_campaign');
+      : (mode === 'daily'
+        ? 'noticeCorruptSaveText_daily'
+        : (mode === 'boss' ? 'noticeCorruptSaveText_boss' : 'noticeCorruptSaveText_campaign'));
     coord.showNoticeToast(t('noticeCorruptSaveStamp'), t(textKey), { tone: 'tradeoff', durationMs: 5500 });
   }
 
@@ -1015,12 +1076,18 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     const stamp = t('noticeStaleSessionStamp');
     const msg = t('noticeStaleSessionText');
     const btnText = t('noticeStaleSessionBtn');
+    const dismissAria = t('toastDismissAria');
     ui.mobileToast.dataset.tone = 'tradeoff';
     ui.mobileToast.dataset.systemNotice = '1';
+    ui.mobileToast.dataset.edge = 'bottom';
+    ui.mobileToast.dataset.persistent = '1';
     ui.mobileToast.innerHTML =
       `<div class="mtoast-head">`
       + `<span class="mtoast-stamp">${escapeHtml(stamp)}</span>`
+      + `<div class="mtoast-actions">`
       + `<button type="button" id="stale-session-reload-btn" class="ga-button tab-btn">${escapeHtml(btnText)}</button>`
+      + `<button type="button" id="stale-session-dismiss-btn" class="ga-button tab-btn mtoast-dismiss-btn" aria-label="${escapeHtml(dismissAria)}">×</button>`
+      + `</div>`
       + `</div>`
       + `<p class="mtoast-text">${escapeHtml(msg)}</p>`;
     ui.mobileToast.hidden = false;
@@ -1033,15 +1100,60 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         if (mode === 'campaign') resumeSavedCampaign();
         else if (mode === 'run') resumeSavedFreeRun();
         else if (mode === 'daily') resumeSavedDaily();
+        else if (mode === 'boss') resumeSavedBoss();
+      });
+    }
+    const dismissBtn = ui.mobileToast.querySelector('#stale-session-dismiss-btn');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        coord.hideMobileToast();
       });
     }
   }
 
   function persistActiveState() {
     if (isResetGenerationStale()) return;
-    if (!canAutosaveSlot() || appState.isolatedSession || !kernel.S || (kernel.S.boss && kernel.S.boss.active)) return;
+    if (!canAutosaveSlot() || appState.isolatedSession || !kernel.S) return;
     const S = kernel.S;
     const st = G.status();
+    if (S.boss && S.boss.active) {
+      if (!canMutateSessionKey(BOSS_SAVE_KEY)) {
+        showStaleSessionNotice('boss');
+        return;
+      }
+      if (st !== 'playing') {
+        if (appState.outcomePersistenceFailed) return;
+        clearSavedBoss();
+        appState.activeSessionId = null;
+        appState.activeSessionRev = 0;
+        clearSessionBaseline();
+        appState.storageSaveWarning = false;
+        return;
+      }
+      const snapshot = G.snapshot();
+      if (!snapshot) return;
+      if (!appState.activeSessionId) appState.activeSessionId = generateSessionId();
+      const nextRev = appState.activeSessionRev + 1;
+      const ok = saveJson(BOSS_SAVE_KEY, {
+        version: 1,
+        sessionId: appState.activeSessionId,
+        writerId: TAB_WRITER_ID,
+        rev: nextRev,
+        state: snapshot,
+        hintsUsed: appState.hintsUsed,
+        runHintsUsed: appState.runHintsUsed,
+      });
+      if (!ok) {
+        notifyStorageSaveFailureOnce();
+        return;
+      }
+      appState.storageSaveWarning = false;
+      appState.activeSessionRev = nextRev;
+      captureSessionBaseline(BOSS_SAVE_KEY);
+      saveActiveMode('boss');
+      return;
+    }
     if (S.run && S.run.active) {
       if (!canMutateSessionKey(RUN_SAVE_KEY)) {
         showStaleSessionNotice('run');
@@ -1217,6 +1329,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       enforceMonotonicCleanRunForfeit(appState.levelEntrySnapshot, saved.state);
       enforceMonotonicCleanRunForfeit(saved.state, appState.levelEntrySnapshot);
       G.restore(saved.state);
+      if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode('campaign');
       coord.syncDOM();
       if (
@@ -1244,7 +1357,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     try {
       appState.activeDuelChallenge = null;
       setSessionScope('personal');
-      const saveKey = mode === 'run' ? RUN_SAVE_KEY : DAILY_SAVE_KEY;
+      const saveKey = mode === 'run' ? RUN_SAVE_KEY : (mode === 'boss' ? BOSS_SAVE_KEY : DAILY_SAVE_KEY);
       const hasStoredSessionId = typeof saved.sessionId === 'string' && saved.sessionId.length > 0;
       appState.activeSessionId = hasStoredSessionId ? saved.sessionId : generateSessionId();
       appState.activeSessionRev = hasStoredSessionId ? Math.max(1, Number(saved.rev) || 1) : 0;
@@ -1267,8 +1380,13 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       G.restore(saved.state);
       if (mode === 'run') {
         appState.lastRunEarnedTrophies = migrateTrophyIds(sanitizeStringArray(saved.earnedTrophies));
+      } else if (mode === 'boss' && saved.state && saved.state.boss) {
+        appState.lastBossExchangeSeq = -1;
+        appState.lastBossPhase = saved.state.boss.phase || 1;
+        appState.lastBossPattern = saved.state.boss.pattern || appState.lastBossPattern;
       }
       appState.levelEntrySnapshot = G.snapshot();
+      if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode(mode);
       coord.syncDOM();
       return true;
@@ -1288,8 +1406,14 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     return restoreSavedSession(loadSavedDaily(todayIso, { allowMidnightLive: true }), 'daily', clearSavedDaily, rawBeforeLoad);
   }
 
+  function resumeSavedBoss() {
+    const rawBeforeLoad = readRawStorage(BOSS_SAVE_KEY);
+    return restoreSavedSession(loadSavedBoss(), 'boss', clearSavedBoss, rawBeforeLoad);
+  }
+
   function resumeLastActiveMode() {
     const lastMode = loadActiveMode();
+    if (lastMode === 'boss' && resumeSavedBoss()) return true;
     if (lastMode === 'run' && resumeSavedFreeRun()) return true;
     if (lastMode === 'daily' && resumeSavedDaily()) return true;
     if (resumeSavedCampaign()) return true;
@@ -1555,6 +1679,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       CAMPAIGN_SAVE_KEY,
       RUN_SAVE_KEY,
       DAILY_SAVE_KEY,
+      BOSS_SAVE_KEY,
       ACTIVE_MODE_KEY,
       SEEN_STRIPS_KEY,
       UNLOCKED_STRIPS_KEY,
@@ -1748,7 +1873,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         if (!coord.getExplicitUrlLocale()) {
           coord.switchLocale(e.newValue, { persist: false });
         }
-      } else if (e.key === RUN_SAVE_KEY || e.key === DAILY_SAVE_KEY) {
+      } else if (e.key === RUN_SAVE_KEY || e.key === DAILY_SAVE_KEY || e.key === BOSS_SAVE_KEY) {
         const isMatchingMode = Boolean(
           kernel.S
           && !appState.isolatedSession
@@ -1756,10 +1881,11 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
           && (
             (e.key === RUN_SAVE_KEY && kernel.S.run && kernel.S.run.active)
             || (e.key === DAILY_SAVE_KEY && kernel.S.daily && kernel.S.daily.active)
+            || (e.key === BOSS_SAVE_KEY && kernel.S.boss && kernel.S.boss.active)
           )
         );
         if (isMatchingMode) {
-          const modeName = e.key === RUN_SAVE_KEY ? 'run' : 'daily';
+          const modeName = e.key === RUN_SAVE_KEY ? 'run' : (e.key === BOSS_SAVE_KEY ? 'boss' : 'daily');
           if (e.newValue === null) {
             const storageGen = readResetGeneration();
             if (storageGen > appState.localResetGeneration) {
@@ -1805,7 +1931,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
           appState.staleSession = true;
           const modeName = kernel.S && kernel.S.run && kernel.S.run.active
             ? 'run'
-            : (kernel.S && kernel.S.daily && kernel.S.daily.active ? 'daily' : 'campaign');
+            : (kernel.S && kernel.S.daily && kernel.S.daily.active
+              ? 'daily'
+              : (kernel.S && kernel.S.boss && kernel.S.boss.active ? 'boss' : 'campaign'));
           showStaleSessionNotice(modeName);
         }
       } else if (e.key === META_KEY) {
@@ -1857,6 +1985,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     canMutateSessionKey,
     canRecordPersonalProfile,
     captureSessionBaseline,
+    clearOneShotUrlParams,
+    clearSavedBoss,
     clearSavedCampaign,
     clearSavedDaily,
     clearSavedFreeRun,
@@ -1880,6 +2010,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     loadMetaFromStorage,
     loadPlainObject,
     loadRunRecordFromStorage,
+    loadSavedBoss,
     loadSavedCampaign,
     loadSavedDaily,
     loadSavedFreeRun,
@@ -1897,6 +2028,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     resetAllProgress,
     restoreSavedSession,
     resumeLastActiveMode,
+    resumeSavedBoss,
     resumeSavedCampaign,
     resumeSavedDaily,
     resumeSavedFreeRun,

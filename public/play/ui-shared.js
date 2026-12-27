@@ -972,3 +972,36 @@ export function collectUiElements(doc = document) {
   tourNext: $('#tour-next'),
   };
 }
+
+export function hideBootLocaleError() {
+  const el = document.getElementById('boot-locale-error');
+  if (el) el.hidden = true;
+}
+
+export function showBootLocaleError(onRetry) {
+  let el = document.getElementById('boot-locale-error');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'boot-locale-error';
+    el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(16,19,26,0.92);color:#fff8e8;font-family:system-ui,-apple-system,sans-serif;';
+    el.innerHTML =
+      '<div style="max-width:460px;width:100%;padding:24px;background:#1c2333;border:3px solid #f7c948;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,0.45);text-align:center;">'
+      + '<h2 style="margin:0 0 10px;font-size:20px;line-height:1.25;">Skill Grill</h2>'
+      + '<p style="margin:0 0 8px;font-size:15px;line-height:1.45;">Could not load language files. Check your connection and try again.</p>'
+      + '<p style="margin:0 0 8px;font-size:14px;line-height:1.45;opacity:0.88;">无法加载语言文件，请检查网络连接后重试。</p>'
+      + '<p style="margin:0 0 18px;font-size:14px;line-height:1.45;opacity:0.86;">Не удалось загрузить языковые файлы. Проверьте сеть и попробуйте снова.</p>'
+      + '<button id="boot-locale-retry-btn" type="button" style="cursor:pointer;padding:10px 20px;font-size:15px;font-weight:700;background:#f7c948;color:#141821;border:2px solid #141821;border-radius:8px;">Retry · 重试 · Повторить</button>'
+      + '</div>';
+    document.body.appendChild(el);
+  }
+  el.hidden = false;
+  const retryBtn = el.querySelector('#boot-locale-retry-btn');
+  if (retryBtn) {
+    retryBtn.disabled = false;
+    retryBtn.onclick = () => {
+      retryBtn.disabled = true;
+      onRetry();
+    };
+  }
+}

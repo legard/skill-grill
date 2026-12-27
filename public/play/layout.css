@@ -1646,6 +1646,16 @@ html, body {
 
 .mobile-feedback-toast[data-tone="shield"] { background: #e6f3ff; border-color: #1d5fa7; }
 
+.mobile-feedback-toast[data-edge="bottom"] {
+  top: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  cursor: default;
+}
+
 .mobile-feedback-toast[data-tone="trophy"] {
   background: #fff7d6;
   border-color: var(--ga-ink);
@@ -1659,6 +1669,22 @@ html, body {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 3px;
+}
+
+.mtoast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mtoast-dismiss-btn {
+  min-width: 30px;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .mtoast-stamp {

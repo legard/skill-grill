@@ -607,12 +607,21 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const retroRecord = stageNum === 3 && view.project?.materials.findLast(item => item.stage === 3 && item.action === 'retro');
     const diagnosis = retroRecord && view.project.materials.findLast(item=>item.name === 'diagnosis');
     const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
-    if (hasIntegrationJobs && !appState.workshopUiMod) {
+    if (hasIntegrationJobs && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
+      appState.lazyInFlight.add('stage-result-workshop');
       coord.loadWorkshopUi().then(() => {
+        appState.lazyInFlight.delete('stage-result-workshop');
         if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
           renderStageResult(getViewModel(kernel.S, appState.currentLocale));
         }
-      }).catch(() => {});
+      }).catch(() => {
+        appState.lazyInFlight.delete('stage-result-workshop');
+        coord.showLazyLoadErrorToast(() => {
+          if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
+            renderStageResult(getViewModel(kernel.S, appState.currentLocale));
+          }
+        });
+      });
     }
     const integrationHtml = appState.workshopUiMod ? appState.workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';
     ui.debriefTitle.textContent = `✓ ${t('stamp_stage_transition', { n: stageNum })}`;
@@ -2978,7 +2987,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
-  function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
+  function openProjectDetails({ tab, opener, preserveTab = false, preserveViewState = false } = {}) {
     coord.hideCardInfo();
     const view = getViewModel(kernel.S, appState.currentLocale);
     const resolvedOpener = opener || (!journal.open ? document.activeElement : null);
@@ -2989,6 +2998,22 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     setJournalChrome(dossier ? 'dossier' : 'picker', resolvedOpener);
 
     const box = $('#project-body');
+    const shouldRestoreView = Boolean(preserveViewState && journal.open);
+    const savedSearchValue = shouldRestoreView ? (box.querySelector('#project-search')?.value || '') : '';
+    const savedJournalScrollTop = shouldRestoreView ? journal.scrollTop : 0;
+    const savedBodyScrollTop = shouldRestoreView ? box.scrollTop : 0;
+    const savedOpenKeys = new Set();
+    if (shouldRestoreView) {
+      for (const det of box.querySelectorAll('details[open]')) {
+        if (det.dataset.dossierKey) savedOpenKeys.add(det.dataset.dossierKey);
+      }
+    }
+    const registerDetails = (det, key) => {
+      if (!det || !key) return det;
+      det.dataset.dossierKey = key;
+      if (savedOpenKeys.has(key)) det.open = true;
+      return det;
+    };
     const add = (tag, text, parent = box) => {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -3002,7 +3027,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       add('strong', view.campaign.day + ' · ' + t('workBudget') + ' · ' + view.resources.hoursLabel);
       add('p', t('projectOld'));
       if (!journal.open) journal.showModal();
-      journal.scrollTop = 0;
+      journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+      if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
       coord.syncAudioMood();
       return;
     }
@@ -3068,7 +3094,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         }
       }
       if (!journal.open) journal.showModal();
-      journal.scrollTop = 0;
+      journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+      if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
       coord.syncAudioMood();
       return;
     }
@@ -3279,7 +3306,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         if (r.pending || !r.permissions.audience) add('b', t(r.pending ? 'relWaiting' : 'relUnknown'), rBoard);
       }
       for (const result of view.project.readiness) {
-        const row = add('details', '', rBoard);
+        const row = registerDetails(add('details', '', rBoard), `readiness:${result.stage}`);
         add('summary', result.stage + ' · ' + result.title, row);
         if (result.limit) add('b', result.limit, row);
         if (!result.records.length) add('p', t('relMissing'), row);
@@ -3301,13 +3328,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         search.oninput();
       };
       if (appState.workshopUiMod) {
-        renderGuest(box, guestAccess, onGuestScene);
+        registerDetails(renderGuest(box, guestAccess, onGuestScene), 'guest-console');
       } else {
         const guestSlot = document.createElement('div');
         box.append(guestSlot);
         deferredJournalHydrators.push(() => {
           if (!guestSlot.isConnected) return;
-          renderGuest(guestSlot, guestAccess, onGuestScene);
+          registerDetails(renderGuest(guestSlot, guestAccess, onGuestScene), 'guest-console');
         });
       }
     }
@@ -3322,7 +3349,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (auth.report) {
         add('strong', 'arch-report.html · ' + t('authAlternatives'), authBox);
         for (const site of view.project.materials.find(x => x.id === auth.report).sites) {
-          const row = add('details', '', authBox);
+          const row = registerDetails(add('details', '', authBox), `auth-site:${site}`);
           add('summary', site + '.js', row);
           add('p', t('auth_' + site), row);
         }
@@ -3345,7 +3372,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     empty.hidden = true;
     const archive = add('div', '', archiveWrap);
     archive.className = 'project-archive';
-    const stack = add('details', '', archive);
+    const stack = registerDetails(add('details', '', archive), 'archive-stack');
     add('summary', t('projectStack') + ' · ' + view.resources.tokensLabel, stack);
     for (const b of view.stack) add('p', b.label + ' · ' + b.tokensK + 'k', stack);
     for (const [loc, key] of Object.entries({ link: 'projectLinks', repo: 'shelfTitle', tracker: 'projectTracker', history: 'projectTitle' })) {
@@ -3354,7 +3381,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const records = materials.filter(item => item.location === loc).reverse();
       if (!records.length) add('p', t('projectEmpty'), group);
       for (const item of records) {
-        const row = add('details', '', group);
+        const row = registerDetails(add('details', '', group), `material:${item.id}`);
         const source = byId.get(item.source);
         const summary = add('summary', '', row);
         add('code', name(item), summary);
@@ -3411,7 +3438,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       for (const scene of list) {
         if (displayed.has(scene.id)) continue;
         displayed.add(scene.id);
-        const row = add('details', '', sceneGroup);
+        const row = registerDetails(add('details', '', sceneGroup), `scene:${scene.id}`);
         row.dataset.sceneId = scene.id;
         row.dataset.sceneStage = String(scene.stage);
         const summaryText = scene.title
@@ -3429,7 +3456,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     addScenes(scenes);
     sceneGroup.hidden = !scenes.length;
-    const compare = add('details', '', archive);
+    const compare = registerDetails(add('details', '', archive), 'archive-compare');
     add('summary', t('projectCompare'), compare);
     add('p', t('projectContinue') + ' · ' + view.resources.tokensLabel, compare);
     for (const id of ['clear', 'compact', 'handoff']) {
@@ -3450,15 +3477,29 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       }
       empty.hidden = entries.some(row => !row.hidden);
     };
+    if (savedSearchValue) {
+      search.value = savedSearchValue;
+      search.oninput();
+    }
     if (!journal.open) journal.showModal();
-    journal.scrollTop = 0;
+    journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+    if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
     coord.syncAudioMood();
-    if (deferredJournalHydrators.length) {
+    if (deferredJournalHydrators.length && !appState.lazyInFlight.has('journal-workshop')) {
+      appState.lazyInFlight.add('journal-workshop');
       coord.loadWorkshopUi().then((mod) => {
+        appState.lazyInFlight.delete('journal-workshop');
         if (!journal.open) return;
         for (const hydrate of deferredJournalHydrators) hydrate(mod);
         if (search.value) search.oninput();
-      }).catch(() => {});
+      }).catch(() => {
+        appState.lazyInFlight.delete('journal-workshop');
+        coord.showLazyLoadErrorToast(() => {
+          if (journal.open && appState.journalMode === 'dossier' && kernel.S) {
+            openProjectDetails({ preserveTab: true, preserveViewState: true });
+          }
+        });
+      });
     }
   }
 
@@ -3533,12 +3574,19 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
   function showWeekDesk(button, item) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
+    if (weekDesk.open || appState.lazyInFlight.has('desk')) return;
     if ((appState.meta.deskNewItems || 0) > 0) {
       coord.saveMeta({ deskNewItems: 0 });
       syncDeskShortcutBadge();
     }
     coord.hideCardInfo();
+    const startModal = appState.activeModal;
+    const startComic = appState.activeComic;
+    const startTour = appState.activeTour;
     const launch = (mod) => {
+      if (weekDesk.open) return;
+      if (appState.activeModal !== startModal || appState.activeComic !== startComic || appState.activeTour !== startTour) return;
+      if (document.querySelector('dialog[open]')) return;
       if (!appState.openWeekDeskFn) {
         appState.openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
       }
@@ -3550,8 +3598,146 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (appState.deskMod) {
       launch(appState.deskMod);
     } else {
-      coord.loadDeskMod().then(launch).catch(() => {});
+      appState.lazyInFlight.add('desk');
+      coord.loadDeskMod().then((mod) => {
+        appState.lazyInFlight.delete('desk');
+        launch(mod);
+      }).catch(() => {
+        appState.lazyInFlight.delete('desk');
+        coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+      });
     }
+  }
+
+  function clearEndFallbackState() {
+    if (!ui.end) return;
+    delete ui.end.dataset.fallback;
+    ui.end.querySelector('#end-fallback-modes-btn')?.remove();
+    ui.end.querySelector('#end-fallback-retry-btn')?.remove();
+    const fold = $('#plan-fold');
+    if (fold) fold.hidden = false;
+  }
+
+  function renderEndFallbackModal(view, onRetryLoad) {
+    if (!ui.end || !view) return;
+    clearEndFallbackState();
+    const won = view.status === 'won';
+    const isBoss = Boolean(view.boss && view.boss.active);
+    const isDaily = Boolean(view.daily && view.daily.active);
+    const isRun = Boolean(view.run && view.run.active);
+    const isCampaign = !isBoss && !isDaily && !isRun;
+
+    ui.end.dataset.fallback = '1';
+    if (ui.endSeal) {
+      ui.endSeal.textContent = won
+        ? t('endSealCampaignWon')
+        : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
+    }
+    if (ui.endTitle) {
+      ui.endTitle.textContent = isBoss
+        ? t(won ? 'bossEndWinTitle' : 'bossEndLoseTitle')
+        : isDaily
+          ? t(won ? 'dailyWonTitle' : 'dailyLostTitle', { n: view.daily.dayNumber || 1 })
+          : isRun
+            ? t(won ? 'runWonTitle' : 'runLostTitle')
+            : t(won ? 'wonTitle' : 'lostTitle');
+    }
+    if (ui.endCause) {
+      ui.endCause.textContent = t('endFallbackOfflineNote');
+    }
+    const hideEls = [
+      $('#plan-fold'),
+      ui.endArchetype,
+      ui.endRankStamp,
+      ui.endHeadMetrics,
+      ui.bossCertBox,
+      ui.endDuelVerdict,
+      ui.endRankBreakdown,
+      ui.endFacts,
+      $('#end-desk'),
+      ui.endTrophiesBox,
+      $('#next-modes'),
+      ui.endTeamFates,
+      ui.tally,
+      ui.endViralBar,
+      ui.dailyShareBox,
+      ui.endWorkflowBox,
+      ui.endDebrief,
+      ui.endScrollHint,
+      ui.endCodexBtn,
+      ui.watchEpilogueBtn,
+      ui.endDailyBtn,
+      ui.endArchiveBtn,
+      ui.endFreeRunBtn,
+      ui.endSameSeedBtn,
+      ui.endResumeCampaignBtn,
+      ui.endBossBtn,
+      ui.endBossHardcoreBtn,
+    ];
+    for (const el of hideEls) {
+      if (el) el.hidden = true;
+    }
+    if (ui.retryLevelBtn) {
+      ui.retryLevelBtn.hidden = !(isCampaign && !won);
+      if (isCampaign && !won) {
+        ui.retryLevelBtn.textContent = t('retryStageBtn', { n: view.campaign.stageNum || 1 });
+      }
+    }
+    if (ui.restartBtn) {
+      ui.restartBtn.hidden = false;
+      ui.restartBtn.textContent = isBoss
+        ? t('bossEndReplayBtn')
+        : isDaily
+          ? t('dailyReplayBtn')
+          : isRun
+            ? t('runNewSeedBtn')
+            : t(won ? 'endNewWeekShortBtn' : 'startCampaignBtn');
+    }
+    const primaryBar = ui.end.querySelector('.end-actions-primary');
+    if (primaryBar) {
+      const modesBtn = document.createElement('button');
+      modesBtn.type = 'button';
+      modesBtn.id = 'end-fallback-modes-btn';
+      modesBtn.className = 'ga-button';
+      modesBtn.textContent = t('endFallbackSwitchModeBtn');
+      modesBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        setModal('modes');
+      });
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.id = 'end-fallback-retry-btn';
+      retryBtn.className = 'ga-button';
+      retryBtn.textContent = t('endFallbackRetryBtn');
+      retryBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        if (typeof onRetryLoad === 'function') onRetryLoad();
+      });
+      primaryBar.prepend(modesBtn, retryBtn);
+    }
+    ui.end.hidden = false;
+    ui.modalBackdrop.hidden = false;
+    appState.endWasVisible = true;
+    coord.hideCardInfo();
+    syncDialogFocusAndInert();
+  }
+
+  function scheduleLazyModulePrefetch() {
+    if (appState.standaloneCodex || appState.fastMode) return;
+    if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+    const loaders = [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
+    const runNext = (idx) => {
+      if (idx >= loaders.length) return;
+      const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+        ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
+        : (cb) => setTimeout(cb, 120);
+      scheduleIdle(() => {
+        Promise.resolve().then(() => loaders[idx]()).catch(() => {}).finally(() => {
+          runNext(idx + 1);
+        });
+      });
+    };
+    setTimeout(() => runNext(0), 3000);
   }
 
   function bindListeners() {
@@ -3952,6 +4138,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     applyConfirmModalCopy,
     backInBook,
     buildComicPanels,
+    clearEndFallbackState,
     closeComicStrip,
     closeProjectJournal,
     closeSceneModal,
@@ -3974,6 +4161,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderComicOverlay,
     renderComicsModal,
     renderDebriefInto,
+    renderEndFallbackModal,
     renderGlossaryChoiceModal,
     renderLevelsModal,
     renderReviewChoiceModal,
@@ -3984,6 +4172,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderTrophiesModal,
     renderWayfinderChoiceModal,
     resultReplayKey,
+    scheduleLazyModulePrefetch,
     sessionChange,
     setDisclosurePillText,
     setGuideTab,
