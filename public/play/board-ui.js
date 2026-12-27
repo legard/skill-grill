@@ -426,14 +426,23 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
     coord.renderClearSummary(ui.mcdActive, ui.mcdForecast, ui.mcdDesc, resolved.forecast?.clearSummary);
     if (ui.mobileConfirmPlay) {
-      ui.mobileConfirmPlay.textContent = resolved.unaffordable
-        ? t('mobileConfirmNoHours')
-        : t('mobileConfirmPlay', { cmd: resolved.cmd });
+      if (resolved.unaffordable) {
+        ui.mobileConfirmPlay.textContent = t('mobileConfirmNoHours');
+        ui.mobileConfirmPlay.removeAttribute('aria-label');
+      } else {
+        const fullPlayLabel = t('mobileConfirmPlay', { cmd: resolved.cmd });
+        const shortPlayLabel = t('mobileConfirmPlay', { cmd: '' }).trim();
+        ui.mobileConfirmPlay.textContent = shortPlayLabel || fullPlayLabel;
+        ui.mobileConfirmPlay.setAttribute('aria-label', fullPlayLabel);
+      }
       ui.mobileConfirmPlay.disabled = appState.mobileCommitInFlight || Boolean(resolved.unaffordable);
     }
     if (ui.mobileConfirmCancel) {
+      const cancelLabel = t('mobileConfirmCancel');
       ui.mobileConfirmCancel.hidden = false;
-      ui.mobileConfirmCancel.textContent = t('mobileConfirmCancel');
+      ui.mobileConfirmCancel.textContent = '✕';
+      ui.mobileConfirmCancel.setAttribute('aria-label', cancelLabel);
+      ui.mobileConfirmCancel.title = cancelLabel;
     }
     if (ui.mobileConfirmInfo) {
       ui.mobileConfirmInfo.textContent = t('mobileConfirmInfo');
@@ -1222,14 +1231,20 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         const archiveNoteHtml = isArchiveDaily
           ? `<div class="daily-archive-note" role="status"><span>${escapeHtml(t('dailyArchiveHudNote', { date: dailyFullDate }))}</span></div>`
           : '';
+        const dailyExpanded = ui.dailyModBanner.classList.contains('is-mobile-expanded');
         setHtmlIfChanged(
           ui.dailyModBanner,
-          `<span class="daily-mod-tag">🔥 ${escapeHtml(daily.modifier.title)}</span>`
+          `<button type="button" class="mode-mod-toggle" aria-expanded="${dailyExpanded ? 'true' : 'false'}">`
+          + `<span class="daily-mod-tag">🔥 ${escapeHtml(daily.modifier.title)}</span>`
+          + streakHtml
+          + `<span class="mode-mod-caret" aria-hidden="true">${dailyExpanded ? '▴' : '▾'}</span>`
+          + `</button>`
           + `<span class="daily-mod-desc">${escapeHtml(daily.modifier.desc)}</span>`
-          + culpritHtml + stripHtml + streakHtml + archiveNoteHtml,
+          + culpritHtml + stripHtml + archiveNoteHtml,
         );
       } else {
         ui.dailyModBanner.hidden = true;
+        ui.dailyModBanner.classList.remove('is-mobile-expanded');
         setHtmlIfChanged(ui.dailyModBanner, '');
       }
       if (ui.dailyModRow) {
@@ -1243,13 +1258,19 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       if (ui.overtimeModBanner) {
         if (otMods.length > 0) {
           ui.overtimeModBanner.hidden = false;
+          const otExpanded = ui.overtimeModBanner.classList.contains('is-mobile-expanded');
           setHtmlIfChanged(
             ui.overtimeModBanner,
-            `<span class="overtime-mod-tag">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
+            `<button type="button" class="mode-mod-toggle" aria-expanded="${otExpanded ? 'true' : 'false'}">`
+            + `<span class="overtime-mod-tag">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
+            + `<span class="overtime-mod-summary">${escapeHtml(otMods[0].text)}${otMods.length > 1 ? ` +${otMods.length - 1}` : ''}</span>`
+            + `<span class="mode-mod-caret" aria-hidden="true">${otExpanded ? '▴' : '▾'}</span>`
+            + `</button>`
             + `<span class="overtime-mod-pills">${otMods.map((mod) => `<span class="overtime-mod-pill">${escapeHtml(mod.text)}</span>`).join('')}</span>`,
           );
         } else {
           ui.overtimeModBanner.hidden = true;
+          ui.overtimeModBanner.classList.remove('is-mobile-expanded');
           setHtmlIfChanged(ui.overtimeModBanner, '');
         }
       }
@@ -1295,8 +1316,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     if (mission.tutorial && !mission.retroWindow && mission.tutorialShieldUsed && !feedback.rolledBack) {
       notes.push(`<span class="note-pill trail-warn">${escapeHtml(t(showRepoHealth ? 'tutorialShieldUsedNote' : 'tutorialShieldUsedNoteV2'))}</span>`);
     }
+    const isWeeklyCampaign = !run.active && !isDaily;
     const hasAct2NoBadgesJit = !isBoss && !inRunMapNow && view.status === 'playing' && appState.activeJitCues.includes('act2_no_badges');
-    if (!campaign.showSymptomBadges && !mission.retroWindow && !inRunMapNow && !hasAct2NoBadgesJit) {
+    if (isWeeklyCampaign && !campaign.showSymptomBadges && !mission.retroWindow && !inRunMapNow && !hasAct2NoBadgesJit) {
       notes.push(`<span class="note-pill">${escapeHtml(t('noBadgesHint'))}</span>`);
     }
     const showOtStripNow = Boolean(ui.overtimeModBanner && !ui.overtimeModBanner.hidden);
@@ -2240,7 +2262,28 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     slot.appendChild(link);
   }
 
-  function renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying) {
+  function getWorkshopActionIds(view, legalNow) {
+    const ids = new Set();
+    if (!view || view.mission?.retroWindow || !kernel.S || !view.policy?.projectHistory || !Array.isArray(legalNow)) {
+      return ids;
+    }
+    for (const legalAct of legalNow) {
+      if (legalAct.workshop && Array.isArray(legalAct.targets) && legalAct.targets.length > 0) {
+        ids.add(legalAct.id);
+      } else if (
+        kernel.S.project
+        && kernel.S.mission.num <= 3
+        && ['grill', 'triage', 'diagnose'].includes(legalAct.id)
+        && Array.isArray(legalAct.targets)
+        && legalAct.targets.length > 0
+      ) {
+        ids.add(legalAct.id);
+      }
+    }
+    return ids;
+  }
+
+  function renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying, workshopActionIds = new Set()) {
     if (!ui.moreActionsWrap || !ui.moreToggleBtn || !ui.moreDrawer) return;
     const { actions } = view;
     const moreSkills = isFocusedTable ? (actions.moreSkills || []) : [];
@@ -2305,12 +2348,19 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           + `<span class="more-item-top"><span class="more-item-cost">${escapeHtml(hrText)} <b>${escapeHtml(tokText)}</b></span>${hkBadge}</span>`
           + `<span class="more-item-verb">${escapeHtml(verbLabel)}</span>`
           + `<span class="more-item-cmd">${escapeHtml(item.cmd)}</span>`;
+        const isMoreWorkshop = !isBoundaryGroup && !item.unaffordable && workshopActionIds.has(item.id);
         itemBtn.addEventListener('click', () => {
-          if (usesCardConfirmation()) {
+          if (usesCardConfirmation() && !isMoreWorkshop) {
             focusMobileAction(isBoundaryGroup ? 'boundary' : 'card', item.id);
             return;
           }
           if (item.unaffordable) return;
+          if (usesCardConfirmation() && isMoreWorkshop) {
+            appState.mobileFocusedAction = null;
+            clearStackHoverPreview();
+            renderMobileConfirmDock(getViewModel(kernel.S, appState.currentLocale));
+            itemBtn.focus({ preventScroll: true });
+          }
           appState.moreDrawerOpen = false;
           coord.hideCardInfo();
           coord.stepAction(item.id);
@@ -2438,6 +2488,8 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     const shelfFull = Boolean(!isCampaignRetro && isRogueliteSlots && mission.retroWindow && (view.synergies || []).length >= (view.maxRetroSlots || 4));
     ui.handCards.style.setProperty('--card-count', String(Math.max(1, handList.length)));
     ui.handCards.classList.toggle('is-focused-row', isFocusedTable);
+    ui.handCards.classList.toggle('is-retro-hand', Boolean(mission.retroWindow));
+    ui.stage.classList.toggle('in-retro-window', Boolean(mission.retroWindow));
 
     const shouldDealAnimate = Boolean(appState.pendingHandDeal && !coord.isMotionReduced());
     appState.pendingHandDeal = false;
@@ -2458,22 +2510,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         legalActions: legalNow,
       })
       : {};
-    const workshopActionIds = new Set();
-    if (!mission.retroWindow && kernel.S && view.policy?.projectHistory && Array.isArray(legalNow)) {
-      for (const legalAct of legalNow) {
-        if (legalAct.workshop) {
-          workshopActionIds.add(legalAct.id);
-        } else if (
-          kernel.S.project
-          && kernel.S.mission.num <= 3
-          && ['grill', 'triage', 'diagnose'].includes(legalAct.id)
-          && Array.isArray(legalAct.targets)
-          && legalAct.targets.length > 0
-        ) {
-          workshopActionIds.add(legalAct.id);
-        }
-      }
-    }
+    const workshopActionIds = getWorkshopActionIds(view, legalNow);
 
     handList.forEach((act, idx) => {
       const slotNum = Number.isInteger(act.slotIndex) ? act.slotIndex + 1 : idx + 1;
@@ -2697,11 +2734,17 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         + `</div>`;
 
       btn.addEventListener('click', () => {
-        if (usesCardConfirmation()) {
+        if (usesCardConfirmation() && !isWorkshopCard) {
           focusMobileAction(mission.retroWindow ? 'retro' : (isBoundaryCard ? 'boundary' : 'card'), act.id);
           return;
         }
         if (isUnaffordable) return;
+        if (usesCardConfirmation() && isWorkshopCard) {
+          appState.mobileFocusedAction = null;
+          clearStackHoverPreview();
+          renderMobileConfirmDock(getViewModel(kernel.S, appState.currentLocale));
+          btn.focus({ preventScroll: true });
+        }
         if (mission.retroWindow) {
           coord.selectRetroCard(act.id, shelfFull);
           return;
@@ -2748,7 +2791,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     });
 
     // Inline 2nd row "More actions (N)" (Hybrid B+C, ship_week_v2 only)
-    renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying);
+    renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying, workshopActionIds);
 
     if (!appState.moreDrawerOpen && appState.deskScrollBeforeDrawer !== null) {
       ui.deskWorld.querySelector('.desk-content').scrollTop = appState.deskScrollBeforeDrawer;
@@ -3187,7 +3230,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     const deckForecasts = moreIds.length
       ? getHandForecastMap(GAME_RULES, S, moreIds, { locale: appState.currentLocale, sessionChange: coord.sessionChange })
       : {};
-    renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying);
+    const legalNow = (!mission.retroWindow && kernel.S) ? G.legalActions() : null;
+    const workshopActionIds = getWorkshopActionIds(view, legalNow);
+    renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying, workshopActionIds);
     const handList = mission.retroWindow
       ? actions.retro.filter((a) => !a.id.startsWith('retro-salvage-') && a.id !== 'retro_skip')
       : (isFocusedTable ? actions.focused : (Array.isArray(actions.skillSlots) && actions.skillSlots.length ? actions.skillSlots : actions.skills));
@@ -3333,6 +3378,26 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         if (!(isMobileM2Viewport() || isMobileLandscapeViewport())) return;
         if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, details, summary, a')) return;
         ui.news.classList.toggle('is-expanded');
+      });
+    }
+    if (ui.missionBox) {
+      ui.missionBox.addEventListener('click', (e) => {
+        if (!(isMobileM2Viewport() || isMobileLandscapeViewport())) return;
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, details, summary, a')) return;
+        ui.missionBox.classList.toggle('is-expanded');
+      });
+    }
+    for (const modBanner of [ui.dailyModBanner, ui.overtimeModBanner]) {
+      if (!modBanner) continue;
+      modBanner.addEventListener('click', (e) => {
+        if (!isMobileM2Viewport()) return;
+        const toggleBtn = e.target && typeof e.target.closest === 'function' ? e.target.closest('.mode-mod-toggle') : null;
+        if (!toggleBtn) return;
+        soundEngine.playClick();
+        const expanded = modBanner.classList.toggle('is-mobile-expanded');
+        toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        const caret = toggleBtn.querySelector('.mode-mod-caret');
+        if (caret) caret.textContent = expanded ? '▴' : '▾';
       });
     }
     if (ui.mobileConfirmInfo) {

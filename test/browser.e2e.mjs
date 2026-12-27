@@ -535,12 +535,10 @@ export async function mobileCampaignZh(browser) {
       consoleErrors, pageErrors, failedResources, expectedLang: 'zh', checkLangPurity: true,
     });
 
-    // Second interactive tap turn: /grill workshop via mobile dock + tap answer
+    // Second interactive tap turn: /grill workshop opens directly on 1st mobile tap + tap answer
     const grillCard = page.locator('#hand-cards .playing-card[data-ga-action="grill"]');
     await grillCard.waitFor({ state: 'visible' });
     await grillCard.tap();
-    await confirmPlay.waitFor({ state: 'visible' });
-    await confirmPlay.tap();
     await page.waitForSelector('#workshop[open]');
     const answerBtn = page.locator('#workshop [data-interview="activation"]');
     await answerBtn.waitFor({ state: 'visible' });

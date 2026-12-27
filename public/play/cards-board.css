@@ -5432,7 +5432,14 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     max-width: none;
   }
 
-  .playing-card .c-badges .c-forecast:not(.pill-tornado) { display: none; }
+  .playing-card .c-badges .c-forecast {
+    display: inline-flex;
+    align-items: center;
+    font-size: 9px;
+    padding: 1px 4px;
+    line-height: 1.12;
+    white-space: nowrap;
+  }
 
   .playing-card .c-badges .c-forecast.pill-tornado {
     font-size: 8.5px;
@@ -5460,14 +5467,25 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .ga-button.denis-hack-btn { flex-direction: row; align-items: center; }
 
   .dh-art {
-    flex: 0 0 68px;
-    min-height: 58px;
+    flex: 0 0 52px;
+    min-height: 44px;
     align-self: stretch;
     border-bottom: 0;
     border-right: 2px solid var(--ga-ink);
   }
 
-  .dh-body { flex: 1 1 0; min-width: 0; }
+  .dh-body { flex: 1 1 0; min-width: 0; padding: 3px 6px; gap: 1px; }
+
+  .dh-body .dh-title { font-size: 11px; line-height: 1.15; }
+
+  .dh-body .dh-sub {
+    font-size: 10px;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #board { display: contents; }
 
@@ -5821,10 +5839,31 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space.is-mobile-collapsed .shelf-track {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    align-items: center;
+    white-space: nowrap;
+    margin-top: 2px;
     padding: 2px 3px;
     font-size: 11px;
     line-height: 1.2;
     gap: 3px 4px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space.is-mobile-collapsed .shelf-track .shelf-track-steps {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space.is-mobile-collapsed .shelf-track > *,
+  #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space.is-mobile-collapsed .shelf-track .shelf-track-steps > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #objects {
@@ -5840,8 +5879,26 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  #objects .tray-title-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  #objects .tray-title { font-size: 11px; line-height: 1.15; white-space: nowrap; }
+
+  #objects .dilemma-banner {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mobile-phase-trigger:not([hidden]) {
@@ -5885,7 +5942,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #hand-cards .ga-button.playing-card {
     flex: 1 1 auto;
-    min-height: 74px;
+    min-height: 60px;
     overflow: visible;
     transform: none;
     border-radius: 10px;
@@ -5909,8 +5966,8 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   #hand-cards .c-art-img {
     position: relative;
     width: 100%;
-    height: 44px;
-    flex: 0 0 44px;
+    height: 24px;
+    flex: 0 0 24px;
     opacity: 1;
     object-fit: cover;
   }
@@ -5921,7 +5978,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 5px 6px 5px;
+    padding: 4px 6px 4px;
     border-top: 2px solid var(--ga-ink);
     background: var(--comic-card-paper);
   }
@@ -5939,13 +5996,117 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     flex-wrap: wrap;
     gap: 2px;
     margin-top: 0;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
     padding-right: 0;
   }
 
-  #hand-cards .playing-card .c-cmd { font-size: 13px; line-height: 1.12; }
+  #hand-cards .playing-card .c-cmd { font-size: 12px; line-height: 1.12; }
 
   #hand-cards .playing-card .c-ru, #hand-cards .playing-card .c-retro-effect { display: none; }
+
+  /* Mobile /retro vertical wide-card stack with full readable effects & cursed warnings */
+  #stage.in-retro-window:not(.in-boss-fight):not(.in-run-map) .flask-wrap {
+    flex: 1 1 54px;
+    min-height: 54px;
+  }
+
+  #stage.in-retro-window:not(.in-boss-fight):not(.in-run-map) .flask-tube {
+    min-height: 52px;
+  }
+
+  #stage.in-retro-window #shelf-space.is-mobile-collapsed #shelf-track {
+    display: none;
+  }
+
+  #hand-cards.is-retro-hand {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    padding-top: 2px;
+  }
+
+  #hand-cards.is-retro-hand .card-slot {
+    grid-column: 1 / -1;
+  }
+
+  #hand-cards.is-retro-hand .ga-button.playing-card {
+    min-height: 54px;
+  }
+
+  #hand-cards.is-retro-hand .c-medal {
+    top: 3px;
+    left: 3px;
+    z-index: 3;
+  }
+
+  #hand-cards.is-retro-hand .c-fullart {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  #hand-cards.is-retro-hand .c-art-img {
+    width: 50px;
+    flex: 0 0 50px;
+    height: auto;
+    min-height: 52px;
+  }
+
+  #hand-cards.is-retro-hand .c-vignette { display: none; }
+
+  #hand-cards.is-retro-hand .playing-card .c-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    border-top: 0;
+    border-left: 2px solid var(--ga-ink);
+    padding: 4px 7px;
+    gap: 2px;
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-ru,
+  #hand-cards.is-retro-hand .playing-card .c-retro-effect {
+    display: block;
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-ru {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.14;
+    color: var(--card-fg);
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-cmd {
+    font-size: 10px;
+    line-height: 1.14;
+    white-space: normal;
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-retro-effect {
+    font-size: 10.5px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow: visible;
+    color: var(--card-fg);
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-retro-principle {
+    display: none;
+  }
+
+  #hand-cards.is-retro-hand .playing-card .c-retro-warn {
+    display: block;
+    margin-top: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.18;
+  }
+
+  #hand-cards.is-retro-hand .playing-card.is-cursed-card {
+    border-color: var(--ga-danger);
+  }
+
+  #hand-cards.is-retro-hand .playing-card.is-cursed-card .c-cmd {
+    color: var(--ga-danger);
+    font-weight: 700;
+  }
 
   #hand-cards .playing-card.is-wayfinder-branch-card .c-badges {
     position: static;
@@ -6013,18 +6174,42 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .denis-hack-pocket {
     width: 100%;
     max-width: 100%;
-    margin-top: 6px;
+    margin-top: 4px;
     padding: 0;
     overflow: visible;
   }
 
-  .denis-hack-slot { transform: none; box-shadow: 2px 3px 0 var(--ga-ink); }
+  .denis-hack-slot {
+    flex-direction: row-reverse;
+    align-items: stretch;
+    transform: none;
+    box-shadow: 2px 3px 0 var(--ga-ink);
+  }
 
-  .denis-hack-slot .dh-head { padding: 2px 4px 2px 7px; }
+  .denis-hack-slot .dh-head {
+    flex: 0 0 auto;
+    padding: 0;
+    border-bottom: 0;
+    border-left: 2px solid var(--ga-ink);
+    border-radius: 0 7px 7px 0;
+    background: transparent;
+  }
+
+  .denis-hack-slot .dh-head-title { display: none; }
+
+  .denis-hack-slot .denis-hack-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    border-radius: 7px 0 0 7px;
+  }
 
   .denis-hack-slot .denis-hack-info-trigger {
     min-width: 44px;
     min-height: 44px;
+    height: 100%;
+    border-radius: 0 6px 6px 0;
+    border: 0;
     padding: 0 10px;
   }
 
@@ -6427,7 +6612,10 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-art-img {
-    min-height: 16px;
+    height: 22px;
+    min-height: 22px;
+    max-height: 24px;
+    flex: 0 0 22px;
   }
 
   #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-body {
@@ -6503,29 +6691,35 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row { padding-top: 2px; gap: 4px; }
 
   #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card {
-    min-height: 82px;
+    min-height: 88px;
   }
 
   #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-art-img {
-    min-height: 12px;
-    max-height: 18px;
+    height: 22px;
+    min-height: 22px;
+    max-height: 24px;
+    flex: 0 0 22px;
   }
 
   #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-body {
-    padding: 3px 4px;
-    gap: 1px;
+    padding: 4px 5px;
+    gap: 2px;
   }
 
   #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges {
-    flex-wrap: nowrap;
-    overflow: hidden;
-    margin-bottom: 1px;
+    flex-wrap: wrap;
+    overflow: visible;
+    margin-bottom: 2px;
     gap: 2px;
   }
 
   #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges > * {
-    flex: 0 0 auto;
-    white-space: nowrap;
+    flex: 0 1 auto;
+    max-width: 100%;
+    white-space: normal;
+    font-size: 9px;
+    padding: 1px 4px;
+    line-height: 1.12;
   }
 
   #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-stage-effect {
@@ -6537,8 +6731,67 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 }
 
 @media (max-width: 780px) and (max-height: 760px) {
-  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track, #stage[data-focused-table="1"] .tray-head {
+  #stage #shelf-space.is-mobile-collapsed #shelf-track {
     display: none;
+  }
+
+  #stage[data-focused-table="1"] .tray-head {
+    display: none;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) .flask-wrap {
+    flex: 1 1 58px;
+    min-height: 58px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) .flask-tube {
+    min-height: 56px;
+  }
+
+  #stage:not([data-focused-table="1"]) #objects {
+    padding: 2px 5px 3px;
+    gap: 2px;
+  }
+
+  #stage:not([data-focused-table="1"]) #hand-cards:not(.is-retro-hand) {
+    gap: 3px;
+    padding-top: 3px;
+  }
+
+  #stage:not([data-focused-table="1"]) #hand-cards:not(.is-retro-hand) .c-art-img {
+    height: 22px;
+    flex: 0 0 22px;
+  }
+
+  #stage:not([data-focused-table="1"]) #hand-cards:not(.is-retro-hand) .ga-button.playing-card {
+    min-height: 54px;
+  }
+
+  #stage:not([data-focused-table="1"]) #hand-cards:not(.is-retro-hand) .playing-card .c-body {
+    padding: 3px 5px 2px;
+    gap: 1px;
+  }
+
+  #stage:not([data-focused-table="1"]) #hand-cards:not(.is-retro-hand) .playing-card .c-badges .c-pill {
+    font-size: 8.5px;
+    padding: 1px 3px;
+    line-height: 1.08;
+  }
+
+  #stage:not([data-focused-table="1"]) .denis-hack-pocket {
+    margin-top: 3px;
+  }
+
+  #stage:not([data-focused-table="1"]) .dh-left {
+    gap: 1px;
+  }
+
+  #stage:not([data-focused-table="1"]) .dh-cmd {
+    display: none;
+  }
+
+  #stage:not([data-focused-table="1"]) .dh-art {
+    min-height: 38px;
   }
 
   #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card { min-height: 140px; }

@@ -2913,19 +2913,26 @@ html:not([data-reduced="1"]) .cascade-chip-btn.is-lit {
 
 .more-item-verb { font: 700 14px/1.15 var(--comic-ui-font); overflow-wrap: anywhere; }
 
-#stage[data-focused-table="1"] .mcd-cancel-btn {
+.mcd-cancel-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 9px;
-  border: 2px solid #4a4158;
+  border: 2px solid var(--ga-ink);
   background: #f6eee0;
   color: #1c1a27;
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 18px;
+  line-height: 1;
   cursor: pointer;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .mcd-cancel-btn {
+#stage[data-shift="night"] .mcd-cancel-btn {
   background: #2a2346;
   color: #f5f0ff;
   border-color: #a89bd4;
@@ -2972,6 +2979,21 @@ html:not([data-reduced="1"]) .cascade-chip-btn.is-lit {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.mode-strip .mode-mod-toggle {
+  display: contents;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.mode-strip .mode-mod-caret,
+.mode-strip .overtime-mod-summary {
+  display: none;
 }
 
 .mode-strip .daily-mod-banner {
@@ -4220,7 +4242,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     bottom: 0;
     z-index: 19;
     box-sizing: border-box;
-    height: calc(var(--m2-dock-body-h, 112px) + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
+    height: calc(var(--m2-dock-body-h, 48px) + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
     padding: 4px 10px calc(4px + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
     overflow: hidden;
     background: var(--comic-card-paper);
@@ -4236,6 +4258,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 
   .mobile-confirm-dock.is-active:not([hidden]) {
+    height: auto;
+    min-height: calc(96px + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
+    max-height: 46dvh;
+    padding: 6px 10px calc(6px + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
     background: var(--comic-gold);
     color: var(--ga-ink);
     border-top-color: var(--ga-ink);
@@ -4436,11 +4462,11 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
     background: transparent;
     border: 0;
-    padding: 4px 6px;
+    padding: 4px 5px;
     font: inherit;
     color: inherit;
   }
@@ -4692,14 +4718,18 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   #stage[data-mobile-sheet] #mast { position: relative; z-index: 22; }
 
   #stage.has-mobile-dock {
-    --m2-dock-body-h: 136px;
+    --m2-dock-body-h: 48px;
     --m2-dock-total-h: calc(var(--m2-dock-body-h) + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
   }
 
-  #stage.has-mobile-dock .app-shell { padding-bottom: calc(var(--m2-dock-total-h, 136px) + 28px); }
+  #stage.has-mobile-dock:has(.mobile-confirm-dock.is-active) {
+    --m2-dock-body-h: 124px;
+  }
+
+  #stage.has-mobile-dock .app-shell { padding-bottom: calc(var(--m2-dock-total-h, 48px) + 8px); }
 
   #stage.has-mobile-dock button, #stage.has-mobile-dock a, #stage.has-mobile-dock summary, #stage.has-mobile-dock [tabindex]:not([tabindex="-1"]) {
-    scroll-margin-bottom: calc(var(--m2-dock-total-h, 136px) + 20px);
+    scroll-margin-bottom: calc(var(--m2-dock-total-h, 48px) + 20px);
     scroll-margin-top: 52px;
   }
 
@@ -4717,7 +4747,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage:not(.in-boss-fight):not(.in-run-map) #duel-challenge-banner { grid-column: 1 / -1; grid-row: 1; }
 
-  #stage.has-mobile-sticky .app-shell { padding-top: calc(38px + env(safe-area-inset-top)); }
+  #stage.has-mobile-sticky .app-shell { padding-top: calc(46px + env(safe-area-inset-top)); }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mast {
     grid-column: 1 / -1;
@@ -4730,28 +4760,80 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     grid-column: 1 / -1;
     grid-row: 3;
     min-width: 0;
+    gap: 2px;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-row:not([hidden]) {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 3px;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .archive-day-pill {
-    align-self: flex-start;
+    align-self: center;
+    flex-shrink: 0;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-banner {
-    flex: 0 0 auto;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-banner,
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .overtime-mod-banner:not([hidden]) {
-    padding: 4px 6px;
+    padding: 2px 6px;
     font-size: 10.5px;
-    line-height: 1.24;
+    line-height: 1.2;
     gap: 3px 5px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .mode-mod-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    min-height: 28px;
+    padding: 1px 0;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .mode-mod-toggle .daily-mod-tag,
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .mode-mod-toggle .overtime-mod-tag {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .overtime-mod-summary {
+    display: inline-block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .mode-mod-caret {
+    display: inline-flex;
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-banner:not(.is-mobile-expanded) :is(.daily-mod-desc, .daily-culprit, .daily-strip-pill, .daily-archive-note),
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .overtime-mod-banner:not(.is-mobile-expanded) .overtime-mod-pills {
+    display: none;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .overtime-mod-banner.is-mobile-expanded .overtime-mod-summary {
+    display: none;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .jit-cue-item {
@@ -4842,6 +4924,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     padding: 3px 5px;
     gap: 4px;
     border-radius: 9px;
+    cursor: pointer;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-title {
@@ -4849,9 +4932,21 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     line-height: 1.12;
   }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-text {
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout:not(.is-expanded) .mission-text {
     font-size: 10px;
-    line-height: 1.14;
+    line-height: 1.16;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout.is-expanded .mission-text {
+    font-size: 10.5px;
+    line-height: 1.22;
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .jit-cue-item {
@@ -4884,12 +4979,40 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     box-sizing: border-box;
   }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > *, #stage:not(.in-boss-fight):not(.in-run-map) #mission-caprice-pill {
-    white-space: normal;
-    overflow-wrap: break-word;
-    word-break: break-word;
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout .mission-meta {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    align-items: center;
+    gap: 3px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout .mission-meta > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > * {
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-caprice-pill {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: 100%;
     text-align: left;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout .mission-day,
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout .mission-domain,
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout .mission-speaker {
+    display: none;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #news, #stage:not(.in-boss-fight):not(.in-run-map) #news[data-tone="neutral"], #stage:not(.in-boss-fight):not(.in-run-map) #news:has(#move-history-details:not([hidden])) {
@@ -4983,8 +5106,15 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage:not(.in-boss-fight):not(.in-run-map) #news .news-consequence {
     font-size: 9.5px;
-    line-height: 1.12;
+    line-height: 1.14;
     margin: 1px 0 0;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #news:not(.is-expanded) .news-consequence {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #news .news-footer-row {
@@ -5124,12 +5254,17 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) { overflow-x: hidden; }
 
-  #stage[data-focused-table="1"].has-mobile-dock { --m2-dock-body-h: 104px; }
+  #stage[data-focused-table="1"].has-mobile-dock { --m2-dock-body-h: 48px; }
+
+  #stage[data-focused-table="1"].has-mobile-dock:has(.mobile-confirm-dock.is-active) { --m2-dock-body-h: 124px; }
 
   #stage[data-focused-table="1"] .mcd-idle {
-    flex-direction: column;
-    gap: 7px;
-    font-size: 15px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    font-size: 11.5px;
+    line-height: 1.2;
+    padding: 2px 6px;
     text-wrap: balance;
   }
 
@@ -5148,14 +5283,12 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   .mobile-confirm-dock.show-clear-preview .mcd-desc { max-height: 22vh; }
 
-  #stage[data-focused-table="1"] .mcd-idle strong { font: 700 14px var(--comic-mono); }
-
-  #stage[data-focused-table="1"] .mcd-active:has(.mcd-play-btn:enabled) .mcd-cmd { display: none; }
+  #stage[data-focused-table="1"] .mcd-idle strong { font: 700 11.5px var(--comic-mono); white-space: nowrap; }
 
   #stage[data-focused-table="1"] .mcd-play-btn {
     font-size: 13px;
     line-height: 1.1;
-    padding: 4px;
+    padding: 4px 8px;
     overflow-wrap: anywhere;
   }
 
@@ -5287,6 +5420,26 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage[data-focused-table="1"] .is-retro-intro .jit-cue-text { font-size: 12px; line-height: 1.16; }
 
+  #stage.in-retro-window #mission-callout .mission-meta {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #stage.in-retro-window #mission-callout .mission-meta > * {
+    flex: 0 0 auto;
+  }
+
+  #stage.in-retro-window #mission-callout:not(.is-expanded) #mission-text {
+    -webkit-line-clamp: 2;
+    font-size: 10px;
+    line-height: 1.16;
+  }
+
+  #stage.in-retro-window #mode-strip .jit-cue-item {
+    padding: 2px 6px;
+  }
+
   #stage[data-focused-table="1"] #mission-callout #mission-text { -webkit-line-clamp: 5; }
 
   #stage[data-focused-table="1"] [data-jit-cue="first_auto_skill_cascade"] .jit-cue-tag { display: none; }
@@ -5321,19 +5474,44 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 }
 
 @media (max-width: 780px) and (max-height: 760px) {
-  #stage[data-focused-table="1"].has-mobile-dock:not(:has(.mobile-confirm-dock.is-active)) {
-    --m2-dock-body-h: 58px;
+  #stage.has-mobile-dock:not(:has(.mobile-confirm-dock.is-active)) {
+    --m2-dock-body-h: 44px;
   }
 
   #stage[data-focused-table="1"] .mcd-idle {
-    font-size: 14px;
-    gap: 2px;
-    padding: 0;
+    font-size: 11px;
+    gap: 4px;
+    padding: 0 4px;
   }
 
-  #stage[data-focused-table="1"] .mcd-idle strong { font-size: 12px; }
+  #stage[data-focused-table="1"] .mcd-idle strong { font-size: 11px; }
 
   #stage[data-focused-table="1"] #mission-notes { display: none; }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) .app-shell {
+    row-gap: 2px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #news {
+    padding: 2px 5px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mode-strip .jit-cue-item {
+    padding: 1px 5px;
+    row-gap: 0;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mode-strip .jit-cue-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #mission-callout:not(.is-expanded) .mission-text,
+  #stage:not(.in-boss-fight):not(.in-run-map):not([data-focused-table="1"]) #news:not(.is-expanded) .news-consequence {
+    -webkit-line-clamp: 1;
+  }
 
   #stage[data-focused-table="1"] #news.is-stage-summary:not(.is-expanded) .news-consequence {
     display: -webkit-box;
@@ -5354,7 +5532,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 @media (max-width: 480px) {
   .mid-event-art { display: none; }
 
-  .tools { grid-template-columns: auto minmax(0, 1fr) 34px auto 34px auto; gap: 2px; }
+  .tools { grid-template-columns: auto minmax(0, 1fr) 44px auto 44px auto; gap: 3px; }
 
   .tool-matt-group .tool-matt {
     font-size: 11px;
@@ -5362,26 +5540,27 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     word-break: normal;
     overflow-wrap: normal;
     letter-spacing: 0;
-    padding: 2px 3px;
+    padding: 2px 4px;
   }
 
   .tool-matt-info {
     min-width: 28px;
-    min-height: 36px;
+    min-height: 44px;
     font-size: 12px;
     padding: 2px 3px;
   }
 
   .tool-btn {
     font-size: 11px;
-    padding: 2px 3px;
+    padding: 2px 4px;
     letter-spacing: 0;
     min-height: 44px;
+    min-width: 44px;
   }
 
   #modes-btn, #pause { white-space: nowrap; }
 
-  #guide-btn, #mute-btn { min-width: 34px; padding: 2px 2px; }
+  #guide-btn, #mute-btn { min-width: 44px; min-height: 44px; padding: 2px; }
 
   .ga-button.tool-lang, .tool-btn.tool-lang {
     min-width: 0;
@@ -5394,18 +5573,35 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   .tool-lang .lang-opt { padding: 0 1px; }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 420px) {
+  #mast #locale-btn,
+  #mast #hint-info-btn {
+    display: none;
+  }
+
+  #mast .tools,
   #stage[data-focused-table="1"] #mast .tools {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) 40px 44px 40px 40px;
-    gap: 2px;
+    grid-template-columns: auto minmax(0, 1fr) 44px 44px auto;
+    gap: 3px;
   }
 
-  #stage[data-focused-table="1"] #mast .tool-btn {
-    min-width: 0;
-    padding: 2px;
-    white-space: normal;
+  #mast .tool-btn,
+  #mast .issue-tag,
+  #stage[data-focused-table="1"] #mast .tool-btn,
+  #stage.in-run-map #mast .tool-btn,
+  #stage.in-run-map #mast .issue-tag {
+    min-width: 44px;
+    min-height: 44px;
   }
 
+  #mast #modes-btn,
+  #mast #pause {
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 380px) {
   #stage[data-focused-table="1"] #mission-callout .mission-text, #stage[data-focused-table="1"] #news:not(.is-expanded) .news-consequence {
     -webkit-line-clamp: 3;
   }

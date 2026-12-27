@@ -652,7 +652,9 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     const dock = ui.mobileConfirmDock;
     const bottom = dock && !dock.hidden ? dock.getBoundingClientRect().top : window.innerHeight;
     const above = r.top - realH - 10;
-    const headerBottom = ui.localeBtn.getBoundingClientRect().bottom;
+    const localeBottom = ui.localeBtn ? ui.localeBtn.getBoundingClientRect().bottom : 0;
+    const mastEl = document.getElementById('mast');
+    const headerBottom = localeBottom > 0 ? localeBottom : (mastEl ? mastEl.getBoundingClientRect().bottom : 0);
     const minTop = Math.max(8, Math.min(headerBottom + 6, bottom - realH - 8));
     const top = Math.max(minTop, Math.min(bottom - realH - 8, above >= minTop ? above : r.bottom + 10));
     ui.cardInfo.style.left = `${Math.round(left)}px`;
