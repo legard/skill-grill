@@ -360,7 +360,6 @@ export async function releaseMotion(browser) {
       assert.equal(await page.locator('.fx-confetti').count(), 0);
       await page.click('#pause');
       await page.click('#menu-trophies');
-      await page.click('.sticker-book summary');
       assert.equal(await page.locator('.team-sticker:visible').count(), 4);
       if (!mobile) {
         await page.goto(BASE_URL + '/?level=6&lang=ru&seed=1000');

@@ -121,6 +121,15 @@ export function sanitizeSideModeBridge(raw) {
   return [];
 }
 
+export function sanitizeEquippedBadge(raw, unlockedTrophies = []) {
+  if (!isPlainObject(raw)) return null;
+  const kind = raw.kind === 'sticker' ? 'sticker' : (raw.kind === 'trophy' ? 'trophy' : '');
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!kind || !id) return null;
+  if (Array.isArray(unlockedTrophies) && !unlockedTrophies.includes(id)) return null;
+  return { kind, id };
+}
+
 export const TAB_WRITER_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function validateAndMigrateSavedState(st) {
@@ -412,6 +421,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function loadMetaFromStorage() {
     const raw = loadPlainObject(META_KEY);
+    const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies));
     return {
       campaignRunCount: safeNonNegNumber(raw.campaignRunCount, 0),
       recentScenarios: sanitizeStringArray(raw.recentScenarios).slice(-18),
@@ -421,9 +431,14 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       seenSideModeBridge: sanitizeSideModeBridge(raw.seenSideModeBridge),
       bossUnlocked: Boolean(raw.bossUnlocked),
       bossDefeated: Boolean(raw.bossDefeated),
-      trophies: migrateTrophyIds(sanitizeStringArray(raw.trophies)),
+      bossCertificateJson: typeof raw.bossCertificateJson === 'string' ? raw.bossCertificateJson : '',
+      trophies,
       unseenTrophies: migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)),
+      equippedBadge: sanitizeEquippedBadge(raw.equippedBadge, trophies),
       goldenBot: Boolean(raw.goldenBot),
+      deskNewItems: safeNonNegNumber(raw.deskNewItems, 0),
+      bestCleanBoundaryStreak: safeNonNegNumber(raw.bestCleanBoundaryStreak, 0),
+      bestRunDenisHacks: safeNonNegNumber(raw.bestRunDenisHacks, 0),
       selectedPersona: typeof raw.selectedPersona === 'string' ? raw.selectedPersona : 'default',
       lastCampaignSummary: isPlainObject(raw.lastCampaignSummary) ? raw.lastCampaignSummary : null,
     };
@@ -587,11 +602,31 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         ? patch.unseenTrophies
         : [...(fresh.unseenTrophies || []), ...(appState.meta.unseenTrophies || [])],
     );
+    const nextEquippedRaw = Object.hasOwn(patch, 'equippedBadge')
+      ? patch.equippedBadge
+      : (fresh.equippedBadge ?? appState.meta.equippedBadge);
     const next = {
       ...fresh,
       ...patch,
       trophies: [...mergedTrophies],
       unseenTrophies: nextUnseenTrophies,
+      equippedBadge: sanitizeEquippedBadge(nextEquippedRaw, mergedTrophies),
+      bossCertificateJson: (typeof patch.bossCertificateJson === 'string' && patch.bossCertificateJson)
+        ? patch.bossCertificateJson
+        : (fresh.bossCertificateJson || appState.meta.bossCertificateJson || ''),
+      deskNewItems: Object.hasOwn(patch, 'deskNewItems')
+        ? safeNonNegNumber(patch.deskNewItems, 0)
+        : safeNonNegNumber(fresh.deskNewItems, 0),
+      bestCleanBoundaryStreak: Math.max(
+        safeNonNegNumber(fresh.bestCleanBoundaryStreak, 0),
+        safeNonNegNumber(appState.meta.bestCleanBoundaryStreak, 0),
+        safeNonNegNumber(patch.bestCleanBoundaryStreak, 0),
+      ),
+      bestRunDenisHacks: Math.max(
+        safeNonNegNumber(fresh.bestRunDenisHacks, 0),
+        safeNonNegNumber(appState.meta.bestRunDenisHacks, 0),
+        safeNonNegNumber(patch.bestRunDenisHacks, 0),
+      ),
       seenCues: [...mergedSeenCues],
       seenSideModeBridge: [...mergedBridge],
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
@@ -1437,7 +1472,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     let savedOutcomeOk = true;
     if (isBoss) {
       if (view.status === 'won') {
-        if (!saveMeta({ bossUnlocked: true, bossDefeated: true })) savedOutcomeOk = false;
+        const bossPatch = { bossUnlocked: true, bossDefeated: true };
+        if (view.boss.certificateJson) bossPatch.bossCertificateJson = view.boss.certificateJson;
+        if (!saveMeta(bossPatch)) savedOutcomeOk = false;
         unlockStrip('strip_boss_matt_twist');
       }
     } else if (isDaily) {
@@ -1447,6 +1484,11 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       const shouldCountFinish = runCleared && !appState.fridayMilestoneRecorded;
       if (runCleared) appState.fridayMilestoneRecorded = true;
       if (!updateRunRecord(view.run, runCleared, { countRunFinish: shouldCountFinish })) savedOutcomeOk = false;
+      const runClean = safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0);
+      const runHacks = safeNonNegNumber(view.trail?.denisHacksUsed, 0);
+      if (runClean > (appState.meta.bestCleanBoundaryStreak || 0) || runHacks > (appState.meta.bestRunDenisHacks || 0)) {
+        saveMeta({ bestCleanBoundaryStreak: runClean, bestRunDenisHacks: runHacks });
+      }
     } else if (view.status === 'won') {
       markStageCleared(view.campaign.stageNum);
       if (view.campaign.startStage === 1) {
@@ -1460,10 +1502,16 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         if (!saveMeta({
           campaignRunCount: (Number(appState.meta.campaignRunCount) || 0) + 1,
           bossUnlocked: true,
+          bestCleanBoundaryStreak: safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0),
           lastCampaignSummary: nextSummary,
         })) {
           savedOutcomeOk = false;
         }
+      }
+    } else {
+      const campClean = safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0);
+      if (campClean > (appState.meta.bestCleanBoundaryStreak || 0)) {
+        saveMeta({ bestCleanBoundaryStreak: campClean });
       }
     }
     if (!savedOutcomeOk) {
@@ -1783,17 +1831,30 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         } else {
           for (const n of fresh.clearedStages) appState.clearedStages.add(n);
           for (const c of (fresh.seenCues || [])) appState.seenCues.add(c);
+          const mergedCrossTrophies = migrateTrophyIds([...(appState.meta.trophies || []), ...(fresh.trophies || [])]);
           Object.assign(appState.meta, {
             ...fresh,
             campaignRunCount: Math.max(appState.meta.campaignRunCount, fresh.campaignRunCount),
             bossUnlocked: Boolean(appState.meta.bossUnlocked || fresh.bossUnlocked),
             bossDefeated: Boolean(appState.meta.bossDefeated || fresh.bossDefeated),
-            trophies: migrateTrophyIds([...(appState.meta.trophies || []), ...(fresh.trophies || [])]),
+            bossCertificateJson: fresh.bossCertificateJson || appState.meta.bossCertificateJson || '',
+            trophies: mergedCrossTrophies,
             unseenTrophies: migrateTrophyIds(fresh.unseenTrophies || []),
+            equippedBadge: sanitizeEquippedBadge(fresh.equippedBadge, mergedCrossTrophies),
+            deskNewItems: safeNonNegNumber(fresh.deskNewItems, 0),
+            bestCleanBoundaryStreak: Math.max(
+              safeNonNegNumber(appState.meta.bestCleanBoundaryStreak, 0),
+              safeNonNegNumber(fresh.bestCleanBoundaryStreak, 0),
+            ),
+            bestRunDenisHacks: Math.max(
+              safeNonNegNumber(appState.meta.bestRunDenisHacks, 0),
+              safeNonNegNumber(fresh.bestRunDenisHacks, 0),
+            ),
             seenCues: [...appState.seenCues],
             clearedStages: [...appState.clearedStages].sort((a, b) => a - b),
           });
         }
+        if (appState.activeModal === 'trophies') coord.renderTrophiesModal();
         if (kernel.S) coord.syncDOM();
       }
     });

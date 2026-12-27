@@ -1375,6 +1375,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if (prev === 'pause') coord.disarmResetAll();
     if (prev === 'modes' || next === 'modes') appState.previewPersonaId = null;
+    if (prev === 'modes' && next !== 'modes') appState.modesDetailTab = null;
+    if (prev === 'trophies' && next !== 'trophies') appState.trophyBossCertOpen = false;
     if (prev === 'confirm') appState.pendingConfirm = null;
     if (prev === 'side-mode-bridge' && appState.activeSideModeBridgeMode) {
       coord.markSideModeBridgeSeen(appState.activeSideModeBridgeMode);
@@ -1563,20 +1565,129 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
+  function getEquippedBadgeLabel(badge = appState.meta.equippedBadge) {
+    if (!badge || !badge.id || !coord.hasTrophy(badge.id)) return '';
+    if (badge.kind === 'sticker') {
+      const entry = TEAM_STICKERS.find(([id]) => id === badge.id);
+      if (entry) return t(entry[2]);
+    }
+    return t(`trophy_${badge.id}_title`);
+  }
+
+  function getTrophyProgress(trophyId, done) {
+    const S = kernel.S;
+    const liveCleared = S && isMainCampaignState(S) ? Math.max(0, Number(S.stagesCleared) || 0) : 0;
+    const clearedStages = Math.min(10, Math.max(appState.clearedStages.size, liveCleared, appState.meta.campaignRunCount > 0 ? 10 : 0));
+    const liveRunDays = S && S.run && S.run.active && Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0;
+    const bestDays = Math.max(appState.runRecord.bestDays || 0, liveRunDays);
+    const liveClean = S && S.trail ? (Number(S.trail.maxCleanBoundaryStreak) || 0) : 0;
+    const bestClean = Math.max(appState.meta.bestCleanBoundaryStreak || 0, liveClean);
+    const liveRunHacks = S && S.run && S.run.active && S.trail ? (Number(S.trail.denisHacksUsed) || 0) : 0;
+    const bestRunHacks = Math.max(appState.meta.bestRunDenisHacks || 0, liveRunHacks);
+    const dailyLiveWins = typeof appState.dailyHistory.liveWins === 'number'
+      ? appState.dailyHistory.liveWins
+      : (appState.dailyHistory.wins || 0);
+    const dailyBest = Math.max(dailyLiveWins, appState.dailyHistory.streak || 0);
+    const bossUnlocked = Boolean(appState.meta.bossUnlocked || appState.meta.campaignRunCount > 0 || appState.meta.bossDefeated);
+
+    let current;
+    let target;
+    switch (trophyId) {
+      case 'zen_master':
+        target = 10;
+        current = done ? 10 : clearedStages;
+        break;
+      case 'run_winner':
+        target = 5;
+        current = done ? 5 : Math.min(5, bestDays);
+        break;
+      case 'boss_ko':
+        if (done) {
+          current = 1;
+          target = 1;
+        } else if (bossUnlocked) {
+          current = 0;
+          target = 1;
+        } else {
+          current = clearedStages;
+          target = 10;
+        }
+        break;
+      case 'daily_streak_3':
+        target = 3;
+        current = done ? 3 : Math.min(3, dailyBest);
+        break;
+      case 'clean_boundary':
+        target = 3;
+        current = done ? 3 : Math.min(3, bestClean);
+        break;
+      case 'king_duct_tape':
+        target = 2;
+        current = done ? 2 : Math.min(2, bestRunHacks);
+        break;
+      case 'overtime_8':
+        target = 8;
+        current = done ? 8 : Math.min(8, bestDays);
+        break;
+      default:
+        target = 1;
+        current = done ? 1 : 0;
+        break;
+    }
+    const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+    return { current, target, pct };
+  }
+
+  function getSavedBossCertificateJson() {
+    if (appState.meta.bossCertificateJson) return appState.meta.bossCertificateJson;
+    if (!coord.hasTrophy('boss_ko') && !appState.meta.bossDefeated) return '';
+    return JSON.stringify({
+      verdict: 'PROMOTED_TO_PROD',
+      title: t('boss_cert_title'),
+      opponent: t('boss_cert_opponent'),
+      rank: coord.hasTrophy('s_rank') ? 'S' : 'A',
+      vibecode_traps_dodged: !coord.hasTrophy('survived_vibecode'),
+      red_team_hardcore: coord.hasTrophy('no_badges_clear'),
+    }, null, 2);
+  }
+
+  function toggleEquipBadge(kind, id) {
+    if (!id || !coord.hasTrophy(id)) return;
+    const cur = appState.meta.equippedBadge;
+    const isSame = Boolean(cur && cur.kind === kind && cur.id === id);
+    coord.saveMeta({ equippedBadge: isSame ? null : { kind, id } });
+    renderTrophiesModal();
+    if (appState.activeModal === 'modes' && kernel.S) {
+      coord.renderModesModal(getViewModel(kernel.S, appState.currentLocale));
+    }
+  }
+
   function renderStickerBook() {
-    const book = document.createElement('details');
-    book.className = 'sticker-book';
+    const book = document.createElement('section');
+    book.className = 'sticker-book is-visible';
     const n = TEAM_STICKERS.filter(([id]) => coord.hasTrophy(id)).length;
     const title = t('teamStickers', { n });
+    book.setAttribute('aria-label', title);
+    const equipped = appState.meta.equippedBadge;
     const items = TEAM_STICKERS.map(([id, face, key]) => {
       const earned = coord.hasTrophy(id);
+      const isEquipped = Boolean(earned && equipped && equipped.kind === 'sticker' && equipped.id === id);
       const caption = t(earned ? 'teamStickerEarned' : 'teamStickerLocked', { name: t(`trophy_${id}_title`) });
-      return `<figure class="team-sticker${earned ? ' earned' : ''}">
-        <div><img src="assets/characters/${face}.webp" alt="" loading="lazy">
+      const equipBtnHtml = earned
+        ? `<button type="button" class="ga-button tab-btn sticker-equip-btn${isEquipped ? ' is-equipped' : ''}" data-equip-kind="sticker" data-equip-id="${escapeHtml(id)}" aria-pressed="${isEquipped ? 'true' : 'false'}">${escapeHtml(t(isEquipped ? 'trophyEquippedBtn' : 'trophyEquipStickerBtn'))}</button>`
+        : '';
+      return `<figure class="team-sticker${earned ? ' earned' : ''}${isEquipped ? ' is-equipped' : ''}">
+        <div><img src="assets/characters/${face}.webp" alt="" loading="eager" decoding="async">
         <b aria-hidden="true">${earned ? '★' : '?'}</b></div>
-        <strong>${escapeHtml(t(key))}</strong><figcaption>${escapeHtml(caption)}</figcaption></figure>`;
+        <strong>${escapeHtml(t(key))}</strong><figcaption>${escapeHtml(caption)}</figcaption>${equipBtnHtml}</figure>`;
     });
-    book.innerHTML = `<summary>${escapeHtml(title)}</summary><div class="sticker-row">${items.join('')}</div>`;
+    book.innerHTML = `<div class="sticker-book-head"><span class="sticker-book-title">${escapeHtml(title)}</span></div><div class="sticker-row">${items.join('')}</div>`;
+    book.querySelectorAll('.sticker-equip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        soundEngine.playClick();
+        toggleEquipBadge('sticker', btn.dataset.equipId);
+      });
+    });
     return book;
   }
 
@@ -1587,23 +1698,45 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.menuTrophiesBtn.textContent = t('menuTrophiesBtn', { done: unlockedCount, total: TROPHIES.length });
     }
 
-    // Rewards bar: Golden Bot skin + 7-Day Daily Archive quick jump (open to everyone)
+    const equipped = appState.meta.equippedBadge;
+    const equippedLabel = getEquippedBadgeLabel(equipped);
+    const bossCertJson = getSavedBossCertificateJson();
+    const showBossCert = Boolean(appState.trophyBossCertOpen && bossCertJson && coord.hasTrophy('boss_ko'));
+
+    // Rewards bar: Golden Bot skin + Equipped badge + 7-Day Daily Archive + optional reopened Boss Certificate
     if (ui.trophiesRewardsBar) {
       const hasGolden = coord.hasTrophy('survived_vibecode');
       const goldenText = hasGolden
         ? t(appState.meta.goldenBot ? 'trophyRewardGoldenOn' : 'trophyRewardGoldenOff')
         : t('trophyRewardGoldenLocked');
+      const equippedSummaryHtml = equippedLabel
+        ? `<span class="equipped-badge-pill is-active">✨ ${escapeHtml(t('trophyEquippedSummary', { name: equippedLabel }))}</span>`
+          + `<button type="button" class="ga-button tab-btn equipped-clear-btn" id="clear-equipped-badge">${escapeHtml(t('trophyUnequipBtn'))}</button>`
+        : `<span class="equipped-badge-pill">${escapeHtml(t('trophyEquippedEmpty'))}</span>`;
+      const certPanelHtml = showBossCert
+        ? `<div class="boss-cert-box trophy-cert-panel" id="trophy-boss-cert-panel">`
+          + `<div class="trophy-cert-head">`
+          + `<strong>${escapeHtml(t('boss_cert_box_head'))}</strong>`
+          + `<button type="button" class="ga-button tab-btn" id="trophy-cert-close-btn">${escapeHtml(t('closeBtn'))}</button>`
+          + `</div>`
+          + `<pre class="boss-cert-pre" id="trophy-boss-cert-pre">${escapeHtml(bossCertJson)}</pre>`
+          + `<button type="button" class="ga-button" id="trophy-cert-copy-btn">${escapeHtml(t('bossCertCopyBtn'))}</button>`
+          + `</div>`
+        : '';
+
       ui.trophiesRewardsBar.innerHTML =
         `<div class="reward-row">`
-        + `<button type="button" class="ga-button tab-btn" id="toggle-golden-bot" ${hasGolden ? '' : 'disabled'}>`
+        + `<button type="button" class="ga-button tab-btn${hasGolden && appState.meta.goldenBot ? ' is-golden-active' : ''}" id="toggle-golden-bot" ${hasGolden ? '' : 'disabled'}>`
         + `${escapeHtml(goldenText)}`
         + `</button>`
+        + `<div class="equipped-badge-bar">${equippedSummaryHtml}</div>`
         + `</div>`
         + `<div class="archive-row is-unlocked">`
         + `<img class="archive-row-art" src="assets/run-map/archive_trophy.webp" alt="" width="84" height="28" loading="lazy" decoding="async">`
         + `<span class="archive-status">${escapeHtml(t('trophyRewardArchiveUnlocked'))}</span>`
         + `<button type="button" class="ga-button tab-btn" id="trophies-open-archive-btn">${escapeHtml(t('openDailyArchiveBtn'))}</button>`
-        + `</div>`;
+        + `</div>`
+        + certPanelHtml;
 
       const gBtn = ui.trophiesRewardsBar.querySelector('#toggle-golden-bot');
       if (gBtn && hasGolden) {
@@ -1614,6 +1747,14 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
           coord.syncDOM();
         });
       }
+      const clearEqBtn = ui.trophiesRewardsBar.querySelector('#clear-equipped-badge');
+      if (clearEqBtn) {
+        clearEqBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          coord.saveMeta({ equippedBadge: null });
+          renderTrophiesModal();
+        });
+      }
       const openArchBtn = ui.trophiesRewardsBar.querySelector('#trophies-open-archive-btn');
       if (openArchBtn) {
         openArchBtn.addEventListener('click', () => {
@@ -1621,29 +1762,94 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
           coord.openDailyArchiveInModes();
         });
       }
+      const closeCertBtn = ui.trophiesRewardsBar.querySelector('#trophy-cert-close-btn');
+      if (closeCertBtn) {
+        closeCertBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          appState.trophyBossCertOpen = false;
+          renderTrophiesModal();
+        });
+      }
+      const copyCertBtn = ui.trophiesRewardsBar.querySelector('#trophy-cert-copy-btn');
+      if (copyCertBtn) {
+        copyCertBtn.addEventListener('click', async () => {
+          soundEngine.playClick();
+          const ok = await copyToClipboard(bossCertJson);
+          if (ok) {
+            copyCertBtn.textContent = t('bossCertCopied');
+          } else {
+            const pre = ui.trophiesRewardsBar.querySelector('#trophy-boss-cert-pre');
+            if (pre) selectElementText(pre);
+            copyCertBtn.textContent = t('copyFailedBtn');
+          }
+          setTimeout(() => { copyCertBtn.textContent = t('bossCertCopyBtn'); }, 2200);
+        });
+      }
     }
 
     const book = renderStickerBook();
-    book.open = Boolean(ui.trophiesGrid.querySelector('.sticker-book[open]'));
     ui.trophiesGrid.replaceChildren(book);
     for (const tr of TROPHIES) {
       const done = coord.hasTrophy(tr.id);
+      const prog = getTrophyProgress(tr.id, done);
+      const isEquipped = Boolean(done && equipped && equipped.kind === 'trophy' && equipped.id === tr.id);
       const card = document.createElement('article');
-      card.className = `trophy-card${done ? ' is-unlocked' : ' is-locked'}`;
+      card.className = `trophy-card${done ? ' is-unlocked' : ' is-locked'}${isEquipped ? ' is-equipped' : ''}`;
       card.dataset.trophyId = tr.id;
       const artSrc = `assets/trophies/${tr.id}.webp`;
+      const progressText = `${prog.current}/${prog.target}`;
       card.innerHTML =
         `<div class="trophy-head">`
         + `<div class="trophy-art-frame${done ? ' is-unlocked' : ' is-locked'}">`
-        + `<img class="trophy-art" src="${escapeHtml(artSrc)}" alt="" loading="lazy" decoding="async" width="56" height="56">`
+        + `<img class="trophy-art" src="${escapeHtml(artSrc)}" alt="" loading="eager" decoding="async" width="56" height="56">`
         + `</div>`
         + `<div class="trophy-title-wrap">`
         + `<strong>${escapeHtml(t(`trophy_${tr.id}_title`))}</strong>`
-        + `<span class="trophy-status-tag">${done ? '✓' : '—'}</span>`
+        + `<span class="trophy-status-tag" data-progress="${escapeHtml(progressText)}">${done ? '✓ ' : ''}${escapeHtml(progressText)}</span>`
         + `</div>`
         + `</div>`
+        + `<div class="trophy-progress-bar" aria-hidden="true"><span class="trophy-progress-fill" style="width:${prog.pct}%"></span></div>`
         + `<p class="trophy-desc">${escapeHtml(t(`trophy_${tr.id}_desc`))}</p>`
         + `<div class="trophy-reward">${done ? '✓ ' : ''}${escapeHtml(t(`trophy_${tr.id}_reward`))}</div>`;
+
+      if (done) {
+        const actions = document.createElement('div');
+        actions.className = 'trophy-card-actions';
+
+        const eqBtn = document.createElement('button');
+        eqBtn.type = 'button';
+        eqBtn.className = `ga-button tab-btn trophy-equip-btn${isEquipped ? ' is-equipped' : ''}`;
+        eqBtn.dataset.equipKind = 'trophy';
+        eqBtn.dataset.equipId = tr.id;
+        eqBtn.setAttribute('aria-pressed', String(isEquipped));
+        eqBtn.textContent = t(isEquipped ? 'trophyEquippedBtn' : 'trophyEquipTitleBtn');
+        eqBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          toggleEquipBadge('trophy', tr.id);
+        });
+        actions.appendChild(eqBtn);
+
+        if (tr.id === 'boss_ko') {
+          const certBtn = document.createElement('button');
+          certBtn.type = 'button';
+          certBtn.id = 'trophy-open-boss-cert';
+          certBtn.className = 'ga-button tab-btn trophy-cert-btn';
+          certBtn.dataset.trophyAction = 'open-cert';
+          certBtn.textContent = t(showBossCert ? 'trophyHideCertBtn' : 'trophyViewCertBtn');
+          certBtn.addEventListener('click', () => {
+            soundEngine.playClick();
+            appState.trophyBossCertOpen = !appState.trophyBossCertOpen;
+            renderTrophiesModal();
+            if (appState.trophyBossCertOpen && ui.trophiesRewardsBar) {
+              ui.trophiesRewardsBar.scrollTop = ui.trophiesRewardsBar.scrollHeight;
+            }
+          });
+          actions.appendChild(certBtn);
+        }
+
+        card.appendChild(actions);
+      }
+
       ui.trophiesGrid.appendChild(card);
     }
   }
@@ -3149,6 +3355,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
   function showWeekDesk(button, item) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
+    if ((appState.meta.deskNewItems || 0) > 0) {
+      coord.saveMeta({ deskNewItems: 0 });
+      coord.syncDeskShortcutBadge?.();
+    }
     coord.hideCardInfo();
     const launch = (mod) => {
       if (!appState.openWeekDeskFn) {
@@ -3557,6 +3767,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderGlossaryChoiceModal,
     renderLevelsModal,
     renderReviewChoiceModal,
+    getEquippedBadgeLabel,
     renderSceneModal,
     renderStageResult,
     renderTomorrowPlanInto,
