@@ -48,6 +48,7 @@ import {
   computeEpilogueArchetype,
 } from '../../public/play/scenarios.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
+import * as FORECAST_MOD from '../../public/play/forecast.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
 import {
@@ -1170,7 +1171,7 @@ test('T06 Astra Review F7: predictActionContextPreview preserves sameBoard=true 
   const legal = GAME_RULES.actions(S);
   const bigCard = legal.find((a) => a.id === 'prototype' || a.id === 'implement' || a.id === 'diagnose');
   assert.ok(bigCard, 'Expected a legal heavy card on Stage 6');
-  const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, S, bigCard.id);
+  const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, S, bigCard.id);
   assert.ok(preview, 'Preview must be produced');
   assert.equal(preview.sameBoard, true, 'Same-stage defeat must keep sameBoard=true');
   assert.equal(preview.nextStatus, 'lost', '0h Tornado must predict lost status');
@@ -2043,12 +2044,12 @@ test('Ship Week v2 T04 (Slice 1): pure pre-verdict selectFocusedTable(S), Layer 
   assert.equal(typeof GAME_RULES.selectFocusedTable, 'function', 'GAME_RULES.selectFocusedTable must be exported');
 
   // 1. Static purity check: selectFocusedTable source must NOT reference solver, actionTags, rolledBack, ok, or penalty verdict helpers
-  const rulesSrc = readFileSync(new URL('../../public/play/rules.js', import.meta.url), 'utf8');
-  const fnStart = rulesSrc.indexOf('export function selectFocusedTable(');
-  assert.ok(fnStart >= 0, 'selectFocusedTable must be defined as export function in rules.js');
-  const fnEnd = rulesSrc.indexOf('\n// --- END selectFocusedTable ---', fnStart);
+  const vmSrc = readFileSync(new URL('../../public/play/view-model.js', import.meta.url), 'utf8');
+  const fnStart = vmSrc.indexOf('function selectFocusedTable(');
+  assert.ok(fnStart >= 0, 'selectFocusedTable must be defined in view-model.js');
+  const fnEnd = vmSrc.indexOf('\n// --- END selectFocusedTable ---', fnStart);
   assert.ok(fnEnd > fnStart, 'selectFocusedTable block must be delimited by // --- END selectFocusedTable --- for static audit');
-  const fnBody = rulesSrc.slice(fnStart, fnEnd);
+  const fnBody = vmSrc.slice(fnStart, fnEnd);
   for (const forbidden of [/\bsolver\b/, /\bactionTags\b/, /\brolledBack\b/, /\b\.ok\b/, /\bchooseOptimalAction\b/, /\brecommendAction\b/, /\bforeignOnramps\b/]) {
     assert.equal(forbidden.test(fnBody), false, `selectFocusedTable must NOT reference ${forbidden}`);
   }
@@ -2291,7 +2292,7 @@ test('First move: both preparation orders unlock SPEC and name the remaining req
     assert.equal(api.state().contextK, order[0] === 'setup' ? 58 : 55);
     api.step({ id: 'to-spec' });
     api.step({ id: 'to-tickets' });
-    const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, api.state(), 'clear', 'en');
+    const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, api.state(), 'clear', 'en');
     assert.deepEqual(preview.preservedFiles, ['docs/agents', 'GLOSSARY.md', 'SPEC.md', 'TICKETS']);
     assert.doesNotMatch(preview.unsavedWorkingBlocks.map((b) => b.label).join(' '), /Interview notes|GLOSSARY|docs\/agents|SPEC|TICKETS/);
   }
@@ -2303,7 +2304,7 @@ test('First move: an early /clear loses interview notes but keeps repo files and
   api.step({ id: 'setup' });
   api.step({ id: 'grill' });
   for (const locale of ['ru', 'en']) {
-    const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, api.state(), 'clear', locale);
+    const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, api.state(), 'clear', locale);
     const lost = preview.unsavedWorkingBlocks.map((b) => b.label);
     assert.ok(lost.includes(locale === 'ru' ? 'Детали интервью' : 'Interview notes'));
     assert.doesNotMatch(lost.join(' '), /GLOSSARY|docs\/agents/);
@@ -2335,7 +2336,7 @@ test('Ship Week v2 T04 (Slice 3): declarative R14 forecast without rules.apply(c
     startCampaign(api, 1000);
     const s1 = api.state();
     // Turn 0 Stage 1 hover /to-spec -> 24k -> 48k (+24k) -1h Smart Zone, NO rolledBack leak!
-    const pSpec = CODEX_MOD.predictActionContextPreview(noApplyRules, s1, 'to-spec');
+    const pSpec = FORECAST_MOD.predictActionContextPreview(noApplyRules, s1, 'to-spec');
     assert.ok(pSpec);
     assert.equal(applyCalls, 0);
     assert.equal(pSpec.simulated, false);
@@ -2347,7 +2348,7 @@ test('Ship Week v2 T04 (Slice 3): declarative R14 forecast without rules.apply(c
     assert.equal(pSpec.zone, 'smart');
 
     // Hover /clear -> neutral 24k -> 0k -1h + unsavedWorkingBlocks list, NO clearStatus verdict!
-    const pClear = CODEX_MOD.predictActionContextPreview(noApplyRules, s1, 'clear');
+    const pClear = FORECAST_MOD.predictActionContextPreview(noApplyRules, s1, 'clear');
     assert.ok(pClear);
     assert.equal(applyCalls, 0);
     assert.equal(pClear.curK, 24);
@@ -2369,7 +2370,7 @@ test('Ship Week v2 T04 (Slice 3): declarative R14 forecast without rules.apply(c
     api.step({ id: 'to-spec', target: 'rule' });
     api.step({ id: 'to-tickets' });
     api.step({ id: 'clear' });
-    const pImpl = CODEX_MOD.predictActionContextPreview(noApplyRules, api.state(), 'implement');
+    const pImpl = FORECAST_MOD.predictActionContextPreview(noApplyRules, api.state(), 'implement');
     assert.ok(pImpl);
     assert.equal(applyCalls, 0);
     assert.equal(pImpl.glossaryMismatchPending, false, 'Declarative forecast must NOT leak glossaryMismatchPending spoiler');
@@ -2393,7 +2394,7 @@ test('Ship Week v2 T04 (Slice 3): declarative R14 forecast without rules.apply(c
         && recId !== 'wait';
 
       if (isStageAction) {
-        const preview = CODEX_MOD.predictActionContextPreview(noApplyRules, s, recId);
+        const preview = FORECAST_MOD.predictActionContextPreview(noApplyRules, s, recId);
         assert.ok(preview, `Declarative preview must exist for ${recId} on Stage ${s.stage + 1}`);
         assert.equal(applyCalls, 0);
 
@@ -3836,7 +3837,7 @@ test('Code-Review Fixes (Spec + Standards): compact smart_compact parity, Tomorr
     sV2.contextK = 100;
     const expectedV2 = Math.max(8, Math.round(100 * 0.45));
     assert.equal(GAME_RULES.getCompactAfterK(sV2), expectedV2, 'ship_week_v2 getCompactAfterK must use 0.45 even with smart_compact');
-    const previewV2 = CODEX_MOD.predictActionContextPreview(GAME_RULES, sV2, 'compact', 'en');
+    const previewV2 = FORECAST_MOD.predictActionContextPreview(GAME_RULES, sV2, 'compact', 'en');
     assert.ok(previewV2 && previewV2.declarative);
     assert.equal(previewV2.nextK, expectedV2, 'ship_week_v2 compact preview must match 0.45');
     const cloneV2 = structuredClone(sV2);
@@ -3909,7 +3910,7 @@ test('Code-Review Fixes (Spec + Standards): compact smart_compact parity, Tomorr
     s9.contextK = 90;
 
     // Default locale (R5) must be 'en' (0 Cyrillic!)
-    const pSpecDefault = CODEX_MOD.predictActionContextPreview(noApplyRules, s9, 'implement-spec');
+    const pSpecDefault = FORECAST_MOD.predictActionContextPreview(noApplyRules, s9, 'implement-spec');
     assert.ok(pSpecDefault && pSpecDefault.declarative);
     assert.equal(applyCalls, 0);
     assert.equal(pSpecDefault.rolledBack, false);
@@ -3922,14 +3923,14 @@ test('Code-Review Fixes (Spec + Standards): compact smart_compact parity, Tomorr
     assert.ok(pSpecDefault.guardrailPreviews.some((g) => g.id === 'tdd_seams'), 'implement-spec must preview tdd_seams');
 
     // RU locale labels
-    const pSpecRu = CODEX_MOD.predictActionContextPreview(noApplyRules, s9, 'implement-spec', 'ru');
+    const pSpecRu = FORECAST_MOD.predictActionContextPreview(noApplyRules, s9, 'implement-spec', 'ru');
     assert.equal(pSpecRu.locale, 'ru');
     assert.ok(pSpecRu.d4FactorLabels.some((lbl) => /Шумная спека/i.test(lbl)), `RU d4FactorLabels must name noisy_spec: ${pSpecRu.d4FactorLabels.join(', ')}`);
     assert.ok(pSpecRu.d4FactorLabels.some((lbl) => /Налог техдолга/i.test(lbl)), `RU d4FactorLabels must name debt_tax: ${pSpecRu.d4FactorLabels.join(', ')}`);
 
     // /implement in Smart Zone with noisySpec + windowCompacted + double_review + spec_fanout + smart_compact + tdd_seams
     s9.contextK = 50;
-    const pImpl = CODEX_MOD.predictActionContextPreview(noApplyRules, s9, 'implement', 'en');
+    const pImpl = FORECAST_MOD.predictActionContextPreview(noApplyRules, s9, 'implement', 'en');
     assert.equal(applyCalls, 0);
     assert.equal(pImpl.rolledBack, false);
     const implIds = new Set(pImpl.guardrailPreviews.map((g) => g.id));
@@ -3940,12 +3941,12 @@ test('Code-Review Fixes (Spec + Standards): compact smart_compact parity, Tomorr
 
     // Dumb Zone (>145k) hover previews tdd_seams kind='dumb'
     s9.contextK = 140;
-    const pDumb = CODEX_MOD.predictActionContextPreview(noApplyRules, s9, 'to-spec', 'en');
+    const pDumb = FORECAST_MOD.predictActionContextPreview(noApplyRules, s9, 'to-spec', 'en');
     assert.equal(applyCalls, 0);
     assert.ok(pDumb.guardrailPreviews.some((g) => g.id === 'tdd_seams' && g.kind === 'dumb'), 'Dumb Zone hover must preview tdd_seams dumb intercept');
 
     // /compact hover with smart_compact installed previews smart_compact kind='compact_action'
-    const pCompact = CODEX_MOD.predictActionContextPreview(noApplyRules, s9, 'compact', 'en');
+    const pCompact = FORECAST_MOD.predictActionContextPreview(noApplyRules, s9, 'compact', 'en');
     assert.equal(applyCalls, 0);
     assert.ok(pCompact.guardrailPreviews.some((g) => g.id === 'smart_compact' && g.kind === 'compact_action'), '/compact hover must preview smart_compact');
   }

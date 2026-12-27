@@ -28,6 +28,7 @@ import GAME_RULES, {
 } from './rules.js';
 import { ACTS, COMIC_STRIPS, SCENARIO_POOL, STAGE_SLOTS } from './scenarios.js';
 import { applyDailyOutcome, getDailyInfo, normalizeDailyDate, parseStrictDailyDate, recomputeDailyStats } from './daily.js';
+import { mulberry32Step } from './domain-core.js';
 import {
   CASCADE_ONLY_SKILL_IDS,
   DEFAULT_CODEX_SEEN,
@@ -42,12 +43,14 @@ import {
   getPhaseBoundaryTree,
   getSkillFlavor,
   formatPromptWithTask,
+} from './codex.js';
+import {
   predictActionContextPreview as predictActionContextPreviewWithRules,
   canShowCodexForecast,
   buildUnifiedActionForecast,
   getHandForecastMap,
   clearForecastCache,
-} from './codex.js';
+} from './forecast.js';
 import {
   renderRunMap as renderRunMapUi,
   renderOvertimeModal as renderOvertimeModalUi,
@@ -2608,10 +2611,9 @@ function makeRng(seed) {
   return {
     get state() { return rng; },
     rand() {
-      rng = (rng + 0x6d2b79f5) >>> 0;
-      let x = Math.imul(rng ^ (rng >>> 15), rng | 1);
-      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      const step = mulberry32Step(rng);
+      rng = step.state;
+      return step.value;
     },
   };
 }

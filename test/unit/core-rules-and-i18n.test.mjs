@@ -37,8 +37,6 @@ import {
   formatNumber,
   formatDate,
   formatHours,
-  formatTickets,
-  formatMistakes,
   formatTokens,
   formatSigned,
 } from '../../public/play/i18n/plural.js';
@@ -94,8 +92,8 @@ test('pluralRu handles all Russian declension cases including teens and negative
   assert.equal(formatHours(1, { locale: 'ru' }), `1${NBSP}час`);
   assert.equal(formatHours(3, { locale: 'ru' }), `3${NBSP}часа`);
   assert.equal(formatHours(5, { locale: 'ru' }), `5${NBSP}часов`);
-  assert.equal(formatTickets(2, { locale: 'ru' }), `2${NBSP}тикета`);
-  assert.equal(formatMistakes(11, { locale: 'ru' }), `11${NBSP}ошибок`);
+  assert.equal(formatUnit('ru', 'ticket', 2), `2${NBSP}тикета`);
+  assert.equal(formatUnit('ru', 'mistake', 11), `11${NBSP}ошибок`);
   assert.equal(formatTokens(-18), `${MINUS}18k`);
   assert.equal(formatSigned(-6, { unit: 'k' }), `${MINUS}6k`);
   assert.equal(formatSigned(6, { unit: 'k' }), '+6k');

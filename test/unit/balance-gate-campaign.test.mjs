@@ -45,6 +45,7 @@ import {
   recomputeDailyStats,
 } from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
+import * as FORECAST_MOD from '../../public/play/forecast.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
 import {
@@ -2714,7 +2715,7 @@ test('Orca Review Round 1 (F3): predictActionContextPreview matches actual rules
   const stepAndCompare = (setupFn, actId, extraAssert) => {
     const baseState = setupFn();
     const beforeJson = JSON.stringify(baseState);
-    const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, baseState, actId);
+    const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, baseState, actId);
     assert.ok(preview, `Preview must resolve for ${actId}`);
     assert.equal(JSON.stringify(baseState), beforeJson, `Preview for ${actId} must NEVER mutate S`);
 
@@ -2835,7 +2836,7 @@ test('Orca Review Round 2 (F2): predictActionContextPreview uses simulated post-
           || probe.run?.phase !== runState.run?.phase;
         if (transitioned) {
           const beforeJson = JSON.stringify(runState);
-          const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, runState, act.id);
+          const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, runState, act.id);
           assert.equal(JSON.stringify(runState), beforeJson, 'Finishing preview must not mutate state');
           assert.ok(preview, `Preview must exist for finishing card ${act.id}`);
           assert.equal(preview.stageChanged, true, `Finishing card ${act.id} must set stageChanged=true`);
@@ -2877,7 +2878,7 @@ test('Orca Review Round 2 (F2): predictActionContextPreview uses simulated post-
         const probe = structuredClone(practiceState);
         GAME_RULES.apply(probe, { ...act });
         if (GAME_RULES.status(probe) === 'won') {
-          const preview = CODEX_MOD.predictActionContextPreview(GAME_RULES, practiceState, act.id);
+          const preview = FORECAST_MOD.predictActionContextPreview(GAME_RULES, practiceState, act.id);
           assert.ok(preview);
           assert.equal(preview.stageChanged, true);
           assert.equal(preview.nextStatus, 'won');

@@ -68,30 +68,21 @@ export function formatSigned(n, { showPlus = true, unit = '' } = {}) {
   return `${num}${unit}`;
 }
 
-/**
- * Format a number with its Russian pluralized noun separated by a non-breaking space.
- */
-export function formatCount(n, one, few, many, { nbsp = true } = {}) {
+function formatCount(n, one, few, many, { nbsp = true } = {}) {
   const num = Number(n) || 0;
   const sep = nbsp ? NBSP : ' ';
   const str = num < 0 ? `${MINUS}${Math.abs(num)}` : String(num);
   return `${str}${sep}${pluralRu(num, one, few, many)}`;
 }
 
-/**
- * Format a number with its English pluralized noun separated by a non-breaking space.
- */
-export function formatCountEn(n, one, many, { nbsp = true } = {}) {
+function formatCountEn(n, one, many, { nbsp = true } = {}) {
   const num = Number(n) || 0;
   const sep = nbsp ? NBSP : ' ';
   const str = num < 0 ? `${MINUS}${Math.abs(num)}` : String(num);
   return `${str}${sep}${pluralEn(num, one, many)}`;
 }
 
-/**
- * Format a number with its Chinese measure-word unit.
- */
-export function formatCountZh(n, unit, { nbsp = true } = {}) {
+function formatCountZh(n, unit, { nbsp = true } = {}) {
   const num = Number(n) || 0;
   const sep = nbsp ? NBSP : ' ';
   const str = num < 0 ? `${MINUS}${Math.abs(num)}` : String(num);
@@ -170,15 +161,6 @@ export function formatDate(locale, value, options) {
 }
 
 export const formatHours = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'hour', n, opts);
-export const formatTickets = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'ticket', n, opts);
-export const formatMistakes = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'mistake', n, opts);
-export const formatBlocks = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'block', n, opts);
-export const formatChips = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'chip', n, opts);
-export const formatStages = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'stage', n, opts);
-export const formatBranches = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'branch', n, opts);
-export const formatDays = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'day', n, opts);
-export const formatMoves = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'move', n, opts);
-export const formatSessions = (n, opts = {}) => formatUnit(opts.locale || DEFAULT_LOCALE, 'session', n, opts);
 
 export function formatTokens(k, { signed = false } = {}) {
   const num = Math.round(Number(k) || 0);
@@ -192,22 +174,10 @@ export default {
   pluralRu,
   pluralEn,
   formatSigned,
-  formatCount,
-  formatCountEn,
-  formatCountZh,
   formatUnit,
   formatNumber,
   formatRub,
   formatDate,
   formatHours,
-  formatTickets,
-  formatMistakes,
-  formatBlocks,
-  formatChips,
-  formatStages,
-  formatBranches,
-  formatDays,
-  formatMoves,
-  formatSessions,
   formatTokens,
 };

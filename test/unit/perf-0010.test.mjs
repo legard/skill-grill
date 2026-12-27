@@ -7,7 +7,7 @@ import {
   buildUnifiedActionForecast,
   clearForecastCache,
   getHandForecastMap,
-} from '../../public/play/codex.js';
+} from '../../public/play/forecast.js';
 import { GAME_RULES, getViewModel } from '../../public/play/rules.js';
 import { validateLandingCopy } from '../../scripts/preflight.mjs';
 

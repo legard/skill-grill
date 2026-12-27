@@ -22,7 +22,7 @@ import {
   buildUnifiedActionForecast,
   clearForecastCache,
   predictActionContextPreview,
-} from '../../public/play/codex.js';
+} from '../../public/play/forecast.js';
 import {
   jumpRogueliteStage,
   jumpV2Stage,

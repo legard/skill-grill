@@ -49,6 +49,7 @@ import {
   buildDailyArchiveEntries,
 } from '../../public/play/daily.js';
 import * as CODEX_MOD from '../../public/play/codex.js';
+import * as FORECAST_MOD from '../../public/play/forecast.js';
 import * as RULES_MOD from '../../public/play/rules.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
 import {
@@ -3976,12 +3977,12 @@ test('M2a: zero-DOM extracted module boundaries (domain-core.js, run.js, daily.j
 });
 
 test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-RNG-spoiling, and run/daily Codex support', () => {
-  CODEX_MOD.clearForecastCache();
+  FORECAST_MOD.clearForecastCache();
 
   // 1. Run mode: cache hits avoid repeated rulesApi.apply, live S/_rng never mutates, and invalidation works
   const { api } = loadKernel();
   api.restore(GAME_RULES.makeRunState(11, { rand: () => 0.5 }, { personaId: 'default' }));
-  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, api.state(), 'clear'), false, 'Run map phase must not show Codex live forecast');
+  assert.equal(FORECAST_MOD.canShowCodexForecast(GAME_RULES, api.state(), 'clear'), false, 'Run map phase must not show Codex live forecast');
 
   assert.equal(api.step('choose_node_0'), true);
   const runStageState = api.state();
@@ -3989,7 +3990,7 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
   const legalIds = GAME_RULES.actions(runStageState).map((a) => a.id);
   const probeActId = legalIds.find((id) => !['wait', 'denis_hack'].includes(id));
   assert.ok(probeActId, 'Expected a legal stage action in Run mode');
-  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, runStageState, probeActId), true, 'Run stage must support Codex live forecast');
+  assert.equal(FORECAST_MOD.canShowCodexForecast(GAME_RULES, runStageState, probeActId), true, 'Run stage must support Codex live forecast');
 
   let applyCount = 0;
   const spyRules = {
@@ -4000,14 +4001,14 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
     },
   };
 
-  const fc1 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  const fc1 = FORECAST_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
   assert.ok(fc1 && fc1.preview && fc1.badge && fc1.tooltip && fc1.codex);
   assert.equal(applyCount, 1, 'First forecast call computes once');
   assert.equal(JSON.stringify(runStageState), snapBefore, 'Forecast must never mutate live state or _rng');
 
   // Repeated calls for badge, tooltip, hover, and Codex must hit cache (0 additional apply calls!)
-  const p2 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
-  const fc2 = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
+  const p2 = FORECAST_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  const fc2 = FORECAST_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'en' });
   assert.equal(applyCount, 1, 'Repeated forecast calls on identical state/locale/action must hit cache');
   assert.deepEqual(fc2.preview, fc1.preview);
   assert.deepEqual(p2, fc1.preview);
@@ -4019,30 +4020,30 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
   // Mutating caller's returned preview must NOT corrupt cache
   p2.nextK = 9999;
   p2.removedIds.push('corrupted');
-  const p3 = CODEX_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
+  const p3 = FORECAST_MOD.predictActionContextPreview(spyRules, runStageState, probeActId, 'en');
   assert.equal(p3.nextK, fc1.preview.nextK, 'Cached forecast must be isolated from caller mutations');
   assert.equal(p3.removedIds.includes('corrupted'), false);
 
   // Cache invalidates on locale change and state mutation
-  const fcZh = CODEX_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'zh' });
+  const fcZh = FORECAST_MOD.buildUnifiedActionForecast(spyRules, runStageState, probeActId, { locale: 'zh' });
   assert.equal(applyCount, 2, 'Different locale computes a separate cache entry');
   assert.equal(fcZh.locale, 'zh');
 
   const mutatedState = structuredClone(runStageState);
   mutatedState.hoursLeft = Math.max(1, mutatedState.hoursLeft - 1);
   assert.notEqual(
-    CODEX_MOD.getForecastStateFingerprint(mutatedState),
-    CODEX_MOD.getForecastStateFingerprint(runStageState),
+    FORECAST_MOD.getForecastStateFingerprint(mutatedState),
+    FORECAST_MOD.getForecastStateFingerprint(runStageState),
     'State fingerprint must change when hoursLeft mutates even without stepSeq increment',
   );
-  CODEX_MOD.predictActionContextPreview(spyRules, mutatedState, probeActId, 'en');
+  FORECAST_MOD.predictActionContextPreview(spyRules, mutatedState, probeActId, 'en');
   assert.equal(applyCount, 3, 'Mutated state must invalidate cache');
 
   // 2. Daily mode: live Codex forecast & batch hand forecast map across EN / ZH / RU
   const dailyState = GAME_RULES.makeDailyState('2026-06-15', { rand: () => 0.5 });
   const dailyLegal = GAME_RULES.actions(dailyState).map((a) => a.id);
-  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, dailyState, dailyLegal[0]), true, 'Daily stage must support Codex live forecast');
-  const handMap = CODEX_MOD.getHandForecastMap(GAME_RULES, dailyState, dailyLegal, { locale: 'ru' });
+  assert.equal(FORECAST_MOD.canShowCodexForecast(GAME_RULES, dailyState, dailyLegal[0]), true, 'Daily stage must support Codex live forecast');
+  const handMap = FORECAST_MOD.getHandForecastMap(GAME_RULES, dailyState, dailyLegal, { locale: 'ru' });
   assert.ok(Object.keys(handMap).length >= 3, 'getHandForecastMap must return forecasts for legal actions');
   for (const [aid, entry] of Object.entries(handMap)) {
     assert.equal(entry.mode, 'daily');
@@ -4093,7 +4094,7 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
     GAME_RULES.apply(realClone, { ...legalAct });
     if (realClone.mission.pendingReviewChoice) {
       foundBouncingRoll = true;
-      const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, 'implement', { locale: 'en' });
+      const fc = FORECAST_MOD.buildUnifiedActionForecast(GAME_RULES, st, 'implement', { locale: 'en' });
       assert.ok(fc && fc.preview);
       assert.equal(fc.rngSafe, true);
       assert.equal(fc.preview.reviewRisk, risk, 'Forecast must report honest probabilistic reviewRisk');
@@ -4105,10 +4106,10 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
 
   // 4. Boss mode & retroWindow must disable Codex live forecast
   const bossState = GAME_RULES.makeBossState(1, { rand: () => 0.5 });
-  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, bossState), false, 'Boss mode must not show Codex live forecast');
+  assert.equal(FORECAST_MOD.canShowCodexForecast(GAME_RULES, bossState), false, 'Boss mode must not show Codex live forecast');
   const retroState = structuredClone(dailyState);
   retroState.mission.retroWindow = true;
-  assert.equal(CODEX_MOD.canShowCodexForecast(GAME_RULES, retroState), false, 'Retro window must not show Codex live forecast');
+  assert.equal(FORECAST_MOD.canShowCodexForecast(GAME_RULES, retroState), false, 'Retro window must not show Codex live forecast');
 
   // 5. Stage-transitioning Risk-Zone roguelite build (`stageChanged && !sameBoard`) must NEVER
   // clobber unified badge/tooltip/Codex with 0k Run Map reset or green relief (`badge.isRelief: true`)
@@ -4157,7 +4158,7 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
       st.shelf.glossary = true;
     }
 
-    const fc = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, st, finAct, { locale: 'en' });
+    const fc = FORECAST_MOD.buildUnifiedActionForecast(GAME_RULES, st, finAct, { locale: 'en' });
     assert.ok(fc && fc.preview, `Expected forecast for finishing ${finAct}`);
     assert.equal(fc.preview.stageChanged, true, 'Finishing build transitions to next Run day');
     assert.equal(fc.preview.sameBoard, false, 'Finishing build leaves current board');
@@ -4176,18 +4177,18 @@ test('M2a: unified forecast cache determinism, invalidation, non-mutation, non-R
 
   // 6. Fingerprint covers compactedCount and stack block materialId
   {
-    const baseFp = CODEX_MOD.getForecastStateFingerprint(dailyState);
+    const baseFp = FORECAST_MOD.getForecastStateFingerprint(dailyState);
     const sComp = structuredClone(dailyState);
     sComp.compactedCount = (sComp.compactedCount || 0) + 1;
-    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sComp), baseFp, 'Fingerprint must react to compactedCount');
+    assert.notEqual(FORECAST_MOD.getForecastStateFingerprint(sComp), baseFp, 'Fingerprint must react to compactedCount');
 
     const sMat = structuredClone(dailyState);
     if (!Array.isArray(sMat.stack) || sMat.stack.length === 0) {
       sMat.stack = [{ id: 'm1', kind: 'task', tokensK: 10 }];
     }
-    const matFpBefore = CODEX_MOD.getForecastStateFingerprint(sMat);
+    const matFpBefore = FORECAST_MOD.getForecastStateFingerprint(sMat);
     sMat.stack[0].materialId = 'mat-42';
-    assert.notEqual(CODEX_MOD.getForecastStateFingerprint(sMat), matFpBefore, 'Fingerprint must react to stack block materialId');
+    assert.notEqual(FORECAST_MOD.getForecastStateFingerprint(sMat), matFpBefore, 'Fingerprint must react to stack block materialId');
   }
 });
 
@@ -5482,7 +5483,7 @@ test('Orca Review R1-F4: M4 mid-stage incident rolls route through GAKernel stat
   const rngBefore = baseSnap._rng;
 
   // 1. Unified forecast MUST NOT advance S._rng
-  const preview = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, baseSnap, 'to-spec', { locale: 'en' });
+  const preview = FORECAST_MOD.buildUnifiedActionForecast(GAME_RULES, baseSnap, 'to-spec', { locale: 'en' });
   assert.ok(preview && preview.rngSafe === true);
   assert.equal(baseSnap._rng, rngBefore, 'Forecast must never mutate or advance state._rng');
 
@@ -5706,16 +5707,16 @@ test('Orca Review R1-F5..R1-F10: force-push single outcome, final-stage risk acc
       assert.equal(api.step('wizard'), true);
       if (api.state().contextK > 45) assert.equal(api.step('clear'), true);
     }
-    CODEX_MOD.clearForecastCache(GAME_RULES);
+    FORECAST_MOD.clearForecastCache(GAME_RULES);
     const snapClean = api.snapshot();
-    const fClean = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapClean, 'implement', { locale: 'en' });
-    const fpClean = CODEX_MOD.getForecastStateFingerprint(snapClean);
+    const fClean = FORECAST_MOD.buildUnifiedActionForecast(GAME_RULES, snapClean, 'implement', { locale: 'en' });
+    const fpClean = FORECAST_MOD.getForecastStateFingerprint(snapClean);
 
     const snapFlake = structuredClone(snapClean);
     snapFlake.mission.ciFlakeActive = true;
-    const fpFlake = CODEX_MOD.getForecastStateFingerprint(snapFlake);
+    const fpFlake = FORECAST_MOD.getForecastStateFingerprint(snapFlake);
     assert.notEqual(fpFlake, fpClean, 'ciFlakeActive must change forecast fingerprint');
-    const fFlake = CODEX_MOD.buildUnifiedActionForecast(GAME_RULES, snapFlake, 'implement', { locale: 'en' });
+    const fFlake = FORECAST_MOD.buildUnifiedActionForecast(GAME_RULES, snapFlake, 'implement', { locale: 'en' });
     assert.equal(fFlake.preview.reviewRisk, getReviewRisk(snapFlake, 'implement'), 'Cached forecast must reflect ciFlakeActive risk immediately');
     assert.ok(fFlake.preview.reviewRisk > fClean.preview.reviewRisk, 'ciFlakeActive must raise forecast reviewRisk');
   }
