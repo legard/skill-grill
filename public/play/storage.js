@@ -432,6 +432,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       bossUnlocked: Boolean(raw.bossUnlocked),
       bossDefeated: Boolean(raw.bossDefeated),
       bossCertificateJson: typeof raw.bossCertificateJson === 'string' ? raw.bossCertificateJson : '',
+      bossRematchCount: safeNonNegNumber(raw.bossRematchCount, 0),
+      lastBossPattern: typeof raw.lastBossPattern === 'string' && raw.lastBossPattern ? raw.lastBossPattern : null,
       trophies,
       unseenTrophies: migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)),
       equippedBadge: sanitizeEquippedBadge(raw.equippedBadge, trophies),
@@ -632,6 +634,13 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
       bossUnlocked: Boolean(fresh.bossUnlocked || appState.meta.bossUnlocked || patch.bossUnlocked),
       bossDefeated: Boolean(fresh.bossDefeated || appState.meta.bossDefeated || patch.bossDefeated),
+      bossRematchCount: Math.max(
+        fresh.bossRematchCount,
+        safeNonNegNumber(patch.bossRematchCount ?? appState.meta.bossRematchCount, 0),
+      ),
+      lastBossPattern: (typeof patch.lastBossPattern === 'string' && patch.lastBossPattern)
+        ? patch.lastBossPattern
+        : (appState.meta.lastBossPattern || fresh.lastBossPattern || null),
       clearedStages: [...appState.clearedStages].sort((a, b) => a - b),
       recentScenarios: Array.isArray(patch.recentScenarios) ? patch.recentScenarios : fresh.recentScenarios,
     };
@@ -705,6 +714,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   function applyCrossTabResetSync(newGen) {
     appState.localResetGeneration = newGen;
     Object.assign(appState.meta, loadMetaFromStorage());
+    appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+    appState.lastBossPattern = appState.meta.lastBossPattern || null;
     Object.assign(appState.runRecord, loadRunRecordFromStorage());
     Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
     appState.clearedStages.clear();
@@ -1598,6 +1609,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     appState.overtime8MilestoneRecorded = false;
 
     Object.assign(appState.meta, loadMetaFromStorage());
+    appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+    appState.lastBossPattern = appState.meta.lastBossPattern || null;
     Object.assign(appState.runRecord, loadRunRecordFromStorage());
     Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
     appState.clearedStages.clear();
@@ -1795,6 +1808,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       } else if (e.key === null) {
         appState.localResetGeneration = readResetGeneration();
         Object.assign(appState.meta, loadMetaFromStorage());
+    appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+    appState.lastBossPattern = appState.meta.lastBossPattern || null;
         Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
         Object.assign(appState.runRecord, loadRunRecordFromStorage());
         appState.clearedStages.clear();
@@ -1828,6 +1843,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
           appState.seenCues.clear();
           appState.activeJitCues = [];
           Object.assign(appState.meta, fresh);
+          appState.bossRematchCount = fresh.bossRematchCount || 0;
+          appState.lastBossPattern = fresh.lastBossPattern || null;
         } else {
           for (const n of fresh.clearedStages) appState.clearedStages.add(n);
           for (const c of (fresh.seenCues || [])) appState.seenCues.add(c);
@@ -1838,6 +1855,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
             bossUnlocked: Boolean(appState.meta.bossUnlocked || fresh.bossUnlocked),
             bossDefeated: Boolean(appState.meta.bossDefeated || fresh.bossDefeated),
             bossCertificateJson: fresh.bossCertificateJson || appState.meta.bossCertificateJson || '',
+            bossRematchCount: Math.max(appState.meta.bossRematchCount || 0, fresh.bossRematchCount || 0),
+            lastBossPattern: fresh.lastBossPattern || appState.meta.lastBossPattern || null,
             trophies: mergedCrossTrophies,
             unseenTrophies: migrateTrophyIds(fresh.unseenTrophies || []),
             equippedBadge: sanitizeEquippedBadge(fresh.equippedBadge, mergedCrossTrophies),
@@ -1853,6 +1872,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
             seenCues: [...appState.seenCues],
             clearedStages: [...appState.clearedStages].sort((a, b) => a - b),
           });
+          appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+          appState.lastBossPattern = appState.meta.lastBossPattern || null;
         }
         if (appState.activeModal === 'trophies') coord.renderTrophiesModal();
         if (kernel.S) coord.syncDOM();

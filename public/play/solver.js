@@ -99,7 +99,8 @@ function estimateRemainingHours(O) {
   if (!O.bugOnly && !O.offRepo) {
     if (O.multiTicket) {
       const fanUnlocked = !(O.policy && !O.policy.hasRepoHealth && (O.levelNum || 1) < 9);
-      h += (O.dailyModifierId === 'single_implement' || !fanUnlocked ? 3 : 1);
+      const remT = Math.max(1, O.ticketsRemaining || 3);
+      h += (O.dailyModifierId === 'single_implement' || !fanUnlocked ? (remT * 2 - 1) : 1);
     } else {
       h += 1;
     }
@@ -165,17 +166,33 @@ export function chooseBossOptimalAction(O, legal) {
   if (!b) return legalIds[0] || 'boss_guard';
   const atk = b.currentAttack;
   const inferred = inferBossCounterFromObservation(O);
+  const isFeintSurge = b.pattern === 'feint_surge';
+  const cdTrap = Boolean(atk && !has(legalIds, inferred.counterId));
+  const comboBonus = (b.combo || 0) >= 1 ? Math.min(6, (b.combo || 0) * 2) : 0;
+
   if (has(legalIds, 'boss_super') && b.superCharge >= 100) {
-    const lethal = b.bossHp <= 50;
-    const cdTrap = Boolean(atk && !has(legalIds, inferred.counterId));
+    const feintBaited = isFeintSurge && inferred.isFeint;
+    const lethal = feintBaited
+      ? (b.bossHp <= 20 && b.playerHp > 20)
+      : b.bossHp <= 50;
     const cdExhausted = (b.cdConflictsDone || 0) >= (b.cdMax || 2);
     const lowHp = b.playerHp <= 70;
-    if (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp))) {
+    if (!feintBaited && (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp)))) {
+      return 'boss_super';
+    }
+    if (feintBaited && lethal) {
       return 'boss_super';
     }
   }
+  // EX Break (50% Charge): tactical spend on CD-trap (preserves combo + 0 HP taken) or lethal finish (never into a Feint!)
+  if (has(legalIds, 'boss_ex') && b.superCharge >= 50 && atk && !inferred.isFeint) {
+    const exLethal = b.bossHp <= 28 + comboBonus;
+    if (exLethal || (cdTrap && b.superCharge < 100)) {
+      return 'boss_ex';
+    }
+  }
   if (atk && has(legalIds, inferred.counterId)) return inferred.counterId;
-  if (has(legalIds, 'boss_super') && b.superCharge >= 100) return 'boss_super';
+  if (has(legalIds, 'boss_super') && b.superCharge >= 100 && !(isFeintSurge && inferred.isFeint)) return 'boss_super';
   if (has(legalIds, 'boss_guard')) return 'boss_guard';
   return legalIds[0] || 'boss_guard';
 }
@@ -260,7 +277,7 @@ function chooseReviewAction(O, legalIds, policy, mode, pick) {
     return pick('review_fix');
   }
   const needH = O.reviewFixHours ?? 1;
-  const fixFatal = Boolean(O.reviewFixFatal);
+  const fixFatal = Boolean(O.reviewFixFatal || (mode !== 'risky' && O.reviewFixCleanFatal));
   const pushDmg = O.reviewPushDamage || 0;
   const pushFatal = (O.repoHealth ?? 100) <= pushDmg;
   const realisticPushFatal = (O.repoHealth ?? 100) <= (O.reviewPushBaseDamage ?? pushDmg);
@@ -480,9 +497,10 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
     }
 
     // 2. Proactive Day Shift protection against noisySpec & jargon_storm (> safePlanMax)
+    const compactMargin = O.dailyModifierId === 'single_implement' ? 2 : 0;
     if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax && !hasChip(O, 'yolo_deploy')) {
       const capriceNoCompact = O.caprice && O.caprice.id === 'no_compact';
-      if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH) {
+      if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH + compactMargin) {
         return 'subagent';
       }
       const preferCompact = hasChip(O, 'smart_compact')
@@ -499,19 +517,19 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
         && hasOpenWork(O)
         && contextK >= compactMinK
         && has(legalIds, 'compact')
-        && hrsLeft >= compactH + estRemH
+        && hrsLeft >= compactH + estRemH + compactMargin
       ) {
         return 'compact';
       }
-      if (canSubOffload && subAfterK < contextK - 14 && hrsLeft >= subH + estRemH && !(O.uiFog && !O.prototyped && !O.handoffReady)) {
+      if (canSubOffload && subAfterK < contextK - 14 && hrsLeft >= subH + estRemH + compactMargin && !(O.uiFog && !O.prototyped && !O.handoffReady)) {
         return 'subagent';
       }
     }
 
     // 3. Cautious policy stays in Smart Zone on ALL non-build moves when hours allow
     if (mode === 'cautious' && nextK > smartMax && !(!policy.hasRepoHealth && (id === 'wayfinder' || id.startsWith('wayfinder_pick_')))) {
-      if (canSubOffload && subAfterK + cK <= smartMax && hrsLeft >= subH + estRemH) return 'subagent';
-      if (hasOpenWork(O) && contextK >= compactMinK && has(legalIds, 'compact') && hrsLeft >= compactH + estRemH) return 'compact';
+      if (canSubOffload && subAfterK + cK <= smartMax && hrsLeft >= subH + estRemH + compactMargin) return 'subagent';
+      if (hasOpenWork(O) && contextK >= compactMinK && has(legalIds, 'compact') && hrsLeft >= compactH + estRemH + compactMargin) return 'compact';
     }
 
     return pick(id);
@@ -697,7 +715,9 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     const extraGrillH = O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0;
     const postArchK = contextK + costK('arch');
     const estGrillK = costK('grill') || 22;
-    const riskBuf = (postArchK >= smartMax || (O.grilled && postArchK + estGrillK > safePlanMax)) ? 2 : 1;
+    const estPostPlanK = postArchK + estGrillK + (O.humanWall && !O.wizardDone ? costK('wizard') : 0);
+    const needClearForArch = postArchK >= smartMax || estPostPlanK > safePlanMax;
+    const riskBuf = needClearForArch ? (O.clearTax ? clearH + 1 : Math.max(2, clearH)) : 1;
     const minNeededForArch = estRemH + archH + extraGrillH + riskBuf;
     const shouldArch = d3Force === 'arch'
       ? hrsLeft >= (estRemH + archH + extraGrillH)

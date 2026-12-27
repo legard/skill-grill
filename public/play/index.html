@@ -286,10 +286,12 @@
             </div>
             <div class="hp-track"><div class="hp-fill is-boss" id="boss-enemy-hp-fill"></div></div>
             <div class="boss-phase-row">
+              <span class="boss-pattern-pill" id="boss-pattern-pill" hidden></span>
               <span class="boss-phase-pill" id="boss-phase-pill">PHASE 1 · THE RULEMAKER</span>
             </div>
           </div>
         </div>
+        <div class="boss-mastery-row" id="boss-mastery-row" hidden></div>
 
         <div class="boss-stage" id="boss-stage">
           <div class="fighter-unit is-player" id="fighter-player">
@@ -610,6 +612,7 @@
           <button type="button" class="ga-button" id="end-resume-campaign" hidden>Back to Ship Week</button>
           <button type="button" class="ga-button" id="retry-level" hidden>Retry stage</button>
           <button type="button" class="ga-button boss-cta-btn" id="end-boss-btn" hidden data-i18n="bossModeBtn">🥊 Dark Matt · The Rulemaker</button>
+          <button type="button" class="ga-button boss-cta-btn" id="end-boss-hardcore-btn" hidden data-i18n="bossEndHardcoreRematchBtn">🔥 Rematch: Hardcore (Clean Run)</button>
           <button type="button" class="ga-button" data-primary data-ga-ui="restart" id="restart" data-i18n="startCampaignBtn">New Ship Week (Stage 1)</button>
         </div>
       </div>

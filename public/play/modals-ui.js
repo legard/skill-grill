@@ -2416,6 +2416,26 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
     ui.bossRoundPill.textContent = t('boss_hud_round', { n: b.round });
     ui.bossPhasePill.textContent = t(curPhase >= 2 ? 'boss_phase_2_pill' : 'boss_phase_1_pill');
+    if (ui.bossPatternPill) {
+      const activePattern = b.pattern || 'standard';
+      const showPatternBadge = activePattern !== 'standard' || Number(b.rematchCount || 0) > 0;
+      ui.bossPatternPill.hidden = !showPatternBadge;
+      if (showPatternBadge) {
+        ui.bossPatternPill.dataset.pattern = activePattern;
+        ui.bossPatternPill.textContent = b.patternLabel || t(`boss_pattern_${activePattern}_badge`);
+        ui.bossPatternPill.title = b.patternTip || t(`boss_pattern_${activePattern}_tip`);
+      }
+    }
+    if (ui.bossMasteryRow) {
+      const mItems = b.mastery && Array.isArray(b.mastery.items) ? b.mastery.items : [];
+      ui.bossMasteryRow.hidden = mItems.length === 0;
+      if (mItems.length > 0) {
+        ui.bossMasteryRow.innerHTML = mItems.map((it) => (
+          `<span class="boss-mastery-pill${it.done ? ' is-done' : ''}" data-mastery-id="${escapeHtml(it.id)}">`
+          + `${it.done ? '✓ ' : '○ '}${escapeHtml(it.label)}</span>`
+        )).join('');
+      }
+    }
     const touchBoss = coord.isTouchPrimary() || window.innerWidth <= 780;
     if (ui.bossControlsTitle) {
       ui.bossControlsTitle.textContent = t(touchBoss ? 'boss_controls_title_touch' : 'boss_controls_title_desktop');
@@ -2481,13 +2501,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
     for (const mv of moves) {
       const isSuperMove = mv.id === 'boss_super';
-      const isTactical = isSuperMove || Boolean(mv.guard) || Boolean(mv.trap);
+      const isExMove = mv.id === 'boss_ex';
+      const isTactical = isSuperMove || isExMove || Boolean(mv.guard) || Boolean(mv.trap);
       if (isSuperMove) hasActiveSuper = true;
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ga-button boss-move-btn ${isTactical ? 'is-tactical-slot' : 'is-counter-slot'}`;
       if (isSuperMove) btn.classList.add('is-super', 'is-super-ready');
+      if (mv.feintWarn) btn.classList.add('is-feint-warn');
+      if (isExMove) btn.classList.add('is-ex', mv.exCharging ? 'is-ex-charging' : 'is-ex-ready');
       if (mv.guard) btn.classList.add('is-guard');
       if (mv.trap && !mv.disguised) btn.classList.add('is-trap');
       if (mv.disguised) btn.classList.add('is-disguised-mimic');
@@ -2505,17 +2528,25 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const hkHtml = `<span class="${hkClasses}">${escapeHtml(mv.key)}</span>`;
       const statusBadgeHtml = mv.phaseLocked
         ? `<span class="boss-status-badge is-phase-lock">${escapeHtml(t('boss_pill_phase2_lock'))}</span>`
-        : mv.locked
-          ? `<span class="boss-status-badge is-cd-lock">${escapeHtml(t('boss_pill_cd_lock'))}</span>`
-          : isSuperMove
-            ? `<span class="boss-status-badge is-super-ready-badge">${escapeHtml(t('boss_super_ready_badge'))}</span>`
-            : '';
+        : mv.exCharging
+          ? `<span class="boss-status-badge is-charger-pct">${superPct}/50%</span>`
+          : isExMove
+            ? `<span class="boss-status-badge is-ex-ready-badge">${escapeHtml(t('boss_ex_ready_badge'))}</span>`
+            : mv.locked
+              ? `<span class="boss-status-badge is-cd-lock">${escapeHtml(t('boss_pill_cd_lock'))}</span>`
+              : mv.feintWarn
+                ? `<span class="boss-status-badge is-feint-warn-badge">${escapeHtml(t('boss_super_feint_warn_badge'))}</span>`
+                : isSuperMove
+                  ? `<span class="boss-status-badge is-super-ready-badge">${escapeHtml(t('boss_super_ready_badge'))}</span>`
+                  : '';
       const subText = mv.phaseLocked
         ? t('boss_move_phase2_lock_sub', { hp: b.phase2Threshold || (b.hideSpoilerBadges ? 180 : 160) })
-        : mv.locked
-          ? t('boss_move_cd_lock_sub')
-          : mv.sub;
-      const showFlavor = Boolean(mv.flavor && !mv.locked && !mv.disguised);
+        : mv.exCharging
+          ? t('boss_move_boss_ex_charging_sub', { pct: superPct })
+          : mv.locked
+            ? t('boss_move_cd_lock_sub')
+            : mv.sub;
+      const showFlavor = Boolean(mv.flavor && !mv.locked && !mv.disguised && !mv.feintWarn);
       btn.innerHTML =
         `<div class="boss-move-top">`
         + `<span class="boss-move-label">${escapeHtml(mv.label)}</span>`

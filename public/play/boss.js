@@ -113,6 +113,14 @@ export const BOSS_MOVES = {
     guardDmgHardcore: 10,
     guardSuperGain: 10,
   },
+  boss_ex: {
+    id: 'boss_ex',
+    key: 'E',
+    cmd: 'EX BREAK',
+    ex: true,
+    exCost: 50,
+    exDmg: 28,
+  },
   boss_vibecode: {
     id: 'boss_vibecode',
     key: '7',
@@ -129,7 +137,24 @@ export const BOSS_MOVES = {
 
 export const BOSS_REMATCH_PATTERNS = ['standard', 'cd_blitz', 'feint_surge'];
 
-export function localizeBossMove(id, locale = DEFAULT_LOCALE, { disguised = false } = {}) {
+export const BOSS_PATTERN_KEYS = {
+  standard: { badge: 'boss_pattern_standard_badge', tip: 'boss_pattern_standard_tip' },
+  cd_blitz: { badge: 'boss_pattern_cd_blitz_badge', tip: 'boss_pattern_cd_blitz_tip' },
+  feint_surge: { badge: 'boss_pattern_feint_surge_badge', tip: 'boss_pattern_feint_surge_tip' },
+};
+
+export const BOSS_MASTERY_KEYS = {
+  no_trap: 'boss_mastery_no_trap',
+  combo_4: 'boss_mastery_combo_4',
+  tactical_meter: 'boss_mastery_tactical_meter',
+};
+
+export function localizeBossMove(id, locale = DEFAULT_LOCALE, {
+  disguised = false,
+  feintSurge = false,
+  feintActive = false,
+  hideSpoilerBadges = false,
+} = {}) {
   const loc = ensureLocale(locale);
   const base = BOSS_MOVES[id];
   if (!base) return null;
@@ -138,9 +163,17 @@ export function localizeBossMove(id, locale = DEFAULT_LOCALE, { disguised = fals
   const label = disguised
     ? i18nT(loc, 'boss_move_vibecode_disguised_label')
     : (typeof labelEntry === 'string' ? labelEntry : (base.label || id));
-  const sub = disguised
-    ? i18nT(loc, 'boss_move_vibecode_disguised_sub')
-    : i18nT(loc, `boss_move_${id}_sub`);
+  let sub;
+  if (disguised) {
+    sub = i18nT(loc, 'boss_move_vibecode_disguised_sub');
+  } else if (id === 'boss_super' && feintSurge) {
+    sub = i18nT(
+      loc,
+      (feintActive && !hideSpoilerBadges) ? 'boss_move_boss_super_feint_active_sub' : 'boss_move_boss_super_feint_surge_sub',
+    );
+  } else {
+    sub = i18nT(loc, `boss_move_${id}_sub`);
+  }
   return {
     ...base,
     cmd: typeof cmdEntry === 'string' ? cmdEntry : (base.cmd || id),
@@ -354,11 +387,32 @@ function drawNextBossAttack(seed, b, prevId = null, { enteredPhase2 = false, ran
   return clone(byId(chosenId) || pool[0]);
 }
 
+export function getBossMastery(b) {
+  const boss = b && typeof b === 'object' ? b : {};
+  const noTrap = !boss.vibecodeTriggered && (Number(boss.feintHitsTaken) || 0) === 0;
+  const combo4 = (Number(boss.maxCombo) || 0) >= 4;
+  const tacticalMeter = (Number(boss.exUsedCount) || 0) > 0 || (Number(boss.superUsedCount) || 0) > 0;
+  const items = [
+    { id: 'no_trap', done: noTrap },
+    { id: 'combo_4', done: combo4 },
+    { id: 'tactical_meter', done: tacticalMeter },
+  ];
+  return {
+    noTrap,
+    combo4,
+    tacticalMeter,
+    items,
+    completed: items.filter((it) => it.done).length,
+    total: items.length,
+  };
+}
+
 export function buildBossCertificateJson(S, locale = DEFAULT_LOCALE) {
   const loc = ensureLocale(locale);
   const b = (S && S.boss) || {};
   const hardcore = Boolean(S && S.hardcoreQualified && S.settings && S.settings.hideBadgesFromAct1);
   const rankObj = computeRank(S, loc);
+  const mastery = getBossMastery(b);
   return JSON.stringify({
     verdict: 'PROMOTED_TO_PROD',
     title: i18nT(loc, 'boss_cert_title'),
@@ -370,6 +424,8 @@ export function buildBossCertificateJson(S, locale = DEFAULT_LOCALE) {
     player_hp: b.playerHp ?? 100,
     vibecode_traps_dodged: !b.vibecodeTriggered,
     red_team_hardcore: hardcore,
+    rematch_style: b.pattern || 'standard',
+    mastery_objectives: `${mastery.completed}/${mastery.total}`,
   }, null, 2);
 }
 
@@ -399,7 +455,7 @@ export function startBossState(seed, tools, options = {}, hooks = {}) {
   const firstAttack = clone(BOSS_ATTACKS.find((a) => a.id === firstId) || BOSS_ATTACKS[0]);
   const combatHardMode = Boolean(options.hideBadgesFromAct1);
   const baseCdMax = combatHardMode ? 3 : 2;
-  const cdMax = pattern === 'cd_blitz' ? 2 : baseCdMax;
+  const cdMax = pattern === 'cd_blitz' ? (combatHardMode ? 4 : 3) : baseCdMax;
   const summary = options.campaignSummary || null;
   let tauntKey = 'boss_taunt_open_default';
   let tauntParams = {};
@@ -540,6 +596,9 @@ export function startBossState(seed, tools, options = {}, hooks = {}) {
       feintsShown: 0,
       oauthPending: false,
       superCharge: 0,
+      exUsedCount: 0,
+      superUsedCount: 0,
+      feintHitsTaken: 0,
       combo: 0,
       maxCombo: 0,
       phase: 1,
@@ -642,6 +701,11 @@ export function applyBossAction(S, id, hooks = {}) {
     const heal = feintSuperBaited ? 0 : (move.superHeal || 10);
     const selfRecoil = feintSuperBaited ? (isHardMode ? 18 : 16) : 0;
     b.superCharge = 0;
+    if (feintSuperBaited) {
+      b.feintHitsTaken = (b.feintHitsTaken || 0) + 1;
+    } else {
+      b.superUsedCount = (b.superUsedCount || 0) + 1;
+    }
     b.combo = feintSuperBaited ? 0 : b.combo + 1;
     b.maxCombo = Math.max(b.maxCombo, b.combo);
     b.lockedMoveId = null;
@@ -726,6 +790,115 @@ export function applyBossAction(S, id, hooks = {}) {
       speaker: 'bot',
       emotion: 'smart',
       cascade: ['retro', 'implement-spec'],
+    });
+    return;
+  }
+
+  // 1B. EX BREAK (50% Charge): enhanced counter that clears cooldown & takes 0 HP on normal attacks/CD-traps,
+  // but swinging EX into a Feint is punished just like any greedy counter!
+  if (id === 'boss_ex' && b.superCharge >= (move.exCost || 50)) {
+    const exCost = move.exCost || 50;
+    b.superCharge = clamp(b.superCharge - exCost, 0, 100);
+    if (atk.isFeint) {
+      const bossHit = 40 + (isHardMode ? 6 : 0);
+      b.combo = 0;
+      b.lockedMoveId = null;
+      b.feintHitsTaken = (b.feintHitsTaken || 0) + 1;
+      b.playerHp = clamp(b.playerHp - bossHit, 0, b.playerMaxHp);
+      S.repoHealth = b.playerHp;
+      S.botEmotion = 'strained';
+      b.lastExchange = {
+        kind: 'hit',
+        playerDmg: bossHit,
+        bossDmg: 0,
+        calloutKey: 'boss_callout_feint_hit',
+        calloutParams: { dmg: bossHit },
+        attacker: 'boss',
+        seq,
+      };
+      if (b.playerHp > 0) advanceTurn(false);
+      b.tauntKey = 'boss_taunt_wrong_feint';
+      b.tauntParams = {};
+      b.feedback = {
+        stampKey: 'boss_stamp_wrong_feint',
+        stampParams: {},
+        consequenceKey: 'boss_conseq_wrong_feint',
+        consequenceParams: { attackId: atk.id, dmg: bossHit },
+        barkKey: 'boss_bark_wrong_feint',
+        barkParams: { attackId: atk.id },
+        speaker: 'bot',
+        emotion: 'strained',
+      };
+      recordOutcome(S, id, false, 'bossGuardBroken', '', {
+        speaker: 'bot',
+        emotion: 'strained',
+      });
+      if (b.playerHp <= 0) S.lastCause = 'bossKO';
+      return;
+    }
+
+    b.exUsedCount = (b.exUsedCount || 0) + 1;
+    b.combo += 1;
+    b.maxCombo = Math.max(b.maxCombo, b.combo);
+    const comboBonus = getBossComboBonus(b.combo);
+    const dmg = (move.exDmg || 28) + comboBonus;
+    b.lockedMoveId = null;
+    b.bossHp = clamp(b.bossHp - dmg, 0, b.bossMaxHp);
+    S.botEmotion = 'smart';
+    const isKO = b.bossHp <= 0;
+    b.lastExchange = {
+      kind: isKO ? 'ko' : 'counter',
+      playerDmg: 0,
+      bossDmg: dmg,
+      calloutKey: isKO ? 'boss_callout_ko' : 'boss_callout_ex',
+      calloutParams: isKO ? {} : { dmg },
+      attacker: 'player',
+      seq,
+    };
+
+    if (isKO) {
+      S.stagesCleared = 1;
+      b.whisperHijackPending = false;
+      S.activeStrip = stripComicForState(COMIC_STRIPS.strip_boss_matt_twist);
+      b.tauntKey = 'boss_taunt_ko';
+      b.tauntParams = {};
+      b.feedback = {
+        stampKey: 'boss_stamp_ko',
+        stampParams: {},
+        consequenceKey: 'boss_conseq_ex_ko',
+        consequenceParams: {},
+        barkKey: 'boss_bark_counter_ko',
+        barkParams: {},
+        speaker: 'bot',
+        emotion: 'smart',
+      };
+      recordOutcome(S, id, true, 'bossKO', '', {
+        speaker: 'bot',
+        emotion: 'smart',
+      });
+      return;
+    }
+
+    const enteredPhase2 = b.phase === 1 && b.bossHp <= p2Threshold;
+    if (enteredPhase2) b.phase = 2;
+    const nextAtk = advanceTurn(enteredPhase2);
+    b.tauntKey = enteredPhase2
+      ? 'boss_taunt_counter_p2'
+      : (nextAtk && nextAtk.isCdTrap ? 'boss_taunt_super_cd_trap' : 'boss_taunt_ex_hit');
+    b.tauntParams = {};
+    b.feedback = {
+      stampKey: enteredPhase2 ? 'boss_stamp_phase2' : 'boss_stamp_ex',
+      stampParams: enteredPhase2 ? {} : { dmg, combo: b.combo },
+      consequenceKey: enteredPhase2 ? 'boss_conseq_ex_p2' : 'boss_conseq_ex_hit',
+      consequenceParams: { dmg, superCharge: b.superCharge },
+      barkKey: 'boss_bark_ex_hit',
+      barkParams: { combo: b.combo },
+      speaker: 'bot',
+      emotion: 'smart',
+    };
+    recordOutcome(S, id, true, 'bossCounter', '', {
+      speaker: 'bot',
+      emotion: 'smart',
     });
     return;
   }
@@ -911,6 +1084,7 @@ export function applyBossAction(S, id, hooks = {}) {
   const bossHit = baseDmg + (isHardMode ? 6 : 0);
   b.combo = 0;
   b.lockedMoveId = null;
+  if (atk.isFeint) b.feintHitsTaken = (b.feintHitsTaken || 0) + 1;
   b.superCharge = Math.max(0, b.superCharge - 25);
   b.playerHp = clamp(b.playerHp - bossHit, 0, b.playerMaxHp);
   S.repoHealth = b.playerHp;

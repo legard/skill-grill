@@ -1979,11 +1979,11 @@ test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgro
   assert.ok(fnBody.includes('mv.trap && !mv.disguised'), 'renderBossArena must omit .is-trap when Vibecode* is disguised in Phase 2');
   assert.ok(fnBody.includes('boss_phase2_banner'), 'renderBossArena must drive Phase 1 -> Phase 2 transition stamp');
 
-  // 4. CSS contracts: full-viewport dark repaint + integrated dark #mast + desktop 5+3 grid (15-column LCM)
+  // 4. CSS contracts: full-viewport dark repaint + integrated dark #mast + desktop 5+4 grid (20-column LCM)
   assert.ok(sceneCss.includes('html.in-boss-fight') && sceneCss.includes('#stage.in-boss-fight #mast'), 'scene.css must repaint html/body and integrate dark #mast in boss fight');
-  assert.match(sceneCss, /\.boss-moves-grid[\s\S]{0,160}repeat\(15,\s*minmax\(0,\s*1fr\)\)/, 'scene.css must define desktop 5+3 (15-col) grid for .boss-moves-grid');
-  assert.match(sceneCss, /\.boss-move-btn\.is-counter-slot[\s\S]{0,80}grid-column:\s*span 3/, 'top 5 counter slots must span 3 of 15 cols');
-  assert.match(sceneCss, /\.boss-move-btn\.is-tactical-slot[\s\S]{0,80}grid-column:\s*span 5/, 'bottom 3 tactical slots must span 5 of 15 cols');
+  assert.match(sceneCss, /\.boss-moves-grid[\s\S]{0,160}repeat\(20,\s*minmax\(0,\s*1fr\)\)/, 'scene.css must define desktop 5+4 (20-col) grid for .boss-moves-grid');
+  assert.match(sceneCss, /\.boss-move-btn\.is-counter-slot[\s\S]{0,80}grid-column:\s*span 4/, 'top 5 counter slots must span 4 of 20 cols');
+  assert.match(sceneCss, /\.boss-move-btn\.is-tactical-slot[\s\S]{0,80}grid-column:\s*span 5/, 'bottom 4 tactical slots must span 5 of 20 cols');
 
   // 5. New i18n keys exist in RU & EN without ADR 0004 КД/CD jargon
   for (const key of ['boss_phase2_banner', 'boss_super_charger_label', 'boss_super_charger_sub', 'boss_super_ready_badge']) {

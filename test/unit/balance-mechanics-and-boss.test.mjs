@@ -346,15 +346,23 @@ test('Balance T01 Slice 2: noisySpec survives /clear, skill costs, getCompactMin
     S.repoHealth = 55; // < 60% -> +18% on /implement-spec
     // !glossary (28) + HP<60 (18) + grillSource==='stack' on multiTicket (10) = 56
     assert.equal(getReviewRisk(S, 'implement-spec'), 56, '/implement-spec: !glossary(28) + HP<60(18) + grill-me multiTicket(10) = 56%');
-    // strict_review: 56 * 1.5 = 84%
+    // strict_review: unreviewed /implement-spec is deterministic 100%; with /subagent pre-check, nonzero risk multiplies by 1.5 (cap 90%)
     S.mission.strictReview = true;
-    assert.equal(getReviewRisk(S, 'implement-spec'), 84, 'strict_review must multiply nonzero risk by 1.5 (56 -> 84)');
-    // cap 90% under strict_review
-    S.mission.noisySpec = true; // (56 + 25) = 81 -> 81 * 1.5 = 122 -> capped at 90%
-    assert.equal(getReviewRisk(S, 'implement-spec'), 90, 'strict_review cap must be 90%');
-    S.mission.strictReview = false;
-    S.mission.mudDebt = true; // +22% -> 103 -> capped at 85%
+    assert.equal(getReviewRisk(S, 'implement-spec'), 100, 'strict_review: unchecked /implement-spec must deterministically trigger review (100%)');
+    S.mission.subagentReviewed = true;
+    // 56 * 0.55 = 31 -> strict_review * 1.5 = 47
+    assert.equal(getReviewRisk(S, 'implement-spec'), 47, 'strict_review must multiply nonzero pre-checked risk by 1.5 (31 -> 47)');
+    // Single /implement nonzero risk: !glossary (12) + noisySpec (25) = 37 -> *1.5 = 56; with mudDebt (+22) = 59 -> *1.5 = 89; with contextK risk -> capped at 90%
+    S.mission.subagentReviewed = false;
+    S.mission.noisySpec = true;
+    assert.equal(getReviewRisk(S, 'implement'), 56, 'strict_review must multiply nonzero /implement risk by 1.5 (37 -> 56)');
+    S.mission.mudDebt = true;
     S.mission.archRefactored = false;
+    S.contextK = 95;
+    assert.equal(getReviewRisk(S, 'implement'), 90, 'strict_review cap for scaled nonzero risk must be 90%');
+    S.contextK = 0;
+    S.mission.strictReview = false;
+    S.mission.noisySpec = true;
     assert.equal(getReviewRisk(S, 'implement-spec'), 85, 'normal review risk cap must be 85%');
   }
 
@@ -2170,7 +2178,12 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
         assert.notEqual(baseStages[i].arch, 'arch_debt_dilemma');
         assert.notEqual(baseStages[i].arch, 'human_blockers');
         assert.notEqual(baseStages[i].scDef.wayfinder && baseStages[i].scDef.wayfinder.destination, 'inplace');
-        assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours, `${dateStr} single_implement must have +0h gift`);
+        if (baseStages[i].arch === 'prototype_and_risk_zone') {
+          assert.equal(queue[i].ticketsTotal, 2, `${dateStr} single_implement prototype_and_risk_zone must scope to 2 serial tickets`);
+          assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours + 2, `${dateStr} single_implement prototype_and_risk_zone gets +2h calibration`);
+        } else {
+          assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours, `${dateStr} single_implement must have +0h gift on non-prototype stages`);
+        }
       }
     } else if (expectedModId === 'no_compact') {
       for (let i = 0; i < 2; i++) {

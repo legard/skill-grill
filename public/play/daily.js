@@ -457,7 +457,13 @@ export function buildDailyQueue(dateStr, tierCfg) {
       }
       mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
     } else if (mod.id === 'single_implement') {
-      // Disables /implement-spec with zero gift hours
+      // Disables /implement-spec; prototype_and_risk_zone has a 3h prototype detour + serial slices
+      // and can still hit mid-stage scope_creep / review rework, so scope to 2 slices +2h breathing room.
+      if (preview.archetype === 'prototype_and_risk_zone') {
+        mission.ticketsTotal = 2;
+        mission.ticketsRemaining = 2;
+        mission.hoursBudget += 2;
+      }
     } else if (mod.id === 'jargon_storm') {
       if (!mission.jargonFog && !mission.offRepo) {
         const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);

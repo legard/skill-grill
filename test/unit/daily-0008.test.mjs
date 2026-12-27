@@ -149,9 +149,12 @@ test('Task 0008 (1/4): Zero L2 /clear self-sabotage across all 365 dates of 2026
     st.mission.handoffExternal = false;
     st.mission.handoffExternalDone = true;
     st.mission.subagentReviewed = false;
-    assert.equal(getReviewRisk(st, 'implement'), 12, 'strict_review must apply 12% baseline scrutiny in Smart Zone without /subagent');
+    assert.equal(getReviewRisk(st, 'implement'), 0, 'strict_review Smart Zone single /implement must have 0% random bounce');
+    st.mission.multiTicket = true;
+    st.mission.ticketsDone = true;
+    assert.equal(getReviewRisk(st, 'implement-spec'), 100, 'strict_review unreviewed parallel /implement-spec must deterministically require review (100%)');
     st.mission.subagentReviewed = true;
-    assert.equal(getReviewRisk(st, 'implement'), 0, 'strict_review baseline scrutiny must drop to 0% after /subagent pre-check');
+    assert.equal(getReviewRisk(st, 'implement-spec'), 0, 'strict_review /implement-spec review drops to 0% after Subagent pre-check');
   }
 
   // Vibecoding must win 0/365 across all Daily Grill dates
@@ -343,7 +346,8 @@ test('Task 0008 (3/4): Unified Wordle (>16 moves truncation + score + rank + ?ch
     const view = getViewModel(st, loc);
     const banner = buildDuelBannerData(opponentDuel, view, loc);
     assert.equal(banner.visible, true);
-    assert.ok(banner.goals && banner.goals.sGoalText.includes('520'), `${loc}: banner must show S-rank goal: ${JSON.stringify(banner.goals)}`);
+    const expectedSThreshold = String(computeRank(st, loc).breakdown.sThreshold);
+    assert.ok(banner.goals && banner.goals.sGoalText.includes(expectedSThreshold), `${loc}: banner must show S-rank goal (${expectedSThreshold}): ${JSON.stringify(banner.goals)}`);
     assert.ok(banner.goals && banner.goals.duelGoalText.includes('544'), `${loc}: banner must show colleague goal: ${JSON.stringify(banner.goals)}`);
 
     const v = buildDuelVerdictData(opponentDuel, view, loc);

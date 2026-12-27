@@ -57,8 +57,11 @@ import { buildDuelUrl } from './duels.js';
 import { buildTomorrowPlan } from './codex.js';
 import {
   BOSS_ATTACKS,
+  BOSS_MASTERY_KEYS,
+  BOSS_PATTERN_KEYS,
   buildBossCertificateJson,
   getBossComboBonus,
+  getBossMastery,
   localizeBossAttack,
   localizeBossMove,
   resolveBossMessage,
@@ -1812,7 +1815,9 @@ function computeHandLayout(S) {
     if (S.boss.bossHp <= 0 || S.boss.playerHp <= 0) return { legalIds: [], handSlots: null };
     const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent'];
     if (S.boss.phase >= 2) list.push('boss_wizard');
-    list.push('boss_guard', 'boss_vibecode');
+    list.push('boss_guard');
+    if (S.boss.superCharge >= 50) list.push('boss_ex');
+    list.push('boss_vibecode');
     if (S.boss.superCharge >= 100) list.push('boss_super');
     return { legalIds: list.filter((id) => id !== S.boss.lockedMoveId), handSlots: null };
   }
@@ -2281,6 +2286,8 @@ function observe(S) {
         round: S.boss.round,
         phase2Turns: S.boss.phase2Turns || 0,
         superCharge: S.boss.superCharge,
+        exReady: S.boss.superCharge >= 50,
+        combo: S.boss.combo || 0,
         lockedMoveId: S.boss.lockedMoveId,
         cdConflictsDone: S.boss.cdConflictsDone || 0,
         cdMax: S.boss.cdMax || 2,
@@ -2434,6 +2441,7 @@ function observe(S) {
     reviewFixHours: m.pendingReviewChoice ? m.pendingReviewChoice.fixHours : 0,
     buildDeadline: buildDeadline(S),
     reviewFixFatal: isReviewFixFatal(S),
+    reviewFixCleanFatal: Boolean(m.pendingReviewChoice && buildDeadline(S, m.pendingReviewChoice)?.cleanFatal),
     reviewPushBaseDamage: m.pendingReviewChoice ? (m.pendingReviewChoice.pushDamage || 0) : 0,
     reviewPushDamage: (() => {
       if (!m.pendingReviewChoice) return 0;
@@ -3266,6 +3274,19 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       comboBonus: getBossComboBonus(S.boss.combo || 0),
       hideSpoilerBadges: isBossHardcore,
       hardcoreQualified,
+      pattern: S.boss.pattern || 'standard',
+      patternLabel: i18nT(loc, (BOSS_PATTERN_KEYS[S.boss.pattern] || BOSS_PATTERN_KEYS.standard).badge),
+      patternTip: i18nT(loc, (BOSS_PATTERN_KEYS[S.boss.pattern] || BOSS_PATTERN_KEYS.standard).tip),
+      mastery: (() => {
+        const mObj = getBossMastery(S.boss);
+        return {
+          ...mObj,
+          items: mObj.items.map((it) => ({
+            ...it,
+            label: i18nT(loc, BOSS_MASTERY_KEYS[it.id] || 'boss_mastery_no_trap'),
+          })),
+        };
+      })(),
       certificateJson: S.boss.bossHp <= 0 ? buildBossCertificateJson(S, loc) : '',
       taunt: S.boss.tauntKey
         ? resolveBossMessage(S.boss.tauntKey, S.boss.tauntParams, loc)
@@ -3284,17 +3305,32 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         { hideSpoilerBadges: isBossHardcore },
       ),
       moves: (() => {
-        const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_vibecode'];
+        const rawAtk = S.boss.currentAttack || BOSS_ATTACKS.find((a) => a.id === S.boss.currentAttackId);
+        const isFeintSurge = S.boss.pattern === 'feint_surge';
+        const feintActive = Boolean(rawAtk && rawAtk.isFeint);
+        const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_ex', 'boss_vibecode'];
         if (S.boss.superCharge >= 100) list.push('boss_super');
         return list.map((id) => {
           const disguised = Boolean(id === 'boss_vibecode' && S.boss.vibecodeDisguised);
-          const localized = localizeBossMove(id, loc, { disguised });
+          const localized = localizeBossMove(id, loc, {
+            disguised,
+            feintSurge: isFeintSurge,
+            feintActive,
+            hideSpoilerBadges: isBossHardcore,
+          });
           if (!localized) return null;
+          const exCharging = Boolean(id === 'boss_ex' && S.boss.superCharge < 50);
           return {
             ...localized,
             disguised,
+            exCharging,
+            feintWarn: Boolean(id === 'boss_super' && isFeintSurge && feintActive && !isBossHardcore),
             phaseLocked: Boolean(id === 'boss_wizard' && S.boss.phase < 2),
-            locked: Boolean((S.boss.lockedMoveId && S.boss.lockedMoveId === id) || (id === 'boss_wizard' && S.boss.phase < 2)),
+            locked: Boolean(
+              (S.boss.lockedMoveId && S.boss.lockedMoveId === id)
+              || (id === 'boss_wizard' && S.boss.phase < 2)
+              || exCharging,
+            ),
           };
         }).filter(Boolean);
       })(),
