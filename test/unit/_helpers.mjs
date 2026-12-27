@@ -15,6 +15,7 @@ import {
   buildScenarioStage,
 } from '../../public/play/scenarios.js';
 import * as SCENARIOS_MOD from '../../public/play/scenarios.js';
+import { mulberry32Step } from '../../public/play/domain-core.js';
 
 const KERNEL_SCRIPT = new vm.Script(
   readFileSync(new URL('../../public/play/ga-kernel.js', import.meta.url), 'utf8'),
@@ -34,10 +35,9 @@ export function makeRng(seed) {
   return {
     get state() { return rng; },
     rand() {
-      rng = (rng + 0x6d2b79f5) >>> 0;
-      let x = Math.imul(rng ^ (rng >>> 15), rng | 1);
-      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      const step = mulberry32Step(rng);
+      rng = step.state;
+      return step.value;
     },
   };
 }

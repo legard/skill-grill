@@ -73,15 +73,6 @@ import {
   NBSP,
   formatUnit,
   formatHours,
-  formatTickets,
-  formatMistakes,
-  formatBlocks,
-  formatChips,
-  formatStages,
-  formatBranches,
-  formatDays,
-  formatMoves,
-  formatSessions,
 } from '../../public/play/i18n/plural.js';
 import {
   DEFAULT_LOCALE,
@@ -1211,18 +1202,18 @@ test('Text Clarity T01 (Slice 1): DEFAULT_LOCALE=en across plural, i18n loader, 
     registerLocale('en', savedEn);
   }
 
-  // 3. All 10 plural.js format* helpers default to DEFAULT_LOCALE ('en')
+  // 3. plural.js formatHours defaults to DEFAULT_LOCALE ('en') and formatUnit handles all canonical units
   assert.equal(formatHours(1), `1${NBSP}hour`);
   assert.equal(formatHours(4), `4${NBSP}hours`);
-  assert.equal(formatTickets(2), `2${NBSP}tickets`);
-  assert.equal(formatMistakes(1), `1${NBSP}mistake`);
-  assert.equal(formatBlocks(3), `3${NBSP}blocks`);
-  assert.equal(formatChips(1), `1${NBSP}guardrail`);
-  assert.equal(formatStages(2), `2${NBSP}stages`);
-  assert.equal(formatBranches(2), `2${NBSP}branches`);
-  assert.equal(formatDays(1), `1${NBSP}day`);
-  assert.equal(formatMoves(5), `5${NBSP}moves`);
-  assert.equal(formatSessions(2), `2${NBSP}sessions`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'ticket', 2), `2${NBSP}tickets`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'mistake', 1), `1${NBSP}mistake`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'block', 3), `3${NBSP}blocks`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'chip', 1), `1${NBSP}guardrail`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'stage', 2), `2${NBSP}stages`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'branch', 2), `2${NBSP}branches`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'day', 1), `1${NBSP}day`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'move', 5), `5${NBSP}moves`);
+  assert.equal(formatUnit(DEFAULT_LOCALE, 'session', 2), `2${NBSP}sessions`);
 
   // 4. Engine formatters & view builders default to 'en' (0 Cyrillic) when locale is omitted
   const cyrillicRe = /[А-Яа-яЁё]/;
@@ -3610,9 +3601,14 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     readFileSync(new URL('run.js', gameDir), 'utf8'),
     readFileSync(new URL('daily.js', gameDir), 'utf8'),
     readFileSync(new URL('duels.js', gameDir), 'utf8'),
+    readFileSync(new URL('boss.js', gameDir), 'utf8'),
+    readFileSync(new URL('hints.js', gameDir), 'utf8'),
+    readFileSync(new URL('view-model.js', gameDir), 'utf8'),
     readFileSync(new URL('rules.js', gameDir), 'utf8'),
     readFileSync(new URL('scenarios.js', gameDir), 'utf8'),
     readFileSync(new URL('codex.js', gameDir), 'utf8'),
+    readFileSync(new URL('forecast.js', gameDir), 'utf8'),
+    readFileSync(new URL('sound-themes.js', gameDir), 'utf8'),
     readFileSync(new URL('guide.js', gameDir), 'utf8'),
     readFileSync(new URL('desk.js', gameDir), 'utf8'),
     readFileSync(new URL('act-one.js', gameDir), 'utf8'),
@@ -3842,8 +3838,8 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     `F14 negative fixture must catch out-of-range sc_pay-checkout-setup_b5, got: ${caughtOrphans}`,
   );
 
-  // 3. Zero unused plural.js imports in rules.js and main.js
-  for (const rel of ['rules.js', 'main.js']) {
+  // 3. Zero unused plural.js imports in view-model.js, forecast.js, and main.js
+  for (const rel of ['view-model.js', 'forecast.js', 'main.js']) {
     const src = readFileSync(new URL(rel, gameDir), 'utf8');
     const m = src.match(/import\s*\{([^}]+)\}\s*from\s*['"]\.\/i18n\/plural\.js['"]/);
     assert.ok(m, `${rel} must import from ./i18n/plural.js`);

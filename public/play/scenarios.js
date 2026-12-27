@@ -1492,6 +1492,192 @@ export function pickScenarioForSlot(slot, random, {
   return fresh[idx] || candidates[0];
 }
 
+function buildWayfinderConfig(slot, scenario, isOffRepo, epicScale) {
+  if (isOffRepo) return null;
+  if (scenario.wayfinder) {
+    let manualIdx = 0;
+    return {
+      destination: slot.wayfinderDestination || scenario.wayfinder.destination || 'spec',
+      tickets: (scenario.wayfinder.tickets || []).map((tk) => {
+        const tKey = tk.titleKey || (() => {
+          manualIdx += 1;
+          return `sc_${scenario.id}_wf_${manualIdx}`;
+        })();
+        return {
+          id: tk.id,
+          type: tk.type || 'task',
+          titleKey: tKey,
+          outcomeKey: tk.outcomeKey || `${tKey}_out`,
+          ...(tk.fogId ? { fogId: tk.fogId } : {}),
+        };
+      }),
+      fogOfWar: (scenario.wayfinder.fogOfWar || []).map((fg) => ({
+        id: fg.id,
+        titleKey: fg.titleKey,
+        hoursSaved: fg.hoursSaved ?? 1,
+      })),
+      outOfScope: (scenario.wayfinder.outOfScope || []).map((oo) => ({
+        id: oo.id,
+        titleKey: oo.titleKey,
+      })),
+    };
+  }
+  if (!epicScale) return null;
+  return {
+    destination: slot.wayfinderDestination || 'spec',
+    tickets: [
+      { id: 'wf-res', type: 'research', titleKey: 'shelf_wf_default_res', outcomeKey: 'shelf_wf_default_res_out' },
+      { id: 'wf-1', type: 'grilling', fogId: 'fog-1', titleKey: 'shelf_wf_default_1', outcomeKey: 'shelf_wf_default_1_out' },
+      { id: 'wf-2', type: 'task', titleKey: 'shelf_wf_default_2', outcomeKey: 'shelf_wf_default_2_out' },
+    ],
+    fogOfWar: [
+      { id: 'fog-1', titleKey: 'shelf_wf_default_fog', hoursSaved: 1 },
+    ],
+    outOfScope: [
+      { id: 'oos-0', titleKey: 'shelf_wf_default_oos' },
+    ],
+  };
+}
+
+const INPLACE_TO_SPEC_INTRO = {
+  'auth-multitenant-map': {
+    textKey: 'sc_auth-multitenant-map_mission_spec',
+    barkKey: 'sc_auth-multitenant-map_bark_spec',
+  },
+  'wh-federation-map-rare': {
+    textKey: 'sc_wh-federation-map-rare_mission_spec',
+  },
+  'db-zero-downtime-map': {
+    textKey: 'sc_db-zero-downtime-map_mission_spec',
+  },
+};
+
+function assembleMissionStage(slot, scenario, {
+  flags,
+  isOffRepo,
+  isMultiTicket,
+  needsGrill,
+  resolvedHours,
+  startStack,
+  wayfinderCfg,
+  tutorial,
+  denisDecoy,
+  textOverride = null,
+  specDone = !isMultiTicket,
+  ticketsDone = !isMultiTicket,
+  extras = null,
+}) {
+  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
+  const ticketsTotal = isMultiTicket ? 2 : 1;
+  const isKnownCampaignSlot = STAGE_SLOTS.some((s) => s.id === slot.id);
+  const resolvedDayKey = slot.dayKey || (isKnownCampaignSlot ? `slot_${slot.id}_day` : null);
+  const forcedSpecFromInplace = Boolean(
+    scenario.wayfinder
+    && scenario.wayfinder.destination === 'inplace'
+    && wayfinderCfg
+    && wayfinderCfg.destination === 'spec',
+  );
+  const inplaceToSpecIntro = forcedSpecFromInplace ? (INPLACE_TO_SPEC_INTRO[scenario.id] || null) : null;
+  const introTextKey = (textOverride && textOverride.missionKey)
+    || (inplaceToSpecIntro && inplaceToSpecIntro.textKey)
+    || `sc_${scenario.id}_mission`;
+  const introBarkKey = (textOverride && textOverride.barkKey)
+    || (inplaceToSpecIntro && inplaceToSpecIntro.barkKey)
+    || `sc_${scenario.id}_bark`;
+
+  return {
+    num: slot.num,
+    kind: slot.id,
+    legacyId: slot.legacyId,
+    archetype: slot.archetype,
+    scenarioId: scenario.id,
+    domain: scenario.domain,
+    domainLabelKey: `domain_${scenario.domain}`,
+    titleKey: `sc_${scenario.id}_title`,
+    act: slot.act,
+    ...(resolvedDayKey ? { dayKey: resolvedDayKey, ...(slot.dayParams && Object.keys(slot.dayParams).length ? { dayParams: clone(slot.dayParams) } : {}) } : { day: slot.day }),
+    beat: slot.beat,
+    difficulty: slot.difficulty,
+    tutorial,
+    checkShift: Boolean(slot.checkShift),
+    directHintsUsed: 0,
+    offRepo: isOffRepo,
+    multiTicket: isMultiTicket,
+    needsGrill,
+    bugOnly: isOffRepo ? false : Boolean(slot.bugOnly),
+    publishPr: isOffRepo ? false : Boolean(slot.publishPr),
+    stripBefore: slot.stripBefore || null,
+    glossaryChoiceId: scenario.glossaryChoiceId || null,
+    intro: {
+      speaker: scenario.speaker,
+      emotion: scenario.emotion,
+      textKey: introTextKey,
+      barkKey: introBarkKey,
+    },
+    hoursBudget: resolvedHours,
+    turnBudget: resolvedHours,
+    startTokens,
+    startStack,
+    complications: [],
+    denisDecoy,
+    archCandidateTitleKey: scenario.hasArchCandidate ? `sc_${scenario.id}_arch` : 'shelf_arch_candidate_default',
+    wayfinderConfig: wayfinderCfg ? clone(wayfinderCfg) : null,
+
+    jargonFog: Boolean(flags.jargonFog),
+    backlogChaos: Boolean(flags.backlogChaos),
+    mudDebt: Boolean(flags.mudDebt),
+    bugActive: Boolean(flags.bugActive),
+    externalUnknown: Boolean(flags.externalUnknown),
+    stakeholderBlocked: Boolean(flags.stakeholderBlocked),
+    epicScale: Boolean(flags.epicScale),
+    uiFog: Boolean(flags.uiFog),
+    humanWall: Boolean(flags.humanWall),
+    handoffExternal: Boolean(flags.handoffExternal),
+
+    jargonCleared: !flags.jargonFog,
+    triaged: !flags.backlogChaos,
+    archSurveyed: false,
+    archPlanned: false,
+    archRefactored: !flags.mudDebt,
+    archCleaned: !flags.mudDebt,
+    handoffExternalDone: !flags.handoffExternal,
+    bugFixed: !flags.bugActive,
+    redLoopBuilt: !flags.bugActive,
+    researched: !flags.externalUnknown,
+    questionnaireDone: !flags.stakeholderBlocked,
+    wayfound: !flags.epicScale,
+    wayfinderJustWorkedInWindow: false,
+    grilled: !needsGrill,
+    grillSource: !needsGrill ? 'none' : null,
+    handoffReady: false,
+    prototyped: !flags.uiFog,
+    prototypeReturned: !flags.uiFog,
+    specDone,
+    specCompacted: false,
+    ticketsDone,
+    ticketsTotal,
+    ticketsRemaining: ticketsTotal,
+    planningInWindow: false,
+    implementDirtyInWindow: false,
+    windowCompacted: false,
+    subagentReviewed: false,
+    reviewBouncedOnce: false,
+    wizardDone: !flags.humanWall,
+    prMerged: false,
+    retroWindow: false,
+    retroCleared: false,
+    retroChoices: [],
+    trailEffects: [],
+    midEventsFired: [],
+    pendingReviewChoice: null,
+    activeMidEvent: null,
+    tutorialShieldUsed: false,
+    tutorialShieldedNotices: [],
+    cascade: [],
+    ...(extras || {}),
+  };
+}
+
 /**
  * Build a complete playable Mission object from a slot + scenario + optional complications.
  */
@@ -1513,61 +1699,12 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
     f.humanWall = false;
     f.handoffExternal = false;
   }
-  const wayfinderCfg = !isOffRepo && scenario.wayfinder
-    ? (() => {
-      let manualIdx = 0;
-      return {
-        destination: slot.wayfinderDestination || scenario.wayfinder.destination || 'spec',
-        tickets: (scenario.wayfinder.tickets || []).map((tk) => {
-          const tKey = tk.titleKey || (() => {
-            manualIdx += 1;
-            return `sc_${scenario.id}_wf_${manualIdx}`;
-          })();
-          return {
-            id: tk.id,
-            type: tk.type || 'task',
-            titleKey: tKey,
-            outcomeKey: tk.outcomeKey || `${tKey}_out`,
-            ...(tk.fogId ? { fogId: tk.fogId } : {}),
-          };
-        }),
-        fogOfWar: (scenario.wayfinder.fogOfWar || []).map((fg) => ({
-          id: fg.id,
-          titleKey: fg.titleKey,
-          hoursSaved: fg.hoursSaved ?? 1,
-        })),
-        outOfScope: (scenario.wayfinder.outOfScope || []).map((oo) => ({
-          id: oo.id,
-          titleKey: oo.titleKey,
-        })),
-      };
-    })()
-    : (!isOffRepo && f.epicScale
-      ? {
-          destination: slot.wayfinderDestination || 'spec',
-          tickets: [
-            { id: 'wf-res', type: 'research', titleKey: 'shelf_wf_default_res', outcomeKey: 'shelf_wf_default_res_out' },
-            { id: 'wf-1', type: 'grilling', fogId: 'fog-1', titleKey: 'shelf_wf_default_1', outcomeKey: 'shelf_wf_default_1_out' },
-            { id: 'wf-2', type: 'task', titleKey: 'shelf_wf_default_2', outcomeKey: 'shelf_wf_default_2_out' },
-          ],
-          fogOfWar: [
-            { id: 'fog-1', titleKey: 'shelf_wf_default_fog', hoursSaved: 1 },
-          ],
-          outOfScope: [
-            { id: 'oos-0', titleKey: 'shelf_wf_default_oos' },
-          ],
-        }
-      : null);
-
+  const wayfinderCfg = buildWayfinderConfig(slot, scenario, isOffRepo, Boolean(f.epicScale));
   const isMultiTicket = isOffRepo
     ? false
     : Boolean(wayfinderCfg && wayfinderCfg.destination === 'inplace' ? false : slot.multiTicket);
   const needsGrill = isOffRepo ? true : Boolean(slot.needsGrill);
-  const ticketsTotal = isMultiTicket ? 2 : 1;
   const startStack = makeStackFromScenario(scenario, slot.num, jitter);
-  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
-  const isKnownCampaignSlot = STAGE_SLOTS.some((s) => s.id === slot.id);
-  const resolvedDayKey = slot.dayKey || (isKnownCampaignSlot ? `slot_${slot.id}_day` : null);
 
   let baseHours = (isOffRepo && Number.isFinite(scenario.hoursBudget))
     ? scenario.hoursBudget
@@ -1579,116 +1716,18 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
     baseHours = 8;
   }
   const resolvedHours = baseHours + (tierCfg.extraHours ?? tierCfg.extraTurns ?? 0);
-  const forcedSpecFromInplace = Boolean(
-    scenario.wayfinder
-    && scenario.wayfinder.destination === 'inplace'
-    && wayfinderCfg
-    && wayfinderCfg.destination === 'spec',
-  );
-  const inplaceToSpecIntro = forcedSpecFromInplace
-    ? ({
-      'auth-multitenant-map': {
-        textKey: 'sc_auth-multitenant-map_mission_spec',
-        barkKey: 'sc_auth-multitenant-map_bark_spec',
-      },
-      'wh-federation-map-rare': {
-        textKey: 'sc_wh-federation-map-rare_mission_spec',
-      },
-      'db-zero-downtime-map': {
-        textKey: 'sc_db-zero-downtime-map_mission_spec',
-      },
-    }[scenario.id] || null)
-    : null;
-  const mission = {
-    num: slot.num,
-    kind: slot.id,
-    legacyId: slot.legacyId,
-    archetype: slot.archetype,
-    scenarioId: scenario.id,
-    domain: scenario.domain,
-    domainLabelKey: `domain_${scenario.domain}`,
-    titleKey: `sc_${scenario.id}_title`,
-    act: slot.act,
-    ...(resolvedDayKey ? { dayKey: resolvedDayKey, ...(slot.dayParams && Object.keys(slot.dayParams).length ? { dayParams: clone(slot.dayParams) } : {}) } : { day: slot.day }),
-    beat: slot.beat,
-    difficulty: slot.difficulty,
-    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
-    checkShift: Boolean(slot.checkShift),
-    directHintsUsed: 0,
-    offRepo: isOffRepo,
-    multiTicket: isMultiTicket,
+
+  const mission = assembleMissionStage(slot, scenario, {
+    flags: f,
+    isOffRepo,
+    isMultiTicket,
     needsGrill,
-    bugOnly: isOffRepo ? false : Boolean(slot.bugOnly),
-    publishPr: isOffRepo ? false : Boolean(slot.publishPr),
-    stripBefore: slot.stripBefore || null,
-    glossaryChoiceId: scenario.glossaryChoiceId || null,
-    intro: {
-      speaker: scenario.speaker,
-      emotion: scenario.emotion,
-      textKey: (inplaceToSpecIntro && inplaceToSpecIntro.textKey) || `sc_${scenario.id}_mission`,
-      barkKey: (inplaceToSpecIntro && inplaceToSpecIntro.barkKey) || `sc_${scenario.id}_bark`,
-    },
-    hoursBudget: resolvedHours,
-    turnBudget: resolvedHours,
-    startTokens,
+    resolvedHours,
     startStack,
-    complications: [],
+    wayfinderCfg,
+    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
     denisDecoy: scenario.denisDecoy || null,
-    archCandidateTitleKey: scenario.hasArchCandidate ? `sc_${scenario.id}_arch` : 'shelf_arch_candidate_default',
-    wayfinderConfig: wayfinderCfg ? clone(wayfinderCfg) : null,
-
-    jargonFog: Boolean(f.jargonFog),
-    backlogChaos: Boolean(f.backlogChaos),
-    mudDebt: Boolean(f.mudDebt),
-    bugActive: Boolean(f.bugActive),
-    externalUnknown: Boolean(f.externalUnknown),
-    stakeholderBlocked: Boolean(f.stakeholderBlocked),
-    epicScale: Boolean(f.epicScale),
-    uiFog: Boolean(f.uiFog),
-    humanWall: Boolean(f.humanWall),
-    handoffExternal: Boolean(f.handoffExternal),
-
-    jargonCleared: !f.jargonFog,
-    triaged: !f.backlogChaos,
-    archSurveyed: false,
-    archPlanned: false,
-    archRefactored: !f.mudDebt,
-    archCleaned: !f.mudDebt,
-    handoffExternalDone: !f.handoffExternal,
-    bugFixed: !f.bugActive,
-    redLoopBuilt: !f.bugActive,
-    researched: !f.externalUnknown,
-    questionnaireDone: !f.stakeholderBlocked,
-    wayfound: !f.epicScale,
-    wayfinderJustWorkedInWindow: false,
-    grilled: !needsGrill,
-    grillSource: !needsGrill ? 'none' : null,
-    handoffReady: false,
-    prototyped: !f.uiFog,
-    prototypeReturned: !f.uiFog,
-    specDone: !isMultiTicket,
-    specCompacted: false,
-    ticketsDone: !isMultiTicket,
-    ticketsTotal,
-    ticketsRemaining: ticketsTotal,
-    planningInWindow: false,
-    implementDirtyInWindow: false,
-    windowCompacted: false,
-    subagentReviewed: false,
-    reviewBouncedOnce: false,
-    wizardDone: !f.humanWall,
-    prMerged: false,
-    retroWindow: false,
-    retroCleared: false,
-    retroChoices: [],
-    trailEffects: [],
-    midEventsFired: [],
-    pendingReviewChoice: null,
-    activeMidEvent: null,
-    tutorialShieldUsed: false,
-    tutorialShieldedNotices: [],
-    cascade: [],
-  };
+  });
 
   // Layer 2: Combinatorial complications on repeat runs / variedEnv (1–2 compatible complications)
   if ((campaignRunCount > 0 || variedEnv) && !mission.tutorial && slot.num >= 3) {
@@ -1718,9 +1757,9 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
   return mission;
 }
 
-
-export function buildCampaignQueue(tierCfg, random, {
+function buildCampaignSlotQueue(tierCfg, random, {
   campaignRunCount = 0,
+  variedEnv = false,
   recentScenarios = [],
   replaySameProject = false,
   rotateFinale = false,
@@ -1729,7 +1768,7 @@ export function buildCampaignQueue(tierCfg, random, {
   return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
     const scenario = pickCampaignScenarioForSlot(slot, random, {
       campaignRunCount,
-      variedEnv: false,
+      variedEnv,
       recentScenarios,
       usedInRun,
       replaySameProject,
@@ -1738,26 +1777,33 @@ export function buildCampaignQueue(tierCfg, random, {
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
       campaignRunCount,
-      variedEnv: false,
+      variedEnv,
     });
   });
 }
 
+export function buildCampaignQueue(tierCfg, random, {
+  campaignRunCount = 0,
+  recentScenarios = [],
+  replaySameProject = false,
+  rotateFinale = false,
+} = {}) {
+  return buildCampaignSlotQueue(tierCfg, random, {
+    campaignRunCount,
+    variedEnv: false,
+    recentScenarios,
+    replaySameProject,
+    rotateFinale,
+  });
+}
+
 export function buildVariedEnvQueue(tierCfg, random, { recentScenarios = [] } = {}) {
-  const usedInRun = new Set();
-  return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
-    const scenario = pickCampaignScenarioForSlot(slot, random, {
-      campaignRunCount: 1,
-      variedEnv: true,
-      recentScenarios,
-      usedInRun,
-      rotateFinale: true,
-    });
-    usedInRun.add(scenario.id);
-    return buildCampaignStage(slot, scenario, tierCfg, random, {
-      campaignRunCount: 1,
-      variedEnv: true,
-    });
+  return buildCampaignSlotQueue(tierCfg, random, {
+    campaignRunCount: 1,
+    variedEnv: true,
+    recentScenarios,
+    replaySameProject: false,
+    rotateFinale: true,
   });
 }
 
@@ -2274,13 +2320,6 @@ export function buildCampaignStage(slot, scenario, tierCfg, random, {
     ? (SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || scenario)
     : scenario;
 
-  const base = buildScenarioStage(slot, effectiveScenario, tierCfg || { extraHours: 0 }, random || (() => 0.5), {
-    campaignRunCount: 0,
-    variedEnv: false,
-    jitter: 0,
-    maxComplications: 0,
-  });
-
   const isOffRepo = Boolean(slot.offRepo);
   const f = { ...(slot.flags || {}) };
   if (isOffRepo) {
@@ -2295,77 +2334,38 @@ export function buildCampaignStage(slot, scenario, tierCfg, random, {
     f.handoffExternal = false;
   }
 
+  const wayfinderCfg = buildWayfinderConfig(slot, effectiveScenario, isOffRepo, Boolean(f.epicScale));
   const startStack = buildCampaignStartStack(slot, effectiveScenario, random, { variedEnv });
-  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
   const resolvedHours = slot.hoursBudget + ((tierCfg && (tierCfg.extraHours ?? tierCfg.extraTurns)) || 0);
   const isMultiTicket = isOffRepo ? false : Boolean(slot.multiTicket);
-  const ticketsTotal = isMultiTicket ? 2 : 1;
+  const preloadedOwnTicket = Boolean(slot.preloadedOwnTicket);
 
-  base.tutorial = Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv);
-  base.offRepo = isOffRepo;
-  base.multiTicket = isMultiTicket;
-  base.needsGrill = isOffRepo ? true : Boolean(slot.needsGrill);
-  base.bugOnly = isOffRepo ? false : Boolean(slot.bugOnly);
-  base.publishPr = isOffRepo ? false : Boolean(slot.publishPr);
-  base.preloadedOwnTicket = Boolean(slot.preloadedOwnTicket);
-  base.diagnoseStepTokens = Number.isFinite(slot.diagnoseStepTokens) ? slot.diagnoseStepTokens : null;
-  base.diagnoseRedTestReady = false;
-  base.nightSubagentChecked = false;
-  base.glossaryFixTurnShift = 0;
-  base.noisySpec = false;
-  base.newSymptom = slot.newSymptom || null;
-  base.focusCap = Number.isFinite(slot.focusCap) ? slot.focusCap : 3;
-  base.focusPhases = slot.focusPhases ? clone(slot.focusPhases) : null;
-  base.milestones = Array.isArray(slot.milestones) ? slot.milestones.slice() : null;
-  base.denisDecoy = slot.denisDecoy || effectiveScenario.denisDecoy || null;
-
-  base.hoursBudget = resolvedHours;
-  base.turnBudget = resolvedHours;
-  base.startStack = startStack;
-  base.startTokens = startTokens;
-  base.complications = [];
-
-  base.jargonFog = Boolean(f.jargonFog);
-  base.backlogChaos = Boolean(f.backlogChaos);
-  base.mudDebt = Boolean(f.mudDebt);
-  base.bugActive = Boolean(f.bugActive);
-  base.externalUnknown = Boolean(f.externalUnknown);
-  base.stakeholderBlocked = Boolean(f.stakeholderBlocked);
-  base.epicScale = Boolean(f.epicScale);
-  base.uiFog = Boolean(f.uiFog);
-  base.humanWall = Boolean(f.humanWall);
-  base.handoffExternal = Boolean(f.handoffExternal);
-
-  base.jargonCleared = !base.jargonFog;
-  base.triaged = !base.backlogChaos;
-  base.archRefactored = !base.mudDebt;
-  base.archCleaned = !base.mudDebt;
-  base.handoffExternalDone = !base.handoffExternal;
-  base.bugFixed = !base.bugActive;
-  base.redLoopBuilt = !base.bugActive;
-  base.researched = !base.externalUnknown;
-  base.questionnaireDone = !base.stakeholderBlocked;
-  base.wayfound = !base.epicScale;
-  base.grilled = !base.needsGrill;
-  base.grillSource = !base.needsGrill ? 'none' : null;
-  base.prototyped = !base.uiFog;
-  base.prototypeReturned = !base.uiFog;
-  base.specDone = base.preloadedOwnTicket ? true : !isMultiTicket;
-  base.ticketsDone = base.preloadedOwnTicket ? true : !isMultiTicket;
-  base.ticketsTotal = ticketsTotal;
-  base.ticketsRemaining = ticketsTotal;
-  base.wizardDone = !base.humanWall;
-
-  if (base.wayfinderConfig && slot.wayfinderDestination) {
-    base.wayfinderConfig.destination = slot.wayfinderDestination;
-  }
-  const textOverride = CAMPAIGN_SCENARIO_TEXT_OVERRIDES[effectiveScenario.id];
-  if (textOverride && base.intro) {
-    if (textOverride.missionKey) base.intro.textKey = textOverride.missionKey;
-    if (textOverride.barkKey) base.intro.barkKey = textOverride.barkKey;
-  }
-
-  return base;
+  return assembleMissionStage(slot, effectiveScenario, {
+    flags: f,
+    isOffRepo,
+    isMultiTicket,
+    needsGrill: isOffRepo ? true : Boolean(slot.needsGrill),
+    resolvedHours,
+    startStack,
+    wayfinderCfg,
+    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
+    denisDecoy: slot.denisDecoy || effectiveScenario.denisDecoy || null,
+    textOverride: CAMPAIGN_SCENARIO_TEXT_OVERRIDES[effectiveScenario.id] || null,
+    specDone: preloadedOwnTicket ? true : !isMultiTicket,
+    ticketsDone: preloadedOwnTicket ? true : !isMultiTicket,
+    extras: {
+      preloadedOwnTicket,
+      diagnoseStepTokens: Number.isFinite(slot.diagnoseStepTokens) ? slot.diagnoseStepTokens : null,
+      diagnoseRedTestReady: false,
+      nightSubagentChecked: false,
+      glossaryFixTurnShift: 0,
+      noisySpec: false,
+      newSymptom: slot.newSymptom || null,
+      focusCap: Number.isFinite(slot.focusCap) ? slot.focusCap : 3,
+      focusPhases: slot.focusPhases ? clone(slot.focusPhases) : null,
+      milestones: Array.isArray(slot.milestones) ? slot.milestones.slice() : null,
+    },
+  });
 }
 
 

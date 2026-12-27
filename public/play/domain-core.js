@@ -128,6 +128,9 @@ export function fnv1a32(str) {
 }
 
 export function mulberry32Step(state) {
+  if (typeof globalThis !== 'undefined' && globalThis.GAKernel && typeof globalThis.GAKernel.mulberry32Step === 'function') {
+    return globalThis.GAKernel.mulberry32Step(state);
+  }
   const nextState = (state + 0x6d2b79f5) >>> 0;
   let t = Math.imul(nextState ^ (nextState >>> 15), nextState | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);

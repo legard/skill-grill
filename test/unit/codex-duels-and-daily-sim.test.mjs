@@ -13,12 +13,9 @@ import {
 import {
   BOSS_ATTACKS,
   BOSS_MOVES,
-  CODEX_CATEGORIES,
   DAILY_MODIFIERS,
   GAME_RULES,
   INTRODUCES,
-  PHASE_BOUNDARY_TREE,
-  SKILL_CODEX,
   buildDailyShareText,
   buildDuelBannerData,
   buildDuelUrl,
@@ -133,12 +130,13 @@ test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries
     assert.ok(descRu.length <= 110, `Daily modifier desc > 110 (${descRu.length}): ${descRu}`);
   }
 
-  // 2. Check SKILL_CODEX covers 100% of design/knowledge.json K1..K16 and all 5 phase boundaries
+  // 2. Check getCodex() covers 100% of design/knowledge.json K1..K16 and all 5 phase boundaries
   const knowledge = JSON.parse(readFileSync(new URL('../fixtures/knowledge.json', import.meta.url), 'utf8'));
   const coveredK = new Set();
-  assert.equal(CODEX_CATEGORIES.length, 4);
-  assert.equal(PHASE_BOUNDARY_TREE.length, 5);
-  assert.deepEqual(PHASE_BOUNDARY_TREE.map((b) => b.id), ['continue', 'clear', 'handoff', 'subagent', 'compact']);
+  const defaultCodex = CODEX_MOD.getCodex('en');
+  assert.equal(defaultCodex.categories.length, 4);
+  assert.equal(defaultCodex.boundaryTree.length, 5);
+  assert.deepEqual(defaultCodex.boundaryTree.map((b) => b.id), ['continue', 'clear', 'handoff', 'subagent', 'compact']);
 
   const FORBIDDEN_CODEX = [
     /Ручн\.\s*шаг/i,
@@ -152,7 +150,7 @@ test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries
     /\bты\s+(прошёл|забыл|сделал|выбрал|успел|попал)\b/i,
   ];
 
-  for (const card of SKILL_CODEX) {
+  for (const card of defaultCodex.cards) {
     assert.ok(card.id && card.cmd && card.title);
     assert.ok(card.symptom.length > 10);
     assert.ok(card.shelfEffect.length > 10);
@@ -168,7 +166,7 @@ test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries
     assert.ok(coveredK.has(rule.id), `Codex must cover knowledge rule ${rule.id}`);
   }
   for (const bId of ['continue', 'clear', 'handoff', 'subagent', 'compact']) {
-    assert.ok(SKILL_CODEX.some((c) => c.id === bId), `Codex must include boundary ${bId}`);
+    assert.ok(defaultCodex.cards.some((c) => c.id === bId), `Codex must include boundary ${bId}`);
   }
 
   // 3. buildTomorrowPlan: spotless run vs error-heavy runs (+ all summaries <= 110)
@@ -508,8 +506,9 @@ test('Round 08: Munchkin flavor lines & Secret Boss Fighting Mode (Dark Matt)', 
   const { api } = loadKernel();
 
   // 1. All 25 Codex cards carry non-empty Munchkin flavor lines
-  assert.equal(SKILL_CODEX.length, 25);
-  for (const card of SKILL_CODEX) {
+  const codexCards = CODEX_MOD.getCodex('en').cards;
+  assert.equal(codexCards.length, 25);
+  for (const card of codexCards) {
     assert.ok(typeof card.flavor === 'string' && card.flavor.length >= 12, `Missing flavor on codex card ${card.id}`);
   }
   assert.ok(BOSS_ATTACKS.length >= 5);
@@ -2896,7 +2895,7 @@ test('Orca Review F9: buildReleasePassData re-localizes modifier, persona, syner
   assert.equal(campEnCard.detailsLine2, buildReleasePassData(campS, 'en').detailsLine2);
 });
 
-test('Orca Review F7: cold-imported codex.js exports refresh in place after locale registration (never retaining raw keys)', async () => {
+test('Orca Review F7 / Task 0012: cold-imported codex.js resolves fresh localized data via getCodex() without mutating exported arrays', async () => {
   const savedRu = getLocalePack('ru');
   const savedEn = getLocalePack('en');
   try {
@@ -2905,33 +2904,25 @@ test('Orca Review F7: cold-imported codex.js exports refresh in place after loca
 
     // Simulate cold browser module evaluation before fetch/registerLocale finishes
     const coldCodex = await import('../../public/play/codex.js?cold=f7');
-    const codexArrRef = coldCodex.SKILL_CODEX;
-    const catArrRef = coldCodex.CODEX_CATEGORIES;
-    const treeArrRef = coldCodex.PHASE_BOUNDARY_TREE;
-    const flavorObjRef = coldCodex.SKILL_FLAVOR;
+    assert.equal('SKILL_CODEX' in coldCodex, false, 'codex.js must not export mutable SKILL_CODEX array');
+    assert.equal('CODEX_CATEGORIES' in coldCodex, false, 'codex.js must not export mutable CODEX_CATEGORIES array');
+    assert.equal('PHASE_BOUNDARY_TREE' in coldCodex, false, 'codex.js must not export mutable PHASE_BOUNDARY_TREE array');
+    assert.equal('SKILL_FLAVOR' in coldCodex, false, 'codex.js must not export mutable SKILL_FLAVOR object');
 
     // Register EN only (as in a cold EN browser boot)
     registerLocale('en', savedEn);
-    assert.equal(coldCodex.SKILL_CODEX, codexArrRef, 'SKILL_CODEX array identity must be preserved');
-    assert.equal(coldCodex.CODEX_CATEGORIES, catArrRef, 'CODEX_CATEGORIES array identity must be preserved');
-    assert.equal(coldCodex.PHASE_BOUNDARY_TREE, treeArrRef, 'PHASE_BOUNDARY_TREE array identity must be preserved');
-    assert.equal(coldCodex.SKILL_FLAVOR, flavorObjRef, 'SKILL_FLAVOR object identity must be preserved');
-    assert.notEqual(coldCodex.SKILL_CODEX[0].title, 'codex_cards.setup.title', 'Cold EN boot must resolve SKILL_CODEX[0].title');
-    assert.notEqual(coldCodex.CODEX_CATEGORIES[0].label, 'codex_categories.flow', 'Cold EN boot must resolve CODEX_CATEGORIES[0].label');
-    assert.notEqual(coldCodex.PHASE_BOUNDARY_TREE[0].title, 'codex_boundaries.continue.title', 'Cold EN boot must resolve PHASE_BOUNDARY_TREE[0].title');
-    assert.notEqual(coldCodex.SKILL_FLAVOR.setup, 'codex_cards.setup.flavor', 'Cold EN boot must resolve SKILL_FLAVOR.setup');
-
-    // Cold EN boot resolves default EN exports in place
     const freshEn = coldCodex.getCodex('en');
-    assert.equal(coldCodex.SKILL_CODEX[0].title, freshEn.cards[0].title);
-    assert.equal(coldCodex.CODEX_CATEGORIES[0].label, freshEn.categories[0].label);
-    assert.equal(coldCodex.PHASE_BOUNDARY_TREE[0].title, freshEn.boundaryTree[0].title);
-    assert.equal(coldCodex.SKILL_FLAVOR.setup, freshEn.flavors.setup);
+    assert.notEqual(freshEn.cards[0].title, 'codex_cards.setup.title', 'Cold EN boot must resolve getCodex("en").cards[0].title');
+    assert.notEqual(freshEn.categories[0].label, 'codex_categories.flow', 'Cold EN boot must resolve categories[0].label');
+    assert.notEqual(freshEn.boundaryTree[0].title, 'codex_boundaries.continue.title', 'Cold EN boot must resolve boundaryTree[0].title');
+    assert.notEqual(coldCodex.getSkillFlavor('setup', 'en'), 'codex_cards.setup.flavor', 'Cold EN boot must resolve getSkillFlavor');
+    assert.equal(coldCodex.getCodexCategories('en')[0].label, freshEn.categories[0].label);
+    assert.equal(coldCodex.getPhaseBoundaryTree('en')[0].title, freshEn.boundaryTree[0].title);
 
-    // Register RU -> preserves default EN exports in place while getCodex('ru') returns Russian
+    // Register RU -> getCodex('ru') returns Russian while getCodex('en') remains English
     registerLocale('ru', savedRu);
     const freshRu = coldCodex.getCodex('ru');
-    assert.equal(coldCodex.SKILL_CODEX[0].title, freshEn.cards[0].title);
+    assert.equal(coldCodex.getCodex('en').cards[0].title, freshEn.cards[0].title);
     assert.notEqual(freshRu.cards[0].title, freshEn.cards[0].title);
   } finally {
     registerLocale('ru', savedRu);

@@ -14,7 +14,7 @@ import {
   shouldOpenCampaignRetro,
 } from '../../public/play/rules.js';
 import { confirmations, pilot, mergeMastery } from '../../public/play/guide.js';
-import { buildUnifiedActionForecast } from '../../public/play/codex.js';
+import { buildUnifiedActionForecast } from '../../public/play/forecast.js';
 import { makeBossPolicy, makePolicy } from '../../agents/policy.mjs';
 import { loadKernel, startCampaign, startBoss } from './_helpers.mjs';
 
