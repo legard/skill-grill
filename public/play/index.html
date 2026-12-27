@@ -327,7 +327,7 @@
 
       <section id="board" class="spaces-grid" data-i18n-aria="boardAria" aria-label="Bot's Context and Repo Files">
         <article id="shelf-space" class="space-panel shelf-panel">
-          <div class="review-scanner" id="review-scanner" aria-hidden="true"><span>STANDARDS</span><span>SPEC</span></div>
+          <div class="review-scanner" id="review-scanner" aria-hidden="true"><span data-i18n="reviewScannerStandards">STANDARDS</span><span data-i18n="reviewScannerSpec">SPEC</span></div>
           <button type="button" class="mobile-shelf-toggle" id="mobile-shelf-toggle" hidden aria-expanded="false"></button>
           <div class="space-header shelf-space-header">
             <div class="space-heading">
@@ -641,6 +641,10 @@
       <button class="ga-button tab-btn" type="button" id="copy-diagnostics" data-i18n="diagnosticCopy">Copy game details</button>
       <output id="diagnostic-result"></output>
       <div class="menu-settings-block">
+        <div class="menu-mute-banner" id="menu-mute-banner" role="status" hidden>
+          <span class="menu-mute-banner-text" id="menu-mute-banner-text" data-i18n="menuMuteActiveBanner">Master mute is active (M) — drag a slider or turn on SFX/Music to unmute</span>
+          <button type="button" class="ga-button tab-btn menu-unmute-btn" id="menu-unmute-btn" data-i18n="menuUnmuteBtn">Unmute</button>
+        </div>
         <div class="menu-settings-row audio-row">
           <button type="button" class="ga-button tab-btn" id="sound">SFX: ON</button>
           <button type="button" class="ga-button tab-btn" id="music">Music: ON</button>

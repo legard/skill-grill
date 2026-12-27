@@ -965,8 +965,8 @@ export class SoundEngine {
     }
   }
 
-  unlock() {
-    if (this.audioUnavailable || this._isDocumentHidden() || this.isEffectivelyMuted()) return;
+  unlock({ force = false } = {}) {
+    if (this.audioUnavailable || this._isDocumentHidden() || (!force && this.isEffectivelyMuted())) return;
     const ac = this._ensureGraph();
     if (!ac) return;
     const firstUnlock = !this.unlocked;
@@ -1285,6 +1285,9 @@ export class SoundEngine {
 
   setMusicVolume(value, { preview = false, previewDurationMs = 2500 } = {}) {
     this.musicVolume = clampUnit(value, 1);
+    if (this.musicVolume > 0 && this.masterMuted) {
+      this.masterMuted = false;
+    }
     this._persistMix();
     if (this.musicVolume <= 0) {
       this._clearMusicPreview();
@@ -1300,6 +1303,9 @@ export class SoundEngine {
 
   setSfxVolume(value, { preview = false } = {}) {
     this.sfxVolume = clampUnit(value, 1);
+    if (this.sfxVolume > 0 && this.masterMuted) {
+      this.masterMuted = false;
+    }
     this._persistMix();
     this._syncBusGains();
     if (
@@ -1322,6 +1328,10 @@ export class SoundEngine {
 
   toggleSfx() {
     this.sfxEnabled = !this.sfxEnabled;
+    if (this.sfxEnabled && this.masterMuted) {
+      this.masterMuted = false;
+      this._persistMix();
+    }
     saveAudioPrefs(this.sfxEnabled, this.musicEnabled, this._storage);
     this._syncBusGains();
     this._syncSchedulerState();
@@ -1331,6 +1341,10 @@ export class SoundEngine {
 
   toggleMusic() {
     this.musicEnabled = !this.musicEnabled;
+    if (this.musicEnabled && this.masterMuted) {
+      this.masterMuted = false;
+      this._persistMix();
+    }
     saveAudioPrefs(this.sfxEnabled, this.musicEnabled, this._storage);
     if (this.musicEnabled && this.mood.paused && !this.masterMuted && this.musicVolume > 0) {
       this.triggerMusicPreview(2500);
@@ -1454,8 +1468,9 @@ export class SoundEngine {
     const nextScene = this._resolveTargetScene();
     this.targetTempo = this._resolveTargetTempo(nextScene);
 
-    // Immediate reset when entering Boss Fight or Twist Comic; otherwise queue for clean bar boundary!
+    // Immediate reset when entering Boss Fight, Phase 2 (boss_p2), or Twist Comic; otherwise queue for clean bar boundary!
     const urgentSwap = (prevMode !== 'boss' && this.mood.mode === 'boss')
+      || (this.currentScene !== 'boss_p2' && nextScene === 'boss_p2')
       || (!prevTwist && this.mood.twistComic)
       || (prevMode === 'boss' && this.mood.mode !== 'boss');
 
@@ -2390,6 +2405,12 @@ export class SoundEngine {
         this._whoosh(0, .044, 3000, 600, .14);
         this._sfxTone(440, 0, 0.1, 'sine', 0.1, 587);
         this._sfxTone(659, 0.08, 0.16, 'triangle', 0.11, 880);
+        break;
+      case 'risk_zone':
+        this._microDuck(0.28, 0.72);
+        this._whoosh(0.04, 0.14, 900, 2100, 0.14);
+        this._sfxTone(440, 0.05, 0.11, 'triangle', 0.13, 523.25, 'sfx', false);
+        this._sfxTone(554.37, 0.14, 0.16, 'sawtooth', 0.095, 493.88, 'sfx', false);
         break;
       case 'overtime':
         this._duck(0.65);

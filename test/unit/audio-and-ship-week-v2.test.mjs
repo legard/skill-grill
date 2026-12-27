@@ -1067,25 +1067,37 @@ test('Audio Redesign Review (F9/F10/F12): audible-scene boss stingers, G7-safe D
     }
   }
 
-  // F9: Mid-bar bossPhase=2 while audible currentScene is still boss_p1 plays E Phrygian boss_super / boss_super_ready
+  // F9 + Issue #18: Mid-bar bossPhase=2 performs immediate urgentSwap to boss_p2; stingers track audible currentScene
   const mock = createMockAudioContext({ initialState: 'running' });
   const eng = new SoundEngine({ audioContextCtor: mock.Ctor, storage: null, doc: null });
   eng.setMood({ mode: 'boss', bossPhase: 1 });
   eng.unlock();
   eng._stopScheduler();
   eng.stepIndex = 3; // mid-bar
-  eng.setMood({ mode: 'boss', bossPhase: 2 });
-  assert.equal(eng.currentScene, 'boss_p1');
-  assert.equal(eng.pendingScene, 'boss_p2');
-
-  const playedFreqs = [];
+  const p1Freqs = [];
   const origSfxTone = eng._sfxTone.bind(eng);
   eng._sfxTone = (freq, ...rest) => {
-    playedFreqs.push(freq);
+    p1Freqs.push(freq);
     return origSfxTone(freq, ...rest);
   };
   eng.playCue('boss_super');
-  assert.deepEqual(playedFreqs, getStingerNotes('boss_super', { bossPhase: 1 }).map((n) => NOTES[n]), 'Mid-bar boss_super while boss_p1 is audible must play in E Phrygian');
+  assert.deepEqual(p1Freqs, getStingerNotes('boss_super', { bossPhase: 1 }).map((n) => NOTES[n]), 'boss_super in boss_p1 must play in E Phrygian');
+
+  const oldDelayRet = eng.delayReturnGain;
+  eng.setMood({ mode: 'boss', bossPhase: 2 });
+  assert.equal(eng.currentScene, 'boss_p2', 'Entering bossPhase=2 mid-bar must urgentSwap immediately to boss_p2');
+  assert.equal(eng.pendingScene, null, 'urgentSwap to boss_p2 must not leave pendingScene queued for next bar');
+  assert.equal(eng.tempo, 152, 'urgentSwap to boss_p2 must immediately switch tempo to 152 BPM');
+  assert.notEqual(eng.delayReturnGain, oldDelayRet, 'urgentSwap to boss_p2 must flush delay chain');
+
+  const p2Freqs = [];
+  eng._sfxTone = (freq, ...rest) => {
+    p2Freqs.push(freq);
+    return origSfxTone(freq, ...rest);
+  };
+  eng._lastRecipeTime.delete('boss_super');
+  eng.playCue('boss_super');
+  assert.deepEqual(p2Freqs, getStingerNotes('boss_super', { bossPhase: 2 }).map((n) => NOTES[n]), 'boss_super after boss_p2 urgentSwap must play in F Phrygian');
 
   // F12: Zero sfxVolume skips cue synthesis & ducking; zero musicVolume stops scheduler and restarts when raised > 0
   eng.setMood({ mode: 'campaign', act: 1, stage: 1 });

@@ -2346,6 +2346,32 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     container.appendChild(tpFooter);
   }
 
+  const BOSS_MOVE_ICON_MAP = {
+    boss_clear: 'assets/boundaries/clear-night.webp',
+    boss_wait_what: 'assets/cards/wait-what.webp',
+    boss_grill: 'assets/cards/grill.webp',
+    boss_subagent: 'assets/boundaries/subagent-night.webp',
+    boss_wizard: 'assets/cards/wizard.webp',
+    boss_guard: 'assets/trophies/clean_boundary.webp',
+    boss_vibecode: 'assets/cards/denis-hack.webp',
+    boss_vibecode_disguised: 'assets/cards/implement.webp',
+    boss_super: 'assets/cards/implement-spec.webp',
+    boss_super_charger: 'assets/cards/retro.webp',
+    boss_ex: 'assets/cards/retro/spec_fanout.webp',
+  };
+
+  function stripLeadingBossEmoji(label) {
+    return String(label || '')
+      .replace(/^(?:[\p{Extended_Pictographic}\u2600-\u27BF](?:\uFE0F|\u200D[\p{Extended_Pictographic}\u2600-\u27BF])*)+\s*/gu, '')
+      .trim();
+  }
+
+  function getBossMoveIconSrc(mv) {
+    if (!mv) return BOSS_MOVE_ICON_MAP.boss_super_charger;
+    if (mv.disguised) return BOSS_MOVE_ICON_MAP.boss_vibecode_disguised;
+    return BOSS_MOVE_ICON_MAP[mv.id] || BOSS_MOVE_ICON_MAP.boss_super_charger;
+  }
+
   function renderBossArena(view) {
     const b = view.boss;
     if (!b || !b.active) {
@@ -2355,8 +2381,12 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = null;
       }
-      if (ui.bossPhaseBanner) ui.bossPhaseBanner.hidden = true;
+      if (ui.bossPhaseBanner) {
+        ui.bossPhaseBanner.hidden = true;
+        ui.bossPhaseBanner.classList.remove('is-reduced-static');
+      }
       ui.bossArena.classList.remove('is-phase-transition');
+      delete ui.bossArena.dataset.reducedAccent;
       return;
     }
     const curPhase = Number(b.phase || 1);
@@ -2390,28 +2420,37 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.bossComboPill.hidden = true;
     }
 
-    // Phase 1 -> Phase 2 transition beat (~480 ms, disabled under prefers-reduced-motion or fastMode)
+    // Phase 1 -> Phase 2 transition beat (~1.5s hold; static readable fallback under prefers-reduced-motion)
     const enteredPhase2Now = appState.lastBossPhase === 1 && curPhase >= 2;
     appState.lastBossPhase = curPhase;
     if (enteredPhase2Now && ui.bossPhaseBanner) {
-      if (!appState.reducedMotion.matches && !appState.fastMode) {
+      if (!appState.fastMode) {
+        const reducedBanner = Boolean(appState.reducedMotion.matches);
         ui.bossPhaseBanner.textContent = t('boss_phase2_banner');
         ui.bossPhaseBanner.hidden = false;
+        ui.bossPhaseBanner.classList.toggle('is-reduced-static', reducedBanner);
         ui.bossArena.classList.remove('is-phase-transition');
-        void ui.bossArena.offsetWidth;
-        ui.bossArena.classList.add('is-phase-transition');
+        if (!reducedBanner) {
+          void ui.bossArena.offsetWidth;
+          ui.bossArena.classList.add('is-phase-transition');
+        }
         if (appState.bossPhaseBannerTimer) clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = setTimeout(() => {
           appState.bossPhaseBannerTimer = null;
           ui.bossArena.classList.remove('is-phase-transition');
-          if (ui.bossPhaseBanner) ui.bossPhaseBanner.hidden = true;
-        }, 480);
+          if (ui.bossPhaseBanner) {
+            ui.bossPhaseBanner.hidden = true;
+            ui.bossPhaseBanner.classList.remove('is-reduced-static');
+          }
+        }, 1500);
       } else {
         ui.bossArena.classList.remove('is-phase-transition');
         ui.bossPhaseBanner.hidden = true;
+        ui.bossPhaseBanner.classList.remove('is-reduced-static');
       }
     } else if (curPhase < 2 && ui.bossPhaseBanner) {
       ui.bossPhaseBanner.hidden = true;
+      ui.bossPhaseBanner.classList.remove('is-reduced-static');
     }
 
     ui.bossRoundPill.textContent = t('boss_hud_round', { n: b.round });
@@ -2516,9 +2555,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
           ? t('boss_move_cd_lock_sub')
           : mv.sub;
       const showFlavor = Boolean(mv.flavor && !mv.locked && !mv.disguised);
+      const cleanLabel = stripLeadingBossEmoji(mv.label) || mv.label;
+      const iconSrc = getBossMoveIconSrc(mv);
       btn.innerHTML =
         `<div class="boss-move-top">`
-        + `<span class="boss-move-label">${escapeHtml(mv.label)}</span>`
+        + `<span class="boss-move-label-wrap"><img class="boss-move-icon" src="${escapeHtml(iconSrc)}" alt="" width="24" height="24" decoding="async"><span class="boss-move-label">${escapeHtml(cleanLabel)}</span></span>`
         + `<span class="boss-move-badges">${statusBadgeHtml}${hkHtml}</span>`
         + `</div>`
         + `<span class="boss-move-sub">${escapeHtml(subText)}</span>`
@@ -2534,9 +2575,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       charger.className = 'ga-button boss-move-btn is-tactical-slot is-super-charger';
       charger.disabled = true;
       charger.setAttribute('aria-disabled', 'true');
+      const chargerLabel = stripLeadingBossEmoji(t('boss_super_charger_label')) || t('boss_super_charger_label');
       charger.innerHTML =
         `<div class="boss-move-top">`
-        + `<span class="boss-move-label">${escapeHtml(t('boss_super_charger_label'))}</span>`
+        + `<span class="boss-move-label-wrap"><img class="boss-move-icon" src="${BOSS_MOVE_ICON_MAP.boss_super_charger}" alt="" width="24" height="24" decoding="async"><span class="boss-move-label">${escapeHtml(chargerLabel)}</span></span>`
         + `<span class="boss-move-badges"><span class="boss-status-badge is-charger-pct">${superPct}%</span><span class="hk-pill is-muted">Space</span></span>`
         + `</div>`
         + `<div class="boss-charger-meter" aria-hidden="true"><div class="boss-charger-fill" style="width:${superPct}%"></div><div class="boss-charger-segs"><span></span><span></span><span></span><span></span></div></div>`

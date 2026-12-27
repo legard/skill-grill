@@ -2462,6 +2462,62 @@
   gap: 7px;
 }
 
+.menu-mute-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #fff3c7;
+  color: #3a1f00;
+  border: 2px solid #9a5200;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.28;
+}
+
+.menu-mute-banner[hidden] { display: none; }
+
+.menu-mute-banner-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#menu .ga-button.tab-btn.menu-unmute-btn {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  background: #241f3a;
+  color: #ffe174;
+  border-color: #241f3a;
+  box-shadow: none;
+}
+
+#menu .ga-button.tab-btn.menu-unmute-btn:is(:hover, :focus-visible):not(:disabled) {
+  background: #ffe174;
+  color: #241f3a;
+}
+
+#stage[data-shift="night"] .menu-mute-banner, #stage.in-boss-fight .menu-mute-banner {
+  background: #3d2118;
+  color: #ffe8b3;
+  border-color: #f5b942;
+}
+
+#stage[data-shift="night"] #menu .ga-button.tab-btn.menu-unmute-btn, #stage.in-boss-fight #menu .ga-button.tab-btn.menu-unmute-btn {
+  background: #ffe174;
+  color: #1f1933;
+  border-color: #18121f;
+}
+
+.audio-sliders-row.is-master-muted {
+  opacity: 0.72;
+}
+
 .menu-settings-row.audio-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
