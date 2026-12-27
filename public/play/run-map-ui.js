@@ -1,4 +1,4 @@
-// Run Map board, fork nodes, build bar disclosures, and Overtime choice modal UI.
+// Run Map board, fork nodes, left-rail Run Build Summary, route-tradeoff hint, and Overtime choice modal UI.
 // Narrow { elements, data, commands } contract — zero global ui bag, zero raw kernel.S, zero circular imports.
 
 import { formatUnit } from './i18n/plural.js';
@@ -18,6 +18,91 @@ export const RUN_MAP_ART_TYPES = new Set([
   'friday_boss',
 ]);
 
+export function buildRunMapRouteHint(view, locale, t) {
+  const run = view && view.run ? view.run : {};
+  const choices = Array.isArray(run.currentChoices) ? run.currentChoices : [];
+  const hp = Math.max(0, Math.min(100, Math.round(Number(view?.resources?.repoHealth ?? 100) || 0)));
+  const synCount = Array.isArray(view?.synergies) ? view.synergies.length : 0;
+  const maxSlots = Number(view?.maxRetroSlots) || 4;
+  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
+
+  if (choices.length <= 1) {
+    return {
+      title: t('runMapHintTitle'),
+      advice: t('runMapHintBoss', { hp, have: synCount, max: maxSlots }),
+      compareLine: '',
+    };
+  }
+
+  const [c0, c1] = choices;
+  const name0 = c0.scenarioTitle || c0.title || t(`runNode_${c0.type}`);
+  const name1 = c1.scenarioTitle || c1.title || t(`runNode_${c1.type}`);
+  const h0 = typeof c0.hoursBudget === 'number' ? formatUnit(locale, 'hour', c0.hoursBudget) : '—';
+  const h1 = typeof c1.hoursBudget === 'number' ? formatUnit(locale, 'hour', c1.hoursBudget) : '—';
+  const r0 = t(c0.hasRetro ? 'runNodeRetroYes' : 'runNodeRetroNo');
+  const r1 = t(c1.hasRetro ? 'runNodeRetroYes' : 'runNodeRetroNo');
+  const haz0 = Array.isArray(c0.hazards) ? c0.hazards.length : 0;
+  const haz1 = Array.isArray(c1.hazards) ? c1.hazards.length : 0;
+
+  const hazLabel = (count) => (count > 0 ? t('runMapHintHazardsCount', { n: count }) : t('runMapHintCleanNode'));
+
+  let advice;
+  const auditIdx = c0.type === 'debt_audit' ? 0 : (c1.type === 'debt_audit' ? 1 : -1);
+  if (auditIdx !== -1 && (hp <= 70 || debtTaxK > 0)) {
+    const pick = auditIdx + 1;
+    const other = auditIdx === 0 ? 2 : 1;
+    advice = t('runMapHintLowHpAudit', {
+      hp,
+      pick,
+      pickName: auditIdx === 0 ? name0 : name1,
+      other,
+      otherName: auditIdx === 0 ? name1 : name0,
+    });
+  } else if (Boolean(c0.hasRetro) !== Boolean(c1.hasRetro) && synCount < maxSlots) {
+    const retroIdx = c0.hasRetro ? 0 : 1;
+    const pick = retroIdx + 1;
+    const other = retroIdx === 0 ? 2 : 1;
+    advice = t('runMapHintGuardrailVsTempo', {
+      have: synCount,
+      max: maxSlots,
+      pick,
+      pickName: retroIdx === 0 ? name0 : name1,
+      other,
+      otherName: retroIdx === 0 ? name1 : name0,
+    });
+  } else {
+    const score0 = (Number(c0.hoursBudget) || 0) - haz0 * 1.5;
+    const score1 = (Number(c1.hoursBudget) || 0) - haz1 * 1.5;
+    const saferIdx = score0 >= score1 ? 0 : 1;
+    const pick = saferIdx + 1;
+    const other = saferIdx === 0 ? 2 : 1;
+    advice = t('runMapHintHoursCompare', {
+      hp,
+      pick,
+      pickName: saferIdx === 0 ? name0 : name1,
+      pickHours: saferIdx === 0 ? h0 : h1,
+      pickHazards: hazLabel(saferIdx === 0 ? haz0 : haz1),
+      other,
+      otherName: saferIdx === 0 ? name1 : name0,
+      otherHours: saferIdx === 0 ? h1 : h0,
+      otherHazards: hazLabel(saferIdx === 0 ? haz1 : haz0),
+    });
+  }
+
+  return {
+    title: t('runMapHintTitle'),
+    advice,
+    compareLine: t('runMapHintCompareRow', {
+      n1: name0,
+      h1: h0,
+      r1: r0,
+      n2: name1,
+      h2: h1,
+      r2: r1,
+    }),
+  };
+}
+
 export function renderRunMap({ elements, data, commands }) {
   const {
     panel,
@@ -27,20 +112,24 @@ export function renderRunMap({ elements, data, commands }) {
     personaPill,
     daysTrack,
     overtimeStrip,
+    hintBanner,
     forkGrid,
     buildBar,
+    buildSummary,
   } = elements;
-  const { view, locale, t, runBestDays } = data;
+  const { view, locale, t, runBestDays, mapHintOpen } = data;
   const {
     renderPortraitInto,
     bindDisclosureTrigger,
     onChooseNode,
+    onDismissMapHint,
     getPersonaDisclosure,
+    getHealthDisclosure,
     getFilesDisclosure,
     getGuardrailsDisclosure,
   } = commands;
 
-  const { run, shelf, synergies } = view;
+  const { run, shelf, synergies, resources } = view;
   const isOvertime = Boolean(run.isOvertime || (run.overtimeDay || 0) > 0 || (run.day || 1) > 5);
   panel.classList.toggle('is-overtime', isOvertime);
   title.textContent = isOvertime
@@ -54,8 +143,9 @@ export function renderRunMap({ elements, data, commands }) {
     recordPill.hidden = true;
   }
   if (personaPill) {
+    // Persona lives in the left-rail Run Build Summary; hide duplicate header pill when rail is present.
     const pName = view.persona && view.persona.name ? view.persona.name : '';
-    personaPill.hidden = !pName;
+    personaPill.hidden = Boolean(buildSummary) || !pName;
     if (pName) personaPill.textContent = `👤 ${pName}`;
   }
 
@@ -142,6 +232,36 @@ export function renderRunMap({ elements, data, commands }) {
     }
   }
 
+  // Optional inline Ask Matt route-tradeoff hint banner (no rank penalty)
+  if (hintBanner) {
+    if (mapHintOpen) {
+      const hint = buildRunMapRouteHint(view, locale, t);
+      const hintSig = `${locale}|${hint.title}|${hint.advice}|${hint.compareLine}`;
+      hintBanner.hidden = false;
+      if (hintBanner.dataset.sig !== hintSig) {
+        hintBanner.dataset.sig = hintSig;
+        hintBanner.innerHTML =
+          `<div class="run-map-hint-portrait" aria-hidden="true"></div>`
+          + `<div class="run-map-hint-copy">`
+          + `<span class="run-map-hint-head">${escapeHtml(hint.title)}</span>`
+          + `<p class="run-map-hint-text">${escapeHtml(hint.advice)}</p>`
+          + (hint.compareLine ? `<div class="run-map-hint-compare">${escapeHtml(hint.compareLine)}</div>` : '')
+          + `</div>`
+          + `<button type="button" class="run-map-hint-close" aria-label="${escapeHtml(t('closeBtn'))}">×</button>`;
+        const portEl = hintBanner.querySelector('.run-map-hint-portrait');
+        if (portEl) renderPortraitInto(portEl, 'matt', 'explain');
+        const closeBtn = hintBanner.querySelector('.run-map-hint-close');
+        if (closeBtn && typeof onDismissMapHint === 'function') {
+          closeBtn.addEventListener('click', () => onDismissMapHint());
+        }
+      }
+    } else {
+      hintBanner.hidden = true;
+      delete hintBanner.dataset.sig;
+      hintBanner.innerHTML = '';
+    }
+  }
+
   // Tier 2: Two equal-weight fork cards with WebP banners and Class A buttons (NO data-primary on choose_node_0)
   forkGrid.innerHTML = '';
   const choices = run.currentChoices || [];
@@ -217,71 +337,160 @@ export function renderRunMap({ elements, data, commands }) {
     forkGrid.appendChild(card);
   });
 
-  // Tier 3: Bottom build card tray (#run-map-build-bar) with Class B inspectors (NO .ga-button)
-  const repoFiles = shelf.filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
+  // Left-rail Run Build Summary inside #bot-world (replaces redundant bottom #run-map-build-bar)
+  const repoFiles = (shelf || []).filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
   const synList = synergies || [];
-  const synNames = synList.map((s) => s.name);
   const maxSlots = view.maxRetroSlots || 4;
-  buildBar.innerHTML = '';
+  const safeHealth = Math.max(0, Math.min(100, Math.round(Number(resources?.repoHealth ?? 100) || 0)));
+  const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
+  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
 
-  const makeBuildBtn = (kind, labelText, valueText, getPayload, metaType, { portrait = null, countBadge = '' } = {}) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'run-build-chip info-disclosure-btn';
-    b.dataset.runBuild = kind;
-    b.setAttribute('aria-expanded', 'false');
-    b.setAttribute('aria-controls', 'card-info');
-    if (portrait) {
-      const pWrap = document.createElement('span');
-      pWrap.className = 'run-build-avatar';
-      pWrap.setAttribute('aria-hidden', 'true');
-      renderPortraitInto(pWrap, portrait.speaker, portrait.emotion);
-      b.appendChild(pWrap);
-    }
-    const copy = document.createElement('span');
-    copy.className = 'run-build-copy';
-    copy.innerHTML =
-      `<span class="run-build-label">${escapeHtml(labelText.replace(/^·\s*/, ''))}`
-      + (countBadge ? ` <span class="run-build-count">${escapeHtml(countBadge)}</span>` : '')
-      + `</span>`
-      + `<b class="run-build-value">${escapeHtml(valueText)}</b>`;
-    b.appendChild(copy);
-    bindDisclosureTrigger(b, getPayload, { type: metaType });
-    return b;
-  };
-
-  if (view.persona) {
-    const pArt = PERSONA_PORTRAIT_MAP[view.persona.id] || PERSONA_PORTRAIT_MAP.default;
-    buildBar.appendChild(makeBuildBtn(
-      'persona',
-      t('runMapBuildPersona'),
-      view.persona.name,
-      getPersonaDisclosure,
-      'run-map-persona',
-      { portrait: pArt },
-    ));
+  if (buildBar) {
+    buildBar.hidden = true;
+    buildBar.innerHTML = '';
   }
-  buildBar.appendChild(makeBuildBtn(
-    'files',
-    t('runMapBuildShelf'),
-    repoFiles.join(', ') || 'docs/agents',
-    getFilesDisclosure,
-    'run-map-files',
-    { countBadge: String(repoFiles.length || 1) },
-  ));
-  buildBar.appendChild(makeBuildBtn(
-    'guardrails',
-    t('runMapBuildSynergies'),
-    synNames.length ? synNames.join(', ') : t('runMapBuildNone'),
-    getGuardrailsDisclosure,
-    'run-map-guardrails',
-    { countBadge: `${synList.length}/${maxSlots}` },
-  ));
-  if ((run.bonusHoursCarry || 0) > 0) {
-    const bonusEl = document.createElement('span');
-    bonusEl.className = 'run-map-bonus-pill';
-    bonusEl.textContent = `⏱ ${t('runMapBuildBonusHours', { n: run.bonusHoursCarry })}`;
-    buildBar.appendChild(bonusEl);
+
+  if (buildSummary) {
+    const lockedRank = run.fiveDayRank && run.fiveDayRank.rank ? run.fiveDayRank.rank : '';
+    const otCleared = Number(run.overtimeCleared) || 0;
+    const otDayNum = Number(run.overtimeDay) || Math.max(1, (run.day || 6) - 5);
+    const summarySig = [
+      locale,
+      isOvertime ? 'ot' : 'reg',
+      run.day || 1,
+      otDayNum,
+      otCleared,
+      lockedRank,
+      view.persona ? `${view.persona.id}:${view.persona.name}` : '',
+      safeHealth,
+      run.bonusHoursCarry || 0,
+      debtTaxK,
+      repoFiles.join(','),
+      synList.map((s) => `${s.id}:${s.name}:${s.cursed ? 1 : 0}`).join(','),
+      maxSlots,
+    ].join('|');
+    buildSummary.classList.toggle('is-overtime', isOvertime);
+    if (buildSummary.dataset.sig !== summarySig) {
+      buildSummary.dataset.sig = summarySig;
+      buildSummary.innerHTML = '';
+
+      // Rail header matching .bot-top-bar chrome
+      const railTop = document.createElement('div');
+      railTop.className = 'run-build-top';
+      railTop.innerHTML =
+        `<div class="bot-world-label">`
+        + `<span class="bot-led" aria-hidden="true"></span>`
+        + `<span class="bot-world-title">${escapeHtml(t('runBuildSummaryTitle'))}</span>`
+        + `</div>`
+        + `<span class="run-build-phase-pill ${isOvertime ? 'is-overtime' : ''}">`
+        + escapeHtml(isOvertime ? t('runBuildOtPill', { n: otDayNum }) : t('runBuildDayPill', { n: run.day || 1 }))
+        + `</span>`;
+      buildSummary.appendChild(railTop);
+
+      const makeRailChip = (kind, getPayload, metaType) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'run-build-chip info-disclosure-btn';
+        b.dataset.runBuild = kind;
+        b.setAttribute('aria-expanded', 'false');
+        b.setAttribute('aria-controls', 'card-info');
+        if (typeof getPayload === 'function') {
+          bindDisclosureTrigger(b, getPayload, { type: metaType, id: kind });
+        }
+        return b;
+      };
+
+      // 1. Active Persona card (portrait + name + bonus)
+      if (view.persona) {
+        const pArt = PERSONA_PORTRAIT_MAP[view.persona.id] || PERSONA_PORTRAIT_MAP.default;
+        const personaBtn = makeRailChip('persona', getPersonaDisclosure, 'run-map-persona');
+        const pWrap = document.createElement('span');
+        pWrap.className = 'run-build-avatar is-lg';
+        pWrap.setAttribute('aria-hidden', 'true');
+        const copy = document.createElement('span');
+        copy.className = 'run-build-copy';
+        copy.innerHTML =
+          `<span class="run-build-label">${escapeHtml(t('runMapBuildPersona').replace(/:\s*$/, ''))}`
+          + (view.persona.role ? ` <span class="run-build-count">${escapeHtml(view.persona.role)}</span>` : '')
+          + `</span>`
+          + `<b class="run-build-value">${escapeHtml(view.persona.name)}</b>`
+          + (view.persona.bonus ? `<span class="run-build-sub">${escapeHtml(view.persona.bonus)}</span>` : '');
+        personaBtn.append(pWrap, copy);
+        buildSummary.appendChild(personaBtn);
+        renderPortraitInto(pWrap, pArt.speaker, pArt.emotion);
+      }
+
+      // 2. Repo Health meter + carry hours / debt tax badges
+      const healthBtn = makeRailChip('health', getHealthDisclosure, 'stat');
+      healthBtn.dataset.statId = 'health';
+      healthBtn.dataset.gaLevel = healthLevel;
+      const carryPillHtml = (run.bonusHoursCarry || 0) > 0
+        ? `<span class="run-map-bonus-pill">⏱ ${escapeHtml(t('runMapBuildBonusHours', { n: run.bonusHoursCarry }))}</span>`
+        : '';
+      const debtPillHtml = debtTaxK > 0
+        ? `<span class="run-build-debt-pill">⚠ ${escapeHtml(t('runBuildDebtPill'))}</span>`
+        : '';
+      healthBtn.innerHTML =
+        `<span class="run-build-health-head">`
+        + `<span class="run-build-label">${escapeHtml(t('meterRepoHealth'))}</span>`
+        + `<b class="run-build-health-val is-${healthLevel}">${safeHealth}%</b>`
+        + `</span>`
+        + `<span class="measure-bar" aria-hidden="true"><span class="measure-fill ${healthLevel === 'danger' ? 'danger' : healthLevel === 'warn' ? 'risk' : ''}" style="width:${safeHealth}%"></span></span>`
+        + ((carryPillHtml || debtPillHtml) ? `<span class="run-build-meta-pills">${carryPillHtml}${debtPillHtml}</span>` : '');
+      buildSummary.appendChild(healthBtn);
+
+      // 3. Overtime status / milestone block (when in Overtime)
+      if (isOvertime) {
+        const otCard = document.createElement('div');
+        otCard.className = 'run-build-ot-card';
+        const milestoneText = otDayNum >= 6 ? t('runBuildOtMilestoneActive') : t('runBuildOtMilestoneNext');
+        otCard.innerHTML =
+          `<div class="run-build-ot-head">`
+          + `<span class="run-build-ot-title">🔥 ${escapeHtml(t('runBuildOtStatusTitle'))}</span>`
+          + (lockedRank ? `<span class="run-build-ot-rank">★ ${escapeHtml(t('runBuildOtRankLocked', { rank: lockedRank }))}</span>` : '')
+          + `</div>`
+          + `<div class="run-build-ot-meta">`
+          + `<span>${escapeHtml(t('runBuildOtCleared', { days: formatUnit(locale, 'day', otCleared) }))}</span>`
+          + `<span class="run-build-ot-milestone">${escapeHtml(milestoneText)}</span>`
+          + `</div>`;
+        buildSummary.appendChild(otCard);
+      }
+
+      // 4. Repo Files summary
+      const filesBtn = makeRailChip('files', getFilesDisclosure, 'run-map-files');
+      const displayFiles = repoFiles.length ? repoFiles : ['docs/agents'];
+      filesBtn.innerHTML =
+        `<span class="run-build-section-head">`
+        + `<span class="run-build-label">${escapeHtml(t('runMapBuildShelf').replace(/:\s*$/, ''))}</span>`
+        + `<span class="run-build-count">${escapeHtml(String(displayFiles.length))}</span>`
+        + `</span>`
+        + `<span class="run-build-file-tags">`
+        + displayFiles.map((code) => `<span class="run-build-file-tag">${escapeHtml(code)}</span>`).join('')
+        + `</span>`;
+      buildSummary.appendChild(filesBtn);
+
+      // 5. Env Guardrails slot grid (filled + empty slots)
+      const guardBtn = makeRailChip('guardrails', getGuardrailsDisclosure, 'run-map-guardrails');
+      const slotItems = [];
+      for (let i = 0; i < maxSlots; i += 1) {
+        const syn = synList[i];
+        if (syn) {
+          const isCursed = Boolean(syn.cursed || syn.rarity === 'cursed');
+          slotItems.push(
+            `<span class="run-build-slot is-filled${isCursed ? ' is-cursed' : ''}">${isCursed ? '☠ ' : '★ '}${escapeHtml(syn.name)}</span>`,
+          );
+        } else {
+          slotItems.push(`<span class="run-build-slot is-empty">${escapeHtml(t('runBuildSlotEmpty'))}</span>`);
+        }
+      }
+      guardBtn.innerHTML =
+        `<span class="run-build-section-head">`
+        + `<span class="run-build-label">${escapeHtml(t('runMapBuildSynergies').replace(/^·\s*/, '').replace(/:\s*$/, ''))}</span>`
+        + `<span class="run-build-count">${escapeHtml(`${synList.length}/${maxSlots}`)}</span>`
+        + `</span>`
+        + `<span class="run-build-slots-grid">${slotItems.join('')}</span>`;
+      buildSummary.appendChild(guardBtn);
+    }
   }
 }
 

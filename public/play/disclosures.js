@@ -67,7 +67,10 @@ export const MATT_POKE_LOOP_START = 25;
 
 export const TOUR_TARGETS = ['#mission-callout', '#bot-world', '#shelf-space', '#objects'];
 
-export const DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES = new Set(['stack-block', 'stat', 'phase-tree']);
+export const DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES = new Set([
+  'stack-block', 'stat', 'phase-tree',
+  'run-map-persona', 'run-map-files', 'run-map-guardrails',
+]);
 
 export const DESKTOP_FLOAT_NEAR_PILL_TYPES = new Set([
   'scale', 'brief', 'check-shift', 'persona', 'rank', 'caprice',
@@ -581,7 +584,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     const metaType = anchorMeta && anchorMeta.type;
     const floatRightOfStack = Boolean(metaType && DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES.has(metaType));
     const floatNearPill = Boolean(metaType && DESKTOP_FLOAT_NEAR_PILL_TYPES.has(metaType));
-    const useDesktopFloat = isDesktopAnchoredInspector() && (floatRightOfStack || floatNearPill);
+    const isRunMapDesktop = Boolean(window.innerWidth > 780 && ui.runMapPanel && !ui.runMapPanel.hidden && !appState.activeModal);
+    const useDesktopFloat = (isDesktopAnchoredInspector() || isRunMapDesktop) && (floatRightOfStack || floatNearPill);
     ui.cardInfo.classList.toggle('is-stack-popover', metaType === 'stack-block');
 
     if (isDesktopAnchoredInspector() && !useDesktopFloat) {
@@ -938,16 +942,16 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function buildAskMattDisclosurePayload(view) {
-    const isCheckShift = Boolean(view && view.mission && view.mission.checkShift);
-    const hasRank = Boolean(view && view.policy && view.policy.hasRankAndScore);
-    return {
-      title: t('askMattBtn'),
-      badge: 'P',
-      rows: [
-        { text: t(hasRank ? 'discAskMattL1' : 'discAskMattL1V2') },
-        { text: t(isCheckShift ? 'discCheckShiftL2' : (hasRank ? 'discAskMattL2' : 'discAskMattL2V2')) },
-      ],
-    };
+    const isMap = Boolean(view?.run?.active && view.run.phase === 'map');
+    const isCheckShift = Boolean(view?.mission?.checkShift);
+    const hasRank = Boolean(view?.policy?.hasRankAndScore);
+    const rows = isMap
+      ? [{ text: t('hintBtnTitleMap') }]
+      : [
+          { text: t(hasRank ? 'discAskMattL1' : 'discAskMattL1V2') },
+          { text: t(isCheckShift ? 'discCheckShiftL2' : (hasRank ? 'discAskMattL2' : 'discAskMattL2V2')) },
+        ];
+    return { title: t('askMattBtn'), badge: 'P', rows };
   }
 
   function buildCleanRunDisclosurePayload() {
@@ -1276,17 +1280,20 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       return blk && anchor ? { anchor, payload: buildStackBlockDisclosurePayload(blk) } : null;
     },
     'run-map-persona': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="persona"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="persona"]');
       if (!anchor || ui.runMapPanel.hidden) return null;
       const payload = buildPersonaDisclosurePayload(view);
       return payload ? { anchor, payload } : null;
     },
     'run-map-files': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="files"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="files"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapFilesDisclosurePayload(view) } : null;
     },
     'run-map-guardrails': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="guardrails"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="guardrails"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapGuardrailsDisclosurePayload(view) } : null;
     },
     'move-history': (_meta, view) => {

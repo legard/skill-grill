@@ -868,6 +868,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
 
     const isTouchUi = coord.isTouchPrimary() || window.innerWidth <= 780;
+    const isRunMapHintMode = Boolean(!isBoss && run.active && run.phase === 'map' && view.status === 'playing');
     ui.hintBtn.setAttribute('aria-pressed', String(Boolean(appState.hintData)));
     ui.hintBtn.textContent = isBoss
       ? (!appState.hintData
@@ -875,27 +876,32 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : appState.hintData.level === 1
           ? t('bossAskBotRevealBtn')
           : t('bossAskBotActive'))
-      : !appState.hintData
-        ? t('askMattBtn')
-        : appState.hintData.deadline ? t('askMattActive') : appState.hintData.checkShiftBlocked
-          ? t('askMattCheckShiftLocked')
-          : appState.hintData.level === 1
-            ? (mission.checkShift ? t('askMattCheckShiftActive') : t(hasRankAndScore ? 'askMattRevealBtn' : 'askMattRevealBtnV2'))
-            : t('askMattActive');
-    const hintBtnDisabled = run.active && run.phase !== 'stage';
-    ui.hintBtn.disabled = hintBtnDisabled;
+      : isRunMapHintMode
+        ? (appState.hintData && appState.hintData.isMapHint ? t('askMattActive') : t('askMattBtn'))
+        : !appState.hintData
+          ? t('askMattBtn')
+          : appState.hintData.deadline ? t('askMattActive') : appState.hintData.checkShiftBlocked
+            ? t('askMattCheckShiftLocked')
+            : appState.hintData.level === 1
+              ? (mission.checkShift ? t('askMattCheckShiftActive') : t(hasRankAndScore ? 'askMattRevealBtn' : 'askMattRevealBtnV2'))
+              : t('askMattActive');
+    const hintBtnUnavailable = run.active && run.phase !== 'stage' && run.phase !== 'map';
+    ui.hintBtn.hidden = hintBtnUnavailable;
+    ui.hintBtn.disabled = hintBtnUnavailable;
     if (!isBoss) {
-      const hintTitleText = mission.checkShift
-        ? (hasRankAndScore ? t('hintBtnTitleCheckShift') : t('hintBtnTitleCheckShiftV2'))
-        : (hasRankAndScore ? t('hintBtnTitle') : t('hintBtnTitleV2'));
+      const hintTitleText = isRunMapHintMode
+        ? t('hintBtnTitleMap')
+        : mission.checkShift
+          ? (hasRankAndScore ? t('hintBtnTitleCheckShift') : t('hintBtnTitleCheckShiftV2'))
+          : (hasRankAndScore ? t('hintBtnTitle') : t('hintBtnTitleV2'));
       ui.hintBtn.title = hintTitleText;
       ui.hintBtn.setAttribute('aria-label', hintTitleText);
     } else {
       ui.hintBtn.removeAttribute('aria-label');
     }
     if (ui.hintInfoBtn) {
-      ui.hintInfoBtn.hidden = isBoss;
-      ui.hintInfoBtn.disabled = hintBtnDisabled;
+      ui.hintInfoBtn.hidden = isBoss || isRunMapHintMode || hintBtnUnavailable;
+      ui.hintInfoBtn.disabled = hintBtnUnavailable;
     }
 
     // 3 Honest Resource Meters (2 in ship_week_v2 without Repo Health; 3 in roguelite_v1)
@@ -2058,11 +2064,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     // 6. Boss Fighting Arena vs Free Run Map vs Active Stage Board & Deck
     const inRunMap = Boolean(!isBoss && run.active && run.phase === 'map' && view.status === 'playing');
-    if (ui.storyRow) ui.storyRow.hidden = isBoss && !appState.hintData;
-    if (ui.missionBox) ui.missionBox.hidden = isBoss;
+    if (ui.storyRow) ui.storyRow.hidden = (isBoss && !appState.hintData) || inRunMap;
+    if (ui.missionBox) ui.missionBox.hidden = isBoss || inRunMap;
     ui.bossArena.hidden = !isBoss;
     ui.runMapPanel.hidden = isBoss || !inRunMap;
-    if (ui.botWorld) ui.botWorld.hidden = isBoss || inRunMap;
+    if (ui.botWorld) ui.botWorld.hidden = isBoss;
+    if (ui.runBuildSummary) ui.runBuildSummary.hidden = !inRunMap;
     ui.board.hidden = isBoss || inRunMap;
     ui.objects.hidden = isBoss || inRunMap;
 

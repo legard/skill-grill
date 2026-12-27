@@ -638,8 +638,10 @@ export function collectUiElements(doc = document) {
   runPersonaPill: $('#run-persona-pill'),
   runDaysTrack: $('#run-days-track'),
   runMapOvertimeStrip: $('#run-map-overtime-strip'),
+  runMapHintBanner: $('#run-map-hint-banner'),
   runForkGrid: $('#run-fork-grid'),
   runMapBuildBar: $('#run-map-build-bar'),
+  runBuildSummary: $('#run-build-summary'),
 
   storyRow: $('.story-row'),
   bossArena: $('#boss-arena'),

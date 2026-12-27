@@ -539,7 +539,9 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
     }
   }
   if (appState.hintData && kernel.S) {
-    if (kernel.S.boss && kernel.S.boss.active && appState.hintData.isHijack) {
+    if (appState.hintData.isMapHint && isInFreeRunMap()) {
+      appState.hintData = { isMapHint: true };
+    } else if (kernel.S.boss && kernel.S.boss.active && appState.hintData.isHijack) {
       appState.hintData = {
         level: 2,
         actionId: 'boss_guard',
@@ -941,8 +943,10 @@ const runMapElements = {
   personaPill: ui.runPersonaPill,
   daysTrack: ui.runDaysTrack,
   overtimeStrip: ui.runMapOvertimeStrip,
+  hintBanner: ui.runMapHintBanner,
   forkGrid: ui.runForkGrid,
   buildBar: ui.runMapBuildBar,
+  buildSummary: ui.runBuildSummary,
 };
 
 function renderRunMap(view) {
@@ -953,12 +957,15 @@ function renderRunMap(view) {
       locale: appState.currentLocale,
       t,
       runBestDays: appState.runRecord.bestDays,
+      mapHintOpen: Boolean(appState.hintData && appState.hintData.isMapHint),
     },
     commands: {
       renderPortraitInto: coord.renderPortraitInto,
       bindDisclosureTrigger: disclosures.bindDisclosureTrigger,
       onChooseNode: (actId) => stepAction(actId),
+      onDismissMapHint: () => { appState.hintData = null; soundEngine.playClick(); board.syncDOM(); },
       getPersonaDisclosure: () => disclosures.buildPersonaDisclosurePayload(getViewModel(kernel.S, appState.currentLocale)),
+      getHealthDisclosure: () => disclosures.buildStatDisclosurePayload('health', getViewModel(kernel.S, appState.currentLocale)),
       getFilesDisclosure: () => disclosures.buildRunMapFilesDisclosurePayload(getViewModel(kernel.S, appState.currentLocale)),
       getGuardrailsDisclosure: () => disclosures.buildRunMapGuardrailsDisclosurePayload(getViewModel(kernel.S, appState.currentLocale)),
     },
@@ -1902,7 +1909,15 @@ function isInFreeRunMap() {
 }
 
 function toggleAskMatt() {
-  if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || modals.hasBlockingModalOpen() || isInFreeRunMap()) return;
+  if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || modals.hasBlockingModalOpen()) return;
+  if (isInFreeRunMap()) {
+    disclosures.hideCardInfo();
+    appState.hintData = appState.hintData && appState.hintData.isMapHint ? null : { isMapHint: true };
+    if (appState.hintData) soundEngine.playCue('good');
+    else soundEngine.playClick();
+    board.syncDOM();
+    return;
+  }
   appState.activeMattPokeIndex = null;
   const isBossActive = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
 
