@@ -424,6 +424,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies));
     return {
       campaignRunCount: safeNonNegNumber(raw.campaignRunCount, 0),
+      rotateFinale: Boolean(raw.rotateFinale),
       recentScenarios: sanitizeStringArray(raw.recentScenarios).slice(-18),
       hideBadgesFromAct1: Boolean(raw.hideBadgesFromAct1),
       clearedStages: sanitizeNumberArray(raw.clearedStages),
@@ -630,6 +631,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       seenCues: [...mergedSeenCues],
       seenSideModeBridge: [...mergedBridge],
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
+      rotateFinale: Object.hasOwn(patch, 'rotateFinale')
+        ? Boolean(patch.rotateFinale)
+        : Boolean(fresh.rotateFinale),
       bossUnlocked: Boolean(fresh.bossUnlocked || appState.meta.bossUnlocked || patch.bossUnlocked),
       bossDefeated: Boolean(fresh.bossDefeated || appState.meta.bossDefeated || patch.bossDefeated),
       clearedStages: [...appState.clearedStages].sort((a, b) => a - b),

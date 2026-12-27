@@ -679,6 +679,8 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         savedStageNum: saved && saved.state && saved.state.mission ? saved.state.mission.num : null,
         clearedCount: appState.clearedStages.size,
         canReplaySameProject: Boolean(appState.meta.campaignRunCount > 0 || saved),
+        canRotateFinale: Boolean(appState.meta.campaignRunCount > 0),
+        rotateFinale: Boolean(appState.meta.rotateFinale),
       },
       run: {
         bestDays: appState.runRecord.bestDays,
@@ -717,6 +719,16 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         storage.guardIsolatedLeave(() => {
           modals.setModal(null);
           startFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { replaySameProject: true });
+        });
+      },
+      onToggleRotateFinale: (enabled) => {
+        storage.saveMeta({ rotateFinale: Boolean(enabled) });
+      },
+      onStartRotatedFinale: () => {
+        storage.guardIsolatedLeave(() => {
+          modals.setModal(null);
+          storage.saveMeta({ rotateFinale: true });
+          startFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { rotateFinale: true });
         });
       },
       onPlayRun: () => {
@@ -1378,6 +1390,7 @@ function startFreshCampaign(seed, {
   fromLevelsMenu = false,
   scope = null,
   replaySameProject = false,
+  rotateFinale = null,
 } = {}) {
   const resolvedScope = scope || (allowAutosave === false ? 'seeded' : 'personal');
   appState.activeDuelChallenge = null;
@@ -1407,6 +1420,9 @@ function startFreshCampaign(seed, {
 
   const s = (seed >>> 0) || 1;
   const rng = makeRng(s);
+  const resolvedRotateFinale = rotateFinale !== null
+    ? Boolean(rotateFinale)
+    : Boolean(resolvedScope === 'personal' && stageIndex === null && appState.meta.campaignRunCount > 0 && appState.meta.rotateFinale);
   const next = {
     _rng: rng.state,
     seed: s,
@@ -1417,6 +1433,7 @@ function startFreshCampaign(seed, {
       campaignRunCount: resolvedScope === 'personal' && stageIndex === null ? appState.meta.campaignRunCount : 0,
       recentScenarios: resolvedScope === 'personal' ? appState.meta.recentScenarios : [],
       replaySameProject: Boolean(replaySameProject),
+      rotateFinale: resolvedRotateFinale,
       hideBadgesFromAct1: appState.meta.hideBadgesFromAct1,
     }),
   };
@@ -1932,9 +1949,6 @@ function stepAction(actIdOrObj, extra = null) {
   appState.pendingTurnTrophyIds = [];
   try {
     G.step(payload);
-    if (actId === 'wayfinder' && kernel.S.mission.release?.map && kernel.S.ok && G.status() === 'playing') {
-      showWayfinderMap();
-    }
   } finally {
     appState.pendingUiStepPresentation = null;
     appState.mobileCommitInFlight = false;

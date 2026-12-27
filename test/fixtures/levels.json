@@ -253,7 +253,7 @@
       "comicStripVictory": "strip_victory_epilogue",
       "intendedDifficulty": 5,
       "startTokens": 96,
-      "hoursBudget": 19,
+      "hoursBudget": 16,
       "wayfinderDestination": "spec",
       "milestones": [
         {

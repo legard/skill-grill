@@ -56,8 +56,10 @@ export async function thursday(browser) {
       await activate(await page.isVisible('#mission-scale-pill') ? '#mission-scale-pill' : '#mission-details');
       assert.match(await page.innerText('#project-body'),/AUTH-42.*ready-for-agent/s);
       await activate('#project-close');
-      await open('research');
-      await activate('#workshop-submit');
+      await activate('#hand-cards [data-ga-action="research"]');
+      if (await page.isVisible('#mobile-confirm-play')) await activate('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Single-target Stage 6 /research resolves directly on table click');
+      await page.waitForFunction(() => __GA__.state().mission.researched);
       await page.evaluate(() => __GA__.step('arch'));
       await activate(await page.isVisible('#mission-scale-pill') ? '#mission-scale-pill' : '#mission-details');
       assert.match(await page.innerText('#project-body'),/roles.*membership.*arch-report.html/s);
@@ -121,8 +123,11 @@ export async function thursday(browser) {
       assert.match(await result(),/not a member|не.участник/i);
       assert.equal(await page.evaluate(() => __GA__.state().turn),turn);
       await activate('#project-close');
-      await open('wayfinder');
-      await activate('#workshop-submit');
+      await activate('#hand-cards [data-ga-action="wayfinder"]');
+      if (await page.isVisible('#mobile-confirm-play')) await activate('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Single-target Stage 7 /wayfinder charts directly on table click');
+      await page.waitForFunction(() => Boolean(__GA__.state().mission.billing?.map));
+      await open('wayfinder_pick_lag');
       await page.waitForSelector('#migration-map');
       assert.equal(await page.locator('#migration-map [data-state=fog] button').count(),0);
       assert.equal(await page.locator('#migration-map [data-state=blocked] button').count(),0);
@@ -131,8 +136,7 @@ export async function thursday(browser) {
       assert.ok(await page.locator('#workshop').evaluate(el => el.scrollWidth === el.clientWidth));
       const board = await page.locator('#workshop').elementHandle();
       const beforeRoute = await page.evaluate(()=>__GA__.snapshot());
-      await activate('#route-lag');
-      assert.ok(await page.isEnabled('#workshop-submit'), 'BILLING-70 lag must not submit-lock on single-target decision');
+      assert.ok(await page.isEnabled('#workshop-submit'), 'BILLING-70 lag must not submit-lock on decision');
       await activate('#billDaily');
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),beforeRoute);
       await activate('#billQuarter');
@@ -150,11 +154,13 @@ export async function thursday(browser) {
       await page.evaluate(s => { __GA__.restore(s); __GA__.step('clear'); },mapped);
       await page.reload();
       await page.waitForFunction(() => __GA_READY__ && __GA__.state().mission.billing?.history === 'archive');
-      await open('wayfinder_pick_batch');
-      await activate('#workshop-submit');
-      await activate('#route-reconcile');
-      await activate('#workshop-submit');
-      await activate('#route-sync');
+      await activate('#hand-cards [data-ga-action="wayfinder_pick_batch"]');
+      if (await page.isVisible('#mobile-confirm-play')) await activate('#mobile-confirm-play');
+      await page.waitForFunction(() => Boolean(__GA__.state().mission.billing?.answers?.batch));
+      await activate('#hand-cards [data-ga-action="wayfinder_pick_reconcile"]');
+      if (await page.isVisible('#mobile-confirm-play')) await activate('#mobile-confirm-play');
+      await page.waitForFunction(() => Boolean(__GA__.state().mission.billing?.answers?.reconcile));
+      await open('wayfinder_pick_sync');
       await activate('#bill-stream');
       await activate('#workshop-submit');
       assert.match(await page.innerText('#workshop'),/5 (лет|years)/);
@@ -174,15 +180,10 @@ export async function thursday(browser) {
       }
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),beforeChurn);
       await activate('#workshop-submit');
-      const beforePacket = await page.evaluate(()=>__GA__.snapshot());
-      await open('handoff');
-      assert.ok(await page.isEnabled('#workshop-submit'));
-      assert.equal(await page.locator('#workshop li').count(),5);
-      assert.match(await page.innerText('#workshop .build-budget'),/32k/);
-      await activate('#workshop-cancel');
-      assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),beforePacket);
-      await open('handoff');
-      await activate('#workshop-submit');
+      await activate('#hand-cards [data-ga-action="handoff"]');
+      if (await page.isVisible('#mobile-confirm-play')) await activate('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Single-target Stage 8 /handoff resolves directly on table click');
+      await page.waitForFunction(() => Boolean(__GA__.state().mission.packet));
       assert.deepEqual(await page.evaluate(()=>{
         const state = __GA__.state();
         const packet = state.project.materials.find(x=>x.id===state.mission.packet);

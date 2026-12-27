@@ -5,7 +5,7 @@
   "status": "won",
   "stagesCleared": 10,
   "campaignVersion": 3,
-  "steps": 74,
+  "steps": 73,
   "trace": [
     "setup",
     "grill",
@@ -67,7 +67,6 @@
     "clear",
     "wayfinder",
     "wayfinder_pick_confirmation",
-    "wayfinder_pick_visibility",
     "wayfinder_pick_audience",
     "to-spec",
     "to-tickets",

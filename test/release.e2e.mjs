@@ -231,14 +231,14 @@ export async function releaseScreens(browser) {
         await checkClearHelp(page, false);
         await checkMemoryAndDrawer(page, 2, 4);
         await checkRepoFiles(page, false);
-        await play(page, trace.slice(10,meeting-7));
+        await play(page, trace.slice(10,meeting-6));
         // Source assignment is explained in Memory and absent from the drawer when there is no useful target.
         await checkMemoryAndDrawer(page, 5, 1);
         await visibleHand(page);
         await page.click('#mobile-shelf-toggle');
         await visibleHand(page);
         await page.click('#more-toggle-btn', { trial: true });
-        await play(page, trace.slice(meeting-7,meeting-1));
+        await play(page, trace.slice(meeting-6,meeting-1));
         await visibleHand(page);
         assert.ok((await page.locator('#mission-title').boundingBox()).y > 0);
         await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {

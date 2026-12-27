@@ -297,7 +297,7 @@ export function ending(S,status,t) {
   const p=S.project,o=r.demo.order;
   const callback=o?.doubleClick && p.seen.includes('checkout-clicks');
   const meet=held?'demoMeetHold':callback?'demoMeetRepeat':o.challenge?'demoMeetChallenge':o.attempts===1?'demoMeetClick':'demoMeetSingle';
-  const monday=p.materials.find(x=>x.task==='pay-checkout-setup' && x.name==='SPEC.md');
+  const monday=p.materials.find(x=>x.stage===1 && x.name==='SPEC.md');
   const file=monday || p.materials.find(x=>x.id===r.spec);
   const memory=monday && S.runLog.some(e=>e.ok && ['clear','handoff'].includes(e.action));
   const role=!p.access?'demoRoleOther':p.access.policy==='local'?'demoRoleLocal':'demoRoleShared';

@@ -2194,7 +2194,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     publishPr: true,
     wayfinderDestination: 'spec',
     startTokens: 96,
-    hoursBudget: 19,
+    hoursBudget: 16,
     stripBefore: 'strip_friday_boss',
     focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],

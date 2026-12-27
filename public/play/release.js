@@ -25,6 +25,13 @@ export function enterRelease(S) {
     m.trailEffects=m.trailEffects.filter(effect=>effect.id!=='unresolved-debt-tax');
     m.trailEffects.push({id:'local-rights',msgKey:'relRights'});
   }
+  if (S.project.pilot?.proposal==='all') {
+    m.trailEffects=[...(m.trailEffects || []), {id:'pitch-all-s10',msgKey:'pitchAllStage10'}];
+    S.stack.push({
+      id:'s10-pitch-all',kind:'noise',msgKey:'pitchAllNoise',tokensK:8,
+      noise:true,jargon:false,ephemeral:true,compacted:false,clarified:false,
+    });
+  }
   m.humanWall=false;
   m.uiFog=false;
   m.wizardDone=true;
@@ -79,7 +86,8 @@ export function releaseTargets(S,id) {
   if (id==='begin-demo') return r.savedDemo ? [{target:'resume'}] : demoTargets(r,S.hoursLeft);
   if (['wizard','to-spec'].includes(id)) return [{target:id}];
   if (id==='wayfinder_pick_audience') return scopes(S).map(target=>({target,key:'relScope_'+target}));
-  if (['prototype','wayfinder_pick_confirmation','wayfinder_pick_visibility'].includes(id)) return [{target:id}];
+  if (id==='prototype') return [{target:'full-flow',key:'relProto_full'},{target:'short-path',key:'relProto_short'}];
+  if (['wayfinder_pick_confirmation','wayfinder_pick_visibility'].includes(id)) return [{target:id}];
   if (id==='questionnaire') {
     const scopes=r.permissions.audience?['expand','all']:['pilot','draft'];
     return scopes.map(target=>({target,key:'relAsk_'+target}));
@@ -135,7 +143,8 @@ export function receiveReleaseAnswers(S,prior,elapsed) {
     const {target,id}=prior;
     const expansion=['expand','all'].includes(target);
     const answers=expansion ? {expansion:target==='all'?'denied':'approved'} :
-      {warning:target==='draft'?'unconfirmed':'approved',audience:'partners',stop:'duplicate'};
+      {warning:target==='draft'?'unconfirmed':'approved',audience:'partners',stop:'duplicate',
+        ...(target==='pilot' && S.project.pilot?.proposal==='all' ? {expansion:'approved'} : {})};
     const reply=appendMaterial(S,m,{
       name:'RELEASE-100/'+target,author:'team',location:'tracker',source:id,
       detailKey:'relAnswer_'+target,status:target==='draft'||target==='all'?'proposed':'agreed',answers,
@@ -247,15 +256,27 @@ function planMove(S,id,target) {
       author:'helper',action:id,read:'relLinks',result:'projectTracker',status:'proposed',tokensK:4,
       references:[r.api,S.project.billing?.id,S.project.access?.id].filter(Boolean),
     });
+    // Visibility & affected sites are already determined by the Stage 6 access policy.
+    // Auto-resolving visibility on chart trims a rubber-stamp step and tightens Friday pacing (SG-PX-10).
+    if (!r.visibility) {
+      r.affected=S.project.access?.policy==='local'?['payments','history']:[];
+      r.visibility=note('Q-visibility','relVisibility',{affected:r.affected,policy:S.project.access?.id});
+    }
   } else if (id==='prototype' || id==='wayfinder_pick_confirmation') {
-    key='relConfirm';
     const trial=id==='prototype';
+    const shortPath=trial && target==='short-path';
+    key=shortPath?'relProto_short':'relConfirm';
     if (trial) {
       m.prototyped=m.prototypeReturned=S.shelf.prototypeBranch=true;
-      r.trial={amount:800,pendingAccess:false,cancelledAccess:false,charges:1,ordinaryClicks:2};
+      r.shortPrototype=shortPath;
+      r.trial={amount:800,pendingAccess:false,cancelledAccess:false,charges:1,ordinaryClicks:2,shortPath};
     }
     r.confirmation=note(trial?'proto/confirmation':'Q-confirmation',key,
-      trial ? {trial:r.trial,status:'verified',checks:['requires_action','cancel','retry','succeeded']} : {author:'lena'});
+      trial
+        ? (shortPath
+          ? {trial:r.trial,status:'proposed',checks:['succeeded'],limits:['relProtoShortRisk']}
+          : {trial:r.trial,status:'verified',checks:['requires_action','cancel','retry','succeeded']})
+        : {author:'lena'});
   } else if (id==='wayfinder_pick_visibility') {
     key='relVisibility';
     r.affected=S.project.access?.policy==='local'?['payments','history']:[];
@@ -289,20 +310,25 @@ function hasGrant(S) {
   return ['payments:confirm','payments:refund'].every(p=>grants?.includes(p));
 }
 
-// Bind every claim to the accepted artifact in this run. Keep the IDs
-// on the candidate so newer records cannot change the proof after review.
+// Bind every claim to the accepted artifact in this run by stage slot (1..9),
+// so both curated and rotated "New Week" campaigns retain complete proof (SG-PX-09).
 function paymentProof(S) {
   const {materials,access,churn}=S.project;
-  function checked(task,name,check) {
-    const record=materials.findLast(x=>x.task===task && x.name===name);
-    return record?.status==='verified' && record.checks.includes(check) ? record.id : null;
+  function verifiedStage(stage,preferredName,preferredCheck) {
+    if (preferredName) {
+      const exact=materials.findLast(x=>x.stage===stage && x.name===preferredName && x.status==='verified'
+        && (!preferredCheck || x.checks.includes(preferredCheck)));
+      if (exact) return exact.id;
+    }
+    const fallback=materials.findLast(x=>x.stage===stage && x.status==='verified' && x.location!=='link');
+    return fallback ? fallback.id : null;
   }
   return {
-    buyer:[checked('pay-checkout-setup','PR','PAY-102'),checked('cart-oneclick-ui','PR','/code-review')].filter(Boolean),
-    events:[checked('wh-storm-triage','HOOKS-202','/tdd'),checked('wh-flaky-bug','regression.test','E42 ∥ E42')].filter(Boolean),
-    partner:[access?.id].filter(Boolean),
-    analytics:[churn?.id].filter(Boolean),
-    refund:[checked('pay-nightshift-pack','PR','50000 → 500')].filter(Boolean),
+    buyer:[verifiedStage(1,'PR','PAY-102'),verifiedStage(4,'PR','/code-review')].filter(Boolean),
+    events:[verifiedStage(2,'HOOKS-202','/tdd'),verifiedStage(3,'regression.test','E42 ∥ E42')].filter(Boolean),
+    partner:[access?.id || verifiedStage(6)].filter(Boolean),
+    analytics:[churn?.id || verifiedStage(8)].filter(Boolean),
+    refund:[verifiedStage(9,'PR','50000 → 500')].filter(Boolean),
   };
 }
 
