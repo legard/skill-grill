@@ -243,10 +243,11 @@ test('Round 07 Daily Grill: determinism by YYYY-MM-DD, share card format & modif
 
   const shareWithUrl = buildDailyShareText(apiA.state(), 'https://legard.github.io/skill-grill/');
   const lines = shareWithUrl.split('\n');
-  assert.equal(lines.length, 3, 'Daily share card must be exactly 3 lines');
-  assert.ok(lines[0].includes('#342') && lines[0].includes('2026-12-08'));
-  assert.ok(/[🟢🟡🔴]+✅/u.test(lines[1]), `Line 2 must contain emoji move strip: ${lines[1]}`);
-  assert.ok(lines[2].includes('https://legard.github.io/skill-grill/'));
-  // Ensure NO spoiler of move sequence (no skill commands leaked in line 2 or line 3)
-  assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(lines[1] + lines[2]), false);
+  assert.equal(lines.length, 5, 'Daily 2-stage share card must be 5 lines (header, stage 1, stage 2, metrics, CTA/URL)');
+  assert.ok(lines[0].includes('#342') && !lines[0].includes('2026-12-08'), `Line 1 must use localized date instead of raw ISO: ${lines[0]}`);
+  assert.ok(/^1\/2 [🟢🟡🔴]+✅$/u.test(lines[1]), `Line 2 must contain Stage 1 emoji strip: ${lines[1]}`);
+  assert.ok(/^2\/2 [🟢🟡🔴]+✅$/u.test(lines[2]), `Line 3 must contain Stage 2 emoji strip: ${lines[2]}`);
+  assert.ok(lines[4].includes('https://legard.github.io/skill-grill/'));
+  // Ensure NO spoiler of move sequence (no skill commands leaked in share card)
+  assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(lines.slice(1).join('\n')), false);
 });

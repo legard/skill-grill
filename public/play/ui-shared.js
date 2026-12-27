@@ -838,6 +838,8 @@ export function collectUiElements(doc = document) {
   bossCertBox: $('#boss-cert-box'),
   tally: $('#tally'),
   endViralBar: $('#end-viral-bar'),
+  endDuelNickRow: $('#end-duel-nick-row'),
+  endDuelNickInput: $('#end-duel-nick-input'),
   endSharePngBtn: $('#end-share-png-btn'),
   endDuelBtn: $('#end-duel-btn'),
   endScrollHint: $('#end-scroll-hint'),

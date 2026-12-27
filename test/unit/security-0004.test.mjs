@@ -54,6 +54,41 @@ function validRunBase(overrides = {}) {
   };
 }
 
+function validDailyTuple(overrides = {}) {
+  const b = validDailyBase(overrides);
+  const t = [
+    b.v,
+    b.ruleset,
+    'd',
+    String(b.date || '').replace(/-/g, ''),
+    b.score,
+    b.rank,
+    b.hp,
+    b.moves,
+  ];
+  if (b.archetypeId !== undefined) t.push(b.nickname ?? '', b.archetypeId);
+  else if (b.nickname !== undefined) t.push(b.nickname);
+  return t;
+}
+
+function validRunTuple(overrides = {}) {
+  const b = validRunBase(overrides);
+  const t = [
+    b.v,
+    b.ruleset,
+    'r',
+    b.seed,
+    b.personaId,
+    b.days,
+    b.score,
+    b.rank,
+    b.hp,
+  ];
+  if (b.archetypeId !== undefined) t.push(b.nickname ?? '', b.archetypeId);
+  else if (b.nickname !== undefined) t.push(b.nickname);
+  return t;
+}
+
 function httpGet(port, urlPath, method = 'GET') {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path: urlPath, method }, (res) => {
@@ -98,63 +133,48 @@ describe('Task 0004 — Client security (CSP, duels.js, guide.js, dev-server.mjs
     assert.equal(decodeDuelPayload(oneMb), null, '1 MB raw payload must be rejected immediately');
   });
 
-  test('duels.js enforces v === 2 and ruleset === 2 strictly', () => {
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ v: 1 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ v: '2' })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ ruleset: 1 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ ruleset: 3 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ ruleset: '2' })))), null);
-
-    const noRuleset = validDailyBase();
-    delete noRuleset.ruleset;
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(noRuleset))), null);
-
-    const noRulesetRun = validRunBase();
-    delete noRulesetRun.ruleset;
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(noRulesetRun))), null);
+  test('duels.js enforces compact v3 tuple and ruleset === 2 strictly (zero-BC)', () => {
+    assert.equal(DUEL_PAYLOAD_VERSION, 3);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ v: 2 })))), null, 'Legacy v2 object payload must be rejected');
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ v: 2 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ v: '3' })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ ruleset: 1 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ ruleset: 3 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ ruleset: '2' })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify([3, 2, 'd', '2026-01-06', 620, 'S', 95, 12]))), null, 'Hyphenated date must be rejected in v3 wire format');
   });
 
   test('duels.js rejects Infinity, 1e309, floats, negatives, and out-of-range numeric fields', () => {
     // Raw JSON with 1e309 parses to Infinity in JS
-    const infDailyJson = '{"v":2,"ruleset":2,"mode":"daily","date":"2026-01-06","dayNumber":6,"modifierId":"strict_review","score":1e309,"rank":"S","hp":95,"moves":10}';
-    assert.equal(decodeDuelPayload(b64url(infDailyJson)), null, '1e309 score must be rejected');
-
-    const infMovesJson = '{"v":2,"ruleset":2,"mode":"daily","date":"2026-01-06","dayNumber":6,"modifierId":"strict_review","score":500,"rank":"S","hp":95,"moves":1e309}';
-    assert.equal(decodeDuelPayload(b64url(infMovesJson)), null, '1e309 moves must be rejected');
-
-    const infDayNumJson = '{"v":2,"ruleset":2,"mode":"daily","date":"2026-01-06","dayNumber":1e309,"modifierId":"strict_review","score":500,"rank":"S","hp":95,"moves":10}';
-    assert.equal(decodeDuelPayload(b64url(infDayNumJson)), null, '1e309 dayNumber must be rejected');
-
-    const infRunDaysJson = '{"v":2,"ruleset":2,"mode":"run","seed":777,"personaId":"lena","days":1e309,"score":900,"rank":"S","hp":95}';
-    assert.equal(decodeDuelPayload(b64url(infRunDaysJson)), null, '1e309 run days must be rejected');
+    assert.equal(decodeDuelPayload(b64url('[3,2,"d","20260106",1e309,"S",95,10]')), null, '1e309 score must be rejected');
+    assert.equal(decodeDuelPayload(b64url('[3,2,"d","20260106",500,"S",95,1e309]')), null, '1e309 moves must be rejected');
+    assert.equal(decodeDuelPayload(b64url('[3,2,"r",777,"lena",1e309,900,"S",95]')), null, '1e309 run days must be rejected');
 
     // Negative / out-of-range / float / string numbers
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ score: -1 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ score: 9999999 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ score: 123.5 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ score: '500' })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ hp: 101 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ hp: -5 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ moves: -1 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ moves: 50000 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ dayNumber: 0 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ dayNumber: 500000 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunBase({ days: -1 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunBase({ days: 999 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunBase({ seed: 0 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunBase({ seed: -42 })))), null);
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunBase({ seed: 1.5 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ score: -1 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ score: 9999999 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ score: 123.5 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ score: '500' })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ hp: 101 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ hp: -5 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ moves: -1 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ moves: 50000 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunTuple({ days: -1 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunTuple({ days: 999 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunTuple({ seed: 0 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunTuple({ seed: -42 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validRunTuple({ seed: 1.5 })))), null);
   });
 
   test('duels.js strips Unicode BiDi/Cf and C0/C1 control characters from nickname', () => {
     const dirtyNick = '\u202E\u2066Alice\x00\x07\u200F\u202C\x1B<Bob>\uFEFF';
-    const decoded = decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ nickname: dirtyNick }))));
+    const decoded = decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ nickname: dirtyNick }))));
     assert.ok(decoded, 'Valid payload with dirty nickname should decode with sanitized nickname');
     assert.equal(decoded.nickname, 'Alice Bob');
     assert.equal(/[\p{Cc}\p{Cf}]/u.test(decoded.nickname), false, 'Nickname must contain no Cc/Cf characters');
 
     // Non-string nickname is rejected
-    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ nickname: 12345 })))), null);
+    assert.equal(decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ nickname: 12345 })))), null);
 
     // Banner helper also strips BiDi if called with a raw object
     const fakeDailyView = {
@@ -171,13 +191,13 @@ describe('Task 0004 — Client security (CSP, duels.js, guide.js, dev-server.mjs
 
   test('duels.js enforces strict rank (S/A/B/C) and modifierId whitelists', () => {
     for (const validRank of ['S', 'A', 'B', 'C', 's', ' a ']) {
-      const dec = decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ rank: validRank }))));
+      const dec = decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ rank: validRank }))));
       assert.ok(dec, `Rank ${validRank} must be accepted`);
       assert.equal(dec.rank, validRank.trim().toUpperCase());
     }
     for (const badRank of ['Z+', 'SS', 'D', 'F', 'A+', '', '<script>', 1, null]) {
       assert.equal(
-        decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ rank: badRank })))),
+        decodeDuelPayload(b64url(JSON.stringify(validDailyTuple({ rank: badRank })))),
         null,
         `Invalid rank ${JSON.stringify(badRank)} must be rejected`,
       );
@@ -185,15 +205,15 @@ describe('Task 0004 — Client security (CSP, duels.js, guide.js, dev-server.mjs
 
     for (const badMod of ['unknown_mod', '', '   ', '<img src=x>', 123, null]) {
       assert.equal(
-        decodeDuelPayload(b64url(JSON.stringify(validDailyBase({ modifierId: badMod })))),
-        null,
-        `Invalid modifierId ${JSON.stringify(badMod)} must be rejected`,
+        encodeDuelPayload(validDailyBase({ modifierId: badMod })),
+        '',
+        `Invalid modifierId ${JSON.stringify(badMod)} must be rejected on encode`,
       );
     }
 
-    // Valid roundtrip still works cleanly
+    // Valid compact v3 roundtrip works cleanly and is ~50%+ shorter than v2 JSON
     const encoded = encodeDuelPayload(validDailyBase({ nickname: 'Ada' }));
-    assert.ok(encoded.length > 0 && encoded.length <= MAX_DUEL_PAYLOAD_CHARS);
+    assert.ok(encoded.length > 0 && encoded.length <= 80, `v3 encoded daily payload must be compact (<=80 chars), got ${encoded.length}`);
     const decoded = decodeDuelPayload(encoded);
     assert.deepEqual(decoded, validDailyBase({ nickname: 'Ada' }));
   });

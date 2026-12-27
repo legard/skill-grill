@@ -8,6 +8,7 @@ import {
   t as i18nT,
 } from './i18n/index.js';
 import {
+  formatDate,
   formatTokens,
   formatUnit,
 } from './i18n/plural.js';
@@ -2047,18 +2048,19 @@ function formatDailyMoveStrip(S) {
   return formatDailyMoveStripCore(S, status);
 }
 
-function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE) {
+function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, opts = {}) {
   let effectiveUrl = shareUrl;
+  const st = S && S.mission ? status(S) : (S && S.status);
   if (
     effectiveUrl
     && typeof effectiveUrl === 'string'
     && S && S.daily && S.daily.active
     && !effectiveUrl.includes('?')
-    && status(S) === 'won'
+    && st === 'won'
   ) {
-    effectiveUrl = buildDuelUrl(S, effectiveUrl.split('#')[0]);
+    effectiveUrl = buildDuelUrl(S, effectiveUrl.split('#')[0], opts);
   }
-  return buildDailyShareTextCore(S, effectiveUrl, locale, status);
+  return buildDailyShareTextCore(S, effectiveUrl, locale, S && S.mission ? status : null);
 }
 
 function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
@@ -2097,9 +2099,117 @@ function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
   };
 }
 
+const RELEASE_PASS_STICKER_MAP = {
+  zen_master: { face: 'bot-smart', labelKey: 'stickerZen' },
+  run_winner: { face: 'lena-happy', labelKey: 'stickerLena' },
+  king_duct_tape: { face: 'denis-respect', labelKey: 'stickerDenis' },
+  survived_vibecode: { face: 'bot-tornado', labelKey: 'stickerBot' },
+};
+
+const RELEASE_PASS_PERSONA_ART = {
+  default: 'assets/characters/bot-smart.webp',
+  denis: 'assets/characters/denis-cocky.webp',
+  matt: 'assets/characters/matt-calm.webp',
+  lena: 'assets/characters/lena-pitch.webp',
+};
+
+function resolveRunClosedSnapshotForPass(view) {
+  const run = view && view.run;
+  if (!run || !run.active || !run.lastClosedSnapshot) return null;
+  const snap = run.lastClosedSnapshot;
+  const daysDone = Array.isArray(run.completedNodes) ? run.completedNodes.length : 0;
+  if (Number(snap.days) !== daysDone) return null;
+  const stoppedOrClosed = view.status === 'won'
+    || view.status === 'lost'
+    || run.phase === 'finished'
+    || run.phase === 'overtime_choice'
+    || Boolean(run.overtimeStopped)
+    || Boolean(run.victoryLocked);
+  return stoppedOrClosed ? snap : null;
+}
+
+function resolveReleasePassShowcase(view, mode, loc, opts = {}) {
+  const badge = opts && opts.equippedBadge && typeof opts.equippedBadge === 'object' ? opts.equippedBadge : null;
+  if (badge && badge.id) {
+    if (badge.kind === 'sticker' && RELEASE_PASS_STICKER_MAP[badge.id]) {
+      const entry = RELEASE_PASS_STICKER_MAP[badge.id];
+      return {
+        kind: 'sticker',
+        id: badge.id,
+        artPath: `assets/characters/${entry.face}.webp`,
+        label: i18nT(loc, entry.labelKey),
+        tag: i18nT(loc, 'pass_showcase_sticker_tag'),
+        isGolden: false,
+      };
+    }
+    if (badge.kind === 'trophy') {
+      return {
+        kind: 'trophy',
+        id: badge.id,
+        artPath: `assets/trophies/${badge.id}.webp`,
+        label: i18nT(loc, `trophy_${badge.id}_title`),
+        tag: i18nT(loc, 'pass_showcase_trophy_tag'),
+        isGolden: false,
+      };
+    }
+  }
+  if (opts && opts.goldenBot) {
+    return {
+      kind: 'golden_bot',
+      id: 'golden_bot',
+      artPath: 'assets/characters/bot-smart.webp',
+      label: i18nT(loc, 'pass_showcase_golden_bot'),
+      tag: '★ GOLDEN',
+      isGolden: true,
+    };
+  }
+  if (mode === 'run') {
+    const pid = (view.persona && view.persona.id) || 'default';
+    return {
+      kind: 'persona',
+      id: pid,
+      artPath: RELEASE_PASS_PERSONA_ART[pid] || RELEASE_PASS_PERSONA_ART.default,
+      label: (view.persona && view.persona.name) || i18nT(loc, 'pass_default_style'),
+      tag: i18nT(loc, 'pass_showcase_persona_tag'),
+      isGolden: false,
+    };
+  }
+  if (mode === 'boss') {
+    return {
+      kind: 'portrait',
+      id: 'boss_ko',
+      artPath: 'assets/characters/matt-approve.webp',
+      label: i18nT(loc, 'speaker_matt'),
+      tag: i18nT(loc, 'boss_png_stamp'),
+      isGolden: false,
+    };
+  }
+  if (mode === 'daily') {
+    return {
+      kind: 'portrait',
+      id: 'daily_bot',
+      artPath: 'assets/characters/bot-smart.webp',
+      label: i18nT(loc, 'speaker_bot'),
+      tag: i18nT(loc, 'daily_share_fallback_mod'),
+      isGolden: false,
+    };
+  }
+  const ep = view.campaign && view.campaign.epilogue;
+  const sp = (ep && ep.speaker) || 'lena';
+  const em = (ep && ep.emotion) || 'happy';
+  return {
+    kind: 'portrait',
+    id: (ep && ep.id) || 'campaign',
+    artPath: `assets/characters/${sp}-${em}.webp`,
+    label: i18nT(loc, `speaker_${sp}`),
+    tag: (ep && ep.badge) || i18nT(loc, 'pass_stamp_shipped'),
+    isGolden: false,
+  };
+}
+
 /**
  * Pure zero-DOM data builder for all 4 Release Pass PNG card variants
- * (Ship Week, Free Run, Daily Grill, Dark Matt KO) in 'ru' or 'en'.
+ * (Ship Week, Free Run, Daily Grill, Dark Matt KO) in 'en', 'zh', or 'ru'.
  */
 function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
   const loc = ensureLocale(locale);
@@ -2108,17 +2218,29 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
   const isDaily = Boolean(!isBoss && view.daily && view.daily.active);
   const isRun = Boolean(!isBoss && !isDaily && view.run && view.run.active);
   const mode = isBoss ? 'boss' : (isDaily ? 'daily' : (isRun ? 'run' : 'campaign'));
+  const closedSnap = isRun ? resolveRunClosedSnapshotForPass(view) : null;
 
   const headerColor = isBoss ? '#842950' : (isDaily ? '#8c3500' : (isRun ? '#20584d' : '#1b1713'));
-  let stampValue = isBoss ? 'KO' : ((view.rank && view.rank.rank) || 'A');
+  let stampValue = isBoss ? 'KO' : ((closedSnap && closedSnap.rank) || (view.rank && view.rank.rank) || 'A');
   let stampLabel = isBoss ? i18nT(loc, 'boss_png_stamp') : i18nT(loc, 'pass_stamp_rank');
   let stampHighlight = stampValue === 'S' || stampValue === 'KO';
 
-  const repoHealth = Math.round((view.resources && view.resources.repoHealth) ?? 100);
-  const score = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const repoHealth = Math.round(
+    (closedSnap && closedSnap.repoHealth)
+    ?? (view.resources && view.resources.repoHealth)
+    ?? 100,
+  );
+  const score = Math.round(
+    (closedSnap && closedSnap.score)
+    ?? (view.rank && view.rank.score)
+    ?? (view.campaign && view.campaign.score)
+    ?? 0,
+  );
   const tornados = isDaily
     ? Math.round((view.daily && view.daily.tornadoCount) || 0)
-    : Math.round((view.trail && view.trail.tornadoHits) || 0);
+    : (closedSnap
+      ? Math.round(closedSnap.tornadoHits ?? (closedSnap.breakdown && closedSnap.breakdown.tornadoes) ?? 0)
+      : Math.round((view.trail && view.trail.tornadoHits) || 0));
 
   let title;
   let subtitle;
@@ -2136,9 +2258,10 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
     detailsLine1 = i18nT(loc, view.boss.vibecodeTriggered ? 'boss_png_line1_vibecode' : 'boss_png_line1_clean');
     detailsLine2 = i18nT(loc, 'boss_png_line2', { rank: bossRank, score });
   } else if (isDaily) {
+    const localizedDate = view.daily.dateStr ? formatDate(loc, view.daily.dateStr) : '';
     title = i18nT(loc, 'pass_daily_title', {
       dayNumber: view.daily.dayNumber || 1,
-      dateStr: view.daily.dateStr || '',
+      dateStr: localizedDate,
     });
     subtitle = i18nT(loc, 'pass_metrics_daily', {
       score,
@@ -2147,14 +2270,16 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
       hp: repoHealth,
     });
     detailsLine1 = i18nT(loc, 'pass_line1_daily_moves', {
-      strip: view.daily.moveStrip || '🟢✅',
+      strip: view.daily.moveStrip || '1/2 🟢✅',
     });
     const modTitle = view.daily.modifier && view.daily.modifier.title;
     detailsLine2 = modTitle
       ? i18nT(loc, 'pass_line2_daily_mod', { mod: modTitle })
       : i18nT(loc, 'pass_line2_style', { style: (view.persona && view.persona.name) || i18nT(loc, 'pass_default_style') });
   } else if (isRun) {
-    const daysDone = Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0;
+    const daysDone = closedSnap
+      ? closedSnap.days
+      : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0);
     title = i18nT(loc, 'pass_run_title', {
       days: formatUnit(loc, 'day', daysDone),
       seed: view.run.seed || 1,
@@ -2230,6 +2355,8 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
       })
       .filter(Boolean);
 
+  const showcase = resolveReleasePassShowcase(view, mode, loc, opts);
+
   return {
     locale: loc,
     mode,
@@ -2243,6 +2370,7 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
     detailsLine1,
     detailsLine2,
     synergies,
+    showcase,
     footer: i18nT(loc, 'pass_footer'),
     filename: opts.filename || 'skill-grill-pass.png',
     shareTitle: i18nT(loc, 'pass_share_title'),
@@ -3351,6 +3479,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       peakContextK: Number.isFinite(Number(S.peakTokens)) ? Math.max(0, Math.round(Number(S.peakTokens))) : 0,
       tornadoCount: Number.isFinite(Number(S.trail && S.trail.tornadoHits)) ? Math.max(0, Math.floor(Number(S.trail.tornadoHits))) : 0,
       moves: Number(S.turn || (Array.isArray(S.moveHistory) ? S.moveHistory.length : 0)),
+      stageMoves: S.daily && Array.isArray(S.daily.stageMoves) ? clone(S.daily.stageMoves) : null,
       moveStrip: formatDailyMoveStrip(S),
       shareText: S.daily && S.daily.active ? buildDailyShareText(S, '', loc) : '',
     },

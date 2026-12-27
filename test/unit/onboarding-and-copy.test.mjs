@@ -2498,10 +2498,10 @@ test('Text Clarity T04 (Slice 3): buildDuelShareText, Daily Grill share card, an
     const shareRuNoUrl = buildDailyShareText(st, '', 'ru');
     const shareEnNoUrl = buildDailyShareText(st, '', 'en');
 
-    assert.equal(shareRu.split('\n').length, 3);
-    assert.equal(shareEn.split('\n').length, 3);
-    assert.equal(shareRuNoUrl.split('\n').length, 3);
-    assert.equal(shareEnNoUrl.split('\n').length, 3);
+    assert.equal(shareRu.split('\n').length, 5);
+    assert.equal(shareEn.split('\n').length, 5);
+    assert.equal(shareRuNoUrl.split('\n').length, 5);
+    assert.equal(shareEnNoUrl.split('\n').length, 5);
     assert.equal(shareRuNoUrl.includes('http'), false, `RU no-URL daily share must omit URL: ${shareRuNoUrl}`);
     assert.equal(shareEnNoUrl.includes('http'), false, `EN no-URL daily share must omit URL: ${shareEnNoUrl}`);
 

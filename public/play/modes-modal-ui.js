@@ -70,6 +70,10 @@ export function renderModesModal({ container, data, commands }) {
     onSelectPersona,
     onSelectDetailTab,
     onOpenTrophies,
+    onUpdateDuelNickname,
+    onCopyTodayDailyShare,
+    onExportTodayDailyPng,
+    onCopyTodayDailyDuel,
   } = commands;
 
   const inCampaign = activeMode === 'campaign';
@@ -155,11 +159,29 @@ export function renderModesModal({ container, data, commands }) {
         : t('modesPlayDaily'),
       btnAction: daily.hasActiveOrSaved && !daily.isOvernightPersonal ? 'continue-daily' : 'start-daily',
       onClick: onPlayDaily,
-      secondaryBtn: daily.hasActiveOrSaved ? {
-        text: t('modesStartNewBtn'),
-        action: 'new-daily',
-        onClick: onStartNewDaily,
-      } : null,
+      secondaryBtn: daily.todayShare
+        ? {
+            text: t('modesDailyReopenShareBtn'),
+            action: 'reopen-daily-share',
+            onClick: () => {
+              activateDetailTab('daily');
+              const shareBox = container.querySelector('#modes-daily-share-card');
+              if (shareBox) {
+                shareBox.hidden = false;
+                shareBox.classList.add('is-highlighted');
+                shareBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                const copyBtn = shareBox.querySelector('#modes-daily-copy-share-btn');
+                if (copyBtn && typeof copyBtn.focus === 'function') copyBtn.focus({ preventScroll: true });
+              }
+            },
+          }
+        : (daily.hasActiveOrSaved
+          ? {
+              text: t('modesStartNewBtn'),
+              action: 'new-daily',
+              onClick: onStartNewDaily,
+            }
+          : null),
     },
     {
       id: 'boss',
@@ -366,9 +388,13 @@ export function renderModesModal({ container, data, commands }) {
       ? `<div class="persona-detail-row is-unlock"><strong>${escapeHtml(t('personaUnlockLabel'))}</strong> ${escapeHtml(t(`persona_${previewPersona.id}_unlockHint`))}</div>`
       : '');
   runPanel.appendChild(pDetails);
+  const runDuelNote = document.createElement('div');
+  runDuelNote.className = 'modes-duel-callout';
+  runDuelNote.innerHTML = `<span class="modes-duel-callout-badge">⚔️</span><span>${escapeHtml(t('modesDuelCalloutRun'))}</span>`;
+  runPanel.appendChild(runDuelNote);
   detailPanelsWrap.appendChild(runPanel);
 
-  // Panel C: Daily Grill Modifier + 7-Day Daily Archive
+  // Panel C: Daily Grill Modifier + Persisted Today's Share Card + Duels Callout + 7-Day Daily Archive
   const dailyPanel = document.createElement('div');
   dailyPanel.className = 'modes-detail-panel modes-detail-daily';
   dailyPanel.dataset.detailPanel = 'daily';
@@ -383,6 +409,72 @@ export function renderModesModal({ container, data, commands }) {
       + `<div class="mode-card-mod-desc"><strong>${escapeHtml(dailyInfo.modifier.title)}:</strong> ${escapeHtml(modDesc)}</div>`
       + `<div class="mode-card-legend">${escapeHtml(t('modesDailyStreakLegend'))}</div>`;
     dailyPanel.appendChild(modBox);
+  }
+
+  const dailyDuelNote = document.createElement('div');
+  dailyDuelNote.className = 'modes-duel-callout';
+  dailyDuelNote.innerHTML = `<span class="modes-duel-callout-badge">⚔️</span><span>${escapeHtml(t('modesDuelCalloutDaily'))}</span>`;
+  dailyPanel.appendChild(dailyDuelNote);
+
+  if (daily.todayShare) {
+    const ts = daily.todayShare;
+    const shareCard = document.createElement('div');
+    shareCard.id = 'modes-daily-share-card';
+    shareCard.className = 'modes-daily-share-card';
+    shareCard.innerHTML =
+      `<div class="modes-daily-share-head">`
+      + `<strong>${escapeHtml(t('modesDailyTodayResultHead', { rank: ts.rank, score: ts.score, hp: ts.repoHealth }))}</strong>`
+      + `<label class="modes-daily-nick-wrap" for="modes-daily-nick-input">`
+      + `<span>${escapeHtml(t('duelNickLabel'))}</span>`
+      + `<input type="text" id="modes-daily-nick-input" class="end-duel-nick-input" maxlength="24" autocomplete="nickname" value="${escapeHtml(ts.nickname || '')}" placeholder="${escapeHtml(t('duelNickPlaceholder'))}">`
+      + `</label>`
+      + `</div>`
+      + `<pre class="daily-share-preview modes-daily-share-preview" id="modes-daily-share-preview">${escapeHtml(ts.shareText || '')}</pre>`
+      + `<div class="modes-daily-share-actions">`
+      + `<button type="button" class="ga-button tab-btn" data-primary id="modes-daily-copy-share-btn">${escapeHtml(t('dailyShareCopyBtn'))}</button>`
+      + `<button type="button" class="ga-button tab-btn" id="modes-daily-png-btn">${escapeHtml(t('sharePngBtn'))}</button>`
+      + `<button type="button" class="ga-button tab-btn" id="modes-daily-duel-btn">${escapeHtml(t('duelChallengeBtn'))}</button>`
+      + `</div>`;
+
+    const nickInput = shareCard.querySelector('#modes-daily-nick-input');
+    const previewEl = shareCard.querySelector('#modes-daily-share-preview');
+    const copyBtn = shareCard.querySelector('#modes-daily-copy-share-btn');
+    const pngBtn = shareCard.querySelector('#modes-daily-png-btn');
+    const duelBtn = shareCard.querySelector('#modes-daily-duel-btn');
+
+    if (nickInput && typeof onUpdateDuelNickname === 'function') {
+      nickInput.addEventListener('input', () => {
+        const refreshed = onUpdateDuelNickname(nickInput.value);
+        if (previewEl && typeof refreshed === 'string') previewEl.textContent = refreshed;
+      });
+    }
+    if (copyBtn && typeof onCopyTodayDailyShare === 'function') {
+      copyBtn.addEventListener('click', async () => {
+        playClick();
+        const ok = await onCopyTodayDailyShare();
+        copyBtn.textContent = ok ? t('dailyShareCopied') : t('copyFailedBtn');
+        setTimeout(() => { copyBtn.textContent = t('dailyShareCopyBtn'); }, 2200);
+      });
+    }
+    if (pngBtn && typeof onExportTodayDailyPng === 'function') {
+      pngBtn.addEventListener('click', async () => {
+        playClick();
+        const statusLabel = await onExportTodayDailyPng();
+        if (statusLabel) {
+          pngBtn.textContent = statusLabel;
+          setTimeout(() => { pngBtn.textContent = t('sharePngBtn'); }, 2200);
+        }
+      });
+    }
+    if (duelBtn && typeof onCopyTodayDailyDuel === 'function') {
+      duelBtn.addEventListener('click', async () => {
+        playClick();
+        const ok = await onCopyTodayDailyDuel();
+        duelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
+        setTimeout(() => { duelBtn.textContent = t('duelChallengeBtn'); }, 2200);
+      });
+    }
+    dailyPanel.appendChild(shareCard);
   }
 
   const strip = document.createElement('div');
