@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { encodeDuelPayload } from '../public/play/rules.js';
 
 import { actOne } from './act-one.e2e.mjs';
 import { bossSmoke } from './boss.e2e.mjs';
@@ -234,9 +235,9 @@ async function regressionF4(browser) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    const duelPayload = Buffer.from(JSON.stringify({
-      v: 2, ruleset: 2, mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
-    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const duelPayload = encodeDuelPayload({
+      mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
+    });
     await page.goto(`${BASE_URL}/?challenge=${duelPayload}`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true);
 
@@ -799,9 +800,9 @@ export async function stability0005PersistenceAndIsolation(browser) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     try {
-      const lenaDuel = Buffer.from(JSON.stringify({
-        v: 2, ruleset: 2, mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
-      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const lenaDuel = encodeDuelPayload({
+        mode: 'run', seed: 777, personaId: 'lena', days: 5, score: 650, rank: 'S', hp: 90,
+      });
       await page.goto(`${BASE_URL}/?challenge=${lenaDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
       await page.evaluate(() => {
@@ -835,7 +836,7 @@ export async function stability0005PersistenceAndIsolation(browser) {
       // Incompatible ruleset: 1 duel must NOT write MASTERY_KEY or award duel_challenger
       await page.evaluate(() => localStorage.clear());
       const oldDuel = Buffer.from(JSON.stringify({
-        v: 2, ruleset: 1, mode: 'daily', date: '2026-01-06', dayNumber: 6, modifierId: 'strict_review', score: 400, rank: 'A', hp: 90,
+        v: 3, ruleset: 1, mode: 'daily', date: '2026-01-06', dayNumber: 6, modifierId: 'strict_review', score: 400, rank: 'A', hp: 90,
       })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       await page.goto(`${BASE_URL}/?challenge=${oldDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
@@ -1060,19 +1061,10 @@ async function security0004CspAndStorageXss(browser) {
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     page.on('pageerror', (e) => pageErrors.push(e.message));
     try {
-      const duelPayload = Buffer.from(JSON.stringify({
-        v: 2,
-        ruleset: 2,
-        mode: 'daily',
-        date: '2026-01-06',
-        dayNumber: 6,
-        modifierId: 'strict_review',
-        score: 500,
-        rank: 'A',
-        hp: 90,
-        moves: 10,
-        nickname: '\u202EAlice\x07\u202C',
-      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      // Raw compact v3 tuple with embedded BiDi/control chars to verify browser-side decode sanitization
+      const duelPayload = Buffer.from(JSON.stringify([
+        3, 2, 'd', '20260106', 500, 'A', 90, 10, '\u202EAlice\x07\u202C',
+      ])).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
       await page.goto(`${BASE_URL}/?challenge=${duelPayload}&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);

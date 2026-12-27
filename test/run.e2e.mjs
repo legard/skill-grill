@@ -92,12 +92,14 @@ export async function runMapAndForks(browser) {
         )));
         const trackRect = document.getElementById('run-days-track').getBoundingClientRect();
         const forkRect = document.getElementById('run-fork-grid').getBoundingClientRect();
-        const buildRect = document.getElementById('run-map-build-bar').getBoundingClientRect();
+        const summaryEl = document.getElementById('run-build-summary');
+        const summaryRect = summaryEl ? summaryEl.getBoundingClientRect() : null;
         const btns = [...document.querySelectorAll('#run-fork-grid .run-node-btn')];
         const cards = [...document.querySelectorAll('#run-fork-grid .run-node-card')];
         return {
           daySteps: document.querySelectorAll('#run-days-track .run-day-step').length,
-          tierOrder: trackRect.bottom <= forkRect.top + 2 && forkRect.bottom <= buildRect.top + 2,
+          tierOrder: trackRect.bottom <= forkRect.top + 2
+            && Boolean(summaryEl && !summaryEl.hidden && summaryRect && summaryRect.width > 180 && summaryRect.right <= forkRect.left + 4),
           arts: imgs.map((i) => ({
             src: i.getAttribute('src'),
             loading: i.getAttribute('loading'),
@@ -109,14 +111,14 @@ export async function runMapAndForks(browser) {
             hours: c.querySelector('.run-hours-pill')?.textContent?.trim() || '',
             retro: c.querySelector('.run-retro-pill')?.textContent?.trim() || '',
           })),
-          buildHasGaButton: [...document.querySelectorAll('#run-map-build-bar .run-build-chip')]
+          buildHasGaButton: [...document.querySelectorAll('#run-build-summary .run-build-chip')]
             .some((b) => b.classList.contains('ga-button')),
-          hasPersonaPortrait: Boolean(document.querySelector('#run-map-build-bar .run-build-avatar img')?.naturalWidth > 0),
+          hasPersonaPortrait: Boolean(document.querySelector('#run-build-summary .run-build-avatar img')?.naturalWidth > 0),
         };
       });
 
       assert.equal(mapCheck.daySteps, 5, `${lang}: Day 1 Run Map must show 5 day steps`);
-      assert.equal(mapCheck.tierOrder, true, `${lang}: Run Map tiers must stack Track < Forks < Build Bar`);
+      assert.equal(mapCheck.tierOrder, true, `${lang}: Run Map must place #run-build-summary in left rail and stack Track < Forks`);
       assert.equal(mapCheck.arts.length, 2, `${lang}: Run Map must render 2 fork art banners`);
       for (const art of mapCheck.arts) {
         assert.match(art.src, /^assets\/run-map\/.+\.webp$/, `${lang}: unexpected run-map art src ${art.src}`);
@@ -131,13 +133,13 @@ export async function runMapAndForks(browser) {
         assert.match(fm.hours, /⏱\s*\d+/, `${lang}: fork card missing hours pill: ${fm.hours}`);
         assert.match(fm.retro, /\/retro/, `${lang}: fork card missing /retro pill: ${fm.retro}`);
       }
-      assert.equal(mapCheck.buildHasGaButton, false, `${lang}: #run-map-build-bar chips must not use .ga-button`);
-      assert.equal(mapCheck.hasPersonaPortrait, true, `${lang}: #run-map-build-bar must show persona portrait`);
+      assert.equal(mapCheck.buildHasGaButton, false, `${lang}: #run-build-summary chips must not use .ga-button`);
+      assert.equal(mapCheck.hasPersonaPortrait, true, `${lang}: #run-build-summary must show persona portrait`);
 
-      // Inspect interactive #run-map-build-bar chips and verify live locale refresh
+      // Inspect interactive #run-build-summary chips and verify live locale refresh
       if (lang === 'en') {
         for (const kind of ['persona', 'files', 'guardrails']) {
-          await page.click(`#run-map-build-bar .run-build-chip[data-run-build="${kind}"]`);
+          await page.click(`#run-build-summary .run-build-chip[data-run-build="${kind}"]`);
           await page.waitForFunction(() => !document.getElementById('card-info').hidden);
           const popText = (await page.textContent('#card-info'))?.trim() || '';
           assert.ok(popText.length > 5, `build-bar ${kind} must open #card-info`);
@@ -607,6 +609,10 @@ export async function runMobileHybridM2AndLocales(browser) {
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => document.getElementById('card-info')?.hidden === true);
         assert.equal(await page.evaluate(() => document.getElementById('mcd-active')?.hidden), false, 'M2: Esc closing #card-info must keep dock CTA visible');
+
+        // Dismiss active /clear preview dock before tapping Denis Hack
+        await page.locator('#mobile-confirm-cancel').tap();
+        await page.waitForFunction(() => !document.getElementById('mobile-confirm-dock')?.classList.contains('is-active'));
 
         // 2-tap Denis Hack focuses dock without committing immediately
         if (await page.isVisible('#denis-hack-pocket .denis-hack-btn')) {

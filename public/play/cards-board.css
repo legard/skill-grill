@@ -5069,6 +5069,25 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 188px; padding-top: 6px; }
 
+  .desk-world:has(#mode-strip:not([hidden])) .dh-art { min-height: 22px; }
+
+  .desk-world:has(#mode-strip:not([hidden])) .dh-body { padding: 3px 6px 4px; }
+
+  .desk-world:has(#mode-strip:not([hidden])) .dh-left { gap: 1px; }
+
+  .desk-world:has(#mode-strip:not([hidden])) .dh-cmd { font-size: 10.5px; line-height: 1.12; }
+
+  .desk-world:has(#mode-strip:not([hidden])) .dh-gain {
+    font-size: 10.5px;
+    line-height: 1.14;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .desk-world:has(#mode-strip:not([hidden])) .dh-badges .c-pill { font-size: 9.5px; padding: 0 4px; }
+
   .desk-world .playing-card .c-body { padding: 12px 7px 5px; }
 
   .desk-world .denis-hack-pocket { width: 154px; }

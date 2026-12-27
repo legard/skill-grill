@@ -324,8 +324,6 @@ export async function stageClarity(browser) {
         if (!window.__GA__.step('clear')) throw new Error('clear rejected on Stage 8');
       });
       await page.locator('.playing-card[data-ga-action="wizard"]').click();
-      await page.waitForSelector('#workshop[open]');
-      await page.locator('#workshop-submit').click();
       await page.waitForSelector('#scene-modal:not([hidden])');
       const botBack = await page.evaluate(() => ({
         hasVisual: Boolean(document.querySelector('#scene-body [data-scene-visual="bot-back"]')),

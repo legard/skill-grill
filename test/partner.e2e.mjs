@@ -180,6 +180,9 @@ export async function partner(browser) {
       assert.deepEqual(await resources(),budget);
       assert.equal(await page.evaluate(()=>__GA__.status()),'won');
       await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:text=>window.copied=text}}));
+      if (await page.locator('#plan-fold:not([open]) > summary').isVisible()) {
+        await use('#plan-fold > summary');
+      }
       assert.equal(await page.locator('.tp-preset-chip').count(), 3);
       await use('.tp-preset-chip');
       const selectedTask = await page.inputValue('#tp-task-input');
