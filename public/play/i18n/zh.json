@@ -5503,27 +5503,6 @@
   "noticeStaleSessionBtn": "加载最新进度",
   "noticeDuelInvalidStamp": "对决链接",
   "noticeDuelInvalidText": "对决链接格式有误或日期无效，已改为打开标准模式。",
-  "landing": {
-    "pageTitle": "Skill Grill — 实战演练 mattpocock/skills，五天冲上线。",
-    "brand": "Skill Grill",
-    "switchAria": "语言切换",
-    "genre": "实战演练 mattpocock/skills · 卡牌策略",
-    "titleLead": "Skill ",
-    "titleAccent": "Grill",
-    "sub": "用 AI 做开发，五天冲上线。",
-    "desc": "周五前必须上线两步结账。Bot 总忘细节，同事在催进度，每一步都在消耗工时。你能稳住并顺利发布吗？",
-    "campaign": "上线周",
-    "run": "自由局",
-    "daily": "每日拷问",
-    "codex": "技能图鉴",
-    "about": [
-      "10 关战役 · 进度自动保存在本地浏览器，无需 AI 开发经验。",
-      "学会厘清需求、把关键决策写入仓库文件，并及时为 Bot 清空上下文。",
-      "在自由局选择五天分支路线；每日拷问让所有人在同一词条下挑战同一局。"
-    ],
-    "sourcePrefix": "规则灵感：",
-    "footerPrefix": "开源仓库："
-  },
   "synergy_prompt_cache_name": "CLAUDE.md 提示词缓存",
   "synergy_prompt_cache_effect": "每关首次规划技能消耗 −8k Token，且干净的 SPEC.md 使 [Spec] 审查风险 −6%",
   "synergy_prompt_cache_bark": "提示词缓存帮规划省下 8k！",

@@ -39,6 +39,7 @@ export async function campaignDesk(browser) {
       if (await page.isVisible('#comic-skip')) await press('#comic-skip');
     };
     const fits = async () => {
+      await page.locator('#week-desk[open] #desk-scene [data-item]').first().waitFor({ state: 'visible' });
       assert.ok(await page.locator('#week-desk').evaluate(d => d.open &&
         d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight &&
         d.getBoundingClientRect().bottom <= innerHeight), 'Desk needs to fit the viewport');
@@ -108,6 +109,7 @@ export async function campaignDesk(browser) {
       assert.ok(await page.isVisible('#card-info'));
       assert.ok(await page.isHidden('#week-desk'));
       await press('#stats .desk-shortcut');
+      await page.locator('#desk-scene [data-item="11"][aria-pressed="true"]').waitFor({ state: 'visible' });
       assert.ok(await page.isHidden('#card-info'));
       assert.ok(await page.isVisible('#desk-scene [data-item="11"][aria-pressed="true"]'));
       await page.keyboard.press('Escape');

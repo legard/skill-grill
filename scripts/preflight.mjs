@@ -25,7 +25,12 @@ const REQUIRED_LANDING_FILES = [
   'landing.js',
   'favicon.svg',
   'social-preview.png',
+  path.join('i18n', 'landing-en.json'),
+  path.join('i18n', 'landing-zh.json'),
+  path.join('i18n', 'landing-ru.json'),
 ];
+
+const LANDING_JSON_MAX_BYTES = 5 * 1024;
 
 const REQUIRED_RUNTIME_FILES = [
   'index.html',
@@ -60,7 +65,6 @@ const REQUIRED_RUNTIME_FILES = [
   'portrait-motion.js',
   'game-feel.js',
   'desk.js',
-  path.join('style-pack', 'entry.css'),
   path.join('style-pack', 'tokens.css'),
   path.join('style-pack', 'kit.css'),
   path.join('style-pack', 'theme.css'),
@@ -69,6 +73,7 @@ const REQUIRED_RUNTIME_FILES = [
   path.join('i18n', 'ru.json'),
   path.join('i18n', 'index.js'),
   path.join('i18n', 'plural.js'),
+  path.join('i18n', 'preload.js'),
   path.join('assets', 'manifest.json'),
 ];
 
@@ -135,30 +140,34 @@ function sortedMatches(text, regex) {
   return [...String(text).matchAll(regex)].map((m) => m[0]).sort().join('|');
 }
 
-export function loadUnifiedLandingCopy(i18nDir) {
+export function loadUnifiedLandingCopy(landingI18nDir) {
   const copy = {};
   const errors = [];
   for (const loc of SUPPORTED_LOCALES) {
-    const file = path.join(i18nDir, `${loc}.json`);
+    const file = path.join(landingI18nDir, `landing-${loc}.json`);
     if (!fs.existsSync(file)) {
-      errors.push(`landing i18n: missing locale catalog ${file}`);
+      errors.push(`landing i18n: missing lightweight catalog ${file}`);
       continue;
     }
     try {
-      const pack = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (!isPlainObject(pack?.landing)) {
-        errors.push(`landing i18n: missing "landing" namespace in ${loc}.json`);
+      const raw = fs.readFileSync(file);
+      if (raw.length > LANDING_JSON_MAX_BYTES) {
+        errors.push(`landing i18n: landing-${loc}.json exceeds 5 KB budget (${raw.length} bytes > ${LANDING_JSON_MAX_BYTES})`);
+      }
+      const pack = JSON.parse(raw.toString('utf8'));
+      if (!isPlainObject(pack)) {
+        errors.push(`landing i18n: landing-${loc}.json must be a JSON object`);
       } else {
-        copy[loc] = pack.landing;
+        copy[loc] = pack;
       }
     } catch (err) {
-      errors.push(`landing i18n: invalid JSON in ${loc}.json: ${err?.message || err}`);
+      errors.push(`landing i18n: invalid JSON in landing-${loc}.json: ${err?.message || err}`);
     }
   }
   return { copy, errors };
 }
 
-export function validateLandingCopy({ landingPath, i18nDir, glossaryPath }) {
+export function validateLandingCopy({ landingPath, landingI18nDir, glossaryPath }) {
   const errors = [];
   if (!fs.existsSync(landingPath)) {
     return { errors: [`Missing landing script: ${landingPath}`], stringCount: 0 };
@@ -166,14 +175,17 @@ export function validateLandingCopy({ landingPath, i18nDir, glossaryPath }) {
 
   const source = fs.readFileSync(landingPath, 'utf8');
   if (/\bconst\s+COPY\s*=\s*\{/u.test(source)) {
-    errors.push('landing i18n: public/landing.js must use unified i18n JSON catalogs instead of a hardcoded `const COPY = { ... }` table');
+    errors.push('landing i18n: public/landing.js must use lightweight landing JSON catalogs instead of a hardcoded `const COPY = { ... }` table');
   }
-  if (!source.includes('loadLocale') || !source.includes('getLocaleEntry') || !/['"]landing['"]/.test(source)) {
-    errors.push('landing i18n: public/landing.js must load the unified `landing` namespace via loadLocale/getLocaleEntry');
+  if (/play\/i18n\/(?:en|zh|ru)\.json|['"]\.\/play\/i18n['"]/.test(source)) {
+    errors.push('landing i18n: public/landing.js must NOT fetch full play/i18n/{en,zh,ru}.json catalogs');
+  }
+  if (!source.includes('./i18n') || !source.includes('landing-')) {
+    errors.push('landing i18n: public/landing.js must fetch lightweight ./i18n/landing-{locale}.json catalogs');
   }
 
-  const resolvedI18nDir = i18nDir || path.join(path.dirname(landingPath), 'play', 'i18n');
-  const { copy, errors: loadErrors } = loadUnifiedLandingCopy(resolvedI18nDir);
+  const resolvedLandingI18nDir = landingI18nDir || path.join(path.dirname(landingPath), 'i18n');
+  const { copy, errors: loadErrors } = loadUnifiedLandingCopy(resolvedLandingI18nDir);
   errors.push(...loadErrors);
   if (loadErrors.length) {
     return { errors, stringCount: 0 };
@@ -897,10 +909,10 @@ export async function runPreflight({
     log(`[preflight] data-i18n-html whitelist OK (${i18nHtmlCheck.checkedKeys} keys × ${SUPPORTED_LOCALES.length} locales)`);
   }
 
-  // 7. Landing page (public/landing.js + unified i18n `landing` namespace) i18n, verbatim token & glossary validation
+  // 7. Landing page (public/landing.js + lightweight public/i18n/landing-{en,zh,ru}.json) i18n, byte budget & glossary validation
   const landingCheck = validateLandingCopy({
     landingPath: path.join(publicDir, 'landing.js'),
-    i18nDir: path.join(gameDir, 'i18n'),
+    landingI18nDir: path.join(publicDir, 'i18n'),
     glossaryPath: path.join(rootDir, GLOSSARY_REL_PATH),
   });
   for (const problem of landingCheck.errors) {

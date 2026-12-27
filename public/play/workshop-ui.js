@@ -13,6 +13,7 @@ function activeLocale() {
 
 function isElementFocusable(el) {
   if (!el || !el.isConnected || el.disabled) return false;
+  if (el === document.body || el === document.documentElement) return false;
   if (typeof el.closest === 'function' && el.closest('[hidden], [inert]')) return false;
   if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
   return true;

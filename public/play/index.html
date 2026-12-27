@@ -19,20 +19,28 @@
   <meta name="twitter:title" content="Skill Grill — Practice mattpocock/skills. Five days to ship.">
   <meta name="twitter:description" content="Your AI forgets. You ship on Friday. Practice mattpocock/skills in your browser (EN / 中文 / RU).">
   <meta name="twitter:image" content="https://legard.github.io/skill-grill/social-preview.png">
-  <link rel="preload" as="image" href="assets/cutscenes/strip_act1_open-p1.webp">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="style-pack/entry.css" data-ga-style>
+  <link rel="stylesheet" href="style-pack/tokens.css" data-ga-style>
+  <link rel="stylesheet" href="style-pack/kit.css">
+  <link rel="stylesheet" href="style-pack/theme.css">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="roguelite.css">
+  <script type="module" async src="i18n/preload.js"></script>
 </head>
 <body>
-  <main data-ga-world data-ga-art-stage id="stage" data-shift="day" data-zone="smart">
+  <main data-ga-world data-ga-art-stage id="stage" data-shift="day" data-zone="smart" aria-busy="true" data-boot-loading="1">
+    <div id="boot-loading" class="boot-loading" role="status">
+      <div class="boot-loading-card">
+        <span class="boot-loading-spinner" aria-hidden="true"></span>
+        <span class="boot-loading-text" id="boot-loading-text">Loading Skill Grill…</span>
+      </div>
+    </div>
     <div class="shift-lamp-beam" aria-hidden="true"></div>
     <canvas id="world-canvas" hidden aria-hidden="true"></canvas>
     <div id="sr-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <button id="skip-cards" type="button" data-i18n="skipCards">Jump to cards</button>
-    <div class="app-shell">
+    <button id="skip-cards" type="button" data-i18n="skipCards" inert>Jump to cards</button>
+    <div class="app-shell" inert>
       <div id="mobile-sticky-bar" class="mobile-sticky-bar" hidden></div>
       <div id="duel-challenge-banner" class="duel-challenge-banner" hidden></div>
 
@@ -120,7 +128,7 @@
         </article>
 
         <button type="button" class="phase-tree-trigger info-disclosure-btn" id="phase-tree-trigger" hidden aria-expanded="false" aria-controls="card-info" data-i18n-aria="phaseTreeTriggerAria">
-          <img src="assets/boundaries/continue.webp" alt="" width="36" height="30">
+          <img src="assets/boundaries/continue.webp" alt="" width="36" height="30" loading="lazy" decoding="async">
           <span class="memory-question" data-i18n="phaseTreeTriggerBtn">How do I manage Bot's memory?</span>
           <span class="memory-short" data-i18n="memoryShort">Memory</span>
           <span aria-hidden="true">ⓘ</span>
@@ -841,10 +849,10 @@
             </summary>
             <p data-i18n="guideLead"></p>
             <ul>
-              <li><img src="assets/characters/lena-pitch.webp" alt=""><div><b data-i18n="speaker_lena"></b><span data-i18n="teamLena"></span></div></li>
-              <li><img src="assets/characters/denis-cocky.webp" alt=""><div><b data-i18n="speaker_denis"></b><span data-i18n="teamDenis"></span></div></li>
-              <li><img src="assets/characters/bot-smart.webp" alt=""><div><b data-i18n="speaker_bot"></b><span data-i18n="teamBot"></span></div></li>
-              <li><img src="assets/characters/matt-explain.webp" alt=""><div><b data-i18n="speaker_matt"></b><span data-i18n="teamMatt"></span></div></li>
+              <li><img src="assets/characters/lena-pitch.webp" alt="" loading="lazy" decoding="async"><div><b data-i18n="speaker_lena"></b><span data-i18n="teamLena"></span></div></li>
+              <li><img src="assets/characters/denis-cocky.webp" alt="" loading="lazy" decoding="async"><div><b data-i18n="speaker_denis"></b><span data-i18n="teamDenis"></span></div></li>
+              <li><img src="assets/characters/bot-smart.webp" alt="" loading="lazy" decoding="async"><div><b data-i18n="speaker_bot"></b><span data-i18n="teamBot"></span></div></li>
+              <li><img src="assets/characters/matt-explain.webp" alt="" loading="lazy" decoding="async"><div><b data-i18n="speaker_matt"></b><span data-i18n="teamMatt"></span></div></li>
             </ul>
           </details>
           <div class="guide-playbook">
@@ -854,27 +862,27 @@
                 <summary data-i18n="guideOtherRoutes">Other paths</summary>
                 <div class="guide-routes-grid" id="guide-routes-grid">
                   <div class="guide-route-card" data-route="bug">
-                    <img src="assets/cards/diagnose.webp" width="72" height="54" alt="">
+                    <img src="assets/cards/diagnose.webp" width="72" height="54" alt="" loading="lazy" decoding="async">
                     <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteBugName">Bug</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
                     <div class="guide-route-path" data-i18n-html="guideRouteBugPath">Run <code>/diagnosing-bugs</code> in one window without <code>/clear</code>.</div>
                   </div>
                   <div class="guide-route-card" data-route="off_repo">
-                    <img src="assets/cards/grill-me.webp" width="72" height="54" alt="">
+                    <img src="assets/cards/grill-me.webp" width="72" height="54" alt="" loading="lazy" decoding="async">
                     <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteOffRepoName">Off-Repo Task</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
                     <div class="guide-route-path" data-i18n-html="guideRouteOffRepoPath">Gather the facts → <code>/grill-me</code>. No code or PR needed.</div>
                   </div>
                   <div class="guide-route-card" data-route="single">
-                    <img src="assets/cards/implement.webp" width="72" height="54" alt="">
+                    <img src="assets/cards/implement.webp" width="72" height="54" alt="" loading="lazy" decoding="async">
                     <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteSingleName">1 Ticket</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
                     <div class="guide-route-path" data-i18n-html="guideRouteSinglePath">Clarify scope with <code>/grill-with-docs</code> → build with <code>/implement</code>.</div>
                   </div>
                   <div class="guide-route-card" data-route="multi">
-                    <img src="assets/cards/to-tickets.webp" width="72" height="54" alt="">
+                    <img src="assets/cards/to-tickets.webp" width="72" height="54" alt="" loading="lazy" decoding="async">
                     <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteMultiName">Multi-Ticket</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
                     <div class="guide-route-path" data-i18n-html="guideRouteMultiPath"><code>/grill-with-docs</code> → <code>/to-spec</code> → <code>/to-tickets</code>.<br>Use <code>/implement</code> with <code>/clear</code> between tickets or run <code>/implement-spec</code> for all at once.</div>
                   </div>
                   <div class="guide-route-card" data-route="epic">
-                    <img src="assets/cards/wayfinder.webp" width="72" height="54" alt="">
+                    <img src="assets/cards/wayfinder.webp" width="72" height="54" alt="" loading="lazy" decoding="async">
                     <div class="guide-route-head"><span class="guide-route-name" data-i18n="guideRouteEpicName">Epic</span><span class="guide-route-now" hidden data-i18n="guideRouteNow">Now</span></div>
                     <div class="guide-route-path" data-i18n-html="guideRouteEpicPath">Map the epic with <code>/wayfinder</code>. Use <code>/clear</code> between branches. Finish with <code>/implement</code> or <code>/to-spec</code>.</div>
                   </div>
@@ -890,12 +898,12 @@
               </ol>
               <h3 class="guide-meter"><span data-i18n="guideMeterTitle">Bot context in tokens</span><span id="guide-context"></span></h3>
               <div class="guide-zones">
-                <div><img src="assets/characters/bot-smart.webp" alt=""><b data-i18n="zoneSmart"></b><strong id="guide-smart"></strong><span data-i18n="guideSmart">Keep going</span></div>
-                <div><img src="assets/characters/bot-strained.webp" alt=""><b data-i18n="zoneRisk"></b><strong id="guide-risk"></strong><span data-i18n="guideRisk">Review risk</span></div>
-                <div><img src="assets/characters/bot-tornado.webp" alt=""><b data-i18n="zoneHudDumb"></b><strong id="guide-danger"></strong><span data-i18n="guideDanger">Move fails</span></div>
+                <div><img src="assets/characters/bot-smart.webp" alt="" loading="lazy" decoding="async"><b data-i18n="zoneSmart"></b><strong id="guide-smart"></strong><span data-i18n="guideSmart">Keep going</span></div>
+                <div><img src="assets/characters/bot-strained.webp" alt="" loading="lazy" decoding="async"><b data-i18n="zoneRisk"></b><strong id="guide-risk"></strong><span data-i18n="guideRisk">Review risk</span></div>
+                <div><img src="assets/characters/bot-tornado.webp" alt="" loading="lazy" decoding="async"><b data-i18n="zoneHudDumb"></b><strong id="guide-danger"></strong><span data-i18n="guideDanger">Move fails</span></div>
               </div>
               <div class="guide-matt">
-                <img src="assets/characters/matt-explain.webp" width="64" height="64" alt="">
+                <img src="assets/characters/matt-explain.webp" width="64" height="64" alt="" loading="lazy" decoding="async">
                 <p data-i18n-html="guideQuickHelp4"><b>Ask Matt (P)</b> The first clue is free. Revealing the card caps your run at rank A, even after a retry.</p>
               </div>
             </div>
@@ -905,7 +913,7 @@
         <div id="guide-panel-ref" class="guide-panel-ref" role="tabpanel" aria-labelledby="guide-tab-ref" hidden>
           <details class="guide-ref-section">
             <summary>
-              <img src="assets/boundaries/clear-day.webp" width="76" height="57" alt="">
+              <img src="assets/boundaries/clear-day.webp" width="76" height="57" alt="" loading="lazy" decoding="async">
               <span><strong data-i18n="guideRef1Title">When should I clear context?</strong><small data-i18n="guideRef1Topics">Hours and Bot zones · Repo Files · /clear · /handoff · Subagent · /compact</small></span>
             </summary>
             <div class="guide-ref-body">
@@ -944,7 +952,7 @@
 
           <details class="guide-ref-section">
             <summary>
-              <img src="assets/cards/code-review.webp" width="76" height="57" alt="">
+              <img src="assets/cards/code-review.webp" width="76" height="57" alt="" loading="lazy" decoding="async">
               <span><strong data-i18n="guideRef2Title">How do I pass review?</strong><small data-i18n="guideRef2Topics">Fix costs · Noisy Spec · GLOSSARY.md · Parallel builds</small></span>
             </summary>
             <div class="guide-ref-body">
@@ -966,7 +974,7 @@
 
           <details class="guide-ref-section">
             <summary>
-              <img src="assets/cards/retro.webp" width="76" height="57" alt="">
+              <img src="assets/cards/retro.webp" width="76" height="57" alt="" loading="lazy" decoding="async">
               <span><strong data-i18n="guideRef3Title">What carries over between stages?</strong><small data-i18n="guideRef3Topics">Debt · /retro · Blockers and clues · Glossary</small></span>
             </summary>
             <div class="guide-ref-body">
@@ -996,7 +1004,7 @@
 
           <details class="guide-ref-section" id="guide-ref-score-section">
             <summary>
-              <img src="assets/cards/pr.webp" width="76" height="57" alt="">
+              <img src="assets/cards/pr.webp" width="76" height="57" alt="" loading="lazy" decoding="async">
               <span><strong data-i18n="guideRef4Title">What determines my rank?</strong><small data-i18n="guideRef4Topics">Score · S/A/B/C ranks · Damage · Retries</small></span>
             </summary>
             <div class="guide-ref-body">
@@ -1010,7 +1018,7 @@
 
           <details class="guide-ref-section">
             <summary>
-              <img src="assets/cards/wayfinder.webp" width="76" height="57" alt="">
+              <img src="assets/cards/wayfinder.webp" width="76" height="57" alt="" loading="lazy" decoding="async">
               <span><strong data-i18n="guideRef5Title">How do I pick a stage?</strong><small data-i18n="guideRef5Topics">Game modes · Choosing a campaign stage</small></span>
             </summary>
             <div class="guide-ref-body">

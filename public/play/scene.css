@@ -20054,3 +20054,57 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     overflow: hidden;
   }
 }
+
+/* Task 0010: Cold-start localized loading overlay & inert unready board protection */
+#stage[data-boot-loading="1"] .app-shell,
+#stage[data-boot-loading="1"] #skip-cards {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 241, 205, 0.96), rgba(245, 224, 174, 0.98));
+  color: #241f3a;
+}
+.boot-loading[hidden] {
+  display: none;
+}
+.boot-loading-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  background: #fffaf0;
+  border: 3px solid #241f3a;
+  border-radius: 10px;
+  box-shadow: 4px 5px 0 #241f3a;
+  font-family: var(--ga-ui-font, "Onest", system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.boot-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgba(36, 31, 58, 0.22);
+  border-top-color: #922548;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: gaBootSpin 0.8s linear infinite;
+}
+@keyframes gaBootSpin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-loading-spinner {
+    animation: none;
+    border-top-color: #922548;
+    border-right-color: #922548;
+  }
+}

@@ -23,6 +23,7 @@ import {
 import { graphs } from './graph.e2e.mjs';
 import { interactiveGuide, skillComics } from './guide.e2e.mjs';
 import { partner } from './partner.e2e.mjs';
+import { perf0010ColdStartAndRuntime } from './perf-0010.e2e.mjs';
 import { projectWeek, reviewWeek } from './project.e2e.mjs';
 import { releaseHints, releaseScreens } from './release.e2e.mjs';
 import { runSmoke } from './run.e2e.mjs';
@@ -1259,6 +1260,7 @@ export const SUITE_REGISTRY = [
   { id: 'stability-0005-persistence-and-isolation', groups: ['campaign'], fn: stability0005PersistenceAndIsolation },
   { id: 'security-0004-csp-and-storage-xss', groups: ['campaign'], fn: security0004CspAndStorageXss },
   { id: 'ux-0009-mobile-a11y-audio-i18n', groups: ['campaign'], fn: ux0009MobileA11yAudioI18n },
+  { id: 'perf-0010-cold-start-and-runtime', groups: ['campaign'], fn: perf0010ColdStartAndRuntime },
   { id: 'mobile-campaign-zh', groups: ['campaign'], fn: mobileCampaignZh },
   { id: 'subpath-hosting', groups: ['campaign'], fn: subpathHosting },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },

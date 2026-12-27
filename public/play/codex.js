@@ -951,7 +951,7 @@ function clonePreviewForCaller(preview) {
   return out;
 }
 
-function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = undefined) {
+function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = undefined, precomputedLegalById = null) {
   const curK = S.contextK || 0;
   const smartMax = typeof rulesApi.getEffectiveSmartMax === 'function'
     ? rulesApi.getEffectiveSmartMax(S)
@@ -1137,8 +1137,9 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
     ? structuredClone(S)
     : JSON.parse(JSON.stringify(S));
   clone._forecastNoRng = true;
-  const legalActions = typeof rulesApi.actions === 'function' ? (rulesApi.actions(clone) || []) : [];
-  const legalAct = legalActions.find((a) => a && a.id === actId);
+  const legalAct = precomputedLegalById instanceof Map
+    ? precomputedLegalById.get(actId)
+    : (typeof rulesApi.actions === 'function' ? (rulesApi.actions(clone) || []) : []).find((a) => a && a.id === actId);
   if (legalAct && typeof rulesApi.apply === 'function') {
     try {
       rulesApi.apply(clone, { ...legalAct });
@@ -1302,7 +1303,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
   };
 }
 
-export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE, target = undefined) {
+export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE, target = undefined, precomputedLegalById = null) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   if (S.mission && S.mission.retroWindow) return null;
   const curStatus = typeof rulesApi.status === 'function' ? rulesApi.status(S) : (S.status || 'playing');
@@ -1316,7 +1317,7 @@ export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT
     return clonePreviewForCaller(cache.get(key));
   }
 
-  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc, target);
+  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc, target, precomputedLegalById);
   if (computed) {
     if (!Number.isFinite(computed.buildNextK)) computed.buildNextK = computed.nextK;
     if (!Number.isFinite(computed.buildDeltaK)) computed.buildDeltaK = computed.deltaK;
@@ -1335,7 +1336,7 @@ export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT
  * Pure zero-DOM predicate: true when live Codex `book-forecast` is supported
  * for the active game state (Ship Week campaign, Run stage, or Daily Grill stage).
  */
-export function canShowCodexForecast(rulesApi, S, actId = null) {
+export function canShowCodexForecast(rulesApi, S, actId = null, precomputedLegalIds = null) {
   if (!rulesApi || !S || typeof S !== 'object') return false;
   if (S.boss && S.boss.active) return false;
   if (S.mission && S.mission.retroWindow) return false;
@@ -1344,6 +1345,9 @@ export function canShowCodexForecast(rulesApi, S, actId = null) {
   if (curStatus !== 'playing') return false;
   if (actId !== null && actId !== undefined) {
     if (!actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return false;
+    if (precomputedLegalIds instanceof Set) {
+      return precomputedLegalIds.has(actId);
+    }
     if (typeof rulesApi.actions === 'function') {
       const legal = rulesApi.actions(S) || [];
       return legal.some((a) => a && a.id === actId);
@@ -1382,10 +1386,12 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
   locale = DEFAULT_LOCALE,
   target = undefined,
   sessionChange = null,
+  _legalIds = null,
+  _legalById = null,
 } = {}) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   const loc = ensureLocale(locale);
-  const preview = predictActionContextPreview(rulesApi, S, actId, loc, target);
+  const preview = predictActionContextPreview(rulesApi, S, actId, loc, target, _legalById);
   if (!preview) return null;
 
   const policy = typeof rulesApi.getModePolicy === 'function' ? rulesApi.getModePolicy(S) : getModePolicy(S);
@@ -1642,7 +1648,7 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     ? (actId === 'clear' ? '→ 0k' : `→ ${afterK}k`)
     : (preview.nominalAddK < 0 ? `−${Math.abs(preview.nominalAddK)}k` : `+${preview.nominalAddK}k`);
 
-  const codexAvailable = canShowCodexForecast(rulesApi, S, actId);
+  const codexAvailable = canShowCodexForecast(rulesApi, S, actId, _legalIds);
 
   return {
     actId,
@@ -1676,11 +1682,51 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
 
 export function getHandForecastMap(rulesApi, S, actIds = [], opts = {}) {
   const out = {};
-  if (!Array.isArray(actIds)) return out;
+  if (!Array.isArray(actIds) || !actIds.length) return out;
+  const uniqueIds = [];
+  const seen = new Set();
   for (const raw of actIds) {
     const id = typeof raw === 'string' ? raw : raw && raw.id;
-    if (!id || out[id]) continue;
-    const fc = buildUnifiedActionForecast(rulesApi, S, id, opts);
+    if (!id || seen.has(id) || CASCADE_ONLY_SKILL_IDS.has(id)) continue;
+    seen.add(id);
+    uniqueIds.push(id);
+  }
+  if (!uniqueIds.length) return out;
+
+  let legalIds = null;
+  let legalById = null;
+  const providedLegal = Array.isArray(opts.legalActions) ? opts.legalActions : null;
+  if (providedLegal) {
+    legalIds = new Set();
+    legalById = new Map();
+    for (const a of providedLegal) {
+      if (a && a.id) {
+        legalIds.add(a.id);
+        if (!legalById.has(a.id)) legalById.set(a.id, a);
+      }
+    }
+  } else if (rulesApi && S && typeof rulesApi.actions === 'function') {
+    const curStatus = typeof rulesApi.status === 'function' ? rulesApi.status(S) : (S.status || 'playing');
+    if (curStatus === 'playing' && !(S.mission && S.mission.retroWindow)) {
+      const legal = rulesApi.actions(S) || [];
+      legalIds = new Set();
+      legalById = new Map();
+      for (const a of legal) {
+        if (a && a.id) {
+          legalIds.add(a.id);
+          if (!legalById.has(a.id)) legalById.set(a.id, a);
+        }
+      }
+    }
+  }
+
+  const sharedOpts = {
+    ...opts,
+    _legalIds: legalIds,
+    _legalById: legalById,
+  };
+  for (const id of uniqueIds) {
+    const fc = buildUnifiedActionForecast(rulesApi, S, id, sharedOpts);
     if (fc) out[id] = fc;
   }
   return out;

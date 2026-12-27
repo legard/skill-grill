@@ -1,6 +1,5 @@
 import { authSession, guestAttempt } from './thursday.js';
 import { checkoutSamples } from './project.js';
-import { askActOne, diagnosisTrace, releaseResult, openWorkshop, openWayfinderMap, integrationResult, jobLine, guestConsole } from './workshop-ui.js';
 import GAME_RULES, {
   SKILLS,
   INTRODUCES,
@@ -54,16 +53,6 @@ import {
   renderOvertimeModal as renderOvertimeModalUi,
 } from './run-map-ui.js';
 import {
-  openDailyArchiveInModes as openDailyArchiveInModesUi,
-  openFreeRunEntry as openFreeRunEntryUi,
-  renderModesModal as renderModesModalUi,
-} from './modes-modal-ui.js';
-import {
-  generateAndShareResultPng as generateAndShareResultPngUi,
-  updateEndScrollHint as updateEndScrollHintUi,
-  renderEndModal as renderEndModalUi,
-} from './end-modal-ui.js';
-import {
   groups, currentRoute, confirmations, mergeMastery, masteryStageIdForState, createGuideCopy,
   lessons, lessonForCard, lessonReview, couponAvailable,
 } from './guide.js';
@@ -100,14 +89,94 @@ import {
   IDLE_PREFETCH_NIGHT_BOUNDARIES,
   IDLE_PREFETCH_NEAR_CARDS,
 } from './motion-vfx.js';
-import { createDesk, deskMiniature } from './desk.js';
 import { celebrate, connectCascade, deskProp, sampleStack, stackEffect, stopEffects } from './game-feel.js';
 import { createPortraitPainter } from './portrait-motion.js';
+
+// On-demand dynamic loaders for heavy deferred screens (Task 0010, zero-build native ESM).
+let workshopUiMod = null;
+let workshopUiPromise = null;
+function loadWorkshopUi() {
+  if (workshopUiMod) return Promise.resolve(workshopUiMod);
+  if (!workshopUiPromise) {
+    workshopUiPromise = import('./workshop-ui.js').then((mod) => {
+      workshopUiMod = mod;
+      return mod;
+    }).catch((err) => {
+      workshopUiPromise = null;
+      throw err;
+    });
+  }
+  return workshopUiPromise;
+}
+
+let modesUiMod = null;
+let modesUiPromise = null;
+function loadModesUi() {
+  if (modesUiMod) return Promise.resolve(modesUiMod);
+  if (!modesUiPromise) {
+    modesUiPromise = import('./modes-modal-ui.js').then((mod) => {
+      modesUiMod = mod;
+      return mod;
+    }).catch((err) => {
+      modesUiPromise = null;
+      throw err;
+    });
+  }
+  return modesUiPromise;
+}
+
+let endUiMod = null;
+let endUiPromise = null;
+function loadEndUi() {
+  if (endUiMod) return Promise.resolve(endUiMod);
+  if (!endUiPromise) {
+    endUiPromise = import('./end-modal-ui.js').then((mod) => {
+      endUiMod = mod;
+      return mod;
+    }).catch((err) => {
+      endUiPromise = null;
+      throw err;
+    });
+  }
+  return endUiPromise;
+}
+
+let deskMod = null;
+let deskModPromise = null;
+let openWeekDeskFn = null;
+function loadDeskMod() {
+  if (deskMod) return Promise.resolve(deskMod);
+  if (!deskModPromise) {
+    deskModPromise = import('./desk.js').then((mod) => {
+      deskMod = mod;
+      return mod;
+    }).catch((err) => {
+      deskModPromise = null;
+      throw err;
+    });
+  }
+  return deskModPromise;
+}
+
+let isBooting = false;
+let renderDeckCount = 0;
+let syncDomCount = 0;
+let activeTiltCard = null;
+let activeTiltBox = null;
+let cachedBotPortraitCenter = null;
+
+function invalidatePointerRectCaches() {
+  activeTiltCard = null;
+  activeTiltBox = null;
+  cachedBotPortraitCenter = null;
+}
 
 const $ = (sel) => document.querySelector(sel);
 
 const ui = {
   stage: $('#stage'),
+  bootLoading: $('#boot-loading'),
+  skipCards: $('#skip-cards'),
   appShell: $('.app-shell'),
   botWorld: $('#bot-world'),
   deskWorld: $('#desk-world'),
@@ -1439,8 +1508,9 @@ function buildDuelUrl(view) {
   return buildDuelChallengeUrl(view, base, { moves: (kernel.S && kernel.S.turn) || 0 });
 }
 
-function generateAndShareResultPng(view) {
-  return generateAndShareResultPngUi(view, currentLocale);
+async function generateAndShareResultPng(view) {
+  const mod = await loadEndUi();
+  return mod.generateAndShareResultPng(view, currentLocale);
 }
 
 function markStageCleared(stageNum) {
@@ -4098,8 +4168,16 @@ function maybeOpenStripForCurrentState() {
   unlockStrip(strip.id);
 
   // Strict anti-boredom auto-show rules: ONLY on first playthrough (checked against run's starting campaignRunCount, F4),
-  // never in Free Run, Daily Grill, or fast mode!
-  if (fastMode || query.has('level') || query.get('mode') === 'run' || query.get('mode') === 'daily') return;
+  // never in Free Run, Daily Grill, Boss, standalone Codex (?codex=1), or fast mode!
+  if (
+    fastMode
+    || standaloneCodex
+    || query.get('codex') === '1'
+    || query.has('level')
+    || query.get('mode') === 'run'
+    || query.get('mode') === 'daily'
+    || query.get('mode') === 'boss'
+  ) return;
   const runStartCount = Number(view.campaign.campaignRunCount ?? S.campaignRunCount ?? 0) || 0;
   if (runStartCount > 0) return;
   if (seenStrips.has(strip.id)) return;
@@ -4502,10 +4580,9 @@ function glance(zone, event) {
   const danger = zone === 'dumb' || zone === 'risk' || kernel.S.botEmotion === 'strained';
   const beat = danger ? 'warning' : 'look';
   gaze.tired = kernel.S.shift === 'night';
-  if (event) {
-    const center = getElCenter(ui.botPortrait);
-    gaze.look = Math.tanh((event.clientX - center.x) / (innerWidth * .48));
-    gaze.gazeY = Math.tanh((event.clientY - center.y) / (innerHeight * .48));
+  if (event && cachedBotPortraitCenter) {
+    gaze.look = Math.tanh((event.clientX - cachedBotPortraitCenter.x) / (innerWidth * .48));
+    gaze.gazeY = Math.tanh((event.clientY - cachedBotPortraitCenter.y) / (innerHeight * .48));
   }
   if (current && gaze.beat === beat && ui.botPortrait.querySelector('[data-beat="' + beat + '"]')) return;
   gaze.beat = beat;
@@ -4516,12 +4593,16 @@ document.addEventListener('pointermove', event => {
   if (event.pointerType !== 'mouse' || isMotionReduced()) return;
   const card = event.target.closest?.('.playing-card');
   if (card && !card.disabled) {
-    const box = card.parentElement.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
-    const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
-    card.style.setProperty('--pitch', ((.5 - y) * 6).toFixed(2) + 'deg');
-    card.style.setProperty('--yaw', ((x - .5) * 7).toFixed(2) + 'deg');
-    card.style.setProperty('--shine', (x * 100).toFixed(1) + '%');
+    const box = (card === activeTiltCard && activeTiltBox && activeTiltBox.width > 0 && activeTiltBox.height > 0)
+      ? activeTiltBox
+      : null;
+    if (box) {
+      const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+      const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
+      card.style.setProperty('--pitch', ((.5 - y) * 6).toFixed(2) + 'deg');
+      card.style.setProperty('--yaw', ((x - .5) * 7).toFixed(2) + 'deg');
+      card.style.setProperty('--shine', (x * 100).toFixed(1) + '%');
+    }
   }
   const now = performance.now();
   if (now - lastInput < 48) return;
@@ -4610,8 +4691,16 @@ function computeArtStageSnapshot() {
 let lastArtStageSnapshot = { version: 1, actors: [] };
 function syncArtStageSnapshot() {
   lastArtStageSnapshot = computeArtStageSnapshot();
+  if (ui.botPortrait && isElementRendered(ui.botPortrait)) {
+    cachedBotPortraitCenter = getElCenter(ui.botPortrait);
+  }
   return lastArtStageSnapshot;
 }
+
+window.__GA_PERF__ = {
+  get renderDeckCount() { return renderDeckCount; },
+  get syncDomCount() { return syncDomCount; },
+};
 
 Object.defineProperty(window, '__GA_ART_STAGE__', {
   configurable: true,
@@ -7108,16 +7197,46 @@ function resultReplayKey() {
   return 'result/'+last.stageNum+'/'+(task || last.entries[0]?.stageTitle?.key || '');
 }
 
+function showWayfinderMap() {
+  if (!kernel.S) return;
+  if (workshopUiMod) {
+    workshopUiMod.openWayfinderMap(kernel.S, t, stepAction, buildActionForecast, G.legalActions);
+    syncAudioMood();
+    return;
+  }
+  loadWorkshopUi().then((mod) => {
+    if (!kernel.S || G.status() !== 'playing') return;
+    mod.openWayfinderMap(kernel.S, t, stepAction, buildActionForecast, G.legalActions);
+    syncAudioMood();
+  }).catch(() => {});
+}
+
 function stepAction(actIdOrObj, extra = null) {
   if (activeModal !== null || activeComic !== null || activeTour !== null || G.status() !== 'playing') return;
   if (isResetGenerationStale()) return;
   const actId = typeof actIdOrObj === 'string' ? actIdOrObj : (actIdOrObj && actIdOrObj.id);
   if (!actId) return;
-  if (!actIdOrObj.target && getModePolicy(kernel.S).projectHistory && openWorkshop(kernel.S,actId,t,stepAction,buildActionForecast,G.legalActions)) {
-    hideCardInfo();
-    clearStackHoverPreview();
-    syncAudioMood();
-    return;
+  const projectHistoryMode = getModePolicy(kernel.S).projectHistory;
+  if (!actIdOrObj.target && projectHistoryMode) {
+    const legalAct = G.legalActions().find((a) => a.id === actId);
+    if (legalAct && legalAct.workshop && legalAct.targets) {
+      hideCardInfo();
+      clearStackHoverPreview();
+      if (workshopUiMod) {
+        if (workshopUiMod.openWorkshop(kernel.S, actId, t, stepAction, buildActionForecast, G.legalActions)) {
+          syncAudioMood();
+          return;
+        }
+      } else {
+        loadWorkshopUi().then((mod) => {
+          if (!kernel.S || activeModal !== null || activeComic !== null || activeTour !== null || G.status() !== 'playing') return;
+          if (mod.openWorkshop(kernel.S, actId, t, stepAction, buildActionForecast, G.legalActions)) {
+            syncAudioMood();
+          }
+        }).catch(() => {});
+        return;
+      }
+    }
   }
   if (kernel.S.project && kernel.S.mission.num <= 3 && !actIdOrObj.target && ['grill','triage','diagnose'].includes(actId)) {
     const action = G.legalActions().find(a => a.id === actId);
@@ -7125,12 +7244,22 @@ function stepAction(actIdOrObj, extra = null) {
       hideCardInfo();
       renderMobileConfirmDock(getViewModel(kernel.S,currentLocale));
       const key=kernel.S.mission.scenarioId+'/'+actId;
-      askActOne(action,t,choice=>{
-        const turn=kernel.S.turn;
-        stepAction(choice);
-        if (kernel.S.turn>turn && kernel.S.ok) rememberReplay(key,choice.target);
-      },kernel.S,buildActionForecast,loadPlainObject(REPLAY_KEY)[key]);
-      syncAudioMood();
+      const runActOne = (mod) => {
+        mod.askActOne(action,t,choice=>{
+          const turn=kernel.S.turn;
+          stepAction(choice);
+          if (kernel.S.turn>turn && kernel.S.ok) rememberReplay(key,choice.target);
+        },kernel.S,buildActionForecast,loadPlainObject(REPLAY_KEY)[key]);
+        syncAudioMood();
+      };
+      if (workshopUiMod) {
+        runActOne(workshopUiMod);
+      } else {
+        loadWorkshopUi().then((mod) => {
+          if (!kernel.S || activeModal !== null || activeComic !== null || activeTour !== null || G.status() !== 'playing') return;
+          runActOne(mod);
+        }).catch(() => {});
+      }
       return;
     }
   }
@@ -7237,8 +7366,7 @@ function stepAction(actIdOrObj, extra = null) {
   try {
     G.step(payload);
     if (actId === 'wayfinder' && kernel.S.mission.release?.map && kernel.S.ok && G.status() === 'playing') {
-      openWayfinderMap(kernel.S,t,stepAction,buildActionForecast,G.legalActions);
-      syncAudioMood();
+      showWayfinderMap();
     }
   } finally {
     activeUiStepContext = null;
@@ -7322,7 +7450,8 @@ function finishStrip(last) {
 }
 
 function renderGuest(parent,access,onScene) {
-  return guestConsole(parent,access,t,() => {
+  if (!workshopUiMod) return null;
+  return workshopUiMod.guestConsole(parent,access,t,() => {
     if (!guestAttempt(kernel.S)) return false;
     persistActiveState();
     onScene?.();
@@ -7345,6 +7474,15 @@ function renderStageResult(view) {
   const storyOpen = ui.debriefBody.querySelector('.result-story')?.open;
   const retroRecord = stageNum === 3 && view.project?.materials.findLast(item => item.stage === 3 && item.action === 'retro');
   const diagnosis = retroRecord && view.project.materials.findLast(item=>item.name === 'diagnosis');
+  const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
+  if (hasIntegrationJobs && !workshopUiMod) {
+    loadWorkshopUi().then(() => {
+      if (activeModal === 'debrief' && debriefModalSource === 'transition' && kernel.S) {
+        renderStageResult(getViewModel(kernel.S, currentLocale));
+      }
+    }).catch(() => {});
+  }
+  const integrationHtml = workshopUiMod ? workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';
   ui.debriefTitle.textContent = `✓ ${t('stamp_stage_transition', { n: stageNum })}`;
   ui.debriefBody.innerHTML = `
     <div class="result-progress" aria-hidden="true">
@@ -7378,7 +7516,7 @@ function renderStageResult(view) {
         <p>✓ regression.test · ${escapeHtml(t(diagnosis.task==='wh-flaky-bug' ? 'raceGreen' : 'raceRecheck'))}</p>
         <p><strong>${escapeHtml(retroRecord.name)}</strong> · ${escapeHtml(retroRecord.detail)}</p>
       </div>` : ''}
-    ${integrationResult(view,stageNum,t,escapeHtml)}
+    ${integrationHtml}
     ${last.couponVerified ? `
       <div class="result-dialogue">
         <p><strong>${escapeHtml(t('speaker_lena'))}</strong> — ${escapeHtml(t('couponCheckQuestion'))}</p>
@@ -7821,6 +7959,11 @@ function syncDialogFocusAndInert() {
   ];
 
   clearMobileSheetInert();
+  if (ui.skipCards) {
+    ui.skipCards.inert = Boolean(activeDialog);
+    if (activeDialog) ui.skipCards.setAttribute('aria-hidden', 'true');
+    else ui.skipCards.removeAttribute('aria-hidden');
+  }
   if (ui.appShell) {
     ui.appShell.inert = Boolean(activeDialog);
     if (activeDialog) ui.appShell.setAttribute('aria-hidden', 'true');
@@ -8299,12 +8442,8 @@ function renderComicsModal(view) {
   }
 }
 
-function openDailyArchiveInModes() {
-  openDailyArchiveInModesUi({ setModal });
-}
-
-function renderModesModal(view, opts = {}) {
-  renderModesModalUi(view, opts, {
+function buildModesUiCtx() {
+  return {
     ui,
     t,
     escapeHtml,
@@ -8344,7 +8483,29 @@ function renderModesModal(view, opts = {}) {
     resumeSavedDaily,
     startDailyGrill,
     startBossFight,
-  });
+  };
+}
+
+function openDailyArchiveInModes() {
+  if (modesUiMod) {
+    modesUiMod.openDailyArchiveInModes({ setModal });
+    return;
+  }
+  loadModesUi().then((mod) => {
+    mod.openDailyArchiveInModes({ setModal });
+  }).catch(() => {});
+}
+
+function renderModesModal(view, opts = {}) {
+  if (modesUiMod) {
+    modesUiMod.renderModesModal(view, opts, buildModesUiCtx());
+    return;
+  }
+  loadModesUi().then((mod) => {
+    if (activeModal === 'modes' && kernel.S) {
+      mod.renderModesModal(getViewModel(kernel.S, currentLocale), opts, buildModesUiCtx());
+    }
+  }).catch(() => {});
 }
 
 // Stickers are alternate art for four existing accomplishments. The same
@@ -9109,7 +9270,8 @@ function setHtmlIfChanged(el, html) {
 
 function syncDOM(precomputedView = null) {
   const S = kernel.S;
-  if (!S) return;
+  if (!S || isBooting) return;
+  syncDomCount += 1;
   const view = precomputedView || getViewModel(S, currentLocale);
   const { resources, shift, campaign, run, daily, boss, mission, bot, feedback, actions, stack, shelf, synergies } = view;
   const isDaily = Boolean(daily && daily.active);
@@ -9302,7 +9464,21 @@ function syncDOM(precomputedView = null) {
   const hoursDisplayVal = inRunMapNow ? t('hoursMapPlaceholder') : resources.hoursLabel;
 
   const urgent = hoursLevel === 'danger';
-  const prop = hasDesk && isFocusedTablePolicy ? deskMiniature(S, friday, urgent) : null;
+  let prop = null;
+  if (hasDesk && isFocusedTablePolicy) {
+    if (friday || urgent) {
+      prop = { svg: deskProp(friday, urgent) };
+    } else if (!S.stagesCleared) {
+      prop = { svg: deskProp(false, false), item: 11 };
+    } else if (deskMod) {
+      prop = deskMod.deskMiniature(S, friday, urgent);
+    } else {
+      prop = { svg: deskProp(false, false), item: 11 };
+      loadDeskMod().then(() => {
+        if (kernel.S && !isBooting) syncDOM();
+      }).catch(() => {});
+    }
+  }
   const deskLabel = escapeHtml(t('deskOpen'));
   ui.stats.hidden = isBoss;
   ui.stats.innerHTML =
@@ -9321,6 +9497,8 @@ function syncDOM(precomputedView = null) {
       : '');
   if (prop) {
     const shortcut = ui.stats.querySelector('.desk-shortcut');
+    shortcut.addEventListener('pointerenter', () => { loadDeskMod().catch(() => {}); }, { once: true });
+    shortcut.addEventListener('focus', () => { loadDeskMod().catch(() => {}); }, { once: true });
     shortcut.onclick = () => showWeekDesk(shortcut, prop.item);
   }
   for (const statBtn of ui.stats.querySelectorAll('.measure[data-stat-id]')) {
@@ -9809,14 +9987,18 @@ function syncDOM(precomputedView = null) {
     proof.title = t('raceTrace');
     proof.setAttribute('aria-label',t('raceTrace')+' · '+proof.innerText);
     proof.onclick = () => {
-      setJournalChrome('proof', proof);
-      $('#project-title').textContent = t('raceTrace');
-      const box = $('#project-body');
-      box.replaceChildren();
-      diagnosisTrace(box,view.project,diagnosis,t);
-      journal.showModal();
-      syncAudioMood();
-      journal.scrollTop=0;
+      const openProof = (mod) => {
+        setJournalChrome('proof', proof);
+        $('#project-title').textContent = t('raceTrace');
+        const box = $('#project-body');
+        box.replaceChildren();
+        mod.diagnosisTrace(box, view.project, diagnosis, t);
+        journal.showModal();
+        syncAudioMood();
+        journal.scrollTop = 0;
+      };
+      if (workshopUiMod) openProof(workshopUiMod);
+      else loadWorkshopUi().then(openProof).catch(() => {});
     };
   }
 
@@ -10216,7 +10398,7 @@ function syncDOM(precomputedView = null) {
         card.addEventListener('click', () => {
           hideCardInfo();
           soundEngine.playClick();
-          openWayfinderMap(kernel.S,t,stepAction,buildActionForecast,G.legalActions);
+          showWayfinderMap();
           syncAudioMood();
         });
       } else {
@@ -10413,6 +10595,7 @@ function syncDOM(precomputedView = null) {
   ui.codexModal.hidden = activeModal !== 'codex';
   if (ui.trophiesModal) ui.trophiesModal.hidden = activeModal !== 'trophies';
   if (activeModal === 'pause') {
+    if (hasDesk) loadDeskMod().catch(() => {});
     const retry = $('#retry-deadline');
     retry.hidden = !isCampaignRetro || !buildDeadline(S)?.fatal;
     retry.textContent = t('retryStageBtn', { n: S.mission.num });
@@ -10435,6 +10618,7 @@ function syncDOM(precomputedView = null) {
   ui.debriefModal.classList.toggle('is-stage-result', isStageResult);
   $('#result-desk').hidden = !hasDesk || activeModal !== 'debrief';
   if (activeModal === 'debrief') {
+    if (hasDesk) loadDeskMod().catch(() => {});
     if (isStageResult) {
       renderStageResult(view);
     } else if (debriefModalSource === 'full-week') {
@@ -10749,7 +10933,123 @@ function addCardCodexLink(slot, action) {
   slot.appendChild(link);
 }
 
+function renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying) {
+  if (!ui.moreActionsWrap || !ui.moreToggleBtn || !ui.moreDrawer) return;
+  const { actions } = view;
+  const moreSkills = isFocusedTable ? (actions.moreSkills || []) : [];
+  const moreBoundaries = isFocusedTable ? (actions.moreBoundaries || []) : [];
+  const totalMore = moreSkills.length + moreBoundaries.length;
+  const showMoreWrap = Boolean(isFocusedTable && isPlaying && totalMore > 0);
+  ui.moreActionsWrap.hidden = !showMoreWrap;
+  if (!showMoreWrap) {
+    moreDrawerOpen = false;
+    ui.moreDrawer.hidden = true;
+    ui.moreDrawer.replaceChildren();
+    ui.moreToggleBtn.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  ui.moreToggleBtn.setAttribute('aria-expanded', String(moreDrawerOpen));
+  if (ui.moreToggleLabel) {
+    ui.moreToggleLabel.textContent = moreDrawerOpen
+      ? t('moreActionsBtnOpen', { n: totalMore })
+      : t('moreActionsBtn', { n: totalMore });
+  }
+  if (ui.moreToggleCaret) {
+    ui.moreToggleCaret.textContent = moreDrawerOpen ? '▴' : '▾';
+  }
+  ui.moreDrawer.hidden = !moreDrawerOpen;
+  if (!moreDrawerOpen) {
+    ui.moreDrawer.replaceChildren();
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  const buildMoreGroup = (titleText, items, isBoundaryGroup) => {
+    if (!items.length) return;
+    const groupEl = document.createElement('div');
+    groupEl.className = `more-group${isBoundaryGroup ? ' is-boundary-group' : ' is-skill-group'}`;
+    groupEl.style.setProperty('--columns', Math.min(items.length, isBoundaryGroup ? 1 : 3));
+    groupEl.dataset.moreGroup = isBoundaryGroup ? 'boundaries' : 'skills';
+    const headEl = document.createElement('div');
+    headEl.className = 'more-group-head';
+    headEl.textContent = titleText;
+    groupEl.appendChild(headEl);
+    const gridEl = document.createElement('div');
+    gridEl.className = 'more-grid';
+    for (const item of items) {
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = `more-item-btn${isBoundaryGroup ? ' is-boundary-item' : ''}${item.unaffordable ? ' is-unaffordable' : ''}`;
+      itemBtn.dataset.gaAction = item.id;
+      if (isBoundaryGroup) itemBtn.dataset.boundary = item.id;
+      const mobileInspectable = Boolean(item.unaffordable && usesCardConfirmation());
+      itemBtn.disabled = !isPlaying || (Boolean(item.unaffordable) && !mobileInspectable);
+      const itemFc = !item.unaffordable ? deckForecasts[item.id] : null;
+      const hrText = formatUnit(currentLocale, 'hour', item.hourCost);
+      const tokText = isBoundaryGroup && itemFc && itemFc.badge
+        ? itemFc.badge.tokLabel
+        : `+${item.tokenCost}k`;
+      const hkBadge = isBoundaryGroup && BOUNDARY_HOTKEY[item.id]
+        ? `<span class="hk-pill is-boundary-hk">${BOUNDARY_HOTKEY[item.id]}</span>`
+        : '';
+      const verbLabel = item.focusLabel || item.label || item.cmd;
+      const art = getCodexCardArtPath(item.baseId || item.id, view.shift.id);
+      itemBtn.innerHTML =
+        `<img class="more-item-art" src="${escapeHtml(art)}" alt="" loading="lazy" decoding="async">`
+        + `<span class="more-item-top"><span class="more-item-cost">${escapeHtml(hrText)} <b>${escapeHtml(tokText)}</b></span>${hkBadge}</span>`
+        + `<span class="more-item-verb">${escapeHtml(verbLabel)}</span>`
+        + `<span class="more-item-cmd">${escapeHtml(item.cmd)}</span>`;
+      itemBtn.addEventListener('click', () => {
+        if (usesCardConfirmation()) {
+          focusMobileAction(isBoundaryGroup ? 'boundary' : 'card', item.id);
+          return;
+        }
+        if (item.unaffordable) return;
+        moreDrawerOpen = false;
+        hideCardInfo();
+        stepAction(item.id);
+      });
+      attachHoverTip(itemBtn, item.id);
+      const slot = document.createElement('div');
+      slot.className = 'more-card-slot';
+      slot.appendChild(itemBtn);
+      addCardCodexLink(slot, item);
+      gridEl.appendChild(slot);
+    }
+    groupEl.appendChild(gridEl);
+    frag.appendChild(groupEl);
+  };
+  buildMoreGroup(t('moreSkillsGroupTitle', { n: moreSkills.length }), moreSkills, false);
+  buildMoreGroup(t('moreBoundariesGroupTitle', { n: moreBoundaries.length }), moreBoundaries, true);
+  ui.moreDrawer.replaceChildren(frag);
+}
+
+function renderInspRestKeys(view, isFocusedTable, handLength) {
+  if (!ui.inspRestKeys) return;
+  const { actions } = view;
+  if (isFocusedTable) {
+    const boundaryKeys = (actions.boundaries || []).filter(({ id }) => BOUNDARY_HOTKEY[id])
+      .map(({ id, cmd }) => id === 'clear' ? t('deckClear') : `${BOUNDARY_HOTKEY[id]} ${cmd}`);
+    ui.inspRestKeys.innerHTML = [
+      t('deckPlay', { n: handLength }),
+      !ui.moreActionsWrap.hidden && t('deckMore'),
+      ...boundaryKeys,
+      t(moreDrawerOpen ? 'deckClose' : 'deckMenu'),
+    ].filter(Boolean).map((label) => {
+      const [key, ...action] = label.split(' ');
+      return `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(action.join(' '))}</span>`;
+    }).join(' · ');
+  } else {
+    const bKeys = (actions.boundaries || []).map((b) => BOUNDARY_HOTKEY[b.id]).filter(Boolean);
+    ui.inspRestKeys.textContent = bKeys.length
+      ? `1–5 · ${bKeys.join('/')} · Esc`
+      : '1–5 · Esc';
+  }
+}
+
 function renderDeck(view) {
+  renderDeckCount += 1;
+  activeTiltCard = null;
+  activeTiltBox = null;
   const { resources, campaign, mission, actions, status } = view;
   const isPlaying = status === 'playing';
   const recHintId = (hintData && hintData.actionId && hintData.level === 2) ? hintData.actionId : '';
@@ -10825,6 +11125,7 @@ function renderDeck(view) {
   const shouldDealAnimate = Boolean(pendingHandDeal && !isMotionReduced());
   pendingHandDeal = false;
 
+  const legalNow = (!mission.retroWindow && kernel.S) ? G.legalActions() : null;
   const deckForecastIds = (!mission.retroWindow && kernel.S)
     ? [
       ...handList.filter((a) => a && !a.empty && !a.unaffordable).map((a) => a.id),
@@ -10834,11 +11135,14 @@ function renderDeck(view) {
     ]
     : [];
   const deckForecasts = deckForecastIds.length
-    ? getHandForecastMap(GAME_RULES, kernel.S, deckForecastIds, { locale: currentLocale, sessionChange })
+    ? getHandForecastMap(GAME_RULES, kernel.S, deckForecastIds, {
+      locale: currentLocale,
+      sessionChange,
+      legalActions: legalNow,
+    })
     : {};
   const workshopActionIds = new Set();
-  if (!mission.retroWindow && kernel.S && view.policy?.projectHistory) {
-    const legalNow = G.legalActions();
+  if (!mission.retroWindow && kernel.S && view.policy?.projectHistory && Array.isArray(legalNow)) {
     for (const legalAct of legalNow) {
       if (legalAct.workshop) {
         workshopActionIds.add(legalAct.id);
@@ -11091,8 +11395,23 @@ function renderDeck(view) {
       hideCardInfo();
       stepAction(act.id);
     });
-    btn.addEventListener('pointerenter', () => spreadHandNeighbors(idx));
-    btn.addEventListener('pointerleave', () => spreadHandNeighbors(null));
+    btn.addEventListener('pointerenter', () => {
+      spreadHandNeighbors(idx);
+      if (btn.parentElement) {
+        activeTiltCard = btn;
+        activeTiltBox = btn.parentElement.getBoundingClientRect();
+      }
+      if (ui.botPortrait && isElementRendered(ui.botPortrait)) {
+        cachedBotPortraitCenter = getElCenter(ui.botPortrait);
+      }
+    });
+    btn.addEventListener('pointerleave', () => {
+      spreadHandNeighbors(null);
+      if (activeTiltCard === btn) {
+        activeTiltCard = null;
+        activeTiltBox = null;
+      }
+    });
     btn.addEventListener('focus', () => spreadHandNeighbors(idx));
     btn.addEventListener('blur', () => spreadHandNeighbors(null));
     attachHoverTip(btn, act.id);
@@ -11111,92 +11430,7 @@ function renderDeck(view) {
   });
 
   // Inline 2nd row "More actions (N)" (Hybrid B+C, ship_week_v2 only)
-  if (ui.moreActionsWrap && ui.moreToggleBtn && ui.moreDrawer) {
-    const moreSkills = isFocusedTable ? (actions.moreSkills || []) : [];
-    const moreBoundaries = isFocusedTable ? (actions.moreBoundaries || []) : [];
-    const totalMore = moreSkills.length + moreBoundaries.length;
-    const showMoreWrap = Boolean(isFocusedTable && isPlaying && totalMore > 0);
-    ui.moreActionsWrap.hidden = !showMoreWrap;
-    if (!showMoreWrap) {
-      moreDrawerOpen = false;
-      ui.moreDrawer.hidden = true;
-      ui.moreDrawer.innerHTML = '';
-      ui.moreToggleBtn.setAttribute('aria-expanded', 'false');
-    } else {
-      ui.moreToggleBtn.setAttribute('aria-expanded', String(moreDrawerOpen));
-      if (ui.moreToggleLabel) {
-        ui.moreToggleLabel.textContent = moreDrawerOpen
-          ? t('moreActionsBtnOpen', { n: totalMore })
-          : t('moreActionsBtn', { n: totalMore });
-      }
-      if (ui.moreToggleCaret) {
-        ui.moreToggleCaret.textContent = moreDrawerOpen ? '▴' : '▾';
-      }
-      ui.moreDrawer.hidden = !moreDrawerOpen;
-      if (moreDrawerOpen) {
-        ui.moreDrawer.innerHTML = '';
-        const renderMoreGroup = (titleText, items, isBoundaryGroup) => {
-          if (!items.length) return;
-          const groupEl = document.createElement('div');
-          groupEl.className = `more-group${isBoundaryGroup ? ' is-boundary-group' : ' is-skill-group'}`;
-          groupEl.style.setProperty('--columns', Math.min(items.length, isBoundaryGroup ? 1 : 3));
-          groupEl.dataset.moreGroup = isBoundaryGroup ? 'boundaries' : 'skills';
-          const headEl = document.createElement('div');
-          headEl.className = 'more-group-head';
-          headEl.textContent = titleText;
-          groupEl.appendChild(headEl);
-          const gridEl = document.createElement('div');
-          gridEl.className = 'more-grid';
-          for (const item of items) {
-            const itemBtn = document.createElement('button');
-            itemBtn.type = 'button';
-            itemBtn.className = `more-item-btn${isBoundaryGroup ? ' is-boundary-item' : ''}${item.unaffordable ? ' is-unaffordable' : ''}`;
-            itemBtn.dataset.gaAction = item.id;
-            if (isBoundaryGroup) itemBtn.dataset.boundary = item.id;
-            const mobileInspectable = Boolean(item.unaffordable && usesCardConfirmation());
-            itemBtn.disabled = !isPlaying || (Boolean(item.unaffordable) && !mobileInspectable);
-            const itemFc = !item.unaffordable ? deckForecasts[item.id] : null;
-            const hrText = formatUnit(currentLocale, 'hour', item.hourCost);
-            const tokText = isBoundaryGroup && itemFc && itemFc.badge
-              ? itemFc.badge.tokLabel
-              : `+${item.tokenCost}k`;
-            const hkBadge = isBoundaryGroup && BOUNDARY_HOTKEY[item.id]
-              ? `<span class="hk-pill is-boundary-hk">${BOUNDARY_HOTKEY[item.id]}</span>`
-              : '';
-            const verbLabel = item.focusLabel || item.label || item.cmd;
-            const art = getCodexCardArtPath(item.baseId || item.id, view.shift.id);
-            itemBtn.innerHTML =
-              `<img class="more-item-art" src="${escapeHtml(art)}" alt="">`
-              + `<span class="more-item-top"><span class="more-item-cost">${escapeHtml(hrText)} <b>${escapeHtml(tokText)}</b></span>${hkBadge}</span>`
-              + `<span class="more-item-verb">${escapeHtml(verbLabel)}</span>`
-              + `<span class="more-item-cmd">${escapeHtml(item.cmd)}</span>`;
-            itemBtn.addEventListener('click', () => {
-              if (usesCardConfirmation()) {
-                focusMobileAction(isBoundaryGroup ? 'boundary' : 'card', item.id);
-                return;
-              }
-              if (item.unaffordable) return;
-              moreDrawerOpen = false;
-              hideCardInfo();
-              stepAction(item.id);
-            });
-            attachHoverTip(itemBtn, item.id);
-            const slot = document.createElement('div');
-            slot.className = 'more-card-slot';
-            slot.appendChild(itemBtn);
-            addCardCodexLink(slot, item);
-            gridEl.appendChild(slot);
-          }
-          groupEl.appendChild(gridEl);
-          ui.moreDrawer.appendChild(groupEl);
-        };
-        renderMoreGroup(t('moreSkillsGroupTitle', { n: moreSkills.length }), moreSkills, false);
-        renderMoreGroup(t('moreBoundariesGroupTitle', { n: moreBoundaries.length }), moreBoundaries, true);
-      } else {
-        ui.moreDrawer.innerHTML = '';
-      }
-    }
-  }
+  renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying);
 
   if (!moreDrawerOpen && deskScrollBeforeDrawer !== null) {
     ui.deskWorld.querySelector('.desk-content').scrollTop = deskScrollBeforeDrawer;
@@ -11455,26 +11689,7 @@ function renderDeck(view) {
     }
   }
   ui.boundaryControls.innerHTML = '';
-  if (ui.inspRestKeys) {
-    if (isFocusedTable) {
-      const boundaryKeys = (actions.boundaries || []).filter(({ id }) => BOUNDARY_HOTKEY[id])
-        .map(({ id, cmd }) => id === 'clear' ? t('deckClear') : `${BOUNDARY_HOTKEY[id]} ${cmd}`);
-      ui.inspRestKeys.innerHTML = [
-        t('deckPlay', { n: handList.length }),
-        !ui.moreActionsWrap.hidden && t('deckMore'),
-        ...boundaryKeys,
-        t(moreDrawerOpen ? 'deckClose' : 'deckMenu'),
-      ].filter(Boolean).map(label => {
-        const [key, ...action] = label.split(' ');
-        return `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(action.join(' '))}</span>`;
-      }).join(' · ');
-    } else {
-      const bKeys = (actions.boundaries || []).map((b) => BOUNDARY_HOTKEY[b.id]).filter(Boolean);
-      ui.inspRestKeys.textContent = bKeys.length
-        ? `1–5 · ${bKeys.join('/')} · Esc`
-        : '1–5 · Esc';
-    }
-  }
+  renderInspRestKeys(view, isFocusedTable, handList.length);
   if (activeModal === 'guide') {
     syncGuideCurrentRoute(view);
   }
@@ -11590,11 +11805,11 @@ function renderDeck(view) {
 }
 
 function updateEndScrollHint() {
-  updateEndScrollHintUi(ui);
+  if (endUiMod) endUiMod.updateEndScrollHint(ui);
 }
 
-function renderEndModal(view) {
-  renderEndModalUi(view, {
+function buildEndUiCtx() {
+  return {
     ui,
     t,
     escapeHtml,
@@ -11621,7 +11836,33 @@ function renderEndModal(view) {
     getEndWasVisible: () => endWasVisible,
     setEndWasVisible: (val) => { endWasVisible = val; },
     S: kernel.S,
-  });
+  };
+}
+
+function renderEndModal(view) {
+  const shouldShow = Boolean(view && view.status !== 'playing' && !activeComic && activeModal === null);
+  if (!shouldShow) {
+    ui.end.hidden = true;
+    endWasVisible = false;
+    return;
+  }
+  if (endUiMod) {
+    endUiMod.renderEndModal(view, buildEndUiCtx());
+    return;
+  }
+  ui.end.hidden = false;
+  loadEndUi().then((mod) => {
+    if (!kernel.S) return;
+    const freshView = getViewModel(kernel.S, currentLocale);
+    const stillShow = Boolean(freshView && freshView.status !== 'playing' && !activeComic && activeModal === null);
+    if (!stillShow) return;
+    mod.renderEndModal(freshView, buildEndUiCtx());
+    if (!ui.end.hidden && supportsCodexProgression(kernel.S)) {
+      ui.endDebrief.querySelector('.book-review')?.remove();
+      addStageReview(ui.endDebrief);
+    }
+    syncDialogFocusAndInert();
+  }).catch(() => {});
 }
 
 // =========================================================
@@ -11913,13 +12154,20 @@ ui.comicSkip.addEventListener('click', () => { soundEngine.playClick(); closeCom
 ui.menuClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
 ui.resumeBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
 function openFreeRunEntry() {
-  openFreeRunEntryUi({
+  const ctx = {
     ui,
     isPersonaUnlocked,
     setPreviewPersonaId: (id) => { previewPersonaId = id; },
     setModal,
     startFreeRun,
-  });
+  };
+  if (modesUiMod) {
+    modesUiMod.openFreeRunEntry(ctx);
+    return;
+  }
+  loadModesUi().then((mod) => {
+    mod.openFreeRunEntry(ctx);
+  }).catch(() => {});
 }
 
 if (ui.menuModesBtn) ui.menuModesBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('modes'); });
@@ -11995,17 +12243,54 @@ if (ui.mobileConfirmCancel) {
 }
 function toggleMoreDrawer() {
   moreDrawerOpen = !moreDrawerOpen;
-  syncDOM();
-  if (!moreDrawerOpen) return;
-  const desk = ui.deskWorld.querySelector('.desk-content');
-  const first = ui.moreDrawer.querySelector('.more-item-btn');
-  if (!first || !desk.clientHeight) return;
-  // On short desktops the inspector can leave only the drawer heading visible.
-  const overflow = first.getBoundingClientRect().bottom + 10 - desk.getBoundingClientRect().bottom;
-  if (overflow > first.offsetHeight / 2 + 10) {
-    deskScrollBeforeDrawer = desk.scrollTop;
-    desk.scrollTop += overflow;
+  const S = kernel.S;
+  if (!S) return;
+  const view = getViewModel(S, currentLocale);
+  const { mission, actions, status } = view;
+  const isPlaying = status === 'playing';
+  const isFocusedTable = Boolean(view.policy && view.policy.focusedTable && !mission.retroWindow && Array.isArray(actions.focused));
+  const moreIds = moreDrawerOpen && isFocusedTable
+    ? [
+      ...(actions.moreSkills || []).filter((a) => a && !a.unaffordable).map((a) => a.id),
+      ...(actions.moreBoundaries || []).filter((a) => a && !a.unaffordable).map((a) => a.id),
+    ]
+    : [];
+  const deckForecasts = moreIds.length
+    ? getHandForecastMap(GAME_RULES, S, moreIds, { locale: currentLocale, sessionChange })
+    : {};
+  renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying);
+  const handList = mission.retroWindow
+    ? actions.retro.filter((a) => !a.id.startsWith('retro-salvage-') && a.id !== 'retro_skip')
+    : (isFocusedTable ? actions.focused : (Array.isArray(actions.skillSlots) && actions.skillSlots.length ? actions.skillSlots : actions.skills));
+  renderInspRestKeys(view, isFocusedTable, handList.length);
+  if (ui.mcdIdle && !mobileFocusedAction) {
+    ui.mcdIdle.textContent = moreDrawerOpen ? t('mobileMoreIdle') : t('mobileConfirmIdle');
   }
+  if (!moreDrawerOpen) {
+    if (deskScrollBeforeDrawer !== null) {
+      const targetScroll = deskScrollBeforeDrawer;
+      deskScrollBeforeDrawer = null;
+      const desk = ui.deskWorld.querySelector('.desk-content');
+      if (desk) desk.scrollTop = targetScroll;
+    }
+    return;
+  }
+  // Batch layout reads after the single DOM write commit to avoid interleaved read/write thrashing.
+  requestAnimationFrame(() => {
+    if (!moreDrawerOpen) return;
+    const desk = ui.deskWorld.querySelector('.desk-content');
+    const first = ui.moreDrawer.querySelector('.more-item-btn');
+    if (!first || !desk || !desk.clientHeight) return;
+    const firstRect = first.getBoundingClientRect();
+    const deskRect = desk.getBoundingClientRect();
+    const firstHeight = firstRect.height;
+    const prevScrollTop = desk.scrollTop;
+    const overflow = firstRect.bottom + 10 - deskRect.bottom;
+    if (overflow > firstHeight / 2 + 10) {
+      deskScrollBeforeDrawer = prevScrollTop;
+      desk.scrollTop = prevScrollTop + overflow;
+    }
+  });
 }
 
 if (ui.moreToggleBtn) {
@@ -12918,7 +13203,19 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
     const item = byId.get(id);
     return item ? item.title + ' · ' + name(item) + ' · ' + item.authorName : t('relMissing');
   };
-  if (view.mission.release?.candidate) releaseResult(box, view.mission.release, view.project.materials, t);
+  const deferredJournalHydrators = [];
+  if (view.mission.release?.candidate) {
+    if (workshopUiMod) {
+      workshopUiMod.releaseResult(box, view.mission.release, view.project.materials, t);
+    } else {
+      const slot = document.createElement('div');
+      box.append(slot);
+      deferredJournalHydrators.push((mod) => {
+        if (!slot.isConnected) return;
+        mod.releaseResult(slot, view.mission.release, view.project.materials, t);
+      });
+    }
+  }
   if (view.mission.release?.mapView || view.mission.billing?.id) {
     const link = add('button', 'wayfinder:map · ' + t('openWayfinderMap'));
     link.setAttribute('aria-haspopup', 'dialog');
@@ -12926,7 +13223,7 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
       journalOpener = null;
       journal.close();
       if (activeModal === 'pause') setModal(null);
-      openWayfinderMap(kernel.S, t, stepAction, buildActionForecast, G.legalActions);
+      showWayfinderMap();
     };
   }
   if (view.project.readiness) {
@@ -12956,10 +13253,23 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
     }
   }
   if (view.mission.taskCode === 'ANALYTICS-108') add('p', t('churnNeed'));
-  if (view.project.access || view.project.churn) renderGuest(box, view.project.access || kernel.S.project.reportAccess, () => {
-    addScenes(getViewModel(kernel.S, currentLocale).project.scenes);
-    search.oninput();
-  });
+  if (view.project.access || view.project.churn) {
+    const guestAccess = view.project.access || kernel.S.project.reportAccess;
+    const onGuestScene = () => {
+      addScenes(getViewModel(kernel.S, currentLocale).project.scenes);
+      search.oninput();
+    };
+    if (workshopUiMod) {
+      renderGuest(box, guestAccess, onGuestScene);
+    } else {
+      const guestSlot = document.createElement('div');
+      box.append(guestSlot);
+      deferredJournalHydrators.push(() => {
+        if (!guestSlot.isConnected) return;
+        renderGuest(guestSlot, guestAccess, onGuestScene);
+      });
+    }
+  }
   if (view.mission.auth) {
     const auth = view.mission.auth;
     const authBox = add('section', '', box);
@@ -13010,10 +13320,39 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
       add('small', t('debriefStageBadge', { n: item.stage }) + ' · ' + item.authorName + ' · ' + item.statusLabel + (item.tokensK ? ' · ' + item.tokensK + 'k' : ''), summary);
       add('b', item.title, row);
       if (item.order) {
-        diagnosisTrace(row, view.project, item, t);
+        if (workshopUiMod) {
+          workshopUiMod.diagnosisTrace(row, view.project, item, t);
+        } else {
+          const traceSlot = document.createElement('div');
+          row.append(traceSlot);
+          deferredJournalHydrators.push((mod) => {
+            if (!traceSlot.isConnected) return;
+            mod.diagnosisTrace(traceSlot, view.project, item, t);
+          });
+        }
       }
-      if (item.job) add('p', jobLine(item.job, t), row);
-      if (item.jobs) for (const job of item.jobs) add('p', jobLine(job, t), row);
+      if (item.job) {
+        if (workshopUiMod) {
+          add('p', workshopUiMod.jobLine(item.job, t), row);
+        } else {
+          const p = add('p', '', row);
+          deferredJournalHydrators.push((mod) => {
+            if (p.isConnected) p.textContent = mod.jobLine(item.job, t);
+          });
+        }
+      }
+      if (item.jobs) {
+        for (const job of item.jobs) {
+          if (workshopUiMod) {
+            add('p', workshopUiMod.jobLine(job, t), row);
+          } else {
+            const p = add('p', '', row);
+            deferredJournalHydrators.push((mod) => {
+              if (p.isConnected) p.textContent = mod.jobLine(job, t);
+            });
+          }
+        }
+      }
       if (item.needs?.length) add('p', t('graphWait') + ' ' + item.needs.join(' + '), row);
       for (const ref of item.references || []) add('p', reference(ref), row);
       if (item.reports) add('p', item.reports.join(' · '), row);
@@ -13073,6 +13412,13 @@ function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
   if (!journal.open) journal.showModal();
   journal.scrollTop = 0;
   syncAudioMood();
+  if (deferredJournalHydrators.length) {
+    loadWorkshopUi().then((mod) => {
+      if (!journal.open) return;
+      for (const hydrate of deferredJournalHydrators) hydrate(mod);
+      if (search.value) search.oninput();
+    }).catch(() => {});
+  }
 }
 
 function sessionChange(id) {
@@ -13120,13 +13466,24 @@ if (typeof MutationObserver === 'function' && document.body) {
   });
   workshopBodyObserver.observe(document.body, { childList: true });
 }
-const openWeekDesk = createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
 function showWeekDesk(button, item) {
   const S = kernel.S;
   if (!isMainCampaignState(S) || S.campaignStart > 1 || activeDuelChallenge) return;
   hideCardInfo();
-  openWeekDesk(S, formatUnit(currentLocale, 'hour', S.hoursLeft), button, item);
-  syncAudioMood();
+  const launch = (mod) => {
+    if (!openWeekDeskFn) {
+      openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
+    }
+    const curS = kernel.S;
+    if (!curS || !isMainCampaignState(curS) || curS.campaignStart > 1 || activeDuelChallenge) return;
+    openWeekDeskFn(curS, formatUnit(currentLocale, 'hour', curS.hoursLeft), button, item);
+    syncAudioMood();
+  };
+  if (deskMod) {
+    launch(deskMod);
+  } else {
+    loadDeskMod().then(launch).catch(() => {});
+  }
 }
 for (const button of document.querySelectorAll('.desk-open')) {
   button.addEventListener('click', () => showWeekDesk(button));
@@ -13337,6 +13694,7 @@ if (ui.guideScrollHint) {
   });
 }
 window.addEventListener('resize', () => {
+  invalidatePointerRectCaches();
   syncFlaskProportions();
   vfxEngine.resize();
   syncArtStageSnapshot();
@@ -13346,6 +13704,7 @@ window.addEventListener('resize', () => {
     positionCardInfo(infoOwner, infoAnchorMeta);
   }
 });
+window.addEventListener('scroll', invalidatePointerRectCaches, { passive: true, capture: true });
 if (typeof ResizeObserver !== 'undefined' && ui.flaskTube) {
   const flaskRO = new ResizeObserver(() => {
     syncFlaskProportions();
@@ -13847,7 +14206,7 @@ kernel.on((ev, payload) => {
       }
     }
     syncJitCuesOnView(view, { reset: true });
-    syncDOM(view);
+    if (!isBooting) syncDOM(view);
   } else if (ev === 'step') {
     completeAcceptedStep(payload, activeUiStepContext);
   }
@@ -13904,6 +14263,7 @@ async function boot() {
   }
   if (!loadedLocale) {
     window.__GA_READY__ = false;
+    if (ui.bootLoading) ui.bootLoading.hidden = true;
     showBootLocaleError(() => { boot(); });
     return;
   }
@@ -13915,109 +14275,120 @@ async function boot() {
   const startLvl = Number(query.get('level'));
   const rawDuelParam = query.get('challenge');
   const parsedChallenge = parseDuelFromSearch(location.search);
+  const isStandaloneCodexBoot = query.get('codex') === '1';
   let pendingBootNotice = null;
-  if (parsedChallenge) {
-    activeDuelChallenge = parsedChallenge;
-    if (parsedChallenge.mode === 'daily') {
-      startDailyGrill(parsedChallenge.date || getTodayDateStr(), { keepDuel: true, isolated: true, scope: 'duel' });
-    } else if (parsedChallenge.mode === 'run') {
-      startFreeRun(Number(parsedChallenge.seed) || generateFreshRunSeed(), parsedChallenge.personaId || 'default', {
-        allowDuelPersona: true,
-        keepDuel: true,
-        isolated: true,
-        scope: 'duel',
-      });
-    }
-  } else if (rawDuelParam !== null) {
-    // Rejected / incompatible ?challenge= links (including ruleset mismatch) stay strictly isolated as guest sessions.
-    activeDuelChallenge = null;
-    pendingBootNotice = {
-      stamp: t('noticeDuelInvalidStamp'),
-      text: t('noticeDuelInvalidText'),
-    };
-    startFreshCampaign(initialSeed, {
-      skipRecordPlayed: true,
-      allowAutosave: false,
-      scope: 'duel',
-    });
-  } else {
-    if (query.get('mode') === 'boss') {
-      startBossFight(hasSeedParam ? initialSeed : generateFreshRunSeed(), { scope: hasSeedParam ? 'seeded' : 'personal' });
-    } else if (query.get('mode') === 'daily') {
-      const rawDateParam = query.get('date');
-      const strictDate = rawDateParam ? parseStrictDailyDate(rawDateParam) : null;
-      const targetDate = strictDate || getTodayDateStr();
-      if (targetDate === getTodayDateStr() && !hasSeedParam) {
-        if (!resumeSavedDaily(targetDate)) startDailyGrill(targetDate, { scope: 'personal' });
-      } else {
-        startDailyGrill(targetDate, {
-          isolated: hasSeedParam,
-          scope: hasSeedParam ? 'seeded' : 'archive',
+  isBooting = true;
+  try {
+    if (parsedChallenge) {
+      activeDuelChallenge = parsedChallenge;
+      if (parsedChallenge.mode === 'daily') {
+        startDailyGrill(parsedChallenge.date || getTodayDateStr(), { keepDuel: true, isolated: true, scope: 'duel' });
+      } else if (parsedChallenge.mode === 'run') {
+        startFreeRun(Number(parsedChallenge.seed) || generateFreshRunSeed(), parsedChallenge.personaId || 'default', {
+          allowDuelPersona: true,
+          keepDuel: true,
+          isolated: true,
+          scope: 'duel',
         });
       }
-    } else if (query.get('mode') === 'run') {
-      if (!hasSeedParam) {
-        if (!resumeSavedFreeRun()) startFreeRun(generateFreshRunSeed(), null, { scope: 'personal' });
-      } else {
-        startFreeRun(initialSeed, null, { isolated: true, scope: 'seeded' });
-      }
-    } else if (Number.isInteger(startLvl) && startLvl >= 1 && startLvl <= STAGE_SLOTS.length) {
-      // Loading a link must never silently replace another saved week.
-      const saved = loadSavedCampaign();
-      if (hasSeedParam) {
-        startFreshCampaign(initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, allowAutosave: false, scope: 'seeded' });
-      } else if (saved && hasCampaignProgressState(saved.state) && resumeSavedCampaign()) {
-        chooseCampaignStage(startLvl - 1, initialSeed);
-      } else {
-        startFreshCampaign(initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, scope: 'personal' });
-      }
-      if (!hasSeedParam) {
-        const url = new URL(location.href);
-        url.searchParams.delete('level');
-        history.replaceState(history.state, '', url);
-      }
-    } else if (!hasSeedParam && (query.get('mode') === 'campaign' ? resumeSavedCampaign() : resumeLastActiveMode())) {
-      // An explicit campaign link must never resume a side mode.
-    } else {
-      setSessionScope(hasSeedParam ? 'seeded' : 'personal');
-      activeSessionId = !hasSeedParam ? generateSessionId() : null;
-      activeSessionRev = 0;
-      if (!hasSeedParam) captureSessionBaseline(CAMPAIGN_SAVE_KEY);
-      else clearSessionBaseline();
-      staleSession = false;
-      storageSaveWarning = false;
-      outcomePersistenceFailed = false;
-      const rng = makeRng(initialSeed);
-      const next = {
-        _rng: rng.state,
-        seed: initialSeed,
-        turn: 0,
-        log: [],
-        ...GAME_RULES.makeCampaignState(initialSeed, { rand: () => rng.rand() }, {
-          campaignRunCount: hasSeedParam ? 0 : meta.campaignRunCount,
-          recentScenarios: hasSeedParam ? [] : meta.recentScenarios,
-          hideBadgesFromAct1: meta.hideBadgesFromAct1,
-        }),
+    } else if (rawDuelParam !== null) {
+      // Rejected / incompatible ?challenge= links (including ruleset mismatch) stay strictly isolated as guest sessions.
+      activeDuelChallenge = null;
+      pendingBootNotice = {
+        stamp: t('noticeDuelInvalidStamp'),
+        text: t('noticeDuelInvalidText'),
       };
-      next._rng = rng.state;
-      G.restore(next);
-      levelEntrySnapshot = G.snapshot();
-      if (!hasSeedParam) persistActiveState();
-      maybeOpenStripForCurrentState();
+      startFreshCampaign(initialSeed, {
+        skipRecordPlayed: true,
+        allowAutosave: false,
+        scope: 'duel',
+      });
+    } else {
+      if (query.get('mode') === 'boss') {
+        startBossFight(hasSeedParam ? initialSeed : generateFreshRunSeed(), { scope: hasSeedParam ? 'seeded' : 'personal' });
+      } else if (query.get('mode') === 'daily') {
+        const rawDateParam = query.get('date');
+        const strictDate = rawDateParam ? parseStrictDailyDate(rawDateParam) : null;
+        const targetDate = strictDate || getTodayDateStr();
+        if (targetDate === getTodayDateStr() && !hasSeedParam) {
+          if (!resumeSavedDaily(targetDate)) startDailyGrill(targetDate, { scope: 'personal' });
+        } else {
+          startDailyGrill(targetDate, {
+            isolated: hasSeedParam,
+            scope: hasSeedParam ? 'seeded' : 'archive',
+          });
+        }
+      } else if (query.get('mode') === 'run') {
+        if (!hasSeedParam) {
+          if (!resumeSavedFreeRun()) startFreeRun(generateFreshRunSeed(), null, { scope: 'personal' });
+        } else {
+          startFreeRun(initialSeed, null, { isolated: true, scope: 'seeded' });
+        }
+      } else if (Number.isInteger(startLvl) && startLvl >= 1 && startLvl <= STAGE_SLOTS.length) {
+        // Loading a link must never silently replace another saved week.
+        const saved = loadSavedCampaign();
+        if (hasSeedParam) {
+          startFreshCampaign(initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, allowAutosave: false, scope: 'seeded' });
+        } else if (saved && hasCampaignProgressState(saved.state) && resumeSavedCampaign()) {
+          chooseCampaignStage(startLvl - 1, initialSeed);
+        } else {
+          startFreshCampaign(initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, scope: 'personal' });
+        }
+        if (!hasSeedParam) {
+          const url = new URL(location.href);
+          url.searchParams.delete('level');
+          history.replaceState(history.state, '', url);
+        }
+      } else if (!hasSeedParam && (query.get('mode') === 'campaign' ? resumeSavedCampaign() : resumeLastActiveMode())) {
+        // An explicit campaign link must never resume a side mode.
+      } else {
+        setSessionScope(hasSeedParam ? 'seeded' : 'personal');
+        activeSessionId = !hasSeedParam ? generateSessionId() : null;
+        activeSessionRev = 0;
+        if (!hasSeedParam) captureSessionBaseline(CAMPAIGN_SAVE_KEY);
+        else clearSessionBaseline();
+        staleSession = false;
+        storageSaveWarning = false;
+        outcomePersistenceFailed = false;
+        const rng = makeRng(initialSeed);
+        const next = {
+          _rng: rng.state,
+          seed: initialSeed,
+          turn: 0,
+          log: [],
+          ...GAME_RULES.makeCampaignState(initialSeed, { rand: () => rng.rand() }, {
+            campaignRunCount: hasSeedParam ? 0 : meta.campaignRunCount,
+            recentScenarios: hasSeedParam ? [] : meta.recentScenarios,
+            hideBadgesFromAct1: meta.hideBadgesFromAct1,
+          }),
+        };
+        next._rng = rng.state;
+        G.restore(next);
+        levelEntrySnapshot = G.snapshot();
+        if (!hasSeedParam) persistActiveState();
+        if (!isStandaloneCodexBoot) maybeOpenStripForCurrentState();
+      }
     }
-  }
 
-  if (query.get('codex') === '1') {
-    activeComic = null;
-    activeTour = null;
-    ui.comicOverlay.hidden = true;
-    ui.tourOverlay.hidden = true;
-    standaloneCodex = true;
-    activeModal = 'codex';
+    if (isStandaloneCodexBoot) {
+      activeComic = null;
+      activeTour = null;
+      ui.comicOverlay.hidden = true;
+      ui.tourOverlay.hidden = true;
+      standaloneCodex = true;
+      activeModal = 'codex';
+    }
+  } finally {
+    isBooting = false;
   }
 
   syncReducedMotionAttr();
   syncDOM();
+  if (ui.stage) {
+    ui.stage.removeAttribute('aria-busy');
+    delete ui.stage.dataset.bootLoading;
+  }
+  if (ui.bootLoading) ui.bootLoading.hidden = true;
   if (standaloneCodex && query.get('gallery') === '1') {
     followBookLink('gallery', $('#book-tools [data-book="gallery"]'));
   }
@@ -14026,9 +14397,11 @@ async function boot() {
   }
   window.__GA_READY__ = true;
   if (performance.mark) performance.mark('ga:first-playable-frame');
-  idlePrefetchAssets([...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS], {
-    prefetchedStore: prefetchedAssets,
-  });
+  if (!standaloneCodex) {
+    idlePrefetchAssets([...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS], {
+      prefetchedStore: prefetchedAssets,
+    });
+  }
 }
 
 boot();

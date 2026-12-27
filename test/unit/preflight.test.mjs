@@ -12,7 +12,15 @@ import {
   verifyLocalLinks,
 } from '../../scripts/preflight.mjs';
 
-const REQUIRED_LANDING = ['index.html', 'landing.js', 'favicon.svg', 'social-preview.png'];
+const REQUIRED_LANDING = [
+  'index.html',
+  'landing.js',
+  'favicon.svg',
+  'social-preview.png',
+  'i18n/landing-en.json',
+  'i18n/landing-zh.json',
+  'i18n/landing-ru.json',
+];
 const REQUIRED_RUNTIME = [
   'index.html',
   'scene.css',
@@ -46,7 +54,6 @@ const REQUIRED_RUNTIME = [
   'portrait-motion.js',
   'game-feel.js',
   'desk.js',
-  'style-pack/entry.css',
   'style-pack/tokens.css',
   'style-pack/kit.css',
   'style-pack/theme.css',
@@ -55,6 +62,7 @@ const REQUIRED_RUNTIME = [
   'i18n/ru.json',
   'i18n/index.js',
   'i18n/plural.js',
+  'i18n/preload.js',
   'assets/manifest.json',
 ];
 
@@ -88,7 +96,7 @@ function createValidFixture(t) {
   writeFile(
     dir,
     'public/landing.js',
-    "import { loadLocale, getLocaleEntry } from './play/i18n/index.js';\nexport async function init() { await loadLocale('en'); return getLocaleEntry('landing'); }\n",
+    "import { resolveLocale } from './play/i18n/index.js';\nexport async function init() { const loc = resolveLocale(); if (loc === 'en') return null; const r = await fetch('./i18n/landing-' + loc + '.json'); return r.json(); }\n",
   );
 
   // Two valid assets with matching SHA-256 hashes in entry.source.sha256
@@ -140,9 +148,12 @@ function createValidFixture(t) {
 <html lang="en">
 <head>
   <link rel="icon" href="../favicon.svg">
-  <link rel="stylesheet" href="style-pack/entry.css">
+  <link rel="stylesheet" href="style-pack/tokens.css">
+  <link rel="stylesheet" href="style-pack/kit.css">
+  <link rel="stylesheet" href="style-pack/theme.css">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="roguelite.css">
+  <script type="module" async src="i18n/preload.js"></script>
 </head>
 <body>
   <img src="assets/cards/sample.webp" alt="">
@@ -150,11 +161,6 @@ function createValidFixture(t) {
   <script type="module" src="main.js"></script>
 </body>
 </html>\n`,
-  );
-  writeFile(
-    dir,
-    'public/play/style-pack/entry.css',
-    '@import "./tokens.css";\n@import "./kit.css";\n@import "./theme.css";\n',
   );
   writeFile(
     dir,
@@ -167,51 +173,70 @@ function createValidFixture(t) {
     '.card { background: url("assets/cards/sample.webp") center/cover; }\n.svg { clip-path: url(#clip); }\n.inline { background: url("data:image/svg+xml,<svg/>"); }\n',
   );
 
-  // Minimal valid i18n catalogs + glossary satisfying all preflight i18n checks
+  // Minimal valid i18n catalogs + lightweight landing catalogs + glossary satisfying all preflight i18n checks
+  const landingEn = {
+    pageTitle: 'Skill Grill',
+    brand: 'Skill Grill',
+    titleLead: 'Skill ',
+    titleAccent: 'Grill',
+    campaign: 'Ship Week',
+    run: 'Open Run',
+    daily: 'Daily Grill',
+    codex: 'Skill Codex',
+    desc: 'Ship with Bot before Friday.',
+    about: ['10 stages.', 'Guide Bot clearly.'],
+  };
+  const landingZh = {
+    pageTitle: 'Skill Grill 实战',
+    brand: 'Skill Grill',
+    titleLead: 'Skill ',
+    titleAccent: 'Grill',
+    campaign: '上线周',
+    run: '自由局',
+    daily: '每日拷问',
+    codex: '技能图鉴',
+    desc: '在周五前和机器人一起发布。',
+    about: ['十关挑战。', '清晰引导机器人。'],
+  };
+  const landingRu = {
+    pageTitle: 'Скилл-Гриль',
+    brand: 'Скилл-Гриль',
+    titleLead: 'Скилл-',
+    titleAccent: 'Гриль',
+    campaign: 'Неделя до прода',
+    run: 'Свободный забег',
+    daily: 'Гриль дня',
+    codex: 'Кодекс скиллов',
+    desc: 'Выпусти фичу с Ботом до пятницы.',
+    about: ['10 этапов.', 'Веди Бота аккуратно.'],
+  };
+  writeFile(dir, 'public/i18n/landing-en.json', JSON.stringify(landingEn, null, 2));
+  writeFile(dir, 'public/i18n/landing-zh.json', JSON.stringify(landingZh, null, 2));
+  writeFile(dir, 'public/i18n/landing-ru.json', JSON.stringify(landingRu, null, 2));
+
   const en = {
     title: 'Skill Grill',
-    landing: {
-      pageTitle: 'Skill Grill',
-      brand: 'Skill Grill',
-      titleLead: 'Skill ',
-      titleAccent: 'Grill',
-      campaign: 'Ship Week',
-      run: 'Open Run',
-      daily: 'Daily Grill',
-      codex: 'Skill Codex',
-      desc: 'Ship with Bot before Friday.',
-      about: ['10 stages.', 'Guide Bot clearly.'],
-    },
+    campaign: 'Ship Week',
+    run: 'Open Run',
+    daily: 'Daily Grill',
+    codex: 'Skill Codex',
+    desc: 'Ship with Bot before Friday.',
   };
   const zh = {
     title: 'Skill Grill',
-    landing: {
-      pageTitle: 'Skill Grill 实战',
-      brand: 'Skill Grill',
-      titleLead: 'Skill ',
-      titleAccent: 'Grill',
-      campaign: '上线周',
-      run: '自由局',
-      daily: '每日拷问',
-      codex: '技能图鉴',
-      desc: '在周五前和机器人一起发布。',
-      about: ['十关挑战。', '清晰引导机器人。'],
-    },
+    campaign: '上线周',
+    run: '自由局',
+    daily: '每日拷问',
+    codex: '技能图鉴',
+    desc: '在周五前和机器人一起发布。',
   };
   const ru = {
     title: 'Скилл-Гриль',
-    landing: {
-      pageTitle: 'Скилл-Гриль',
-      brand: 'Скилл-Гриль',
-      titleLead: 'Скилл-',
-      titleAccent: 'Гриль',
-      campaign: 'Неделя до прода',
-      run: 'Свободный забег',
-      daily: 'Гриль дня',
-      codex: 'Кодекс скиллов',
-      desc: 'Выпусти фичу с Ботом до пятницы.',
-      about: ['10 этапов.', 'Веди Бота аккуратно.'],
-    },
+    campaign: 'Неделя до прода',
+    run: 'Свободный забег',
+    daily: 'Гриль дня',
+    codex: 'Кодекс скиллов',
+    desc: 'Выпусти фичу с Ботом до пятницы.',
   };
   writeFile(dir, 'public/play/i18n/en.json', JSON.stringify(en, null, 2));
   writeFile(dir, 'public/play/i18n/zh.json', JSON.stringify(zh, null, 2));
@@ -220,7 +245,7 @@ function createValidFixture(t) {
   const glossary = {
     terms: {
       brand_skill_grill: {
-        keys: ['/title', '/landing/brand'],
+        keys: ['/title'],
         locales: {
           en: { preferred: 'Skill Grill', avoid: [] },
           zh: { preferred: 'Skill Grill', variants: [], avoid: [] },
@@ -228,7 +253,7 @@ function createValidFixture(t) {
         },
       },
       mode_ship_week: {
-        keys: ['/landing/campaign'],
+        keys: ['/campaign'],
         locales: {
           en: { preferred: 'Ship Week', avoid: [] },
           zh: { preferred: '上线周', avoid: [] },
@@ -236,7 +261,7 @@ function createValidFixture(t) {
         },
       },
       mode_free_run: {
-        keys: ['/landing/run'],
+        keys: ['/run'],
         locales: {
           en: { preferred: 'Open Run', avoid: [] },
           zh: { preferred: '自由局', avoid: [] },
@@ -244,7 +269,7 @@ function createValidFixture(t) {
         },
       },
       mode_daily_grill: {
-        keys: ['/landing/daily'],
+        keys: ['/daily'],
         locales: {
           en: { preferred: 'Daily Grill', avoid: [] },
           zh: { preferred: '每日拷问', avoid: [] },
@@ -252,7 +277,7 @@ function createValidFixture(t) {
         },
       },
       mode_skill_codex: {
-        keys: ['/landing/codex'],
+        keys: ['/codex'],
         locales: {
           en: { preferred: 'Skill Codex', avoid: [] },
           zh: { preferred: '技能图鉴', avoid: [] },
@@ -260,7 +285,7 @@ function createValidFixture(t) {
         },
       },
       cast_bot: {
-        keys: ['/landing/desc'],
+        keys: ['/desc'],
         locales: {
           en: { preferred: 'Bot', avoid: [] },
           zh: { preferred: '机器人', avoid: [] },
@@ -270,9 +295,6 @@ function createValidFixture(t) {
     },
     shared: {
       '/title': { locales: ['en', 'zh'], reason: 'Brand name kept verbatim in zh' },
-      '/landing/brand': { locales: ['en', 'zh'], reason: 'Brand name kept verbatim in zh' },
-      '/landing/titleLead': { locales: ['en', 'zh'], reason: 'Brand name kept verbatim in zh' },
-      '/landing/titleAccent': { locales: ['en', 'zh'], reason: 'Brand name kept verbatim in zh' },
     },
   };
   writeFile(dir, 'test/fixtures/glossary.json', JSON.stringify(glossary, null, 2));
@@ -402,7 +424,7 @@ describe('preflight checks', () => {
       '\n.broken { background: url("assets/cards/missing-bg.webp"); }\n',
     );
     fs.appendFileSync(
-      path.join(dir, 'public/play/style-pack/entry.css'),
+      path.join(dir, 'public/play/style-pack/tokens.css'),
       '\n@import "./missing-import.css";\n',
     );
 
@@ -412,7 +434,7 @@ describe('preflight checks', () => {
     assert.ok(res.errors.some((e) => /Broken local link in public\/index\.html: \.\/play\/assets\/cards\/does-not-exist\.webp/.test(e)));
     assert.ok(res.errors.some((e) => /Broken local link in public\/play\/index\.html: missing-runtime\.css/.test(e)));
     assert.ok(res.errors.some((e) => /Broken local link in public\/play\/scene\.css: assets\/cards\/missing-bg\.webp/.test(e)));
-    assert.ok(res.errors.some((e) => /Broken local link in public\/play\/style-pack\/entry\.css: \.\/missing-import\.css/.test(e)));
+    assert.ok(res.errors.some((e) => /Broken local link in public\/play\/style-pack\/tokens\.css: \.\/missing-import\.css/.test(e)));
   });
 
   test('runPreflight rejects root-absolute links that break subpath hosting and path traversal outside public/assets', async (t) => {
@@ -455,7 +477,9 @@ describe('preflight checks', () => {
 <html lang="en">
 <head>
   <link rel="icon" href="../favicon.svg">
-  <link rel="stylesheet" href="style-pack/entry.css">
+  <link rel="stylesheet" href="style-pack/tokens.css">
+  <link rel="stylesheet" href="style-pack/kit.css">
+  <link rel="stylesheet" href="style-pack/theme.css">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="roguelite.css">
 </head>

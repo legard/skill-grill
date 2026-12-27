@@ -576,7 +576,7 @@ export async function ux0009MobileA11yAudioI18n(browser) {
     const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
       routeOptions: { gameDir: PUBLIC_DIR },
     });
-    await page.route('**/play/i18n/zh.json', (route) => route.abort('failed'));
+    await page.route('**/i18n/landing-zh.json', (route) => route.abort('failed'));
     try {
       await page.goto(`${BASE_URL}/?lang=zh`, { waitUntil: 'networkidle' });
       await page.evaluate(() => window.__LANDING_I18N__?.ready);
