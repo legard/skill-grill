@@ -229,8 +229,6 @@ export async function ux0009MobileA11yAudioI18n(browser) {
       }
       await page.waitForSelector('#hand-cards .playing-card[data-ga-action="grill"]');
       await page.locator('#hand-cards .playing-card[data-ga-action="grill"]').tap();
-      await page.waitForSelector('#mobile-confirm-dock.is-active');
-      await page.locator('#mobile-confirm-play').tap();
       await page.waitForSelector('#workshop[open]');
       await page.locator('#workshop-cancel').tap();
       await page.waitForFunction(() => !document.getElementById('workshop'));

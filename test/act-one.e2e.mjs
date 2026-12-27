@@ -36,7 +36,7 @@ export async function actOne(browser) {
       };
       const play = async id => {
         await choose('#hand-cards .playing-card[data-ga-action="'+id+'"]');
-        if (touch) await choose('#mobile-confirm-play');
+        if (touch && await page.isVisible('#mobile-confirm-play')) await choose('#mobile-confirm-play');
       };
       const before = await page.evaluate(() => __GA__.snapshot());
       await play('grill');

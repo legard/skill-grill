@@ -2541,7 +2541,7 @@
   .daily-share-box { padding: 7px 9px; }
   .daily-share-head { margin-bottom: 4px; }
   .daily-share-preview { margin-bottom: 6px; padding: 6px 8px; font-size: 10.5px; line-height: 1.32; }
-  .daily-share-btns .ga-button { min-height: 36px; padding: 6px 10px; font-size: 12px; }
+  .daily-share-btns .ga-button { min-height: 44px; padding: 6px 10px; font-size: 12px; }
   /* Mobile .archive-day-pill (owned exclusively by roguelite.css — zero cascade collision) */
   .archive-day-pill {
     font-size: 9.5px;

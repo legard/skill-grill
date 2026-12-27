@@ -386,6 +386,16 @@ export async function assertLayoutHygiene(page, label, {
 }
 
 export async function switchLocale(page, targetLang, switcherSelector = '[data-ga-locale-switch]') {
+  const host = page.locator(switcherSelector).first();
+  if (switcherSelector === '#locale-btn' && !(await host.isVisible())) {
+    await page.locator('#pause').click();
+    await page.waitForSelector('#menu:not([hidden])');
+    await page.locator(`#menu-locale-btn [data-lang-opt="${targetLang}"]`).first().click();
+    await page.waitForFunction((l) => document.documentElement.lang === l, targetLang);
+    await page.locator('#menu-close').click();
+    await page.waitForFunction(() => document.getElementById('menu')?.hidden === true);
+    return;
+  }
   const btn = page.locator(`${switcherSelector} [data-lang-opt="${targetLang}"]`).first();
   await btn.click();
   await page.waitForFunction((l) => document.documentElement.lang === l, targetLang);
@@ -394,8 +404,19 @@ export async function switchLocale(page, targetLang, switcherSelector = '[data-g
 export async function toggleEnRu(page, selector = '#locale-btn', { tap = false } = {}) {
   const current = await page.evaluate(() => document.documentElement.lang);
   const target = current === 'en' ? 'ru' : 'en';
+  const host = page.locator(selector).first();
+  if (selector === '#locale-btn' && !(await host.isVisible())) {
+    const activate = (el) => (tap ? el.tap() : el.click());
+    await activate(page.locator('#pause'));
+    await page.waitForSelector('#menu:not([hidden])');
+    await activate(page.locator(`#menu-locale-btn [data-lang-opt="${target}"]`).first());
+    await page.waitForFunction((l) => document.documentElement.lang === l, target);
+    await activate(page.locator('#menu-close'));
+    await page.waitForFunction(() => document.getElementById('menu')?.hidden === true);
+    return;
+  }
   const seg = `${selector} [data-lang-opt="${target}"]`;
-  const loc = (await page.locator(seg).count()) > 0 ? page.locator(seg).first() : page.locator(selector).first();
+  const loc = (await page.locator(seg).count()) > 0 ? page.locator(seg).first() : host;
   if (tap) await loc.tap();
   else await loc.click();
 }

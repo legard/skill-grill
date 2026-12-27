@@ -1056,21 +1056,98 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
 @media (max-width: 780px) {
   .boss-arena {
     padding: 6px 8px;
-    gap: 4px;
+    gap: 5px;
     border-radius: 8px;
+    overflow-x: hidden;
+    overflow-y: visible;
   }
 
-  .boss-hud { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 5px; }
+  .boss-hud {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 5px;
+    align-items: start;
+  }
+
+  .fighter-bar { gap: 3px; min-width: 0; }
+
+  .fighter-bar-head { gap: 4px; }
+
+  .fighter-name { font-size: 11px; }
+
+  .fighter-hp-num { font-size: 11px; }
+
+  .hp-track { height: 14px; border-width: 2px; box-shadow: 2px 2px 0 var(--ga-ink); }
+
+  .super-row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 4px;
+    min-width: 0;
+  }
+
+  .super-label { font-size: 10px; flex-shrink: 0; }
+
+  .super-track {
+    flex: 1 1 56px;
+    min-width: 56px;
+    height: 10px;
+  }
+
+  .super-pct {
+    font-size: 11px;
+    min-width: 28px;
+    flex-shrink: 0;
+  }
+
+  .combo-pill {
+    flex: 1 0 100%;
+    justify-content: center;
+    max-width: 100%;
+    padding: 2px 5px;
+    font-size: 9.5px;
+    line-height: 1.15;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .boss-vs-center {
+    flex-shrink: 0;
+    gap: 3px;
+  }
 
   .vs-badge {
-    width: 30px;
-    height: 30px;
-    font-size: 13px;
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #ff4f7b;
   }
 
-  .super-track { height: 10px; }
+  .boss-round-pill {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
 
-  .super-pct { font-size: 11.5px; min-width: 30px; }
+  .boss-phase-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .boss-phase-pill, .boss-pattern-pill {
+    font-size: 9px;
+    padding: 2px 5px;
+    line-height: 1.15;
+    max-width: 100%;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .boss-mastery-row { gap: 4px; }
+
+  .boss-mastery-pill { font-size: 9.5px; padding: 1px 6px; }
 
   .boss-stage {
     grid-template-columns: 1fr 1fr;
@@ -1088,52 +1165,56 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
     gap: 3px;
   }
 
-  .fighter-portrait-wrap { width: 58px; height: 58px; }
+  .fighter-portrait-wrap { width: 52px; height: 52px; border-width: 3px; box-shadow: 3px 3px 0 var(--ga-ink); }
 
   .boss-telegraph-card { padding: 5px 8px; }
 
   .boss-telegraph-head { margin-bottom: 2px; }
 
-  .boss-attack-name { margin: 0 0 2px; font-size: 14.5px; }
+  .boss-attack-name { margin: 0 0 2px; font-size: 14px; }
 
-  .boss-attack-text { font-size: 11.5px; line-height: 1.24; }
+  .boss-attack-text { font-size: 11px; line-height: 1.22; }
 
   .boss-taunt-line {
     margin: 0;
     padding: 4px 7px;
     max-width: none;
-    font-size: 10.5px;
-    line-height: 1.2;
+    font-size: 10px;
+    line-height: 1.18;
     border-width: 2px;
     box-shadow: 2px 2px 0 var(--ga-ink);
   }
 
   .boss-taunt-line::after { display: none; }
 
-  .boss-controls-wrap { padding: 5px 7px; gap: 4px; }
+  .boss-controls-wrap { padding: 5px 6px; gap: 4px; }
 
   .boss-controls-head { gap: 2px 6px; }
 
-  .boss-controls-tip { font-size: 10px; line-height: 1.18; }
+  .boss-controls-tip { font-size: 10px; line-height: 1.16; }
 
-  .boss-moves-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .boss-moves-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 
   .boss-move-btn.is-counter-slot, .boss-move-btn.is-tactical-slot { grid-column: auto; }
 
+  .boss-move-btn.is-super, .boss-move-btn.is-super-charger { grid-column: 1 / -1; }
+
   .ga-button.boss-move-btn {
-    min-height: 46px;
-    padding: 5px 7px;
+    min-height: 44px;
+    padding: 5px 6px;
     gap: 2px;
   }
 
+  .boss-move-top { flex-wrap: wrap; gap: 2px 4px; }
+
   .boss-move-icon {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
 
-  .boss-move-label { font-size: 12px; }
+  .boss-move-label { font-size: 11.5px; line-height: 1.15; overflow-wrap: anywhere; }
 
-  .boss-move-sub { font-size: 10px; line-height: 1.18; }
+  .boss-move-sub { font-size: 9.5px; line-height: 1.16; }
 
   .boss-move-flavor { display: none; }
 
