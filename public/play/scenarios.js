@@ -1,5 +1,4 @@
 // 4-layer scenario deck & campaign generator for «Скилл-Гриль» (Skill Grill).
-// Synchronized with design/levels.json, design/narrative.md, and design/art.md.
 // Pure deterministic ES module (no DOM). Works in both browser and Node.
 
 
@@ -14,7 +13,7 @@ export const DOMAINS = {
   cart: { id: 'cart', label: 'Корзина' },
 };
 
-// Unified cast emotions (matching design/art.md and design/narrative.md).
+// Unified cast emotions across character portrait assets.
 export const CAST_EMOTIONS = {
   matt: ['calm', 'explain', 'skeptic', 'approve', 'boss'],
   bot: ['smart', 'focus', 'strained', 'tornado'],
@@ -372,7 +371,7 @@ export const TROPHIES = [
   },
 ];
 
-// 10 campaign stage slots synchronized 1:1 with design/levels.json.
+// 10 campaign stage slots across Acts 1–3.
 export const STAGE_SLOTS = [
   {
     num: 1,

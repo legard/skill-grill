@@ -38,3 +38,11 @@ body:
       placeholder: "Chrome / macOS, Safari / iOS, Firefox / Linux, etc."
     validations:
       required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: Paste output from Pause → Copy Diagnostics (includes version, mode, stage, seed, language, viewport).
+      placeholder: '{"version":"1.0.0","mode":"campaign","stage":1,"seed":42,"language":"en","viewport":[1280,800]}'
+    validations:
+      required: false

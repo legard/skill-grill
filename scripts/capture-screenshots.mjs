@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Capture fresh deterministic screenshots of Skill Grill into docs/media/ using Playwright.
+// Capture fresh deterministic screenshots of Skill Grill across all 3 modes (Ship Week, Open Run, Daily Grill),
+// Skill Codex, and EN / ZH / RU into docs/media/ using Playwright + palette PNG optimization.
 // Uses page.route (no local port binding required).
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -10,27 +13,65 @@ import { BASE_URL, createGamePage } from '../test/e2e-helper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, '..', 'docs', 'media');
+const FIXED_RUN_SEED = 42;
+const FIXED_DAILY_DATE = '2026-06-15';
 
-async function dismissIntro(page) {
-  if (await page.evaluate(() => !document.getElementById('comic-overlay')?.hidden)) {
-    await page.click('#comic-skip');
-    await page.waitForFunction(() => document.getElementById('comic-overlay')?.hidden === true);
-  }
+function optimizePng(rawPath, outPath, tmpDir) {
+  const palettePath = path.join(tmpDir, `${path.basename(outPath)}.palette.png`);
+  execFileSync('ffmpeg', [
+    '-y', '-i', rawPath,
+    '-vf', 'scale=880:-1:flags=lanczos,palettegen=max_colors=256:stats_mode=single',
+    palettePath,
+  ], { stdio: 'pipe' });
+  execFileSync('ffmpeg', [
+    '-y', '-i', rawPath, '-i', palettePath,
+    '-lavfi', 'scale=880:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=sierra2_4a',
+    '-compression_level', '9',
+    outPath,
+  ], { stdio: 'pipe' });
 }
 
-async function captureTableShot(browser, lang, filename) {
+async function dismissOverlays(page) {
+  await page.evaluate(() => {
+    const bridge = document.getElementById('side-mode-bridge-modal');
+    if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
+    const comic = document.getElementById('comic-overlay');
+    if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
+  });
+  await page.waitForTimeout(150);
+}
+
+async function snap(page, filename, tmpDir) {
+  await page.mouse.move(10, 10);
+  await page.evaluate(() => document.fonts?.ready);
+  await page.waitForTimeout(250);
+  const rawPath = path.join(tmpDir, filename);
+  const outPath = path.join(OUT_DIR, filename);
+  await page.screenshot({ path: rawPath, type: 'png' });
+  optimizePng(rawPath, outPath, tmpDir);
+  return (fs.statSync(outPath).size / 1024).toFixed(1);
+}
+
+async function seedDefaults(page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('skill_grill_tour_seen_v1', '1');
+    localStorage.setItem('skill-grill-meta-v1', JSON.stringify({
+      seenSideModeBridge: ['run', 'daily', 'boss'],
+      trophies: [],
+    }));
+  });
+}
+
+async function captureTableShot(browser, lang, filename, tmpDir) {
   const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
   try {
-    await page.addInitScript(() => localStorage.setItem('skill_grill_tour_seen_v1', '1'));
+    await seedDefaults(page);
     await page.goto(`${BASE_URL}/?seed=11&lang=${lang}&fast=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true);
-    await dismissIntro(page);
+    await dismissOverlays(page);
     await page.click('#hand-cards .playing-card[data-ga-action="setup"]');
     await page.waitForFunction(() => window.__GA__.state().turn === 1);
-    // Move pointer off the already-played card so no redundant "Avoid when" warning tooltip stays open
-    await page.mouse.move(10, 10);
-    await page.waitForTimeout(550);
-    await page.screenshot({ path: path.join(OUT_DIR, filename) });
+    return await snap(page, filename, tmpDir);
   } finally {
     await ctx.close();
   }
@@ -38,29 +79,53 @@ async function captureTableShot(browser, lang, filename) {
 
 async function capture() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-grill-shots-'));
   const browser = await chromium.launch({ headless: true });
 
   try {
-    // 1. EN main table (Stage 1, after 1 setup move, clean unobstructed board)
-    await captureTableShot(browser, 'en', '01-table-en.png');
+    const sizes = {};
+    // 1. Ship Week main table (EN)
+    sizes['01-table-en.png'] = await captureTableShot(browser, 'en', '01-table-en.png', tmpDir);
 
-    // 2. EN Project Brief Dossier (Turn 0 so stage blockers and 0/5 checklist are 100% consistent)
-    //    + 3. EN Skill Codex (with "Show all 25" checked to show full 25-card deck)
+    // 2. Open Run 5-day branching roguelite map (EN)
     {
       const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
       try {
-        await page.addInitScript(() => localStorage.setItem('skill_grill_tour_seen_v1', '1'));
+        await seedDefaults(page);
+        await page.goto(`${BASE_URL}/?mode=run&seed=${FIXED_RUN_SEED}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+        await page.waitForFunction(() => window.__GA_READY__ === true);
+        await dismissOverlays(page);
+        await page.waitForSelector('#run-map-panel:not([hidden])');
+        sizes['02-run-map-en.png'] = await snap(page, '02-run-map-en.png', tmpDir);
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    // 3. Daily Grill table with rotating modifier banner (EN)
+    {
+      const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+      try {
+        await seedDefaults(page);
+        await page.goto(`${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+        await page.waitForFunction(() => window.__GA_READY__ === true);
+        await dismissOverlays(page);
+        await page.waitForSelector('#daily-mod-banner:not([hidden])');
+        await page.waitForSelector('#hand-cards .playing-card');
+        sizes['03-daily-en.png'] = await snap(page, '03-daily-en.png', tmpDir);
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    // 4. 25-card Skill Codex (EN)
+    {
+      const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
+      try {
+        await seedDefaults(page);
         await page.goto(`${BASE_URL}/?seed=11&lang=en&fast=1`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__GA_READY__ === true);
-        await dismissIntro(page);
-
-        await page.click('#mission-brief-btn');
-        await page.waitForSelector('#project-journal[open]');
-        await page.waitForTimeout(250);
-        await page.screenshot({ path: path.join(OUT_DIR, '02-dossier-en.png') });
-        await page.click('#project-close');
-        await page.waitForFunction(() => !document.getElementById('project-journal').open);
-
+        await dismissOverlays(page);
         await page.evaluate(() => {
           window.__GA__.step('setup');
           window.__GA__.step('grill');
@@ -68,19 +133,20 @@ async function capture() {
         await page.click('#codex-btn');
         await page.waitForSelector('#codex-modal:not([hidden])');
         await page.check('#codex-show-all');
-        await page.waitForTimeout(250);
-        await page.screenshot({ path: path.join(OUT_DIR, '03-codex-en.png') });
+        sizes['04-codex-en.png'] = await snap(page, '04-codex-en.png', tmpDir);
       } finally {
         await ctx.close();
       }
     }
 
-    // 4. ZH main table & 5. RU main table
-    await captureTableShot(browser, 'zh', '04-table-zh.png');
-    await captureTableShot(browser, 'ru', '05-table-ru.png');
+    // 5. Ship Week table in Simplified Chinese (ZH) & 6. Russian (RU)
+    sizes['05-table-zh.png'] = await captureTableShot(browser, 'zh', '05-table-zh.png', tmpDir);
+    sizes['06-table-ru.png'] = await captureTableShot(browser, 'ru', '06-table-ru.png', tmpDir);
 
-    console.log('Captured screenshots in docs/media/: 01-table-en.png, 02-dossier-en.png, 03-codex-en.png, 04-table-zh.png, 05-table-ru.png');
+    const summary = Object.entries(sizes).map(([f, kb]) => `${f} (${kb} KB)`).join(', ');
+    console.log(`Captured optimized screenshots in docs/media/: ${summary}`);
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
     await browser.close();
   }
 }

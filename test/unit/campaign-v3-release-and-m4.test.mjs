@@ -3536,7 +3536,6 @@ test('Stage Clarity Ticket 07: lastStageDebrief.closeBark on clean transitions (
   for (const act of ['wait-what', 'subagent', { id: 'grill', target: 'raw' }, 'to-spec', 'to-tickets']) {
     assert.ok(api.step(act), `Stage 9 setup ${act}`);
   }
-  const s9Fork = api.snapshot();
   assert.ok(api.step('implement-spec'));
   const mismatchRu = getViewModel(api.state(), 'ru').project.scenes.find((s) => s.id === 'receipt-mismatch');
   const mismatchEn = getViewModel(api.state(), 'en').project.scenes.find((s) => s.id === 'receipt-mismatch');

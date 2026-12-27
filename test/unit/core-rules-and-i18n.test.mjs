@@ -936,7 +936,7 @@ test('Dilemma 3: /improve-codebase-architecture is a SURVEY (not instant cure); 
   api.restore(stMud);
   const costWithDebtRaw = GAME_RULES.tokenCost(api.state(), 'implement');
   assert.equal(SKILLS.arch.shortCmd, '/improve-codebase-architecture');
-  assert.ok(api.actionTags('arch').includes('K16:follow'), 'arch must emit K16:follow per design/knowledge.json');
+  assert.ok(api.actionTags('arch').includes('K16:follow'), 'arch must emit K16:follow');
   assert.ok(GAME_RULES.getActiveDilemmas(api.state()).some((d) => d.id === 'debt-vs-speed'));
   api.step('research');
   api.step('arch');
@@ -1025,7 +1025,7 @@ test('Honest /diagnosing-bugs: completes full bug cycle in ONE window without /c
   const { api } = loadKernel();
   jumpRogueliteStage(api, 11, 2); // Stage 3 (bug_full_cycle, single-step /diagnosing-bugs)
   assert.equal(SKILLS.diagnose.modelInvoked, true);
-  assert.ok(api.actionTags('diagnose').includes('K15:follow'), 'diagnose must emit K15:follow per design/knowledge.json');
+  assert.ok(api.actionTags('diagnose').includes('K15:follow'), 'diagnose must emit K15:follow');
   assert.equal(api.state().mission.bugOnly, true);
   api.step('subagent');
   api.step('diagnose'); // Full bug cycle in one window without /clear

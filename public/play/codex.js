@@ -1,5 +1,5 @@
 // «Кодекс скиллов» (Field Guide), дерево 5 границ фазы и персональный «План на завтра».
-// Pure ES module (no DOM). Synchronized with design/knowledge.json (K1–K16) and research/03-upstream-skills-drift.md.
+// Pure ES module (no DOM). Covers all 20 mattpocock/skills cards (K1–K16) and 5 context-boundary moves.
 
 import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t } from './i18n/index.js';
 

@@ -5,6 +5,9 @@ import { SCENARIO_POOL } from './scenarios.js';
 import { getCodexCardArtPath } from './codex.js';
 import { mulberry32Step } from './domain-core.js';
 
+// Application release version synchronized with package.json "version" (verified by preflight & tests).
+export const BUILD_ID = '1.0.0';
+
 // Deduplicated canvas/stamp font fallback stack (used by motion-vfx.js & end-modal-ui.js)
 export const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
 

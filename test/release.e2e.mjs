@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { BASE_URL, createGamePage, toggleEnRu } from './e2e-helper.mjs';
 
 const { trace } = JSON.parse(readFileSync(new URL('./fixtures/path.json', import.meta.url), 'utf8'));
+const { version: PKG_VERSION } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const meeting=trace.indexOf('begin-demo');
 
@@ -246,7 +247,7 @@ export async function releaseScreens(browser) {
         await page.click('#pause');
         await page.click('#copy-diagnostics');
         const { version, ...details } = await page.evaluate(() => window.copied);
-        assert.match(version, /^0\.3\.0-rc/);
+        assert.equal(version, PKG_VERSION);
         await page.evaluate(() => {
           navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
           document.execCommand = () => false;

@@ -20,25 +20,29 @@ Skill Grill ships with three complete localizations:
    - All other languages → `en`
 4. Fallback: `en`
 
-Players can switch languages live at any point using the `EN / 中文 / RU` control without losing their current run or modal state.
+Players can switch languages live at any point using the `EN / 中文 / RU` control without losing their current run or modal state. Request sequence guards prevent out-of-order locale fetches from overwriting a newer selection, and `document.documentElement.lang` always reflects the rendered locale.
 
 ## Files & Checks
 
-- `public/play/i18n/en.json`, `public/play/i18n/zh.json`, `public/play/i18n/ru.json` — 5,109 string entries + 24 integer panel numbers in identical structure.
-- `public/play/i18n/plural.js` — locale-aware unit formatting (`formatUnit`), number formatting (`formatNumber`), and date formatting (`formatDate`).
-- `test/fixtures/glossary.json` — canonical 45-concept terminology contract enforced across `en`, `zh`, and `ru`.
-- `test/lib/i18n-check.mjs` — key parity, shape parity, placeholder parity, glossary verification, and `en-XA` pseudo-locale expansion.
+- `public/i18n/landing-en.json`, `landing-zh.json`, `landing-ru.json` — lightweight landing-page catalogs (`0.9–1.5 KB`, enforced `< 5 KB` budget; default `en` renders straight from HTML without a fetch).
+- `public/play/i18n/en.json`, `public/play/i18n/zh.json`, `public/play/i18n/ru.json` — **5,233** string entries + **24** integer panel numbers in 100% key, type, and `{placeholder}` parity.
+- `public/play/i18n/preload.js` — zero-dependency early loader that resolves the active locale and starts fetching `i18n/{locale}.json` in parallel with the ES module graph.
+- `public/play/i18n/plural.js` — locale-aware unit formatting (`formatUnit`), number formatting (`formatNumber`), currency formatting (`formatRub`), token/signed formatting (`formatTokens`, `formatSigned`), and date formatting (`formatDate`).
+- `test/fixtures/glossary.json` — canonical **45-concept** terminology contract enforced across `en`, `zh`, and `ru` (covering both landing and `/play/`).
+- `test/lib/i18n-check.mjs` & `scripts/preflight.mjs` — key parity, shape parity, placeholder parity, glossary verification, `data-i18n-html` strict tag whitelist (`<b>`, `<code>`, `<br>` without attributes across all 78 HTML keys × 3 locales), and `en-XA` pseudo-locale expansion.
 
 ## Adding or Updating Translations
 
-1. Keep `en.json`, `zh.json`, and `ru.json` in 100% key, type, and `{placeholder}` parity.
-2. Preserve slash commands (`/grill-me`, `/tdd`, `/handoff`, `/compact`, `/clear`), HTML tags, and filenames verbatim.
-3. Follow `test/fixtures/glossary.json` for the game title and domain terms: keep **Skill Grill** verbatim in `en` and `zh`, and use **Скилл-Гриль** in `ru`.
-4. For Chinese (`zh`) risky guardrail effects, keep the `收益，但代价` phrasing so the card preview parser highlights the trade-off cleanly.
-5. Verify your changes before opening a PR (requires **Node.js 22.x** and `npm ci`):
+1. Keep `public/play/i18n/{en,zh,ru}.json` and `public/i18n/landing-{en,zh,ru}.json` in 100% key, type, and `{placeholder}` parity.
+2. Preserve slash commands (`/grill-me`, `/tdd`, `/handoff`, `/compact`, `/clear`), filenames, and allowed HTML tags verbatim.
+3. For `data-i18n-html` strings, use only attribute-free `<b>`, `<code>`, and `<br>` tags — `npm run preflight` rejects any other tag or attribute.
+4. Follow `test/fixtures/glossary.json` for the game title and domain terms: keep **Skill Grill** verbatim in `en` and `zh`, and use **Скилл-Гриль** in `ru`.
+5. For Chinese (`zh`) risky guardrail effects, keep the `收益，但代价` phrasing so the card preview parser highlights the trade-off cleanly.
+6. Verify your changes before opening a PR (requires **Node.js `>=22.13.0 <23.0.0`** and `npm ci`):
 
 ```bash
 # Fast translation-only check (no Chromium required)
+npm run lint
 node scripts/preflight.mjs --no-browser
 npm test
 

@@ -578,7 +578,7 @@ test('Onboarding Ticket 03 (Slice 1): Distinct cascades & honest RU/EN copy for 
   assert.equal(/быстрая прожарка|на час дешевле/i.test(`${grillMeRu.title} ${grillMeRu.symptom} ${grillMeRu.flavor}`), false);
   assert.equal(/quick session-only|an hour cheaper|saving time/i.test(`${grillMeEn.title} ${grillMeEn.symptom} ${grillMeEn.flavor}`), false);
 
-  // 5. design/knowledge.json D1 & K2 reflect Matt's authentic in-repo vs off-repo distinction
+  // 5. D1 & K2 reflect Matt's authentic in-repo vs off-repo distinction
   const knowledge = JSON.parse(readFileSync(new URL('../fixtures/knowledge.json', import.meta.url), 'utf8'));
   const d1 = knowledge.dilemmas.find((d) => d.id === 'D1');
   const k2 = knowledge.rules.find((r) => r.id === 'K2');
@@ -3577,7 +3577,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
   const glossarySrc = readFileSync(new URL('../fixtures/glossary.json', import.meta.url), 'utf8');
 
-  // 1. All 12 audit/review dead keys (including F14 shelfChipsTitle) are removed from ru.json, en.json, and design/glossary.json
+  // 1. All 12 audit/review dead keys (including F14 shelfChipsTitle) are removed from ru.json, en.json, and test/fixtures/glossary.json
   const removedDeadKeys = [
     'endScrollHint', 'campaignName', 'meterSmartZone', 'synergyTriggeredBadge',
     'modeCampaignBtn', 'modeRunBtn', 'modeRunShort', 'modeDailyBtn',
@@ -3586,7 +3586,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
   for (const k of removedDeadKeys) {
     assert.equal(k in ru, false, `Dead key ${k} still present in ru.json`);
     assert.equal(k in en, false, `Dead key ${k} still present in en.json`);
-    assert.equal(glossarySrc.includes(`"/${k}"`), false, `Dead key /${k} still referenced in design/glossary.json`);
+    assert.equal(glossarySrc.includes(`"/${k}"`), false, `Dead key /${k} still referenced in test/fixtures/glossary.json`);
   }
 
   // 2. Automated zero-dead-key gate (F14): derive dynamic keys strictly from exported runtime IDs (no broad wildcards!)
@@ -3870,7 +3870,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     'scenarios.js fallbacks must not contain stale typos, Avoid terms, or 75% HP');
 });
 
-test('Text Clarity T09 (Slice 5 — TXT-30 Typography Gate): NBSP in RU numeric pairs, unified EN apostrophe policy synced with design/narrative.md', () => {
+test('Text Clarity T09 (Slice 5 — TXT-30 Typography Gate): NBSP in RU numeric pairs, unified EN apostrophe policy', () => {
   const gameDir = new URL('../../public/play/', import.meta.url);
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
@@ -4992,7 +4992,6 @@ test('Ticket 04 (Slice 5): Engine invariants (debt death before baseHeal, Dilemm
   {
     const { api } = loadKernel();
     startRun(api, 11);
-    const stMap = api.state();
     // Pick a prod_bug node directly via buildRunNodeMission contract
     const st = api.state();
     const bugChoiceIdx = (st.run.currentChoices || []).findIndex((c) => c.type === 'prod_bug' || c.type === 'debt_audit');
@@ -5912,7 +5911,6 @@ test('Ticket 06 (Slice 3): Stage 5 offRepo has realistic hoursBudget without D2,
 
   // 4. D2 (risk-vs-clear) fires reliably on Stage 9 (enters Risk Zone in roguelite_v1)
   jumpRogueliteStage(api, 11, 8); // Stage 9
-  const s9 = api.state();
   assert.equal(api.step('wait-what'), true);
   const d9 = getViewModel(api.state(), 'ru').mission.activeDilemmas.map((d) => d.id);
   assert.ok(d9.includes('risk-vs-clear'), `D2 (risk-vs-clear) must fire reliably on Stage 9 in Risk Zone, got ${d9}`);

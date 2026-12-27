@@ -31,11 +31,9 @@ import {
 import {
   GAME_RULES,
   INTRODUCES,
-  SKILLS,
   getDebtTaxK,
   getReviewRisk,
   getViewModel,
-  hourCost,
   legalActionIds,
   observe,
   requestHint,
@@ -3977,7 +3975,7 @@ test('Code-Review Fixes (Spec + Standards): compact smart_compact parity, Tomorr
     );
   }
 
-  // 5. Spec #5: INTRODUCES[3] includes 'retro', synced with design/levels.json
+  // 5. Spec #5: INTRODUCES[3] includes 'retro'
   {
     assert.deepEqual(INTRODUCES[3], ['diagnose', 'subagent', 'retro'], 'INTRODUCES[3] must include retro per §6.2 & levels.json');
     const levelsJson = JSON.parse(readFileSync(new URL('../fixtures/levels.json', import.meta.url), 'utf8'));

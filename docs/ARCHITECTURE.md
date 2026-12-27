@@ -1,52 +1,100 @@
 # Architecture
 
-Skill Grill is a zero-build static HTML5 card strategy game written in native ES modules. Every gameplay rule runs deterministically in both the browser and headless Node.js.
+Skill Grill is a zero-build static HTML5 card strategy game written in native ES modules. Every gameplay rule runs deterministically in both the browser and headless Node.js (`>=22.13.0 <23.0.0`).
 
 ## Directory Layout
 
 ```text
 skill-grill/
-├── public/                      # Static web root (deployed directly to GitHub Pages)
-│   ├── index.html               # Trilingual (EN / ZH / RU) title & mode-select page
-│   ├── landing.js               # Title page locale controller (shares skill-grill-lang-v1)
-│   ├── favicon.svg              # Vector favicon
-│   ├── social-preview.png       # 1280x640 Open Graph & Twitter preview image
-│   └── play/                    # Playable game runtime (/play/)
-│       ├── index.html           # Semantic HTML shell & modal containers
-│       ├── scene.css            # Layout, responsive breakpoints, and game UI styles
-│       ├── style-pack/          # Bold-comic design tokens, font-face declarations, base kit
-│       ├── ga-kernel.js         # Deterministic seeded kernel (PRNG, snapshot/restore, legalActions)
-│       ├── rules.js             # Core game rules, context zones, reviews, campaign & roguelite state
-│       ├── scenarios.js         # 10 Ship Week stages, roguelite nodes, Daily Grill modifiers
-│       ├── solver.js            # Pure observation-only policy solver used by hints and tests
-│       ├── main.js              # DOM renderer, interaction handlers, localStorage saves, modals
-│       ├── sound.js             # Procedural Web Audio API music (8 adaptive scenes) and SFX
-│       ├── motion-vfx.js        # Canvas particle & camera-feel VFX engine
-│       ├── codex.js             # 25-card Skill Codex (20 skills + 5 context-boundary moves)
-│       ├── *.js                 # 14 stage, workshop, dossier, desk, guide, and UI helper modules
-│       ├── i18n/                # Zero-DOM i18n runtime (index.js, plural.js) + en/zh/ru catalogs
-│       └── assets/              # 106 WebP illustrations, 6 OFL-1.1 WOFF2 fonts, OFL.txt, manifest.json (SHA-256)
-├── agents/                      # Reference headless policies (policy.mjs, informed.mjs)
-├── scripts/                     # Dev server, preflight check, cover generator, screenshot & demo recorders
-├── test/                        # 412 deterministic unit tests, Playwright E2E suite, balance scripts
-└── docs/                        # Public documentation and README media
+├── public/                           # Static web root (deployed directly to GitHub Pages)
+│   ├── index.html                    # Trilingual (EN / ZH / RU) title & mode-select page (strict CSP)
+│   ├── landing.js                    # Title page locale controller (shares skill-grill-lang-v1)
+│   ├── i18n/                         # Lightweight landing catalogs: landing-{en,zh,ru}.json (<5 KB each)
+│   ├── favicon.svg                   # Vector favicon
+│   ├── social-preview.png            # Optimized 1280x640 Open Graph & Twitter preview image
+│   └── play/                         # Playable game runtime (/play/)
+│       ├── index.html                # Semantic HTML shell, strict CSP, direct CSS links, modal containers
+│       ├── style-pack/               # Bold-comic design tokens, font-face declarations, base kit (tokens, kit, theme .css)
+│       ├── layout.css                # Shell layout, header, responsive breakpoints, mobile dock
+│       ├── cards-board.css           # Hand cards, Context Stack flask, Repo Files shelf, forecasts
+│       ├── modals.css                # Codex, Guide, Comics, Debrief, Modes, End & Release Pass modals
+│       ├── boss.css                  # Dark Matt 2-phase boss arena styles
+│       ├── workshops.css             # Interactive engineering workshops & project dossier styles
+│       ├── roguelite.css             # Open Run map, Overtime, Daily Grill banner, Archive & Duels styles
+│       ├── ga-kernel.js              # Deterministic seeded kernel (classic script, global GAKernel)
+│       ├── domain-core.js            # Shared PRNG (mulberry32Step), rank/scoring core, pure domain utilities
+│       ├── rules.js                  # Core turn engine, context zones, reviews, campaign/run/daily rules
+│       ├── boss.js                   # Dark Matt 2-phase boss engine & rematch pattern logic
+│       ├── hints.js                  # Progressive L1/L2 hint engine & forecast-verified advice
+│       ├── view-model.js             # Pure localized ViewModel projection for all game modes
+│       ├── forecast.js               # O(N) hand & action forecast engine with deterministic cache keys
+│       ├── scenarios.js              # 10 Ship Week stage slots, cast emotions, comic strips, personas
+│       ├── run.js                    # Open Run 5-day branching map, caprices, Overtime & OT6+ escalation
+│       ├── daily.js                  # Deterministic Daily Grill generator, 11 modifiers, archive & share cards
+│       ├── duels.js                  # Cross-language v2 duel codec (?challenge=), strict validation & verdicts
+│       ├── solver.js                 # Pure observation-only policy solver used by hints, balance & E2E
+│       ├── codex.js                  # 25-card Skill Codex (20 skills + 5 context-boundary moves) & Plan for Tomorrow
+│       ├── sound-themes.js           # Pure procedural music theme definitions (8 adaptive scenes)
+│       ├── act-one.js                # Ship Week Act 1 progression & onboarding state helpers
+│       ├── project.js                # Project dossier, materials, cast reactions & checkout samples
+│       ├── sources.js                # External source inspection & repo report tracking
+│       ├── receipts.js               # Friday release receipts & verification trail
+│       ├── release.js                # Ship Week Friday release pipeline & AccessGuard arc
+│       ├── demo.js                   # Interactive Stage 10 live demo checks & express completion
+│       ├── build-graph.js            # Dependency graph & vertical slice build model
+│       ├── workshops.js              # Pure workshop logic & choices
+│       ├── thursday.js               # Act 3 architecture, auth & billing stages
+│       ├── main.js                   # App coordinator, unified UI/__GA__ step pipeline, dynamic modal loader
+│       ├── ui-shared.js              # BUILD_ID, safe escaping, clipboard, font & persona metadata
+│       ├── storage.js                # Session-scoped localStorage persistence, stale-tab & quota guards
+│       ├── disclosures.js            # Card info popover, keyboard/focus management & disclosure controls
+│       ├── fx-bridge.js              # Motion/VFX/audio bridge, __GA_VFX__, __GA_SOUND__, __GA_PERF__
+│       ├── board-ui.js               # Hand, Context Stack, Repo Files, HUD & cached-rect pointer tilt
+│       ├── modals-ui.js              # Codex, Guide, Boss, Dossier, Comics, Pause & Diagnostics modal controller
+│       ├── run-map-ui.js             # Open Run branching map & Overtime choice UI (narrow ctx contract)
+│       ├── modes-modal-ui.js         # Mode switcher, personas & 7-day Daily Archive modal (lazy-imported)
+│       ├── end-modal-ui.js           # End-of-run breakdown, duel verdict & Release Pass PNG export (lazy-imported)
+│       ├── workshop-ui.js            # Interactive workshop modal UI (lazy-imported)
+│       ├── desk.js                   # Office desk scene renderer (lazy-imported)
+│       ├── guide.js                  # Interactive field guide, mastery tracking & lesson reviews
+│       ├── sound.js                  # Procedural Web Audio API synthesizer (lazy AudioContext when unmuted)
+│       ├── motion-vfx.js             # Canvas particle & camera-feel VFX engine (sleeps when idle)
+│       ├── portrait-motion.js        # Character portrait beat animation controller
+│       ├── game-feel.js              # Tactile feedback, shake & transition helpers
+│       ├── i18n/                     # Zero-DOM runtime (index.js, plural.js), preload.js & en/zh/ru catalogs
+│       └── assets/                   # 115 WebP illustrations, 6 OFL-1.1 WOFF2 fonts, OFL.txt, manifest.json (122 SHA-256)
+├── agents/                           # Reference headless policies (policy.mjs, informed.mjs)
+├── scripts/                          # Dev server, preflight, cover generator, screenshot & visual audit tools
+├── test/                             # Parallel unit tests (test/unit/*.test.mjs), Playwright E2E & balance scripts
+└── docs/                             # Public documentation, audit record, and optimized README media
 ```
 
 ## Core Design Principles
 
-### 1. Shared Deterministic Rules
-- All randomness lives inside state (`_rng`) managed by `public/play/ga-kernel.js` (`window.GAKernel`).
+### 1. Shared Deterministic Rules & Unified Step Pipeline
+- All gameplay randomness lives inside state (`_rng`) managed by `public/play/ga-kernel.js` (`window.GAKernel`).
 - Given the same seed (or `YYYY-MM-DD` date in Daily Grill) and sequence of actions, browser play and Node headless simulation produce identical states.
-- `window.__GA__` exposes `reset`, `state`, `status`, `legalActions`, `step`, `snapshot`, and `restore` for automated testing and policy evaluation.
+- Both UI interactions and direct `window.__GA__.step(...)` calls run through one unified step pipeline in `public/play/main.js`, keeping persistence, Codex progression, VFX triggers, and state invariants identical.
 
-### 2. Zero-DOM Simulation Layer
-- `rules.js`, `scenarios.js`, `solver.js`, `codex.js`, `i18n/index.js`, and `i18n/plural.js` run with zero DOM dependencies in Node 22.
-- `agents/policy.mjs` plays Ship Week, roguelite runs, Daily Grill, and Dark Matt using only public observations (`observe(S)`) and legal actions.
+### 2. Strict Zero-DOM Core vs. Browser Runtime Split
+- 24 core modules (`domain-core.js`, `rules.js`, `boss.js`, `hints.js`, `view-model.js`, `forecast.js`, `scenarios.js`, `run.js`, `daily.js`, `duels.js`, `solver.js`, `codex.js`, `sound-themes.js`, `act-one.js`, `project.js`, `sources.js`, `receipts.js`, `release.js`, `demo.js`, `build-graph.js`, `workshops.js`, `thursday.js`, `i18n/index.js`, `i18n/plural.js`) run with zero DOM dependencies and zero Node-only globals (`process`, `require`, `Buffer`).
+- `eslint.config.mjs` enforces this split with `--max-warnings=0`: zero-DOM core forbids both DOM and Node globals; browser UI files allow browser globals only; classic `ga-kernel.js` stays `sourceType: 'script'`.
+- There are zero circular ES module imports across `public/play/`.
+- `agents/policy.mjs` plays Ship Week, Open Run, Daily Grill, and Dark Matt using only public observations (`observe(S)`) and legal actions.
 
-### 3. Procedural Audio & Verified Static Assets
-- Adaptive music tracks and sound effects are synthesized in real time via Web Audio API in `public/play/sound.js` (no external audio files).
-- All 113 static asset files (106 `.webp` illustrations, 6 `.woff2` font subsets, and `OFL.txt`) are indexed in `public/play/assets/manifest.json` with SHA-256 checksums verified by `npm run preflight`.
+### 3. Cold-Start & Runtime Performance
+- The title page (`public/index.html` + `public/landing.js`) fetches only lightweight `public/i18n/landing-{lang}.json` (`< 1.5 KB` for `zh`/`ru`, zero fetch on default `en`).
+- `/play/` starts locale JSON preload in parallel via `public/play/i18n/preload.js`, loads 6 thematic CSS files directly without `@import` waterfalls, keeps off-screen guide/codex art `loading="lazy"`, and dynamically imports heavy modals (`workshop-ui.js`, `modes-modal-ui.js`, `end-modal-ui.js`, `desk.js`) on demand.
+- `forecast.js` computes hand forecasts in `O(N)` with a single `actions(S)` pass per render, and `board-ui.js` caches pointer geometry on `pointerenter` to avoid forced layouts during `pointermove`.
 
-### 4. Client-Only Persistence
-- Progress, unlocked Codex cards, trophies, audio preferences, and explicit language choices are stored locally in `localStorage`.
-- No backend server, user accounts, or external analytics are used.
+### 4. Client-Only Security & Scoped Persistence
+- Both `public/index.html` and `public/play/index.html` enforce a strict Content Security Policy (`script-src 'self'`, `object-src 'none'`, `form-action 'none'`).
+- `public/play/storage.js` isolates sessions by `sessionScope` (`personal`, `archive`, `duel`, `seeded`) so guest `?challenge=` duels and seeded links cannot overwrite personal records, Daily history, or unlocks, while multi-tab revision checks and `QuotaExceededError` handling protect active saves.
+- All 122 static asset files (115 `.webp` illustrations, 6 `.woff2` font subsets, and `OFL.txt`) are verified by real SHA-256 checksums and bidirectional disk-to-manifest parity in `npm run preflight`.
+
+### 5. Test & Diagnostics Harness (`window.__GA__*`)
+- `window.__GA__`: `reset`, `state`, `status`, `legalActions`, `step`, `snapshot`, `restore`
+- `window.__GA_READY__`: `true` once boot, locale load, and initial render complete
+- `window.__GA_PERF__`: `{ renderDeckCount, syncDomCount }` for cold-start and render-budget assertions
+- `window.__GA_VFX__` & `window.__GA_SOUND__`: deterministic inspection of active Canvas VFX/rAF sleep state and procedural Web Audio state
+- Pause → **Copy diagnostics** (`#copy-diagnostics`) emits JSON containing `BUILD_ID` (synchronized with `package.json` `"version"`), active mode, stage, seed, locale, and viewport dimensions.

@@ -120,9 +120,6 @@ function parseBoundedInt(val, min, max, { optional = false, fallback = 0 } = {})
 
 function toBase64Url(str) {
   try {
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(str, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
     const bytes = new TextEncoder().encode(str);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 1) {
@@ -151,11 +148,6 @@ function fromBase64Url(raw) {
     }
     const padLen = (4 - (cleaned.length % 4)) % 4;
     const padded = cleaned + '='.repeat(padLen);
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      const buf = Buffer.from(padded, 'base64');
-      if (buf.length > MAX_DUEL_PAYLOAD_CHARS) return '';
-      return buf.toString('utf8');
-    }
     const bin = atob(padded);
     if (bin.length > MAX_DUEL_PAYLOAD_CHARS) return '';
     const bytes = new Uint8Array(bin.length);

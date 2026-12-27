@@ -437,7 +437,7 @@ export const RETRO_UPGRADES = [
 
 export const SYNERGIES = RETRO_UPGRADES;
 
-// Progressive skill introduction by stage number (1..10), synced with design/levels.json.
+// Progressive skill introduction by stage number (1..10).
 export const INTRODUCES = {
   1: ['setup', 'grill', 'to-spec', 'to-tickets', 'implement', 'clear'],
   2: ['triage'],
@@ -7254,7 +7254,6 @@ export const GAME_RULES = {
   },
 };
 
-if (typeof window !== 'undefined') window.GAME_RULES = GAME_RULES;
 if (typeof globalThis !== 'undefined') globalThis.GAME_RULES = GAME_RULES;
 
 export default GAME_RULES;

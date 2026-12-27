@@ -51,6 +51,7 @@ import {
 } from './scenarios.js';
 import {
   ASSET_RETRY_DELAYS_MS,
+  BUILD_ID,
   GUIDE_V2_HTML_MAP,
   GUIDE_V2_TEXT_MAP,
   clearAssetCooldown,
@@ -3164,8 +3165,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       coord.loadDeskMod().then(launch).catch(() => {});
     }
   }
-
-  const BUILD_ID = '0.3.0-rc.20261216.2';
 
   function bindListeners() {
     window.__GA_REPLAY_SCENE__ = (detail) => openSceneReplay(detail || {});

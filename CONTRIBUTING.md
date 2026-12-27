@@ -4,7 +4,7 @@ Thank you for contributing to Skill Grill.
 
 ## Prerequisites
 
-- **Node.js 22.x** (`>=22.0.0 <23.0.0`)
+- **Node.js 22.x** (`>=22.13.0 <23.0.0`)
 - **Playwright Chromium** (`npx playwright install chromium`) for browser E2E checks
 
 ## Local Development
@@ -26,24 +26,32 @@ Run the full verification pipeline before opening a pull request:
 npm run check
 ```
 
-This runs `npm run lint`, `npm run preflight`, `npm test`, and `npm run test:smoke`.
+This runs `npm run lint` (`--max-warnings=0`), `npm run preflight`, `npm test`, and `npm run test:smoke`.
 
-For translation-only changes without installing Chromium:
-
-```bash
-node scripts/preflight.mjs --no-browser && npm test
-```
-
-For targeted E2E runs:
+Additional targeted checks:
 
 ```bash
+# Headless check without Chromium (rules or localization edits)
+npm run lint && node scripts/preflight.mjs --no-browser && npm test
+
+# Balance & policy simulation gates (Ship Week + Release)
+npm run test:balance
+
+# Full Playwright E2E regression suite (Campaign, Open Run, Daily Grill, Dark Matt)
+npm run test:e2e
+
+# Targeted E2E filter
 node test/browser.e2e.mjs --filter="desktop-smoke"
+
+# Deterministic 36-frame visual audit across EN/ZH/RU (desktop + mobile)
+node scripts/capture-roguelite-screenshots.mjs --check
 ```
 
 ## Localization Guidelines
 
-- All player-facing strings live in `public/play/i18n/{en,zh,ru}.json`.
-- `en.json` is the primary source of truth. Every key and `{placeholder}` must stay in 100% parity across `en`, `zh`, and `ru`.
+- Landing strings live in `public/i18n/landing-{en,zh,ru}.json` (each `< 5 KB`); full game strings live in `public/play/i18n/{en,zh,ru}.json`.
+- `en` is the primary source of truth. Every key, shape, and `{placeholder}` must stay in 100% parity across `en`, `zh`, and `ru`.
+- Restrict `data-i18n-html` strings to attribute-free `<b>`, `<code>`, and `<br>` tags.
 - Preserve slash commands (`/grill-me`, `/tdd`, `/handoff`, `/compact`, `/clear`) verbatim. Follow `test/fixtures/glossary.json` for brand and domain terms (`Skill Grill` in `en`/`zh`, `Скилл-Гриль` in `ru`).
 - See [docs/LOCALIZATION.md](docs/LOCALIZATION.md) for the full checklist.
 
@@ -51,5 +59,6 @@ node test/browser.e2e.mjs --filter="desktop-smoke"
 
 1. Fork the repository and create a focused branch from `main`.
 2. Keep changes scoped to one fix, feature, or localization improvement.
-3. Add or update tests in `test/` when changing rules, UI, or localization behavior.
-4. Ensure CI passes and attach screenshots for visual changes.
+3. Add or update tests in `test/` when changing rules, UI, security, or localization behavior.
+4. Keep `public/play/assets/manifest.json` (`source.sha256`) and `scripts/preflight.mjs` updated when adding or modifying runtime files or assets.
+5. Ensure CI passes and attach screenshots for visual changes.

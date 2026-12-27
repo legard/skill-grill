@@ -322,15 +322,20 @@ function createValidFixture(t) {
 }
 
 describe('preflight checks', () => {
-  test('checkNodeVersion accepts Node 22.x and rejects other majors', () => {
+  const PINNED_NODE_22 = '22.22.3';
+
+  test('checkNodeVersion accepts Node >=22.13.0 <23.0.0 and rejects older 22.x or other majors', () => {
+    assert.equal(checkNodeVersion('22.12.9').ok, false);
+    assert.equal(checkNodeVersion('22.0.0').ok, false);
     assert.equal(checkNodeVersion('22.13.0').ok, true);
     assert.equal(checkNodeVersion('v22.22.3').ok, true);
     assert.equal(checkNodeVersion('20.11.0').ok, false);
     assert.equal(checkNodeVersion('23.0.0').ok, false);
+    assert.equal(checkNodeVersion('26.15.0').ok, false);
   });
 
   test('runPreflight passes on real repository and verifies all 122 manifest SHA-256 hashes', async () => {
-    const res = await runPreflight({ skipBrowser: true, quiet: true });
+    const res = await runPreflight({ skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, true, `Expected real repo preflight to pass, got errors: ${res.errors.join('; ')}`);
     assert.equal(res.errors.length, 0);
     assert.equal(res.verifiedAssets, 122);
@@ -340,7 +345,7 @@ describe('preflight checks', () => {
 
   test('runPreflight passes on clean synthetic fixture baseline', async (t) => {
     const dir = createValidFixture(t);
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, true, `Baseline fixture failed: ${res.errors.join('; ')}`);
     assert.equal(res.verifiedAssets, 2);
     assert.equal(res.errors.length, 0);
@@ -351,7 +356,7 @@ describe('preflight checks', () => {
     writeFile(dir, 'public/play/assets/cards/sample.webp', Buffer.from('TAMPERED_BYTES'));
 
     const prevExitCode = process.exitCode;
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(process.exitCode, prevExitCode);
     assert.equal(res.ok, false);
     assert.equal(res.verifiedAssets, 1);
@@ -368,7 +373,7 @@ describe('preflight checks', () => {
     manifest.assets[0].sha256 = realHash;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.equal(res.verifiedAssets, 1);
     assert.equal(res.errors.length, 1, `Expected 1 error, got: ${res.errors.join('; ')}`);
@@ -382,7 +387,7 @@ describe('preflight checks', () => {
     manifest.assets[0].source.sha256 = 'not-a-valid-sha256';
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.equal(res.errors.length, 1, `Expected 1 error, got: ${res.errors.join('; ')}`);
     assert.match(res.errors[0], /Invalid source\.sha256.*cards\/sample\.webp/i);
@@ -395,7 +400,7 @@ describe('preflight checks', () => {
     manifest.assets.push(structuredClone(manifest.assets[0]));
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.equal(res.errors.length, 1, `Expected 1 error, got: ${res.errors.join('; ')}`);
     assert.match(res.errors[0], /Duplicate asset path.*cards\/sample\.webp/i);
@@ -405,7 +410,7 @@ describe('preflight checks', () => {
     const dir = createValidFixture(t);
     writeFile(dir, 'public/play/assets/cards/untracked-extra.webp', Buffer.from('STRAY_FILE'));
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.equal(res.errors.length, 1, `Expected 1 error, got: ${res.errors.join('; ')}`);
     assert.match(res.errors[0], /Untracked asset file.*cards\/untracked-extra\.webp/i);
@@ -416,7 +421,7 @@ describe('preflight checks', () => {
     fs.unlinkSync(path.join(dir, 'public/play/assets/cards/sample.webp'));
     writeFile(dir, 'public/play/assets/style-bold-comic/display.woff2', Buffer.alloc(0));
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.ok(
       res.errors.some((e) => /Missing asset from manifest.*cards\/sample\.webp/i.test(e)),
@@ -447,7 +452,7 @@ describe('preflight checks', () => {
       '\n@import "./missing-import.css";\n',
     );
 
-    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(res.ok, false);
     assert.equal(res.errors.length, 4, `Expected 4 broken link errors, got: ${res.errors.join('; ')}`);
     assert.ok(res.errors.some((e) => /Broken local link in public\/index\.html: \.\/play\/assets\/cards\/does-not-exist\.webp/.test(e)));
@@ -544,7 +549,7 @@ describe('preflight checks', () => {
       mappedTipV2: '<b>Версия 2</b> заметка.',
     });
 
-    const okRes = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const okRes = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(okRes.ok, true, `Expected valid data-i18n-html fixture to pass, got: ${okRes.errors.join('; ')}`);
     assert.equal(okRes.checkedHtmlKeys, 3);
 
@@ -572,7 +577,7 @@ describe('preflight checks', () => {
       `Expected stray angle bracket rejection, got: ${strayRes.errors.join('; ')}`,
     );
 
-    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true });
+    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(failPreflight.ok, false);
     assert.ok(failPreflight.errors.some((e) => /i18n html whitelist/i.test(e)));
   });

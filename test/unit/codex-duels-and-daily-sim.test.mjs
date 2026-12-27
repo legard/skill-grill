@@ -130,7 +130,7 @@ test('Round 07 Codex & Tomorrow Plan: 100% knowledge.json coverage, 5 boundaries
     assert.ok(descRu.length <= 110, `Daily modifier desc > 110 (${descRu.length}): ${descRu}`);
   }
 
-  // 2. Check getCodex() covers 100% of design/knowledge.json K1..K16 and all 5 phase boundaries
+  // 2. Check getCodex() covers 100% of knowledge entries K1..K16 and all 5 phase boundaries
   const knowledge = JSON.parse(readFileSync(new URL('../fixtures/knowledge.json', import.meta.url), 'utf8'));
   const coveredK = new Set();
   const defaultCodex = CODEX_MOD.getCodex('en');
@@ -2142,6 +2142,7 @@ test('Ticket 05 (Slice 2): Daily Grill (all 6 modifiers + share card RU/EN) & al
     const shareEn = buildDailyShareText(finalSt, url, 'en');
     const shareEnNoUrl = buildDailyShareText(finalSt, '', 'en');
 
+    assert.ok(shareRu.includes('Скилл-Гриль'), 'RU share card must include Скилл-Гриль');
     assert.equal(shareDefault, shareEn, 'buildDailyShareText must default to en');
     assertNoCyrillicDeep(shareEn, `buildDailyShareText(${modId}, en)`);
     assertNoCyrillicDeep(shareEnNoUrl, `buildDailyShareText(${modId}, en, noUrl)`);

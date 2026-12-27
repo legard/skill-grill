@@ -166,7 +166,6 @@ test('Free Run Auto-Solver: beats 210 random 5-day branching runs (left/right/al
     let steps = 0;
     while (api.status() === 'playing' && steps < 280) {
       const s = api.state();
-      const legal = api.legalActions();
       const obs = GAME_RULES.env.observe(s);
       const act = chooseAction({ branchStrategy: strat, targetOvertimeDays: targetOt }, { observation: obs, legal: publicLegal(api) });
       assert.equal(api.step(act), true, `Free Run seed ${seed} failed step ${act}`);

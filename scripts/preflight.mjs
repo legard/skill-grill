@@ -744,11 +744,38 @@ export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
 
 export function checkNodeVersion(versionStr = process.versions.node) {
   const raw = String(versionStr || '0').replace(/^v/i, '');
-  const major = Number(raw.split('.')[0]);
-  if (!Number.isInteger(major) || major !== 22) {
-    return { ok: false, major, error: `Node.js 22.x (>=22.0.0 <23.0.0) required, found v${raw}` };
+  const parts = raw.split('.');
+  const major = Number(parts[0]);
+  const minor = Number(parts[1] ?? 0);
+  if (!Number.isInteger(major) || !Number.isInteger(minor) || major !== 22 || minor < 13) {
+    return { ok: false, major, minor, error: `Node.js 22.x (>=22.13.0 <23.0.0) required, found v${raw}` };
   }
-  return { ok: true, major, error: null };
+  return { ok: true, major, minor, error: null };
+}
+
+export function verifyBuildVersion(rootDir) {
+  const pkgPath = path.join(rootDir, 'package.json');
+  const sharedPath = path.join(rootDir, 'public', 'play', 'ui-shared.js');
+  if (!fs.existsSync(pkgPath) || !fs.existsSync(sharedPath)) {
+    return { ok: true, skipped: true, errors: [], pkgVersion: null, buildId: null };
+  }
+  const errors = [];
+  let pkgVersion;
+  try {
+    pkgVersion = String(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '').trim();
+  } catch (err) {
+    errors.push(`version sync: failed to parse package.json: ${err?.message || err}`);
+    return { ok: false, skipped: false, errors, pkgVersion: null, buildId: null };
+  }
+  const sharedSrc = fs.readFileSync(sharedPath, 'utf8');
+  const match = sharedSrc.match(/\bexport\s+const\s+BUILD_ID\s*=\s*['"]([^'"]+)['"]/u);
+  const buildId = match ? match[1] : null;
+  if (!buildId) {
+    errors.push('version sync: missing exported BUILD_ID in public/play/ui-shared.js');
+  } else if (buildId !== pkgVersion) {
+    errors.push(`version sync: BUILD_ID (${buildId}) does not match package.json version (${pkgVersion})`);
+  }
+  return { ok: errors.length === 0, skipped: false, errors, pkgVersion, buildId };
 }
 
 export async function runPreflight({
@@ -936,6 +963,15 @@ export async function runPreflight({
   }
   if (!landingCheck.errors.length) {
     log(`[preflight] landing i18n & glossary OK (en / zh / ru, ${landingCheck.stringCount} strings)`);
+  }
+
+  // 8. BUILD_ID <-> package.json version sync
+  const versionCheck = verifyBuildVersion(rootDir);
+  for (const problem of versionCheck.errors) {
+    errors.push(problem);
+  }
+  if (!versionCheck.skipped && !versionCheck.errors.length) {
+    log(`[preflight] version sync OK (BUILD_ID === package.json ${versionCheck.pkgVersion})`);
   }
 
   for (const w of warnings) {

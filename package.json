@@ -25,11 +25,11 @@
     "i18n"
   ],
   "engines": {
-    "node": ">=22.0.0 <23.0.0"
+    "node": ">=22.13.0 <23.0.0"
   },
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
-    "lint": "eslint public scripts test agents",
+    "lint": "eslint --max-warnings=0 public scripts test agents eslint.config.mjs",
     "preflight": "node scripts/preflight.mjs",
     "test": "node --test \"test/unit/*.test.mjs\"",
     "test:balance": "node test/campaign-balance.mjs && node test/release-balance.mjs",
