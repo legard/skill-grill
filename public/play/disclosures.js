@@ -715,10 +715,14 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function buildShelfChipDisclosurePayload(syn) {
+    const rows = [{ text: syn.effect }];
+    if (syn.ot6Shifted && syn.ot6EffectNote) {
+      rows.push({ label: t('discOt6ShiftLabel'), text: syn.ot6EffectNote });
+    }
     return {
       title: `★ ${syn.name}`,
       badge: getRetroChipRarityBadge(syn.rarity),
-      rows: [{ text: syn.effect }],
+      rows,
     };
   }
 
@@ -760,6 +764,9 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
           ? t('denisHackFinalStageDesc_jargon')
           : (riskPct === 25 ? t('denisHackFinalStageDesc') : t('denisHackFinalStageDesc_pct', { pct: riskPct })));
       rows.push({ label: t('denisHackFinalStageLabel'), text: finalDescText });
+    }
+    if (hack.canRehabilitate) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
     }
     rows.push({ label: t('cardInfoNot'), text: t('learn_denis_hack_not') });
     return {
@@ -803,7 +810,10 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { text: `${mark(sc.scoreOk)} ${t('discRankBossCheckRound', { round: bd.round || view.boss.round || 1 })}` },
         { text: `${mark(sc.noStageDirectHint)} ${t('discRankBossCheckHint')}` },
       ];
-      if (r.cappedByHint) {
+      if (view.run && view.run.active && (bd.denisHacks || 0) > 0) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
+    }
+    if (r.cappedByHint) {
         rows.push({ label: t('discRankCappedLabel'), text: t('discRankBossCappedText') });
       }
       return {
@@ -832,6 +842,9 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       { text: `${mark(sc.noDenisHacks !== false)} ${t('discRankCheckDenisHack', { n: bd.denisHacks || 0 })}` },
       { text: `${mark(sc.noStageDirectHint)} ${t('discRankCheckHint')}` },
     ];
+    if (view.run && view.run.active && (bd.denisHacks || 0) > 0) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
+    }
     if (r.cappedByHint) {
       rows.push({ label: t('discRankCappedLabel'), text: t('discRankCappedText') });
     }
