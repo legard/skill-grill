@@ -1499,8 +1499,21 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           coord.syncAudioMood();
           coord.journal.scrollTop = 0;
         };
-        if (appState.workshopUiMod) openProof(appState.workshopUiMod);
-        else coord.loadWorkshopUi().then(openProof).catch(() => {});
+        if (appState.workshopUiMod) {
+          openProof(appState.workshopUiMod);
+        } else if (!appState.lazyInFlight.has('proof')) {
+          appState.lazyInFlight.add('proof');
+          coord.loadWorkshopUi()
+            .then((mod) => {
+              appState.lazyInFlight.delete('proof');
+              if (!kernel.S || coord.journal.open) return;
+              openProof(mod);
+            })
+            .catch(() => {
+              appState.lazyInFlight.delete('proof');
+              coord.showLazyLoadErrorToast(() => proof.click());
+            });
+        }
       };
     }
 
@@ -3484,7 +3497,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           coord.backInBook();
           return;
         }
-        if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition') {
+        if (appState.activeModal === 'confirm') {
+          e.preventDefault();
+          appState.pendingConfirm = null;
+          coord.setModal(null);
+          return;
+        }
+        if (appState.activeModal === 'debrief') {
           e.preventDefault();
           coord.setModal(null);
           return;
@@ -3500,7 +3519,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         }
         if (appState.activeMobileSheet) { closeMobileSheet({ clearRetro: true }); syncDOM(); return; }
         if (appState.pendingRetroReplaceChoice) { appState.pendingRetroReplaceChoice = null; syncDOM(); return; }
-        if (appState.activeModal === 'confirm') appState.pendingConfirm = null;
         if (appState.activeModal !== null) { coord.setModal(null); return; }
         if (G.status() === 'playing') { coord.setModal('pause'); return; }
         return;

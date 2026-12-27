@@ -49,12 +49,15 @@ import {
   getGoalStatusMeta as getGoalStatusMetaShared,
   getRetroClearLabel as getRetroClearLabelShared,
   getTodayDateStr,
+  hideBootLocaleError,
   isMainCampaignState,
   makeRng,
   renderPortraitInto as renderPortraitIntoShared,
+  showBootLocaleError,
   supportsCodexProgression,
 } from './ui-shared.js';
 import {
+  BOSS_SAVE_KEY,
   CAMPAIGN_SAVE_KEY,
   DAILY_SAVE_KEY,
   MASTERY_KEY,
@@ -102,6 +105,7 @@ const appState = {
   deskMod: null,
   deskModPromise: null,
   openWeekDeskFn: null,
+  lazyInFlight: new Set(),
 
   // Boot, locale & runtime perf counters
   isBooting: false,
@@ -556,7 +560,7 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   }
   if (kernel.S) coord.syncDOM();
   if (coord.journal && coord.journal.open && appState.journalMode === 'dossier' && kernel.S) {
-    coord.openProjectDetails({ preserveTab: true });
+    coord.openProjectDetails({ preserveTab: true, preserveViewState: true });
   }
   if (appState.activeModal === 'guide') coord.updateGuideScrollHint();
   if (appState.activeTour) coord.positionTourElements();
@@ -848,7 +852,14 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         storage.guardIsolatedLeave(() => startDailyGrill(dateStr));
       },
       onPlayBoss: () => {
-        storage.guardIsolatedLeave(() => startBossFight());
+        if (inBoss && !appState.isolatedSession && isPlaying && !appState.staleSession && !storage.isRemoteSaveFresher('boss')) {
+          modals.setModal(null);
+          return;
+        }
+        storage.guardIsolatedLeave(() => {
+          modals.setModal(null);
+          if (!storage.resumeSavedBoss()) startBossFight();
+        });
       },
       onSelectPersona: (personaId, unlocked) => {
         appState.modesDetailTab = 'run';
@@ -887,7 +898,10 @@ function openDailyArchiveInModes() {
   openModesModal();
   loadModesUi().then((mod) => {
     if (appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
-  }).catch(() => {});
+  }).catch(() => {
+    if (appState.activeModal === 'modes') modals.setModal(null);
+    disclosures.showLazyLoadErrorToast(openDailyArchiveInModes);
+  });
 }
 
 function openFreeRunEntry() {
@@ -924,13 +938,20 @@ function renderModesModal(view, opts = {}) {
     ui.modesModal.hidden = appState.activeModal !== 'modes';
     return;
   }
+  if (appState.lazyInFlight.has('modes')) return;
+  appState.lazyInFlight.add('modes');
   loadModesUi().then((mod) => {
+    appState.lazyInFlight.delete('modes');
     if (appState.activeModal !== 'modes' || !kernel.S) return;
     mod.renderModesModal(buildModesRenderArgs(getViewModel(kernel.S, appState.currentLocale), opts));
     ui.modesModal.hidden = false;
     ui.modalBackdrop.hidden = false;
     modals.syncDialogFocusAndInert();
-  }).catch(() => {});
+  }).catch(() => {
+    appState.lazyInFlight.delete('modes');
+    if (appState.activeModal === 'modes') modals.setModal(null);
+    disclosures.showLazyLoadErrorToast(() => modals.setModal('modes'));
+  });
 }
 
 const runMapElements = {
@@ -1105,24 +1126,36 @@ function buildEndRenderArgs(view) {
   };
 }
 
-function renderEndModal(view) {
+function renderEndModal(view, { forceRetry = false } = {}) {
   const shouldShow = Boolean(view && view.status !== 'playing' && !appState.activeComic && appState.activeModal === null);
   if (!shouldShow) {
+    modals.clearEndFallbackState();
     ui.end.hidden = true;
     appState.endWasVisible = false;
     appState.pendingEndVictory = false;
     return;
   }
   if (appState.endUiMod) {
+    modals.clearEndFallbackState();
     appState.endUiMod.renderEndModal(buildEndRenderArgs(view));
     return;
   }
-  ui.end.hidden = true;
+  const retryEndLoad = () => {
+    if (kernel.S) renderEndModal(getViewModel(kernel.S, appState.currentLocale), { forceRetry: true });
+  };
+  if (ui.end.dataset.fallback === '1' && !forceRetry) {
+    modals.renderEndFallbackModal(view, retryEndLoad);
+    return;
+  }
+  if (appState.lazyInFlight.has('end')) return;
+  appState.lazyInFlight.add('end');
+  if (!forceRetry) ui.end.hidden = true;
   loadEndUi().then((mod) => {
+    appState.lazyInFlight.delete('end');
     if (!kernel.S) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
-    const stillShow = Boolean(liveView && liveView.status !== 'playing' && !appState.activeComic && appState.activeModal === null);
-    if (!stillShow) return;
+    if (!liveView || liveView.status === 'playing' || appState.activeComic || appState.activeModal !== null) return;
+    modals.clearEndFallbackState();
     mod.renderEndModal(buildEndRenderArgs(liveView));
     if (!ui.end.hidden && supportsCodexProgression(kernel.S)) {
       ui.endDebrief.querySelector('.book-review')?.remove();
@@ -1137,7 +1170,15 @@ function renderEndModal(view) {
       }
     }
     modals.syncDialogFocusAndInert();
-  }).catch(() => {});
+  }).catch(() => {
+    appState.lazyInFlight.delete('end');
+    if (!kernel.S) return;
+    const liveView = getViewModel(kernel.S, appState.currentLocale);
+    if (liveView && liveView.status !== 'playing' && !appState.activeComic && appState.activeModal === null) {
+      modals.renderEndFallbackModal(liveView, retryEndLoad);
+    }
+    disclosures.showLazyLoadErrorToast(retryEndLoad);
+  });
 }
 
 // =========================================================
@@ -1198,16 +1239,18 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
   resetRunUIState();
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
+  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge), keepSeed: resolvedScope === 'seeded' });
   coord.persistActiveState();
   coord.syncDOM();
 }
 
 function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null } = {}) {
   appState.activeDuelChallenge = null;
-  coord.setSessionScope(scope, { forceIsolated: true });
-  appState.activeSessionId = null;
+  coord.setSessionScope(scope);
+  appState.activeSessionId = !appState.isolatedSession ? coord.generateSessionId() : null;
   appState.activeSessionRev = 0;
-  coord.clearSessionBaseline();
+  if (!appState.isolatedSession) coord.captureSessionBaseline(BOSS_SAVE_KEY);
+  else coord.clearSessionBaseline();
   appState.staleSession = false;
   appState.storageSaveWarning = false;
   appState.outcomePersistenceFailed = false;
@@ -1263,6 +1306,8 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
   }
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
+  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepSeed: scope === 'seeded' });
+  coord.persistActiveState();
   coord.syncDOM();
   if (shouldShowBossIntro) {
     coord.openComicStrip('strip_boss_matt_intro', { isRewatch: false });
@@ -1321,6 +1366,7 @@ function startFreeRun(customSeed = null, personaId = null, { allowDuelPersona = 
   resetRunUIState();
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
+  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge), keepSeed: resolvedScope === 'seeded' });
   coord.persistActiveState();
   coord.syncDOM();
 }
@@ -1381,6 +1427,7 @@ function startFreshCampaign(seed, {
   }
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
+  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepSeed: resolvedScope === 'seeded' });
   coord.persistActiveState();
   if (stageIndex === null) coord.maybeOpenStripForCurrentState();
   if (fromLevelsMenu && !appState.activeComic) coord.maybeOpenSceneForCurrentState({ allowLevelQuery: true });
@@ -1578,18 +1625,34 @@ function selectRetroCard(actId, shelfFull) {
   stepAction(actId);
 }
 
-function showWayfinderMap() {
-  if (!kernel.S) return;
+function runWithWorkshopUi(runFn, retryFn) {
+  if (document.querySelector('dialog#workshop[open]')) return;
   if (appState.workshopUiMod) {
-    appState.workshopUiMod.openWayfinderMap(kernel.S, t, stepAction, disclosures.buildActionForecast, G.legalActions);
-    fx.syncAudioMood();
+    runFn(appState.workshopUiMod);
     return;
   }
+  if (appState.lazyInFlight.has('workshop')) return;
+  const expectedTurn = kernel.S ? kernel.S.turn : -1;
+  const expectedStage = kernel.S ? kernel.S.stage : -1;
+  appState.lazyInFlight.add('workshop');
   loadWorkshopUi().then((mod) => {
-    if (!kernel.S || G.status() !== 'playing') return;
+    appState.lazyInFlight.delete('workshop');
+    if (!kernel.S || kernel.S.turn !== expectedTurn || kernel.S.stage !== expectedStage) return;
+    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing') return;
+    if (document.querySelector('dialog[open]')) return;
+    runFn(mod);
+  }).catch(() => {
+    appState.lazyInFlight.delete('workshop');
+    disclosures.showLazyLoadErrorToast(retryFn);
+  });
+}
+
+function showWayfinderMap() {
+  if (!kernel.S) return;
+  runWithWorkshopUi((mod) => {
     mod.openWayfinderMap(kernel.S, t, stepAction, disclosures.buildActionForecast, G.legalActions);
     fx.syncAudioMood();
-  }).catch(() => {});
+  }, showWayfinderMap);
 }
 
 function handleAcceptedStep(payload, uiPresentation = null) {
@@ -1783,20 +1846,14 @@ function stepAction(actIdOrObj, extra = null) {
       if (actId === 'begin-demo') loadEndUi().catch(() => {});
       disclosures.hideCardInfo();
       board.clearStackHoverPreview();
-      if (appState.workshopUiMod) {
-        if (appState.workshopUiMod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions)) {
+      let openedSync = false;
+      runWithWorkshopUi((mod) => {
+        if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions)) {
+          openedSync = true;
           fx.syncAudioMood();
-          return;
         }
-      } else {
-        loadWorkshopUi().then((mod) => {
-          if (!kernel.S || appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing') return;
-          if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions)) {
-            fx.syncAudioMood();
-          }
-        }).catch(() => {});
-        return;
-      }
+      }, () => stepAction(actIdOrObj, extra));
+      if (openedSync || !appState.workshopUiMod || document.querySelector('dialog#workshop[open]')) return;
     }
   }
   if (kernel.S.project && kernel.S.mission.num <= 3 && !actIdOrObj.target && ['grill', 'triage', 'diagnose'].includes(actId)) {
@@ -1805,22 +1862,14 @@ function stepAction(actIdOrObj, extra = null) {
       disclosures.hideCardInfo();
       board.renderMobileConfirmDock(getViewModel(kernel.S, appState.currentLocale));
       const key = `${kernel.S.mission.scenarioId}/${actId}`;
-      const runActOne = (mod) => {
+      runWithWorkshopUi((mod) => {
         mod.askActOne(action, t, (choice) => {
           const turn = kernel.S.turn;
           stepAction(choice);
           if (kernel.S.turn > turn && kernel.S.ok) storage.rememberReplay(key, choice.target);
         }, kernel.S, disclosures.buildActionForecast, storage.loadPlainObject(REPLAY_KEY)[key]);
         fx.syncAudioMood();
-      };
-      if (appState.workshopUiMod) {
-        runActOne(appState.workshopUiMod);
-      } else {
-        loadWorkshopUi().then((mod) => {
-          if (!kernel.S || appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing') return;
-          runActOne(mod);
-        }).catch(() => {});
-      }
+      }, () => stepAction(actIdOrObj, extra));
       return;
     }
   }
@@ -2252,39 +2301,6 @@ kernel.on((ev, payload) => {
 // =========================================================
 // BOOTSTRAP
 // =========================================================
-function hideBootLocaleError() {
-  const el = document.getElementById('boot-locale-error');
-  if (el) el.hidden = true;
-}
-
-function showBootLocaleError(onRetry) {
-  let el = document.getElementById('boot-locale-error');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'boot-locale-error';
-    el.setAttribute('role', 'alert');
-    el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(16,19,26,0.92);color:#fff8e8;font-family:system-ui,-apple-system,sans-serif;';
-    el.innerHTML =
-      '<div style="max-width:460px;width:100%;padding:24px;background:#1c2333;border:3px solid #f7c948;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,0.45);text-align:center;">'
-      + '<h2 style="margin:0 0 10px;font-size:20px;line-height:1.25;">Skill Grill</h2>'
-      + '<p style="margin:0 0 8px;font-size:15px;line-height:1.45;">Could not load language files. Check your connection and try again.</p>'
-      + '<p style="margin:0 0 8px;font-size:14px;line-height:1.45;opacity:0.88;">无法加载语言文件，请检查网络连接后重试。</p>'
-      + '<p style="margin:0 0 18px;font-size:14px;line-height:1.45;opacity:0.86;">Не удалось загрузить языковые файлы. Проверьте сеть и попробуйте снова.</p>'
-      + '<button id="boot-locale-retry-btn" type="button" style="cursor:pointer;padding:10px 20px;font-size:15px;font-weight:700;background:#f7c948;color:#141821;border:2px solid #141821;border-radius:8px;">Retry · 重试 · Повторить</button>'
-      + '</div>';
-    document.body.appendChild(el);
-  }
-  el.hidden = false;
-  const retryBtn = el.querySelector('#boot-locale-retry-btn');
-  if (retryBtn) {
-    retryBtn.disabled = false;
-    retryBtn.onclick = () => {
-      retryBtn.disabled = true;
-      onRetry();
-    };
-  }
-}
-
 async function boot() {
   const requestedLocale = resolveLocale();
   const candidates = [requestedLocale, ...SUPPORTED_LOCALES.filter((loc) => loc !== requestedLocale)];
@@ -2341,23 +2357,32 @@ async function boot() {
         scope: 'duel',
       });
     } else {
-      if (appState.query.get('mode') === 'boss') {
-        startBossFight(appState.hasSeedParam ? appState.initialSeed : generateFreshRunSeed(), { scope: appState.hasSeedParam ? 'seeded' : 'personal' });
-      } else if (appState.query.get('mode') === 'daily') {
+      const bootMode = appState.query.get('mode');
+      let clearBootOneShot = false;
+      if (bootMode === 'boss') {
+        if (!appState.hasSeedParam) {
+          if (!storage.resumeSavedBoss()) startBossFight(generateFreshRunSeed(), { scope: 'personal' });
+          clearBootOneShot = true;
+        } else {
+          startBossFight(appState.initialSeed, { scope: 'seeded' });
+        }
+      } else if (bootMode === 'daily') {
         const rawDateParam = appState.query.get('date');
         const strictDate = rawDateParam ? parseStrictDailyDate(rawDateParam) : null;
         const targetDate = strictDate || getTodayDateStr();
         if (targetDate === getTodayDateStr() && !appState.hasSeedParam) {
           if (!storage.resumeSavedDaily(targetDate)) startDailyGrill(targetDate, { scope: 'personal' });
+          clearBootOneShot = true;
         } else {
           startDailyGrill(targetDate, {
             isolated: appState.hasSeedParam,
             scope: appState.hasSeedParam ? 'seeded' : 'archive',
           });
         }
-      } else if (appState.query.get('mode') === 'run') {
+      } else if (bootMode === 'run') {
         if (!appState.hasSeedParam) {
           if (!storage.resumeSavedFreeRun()) startFreeRun(generateFreshRunSeed(), null, { scope: 'personal' });
+          clearBootOneShot = true;
         } else {
           startFreeRun(appState.initialSeed, null, { isolated: true, scope: 'seeded' });
         }
@@ -2368,17 +2393,15 @@ async function boot() {
           startFreshCampaign(appState.initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, allowAutosave: false, scope: 'seeded' });
         } else if (saved && coord.hasCampaignProgressState(saved.state) && storage.resumeSavedCampaign()) {
           chooseCampaignStage(startLvl - 1, appState.initialSeed);
+          clearBootOneShot = true;
         } else {
           startFreshCampaign(appState.initialSeed, { stageIndex: startLvl - 1, skipRecordPlayed: true, scope: 'personal' });
+          clearBootOneShot = true;
         }
-        if (!appState.hasSeedParam) {
-          const url = new URL(location.href);
-          url.searchParams.delete('level');
-          history.replaceState(history.state, '', url);
-        }
-      } else if (!appState.hasSeedParam && (appState.query.get('mode') === 'campaign' ? storage.resumeSavedCampaign() : storage.resumeLastActiveMode())) {
-        // An explicit campaign link must never resume a side mode.
+      } else if (!appState.hasSeedParam && (bootMode === 'campaign' ? storage.resumeSavedCampaign() : storage.resumeLastActiveMode())) {
+        if (bootMode === 'campaign') clearBootOneShot = true;
       } else {
+        if (bootMode === 'campaign' && !appState.hasSeedParam) clearBootOneShot = true;
         coord.setSessionScope(appState.hasSeedParam ? 'seeded' : 'personal');
         appState.activeSessionId = !appState.hasSeedParam ? coord.generateSessionId() : null;
         appState.activeSessionRev = 0;
@@ -2405,6 +2428,7 @@ async function boot() {
         if (!appState.hasSeedParam) coord.persistActiveState();
         if (!isStandaloneCodexBoot) coord.maybeOpenStripForCurrentState();
       }
+      if (clearBootOneShot) storage.clearOneShotUrlParams();
     }
 
     if (isStandaloneCodexBoot) {
@@ -2437,6 +2461,7 @@ async function boot() {
   if (performance.mark) performance.mark('ga:first-playable-frame');
   if (!appState.standaloneCodex) {
     fx.scheduleIdlePrefetch();
+    modals.scheduleLazyModulePrefetch();
   }
 }
 

@@ -1516,6 +1516,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     clearTimeout(appState.mobileToastTimer);
     if (ui.mobileToast) {
       delete ui.mobileToast.dataset.systemNotice;
+      delete ui.mobileToast.dataset.edge;
+      delete ui.mobileToast.dataset.persistent;
       ui.mobileToast.hidden = true;
       ui.mobileToast.innerHTML = '';
     }
@@ -1532,6 +1534,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
 
   function showNoticeToast(stamp, text, { tone = 'danger', stats = '', durationMs = 4200 } = {}) {
     if (!ui.mobileToast) return;
+    delete ui.mobileToast.dataset.edge;
+    delete ui.mobileToast.dataset.persistent;
     ui.mobileToast.dataset.tone = tone;
     ui.mobileToast.dataset.systemNotice = '1';
     ui.mobileToast.innerHTML =
@@ -1543,6 +1547,46 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     ui.mobileToast.hidden = false;
     clearTimeout(appState.mobileToastTimer);
     appState.mobileToastTimer = setTimeout(() => { hideMobileToast(); }, durationMs);
+  }
+
+  function showLazyLoadErrorToast(onRetry = null) {
+    if (!ui.mobileToast) return;
+    const stamp = t('noticeLazyLoadStamp');
+    const msg = t('noticeLazyLoadText');
+    const retryText = t('noticeLazyLoadRetryBtn');
+    const dismissAria = t('toastDismissAria');
+    ui.mobileToast.dataset.tone = 'danger';
+    ui.mobileToast.dataset.systemNotice = '1';
+    ui.mobileToast.dataset.edge = 'bottom';
+    ui.mobileToast.dataset.persistent = '1';
+    ui.mobileToast.innerHTML =
+      `<div class="mtoast-head">`
+      + `<span class="mtoast-stamp">${escapeHtml(stamp)}</span>`
+      + `<div class="mtoast-actions">`
+      + (typeof onRetry === 'function'
+        ? `<button type="button" id="lazy-load-retry-btn" class="ga-button tab-btn">${escapeHtml(retryText)}</button>`
+        : '')
+      + `<button type="button" id="lazy-load-dismiss-btn" class="ga-button tab-btn mtoast-dismiss-btn" aria-label="${escapeHtml(dismissAria)}">×</button>`
+      + `</div>`
+      + `</div>`
+      + `<p class="mtoast-text">${escapeHtml(msg)}</p>`;
+    ui.mobileToast.hidden = false;
+    clearTimeout(appState.mobileToastTimer);
+    const retryBtn = ui.mobileToast.querySelector('#lazy-load-retry-btn');
+    if (retryBtn && typeof onRetry === 'function') {
+      retryBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMobileToast();
+        onRetry();
+      });
+    }
+    const dismissBtn = ui.mobileToast.querySelector('#lazy-load-dismiss-btn');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMobileToast();
+      });
+    }
   }
 
   function showTrophyToast(trophyId) {
@@ -1694,7 +1738,10 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { type: 'stat', id: 'zone' },
       );
     }
-    ui.mobileToast.addEventListener('click', hideMobileToast);
+    ui.mobileToast.addEventListener('click', () => {
+      if (ui.mobileToast.dataset.persistent === '1') return;
+      hideMobileToast();
+    });
     if (ui.cardInfo) {
       ui.cardInfo.addEventListener('focusout', (e) => {
         if (!appState.infoPinned || ui.cardInfo.hidden || appState.pointerDownInCardInfo) return;
@@ -1763,6 +1810,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     shouldAutoStartSpotlightTour,
     showCardInfo,
     showCustomInfo,
+    showLazyLoadErrorToast,
     showNoticeToast,
     showTrophyToast,
     startSpotlightTour,
