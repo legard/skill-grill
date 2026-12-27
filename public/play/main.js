@@ -966,6 +966,7 @@ function renderOvertimeModal(view) {
     && !appState.activeComic
     && !appState.activeTour,
   );
+  if (visible) loadEndUi().catch(() => {});
   renderOvertimeModalUi({
     elements: overtimeElements,
     data: { view, locale: appState.currentLocale, t, visible },
@@ -1748,6 +1749,7 @@ function stepAction(actIdOrObj, extra = null) {
   if (!actIdOrObj.target && projectHistoryMode) {
     const legalAct = G.legalActions().find((a) => a.id === actId);
     if (legalAct && legalAct.workshop && legalAct.targets) {
+      if (actId === 'begin-demo') loadEndUi().catch(() => {});
       disclosures.hideCardInfo();
       board.clearStackHoverPreview();
       if (appState.workshopUiMod) {

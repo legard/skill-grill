@@ -182,6 +182,7 @@ export async function partner(browser) {
         return box.top>=pane.top-1 && box.bottom<=pane.bottom+1;
       }),lang+' '+width+' launch button clipped');
       await demo('launch-approved');
+      await page.waitForSelector('#end:not([hidden])');
       assert.ok(await page.evaluate(()=>document.activeElement.closest('#end')!==null));
       assert.deepEqual(await resources(),budget);
       assert.equal(await page.evaluate(()=>__GA__.status()),'won');
