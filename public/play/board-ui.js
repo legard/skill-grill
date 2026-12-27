@@ -1952,11 +1952,15 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         pill.setAttribute('aria-expanded', 'false');
         if (syn.rarity === 'rare') pill.classList.add('is-rare');
         if (syn.rarity === 'cursed') pill.classList.add('is-cursed');
+        if (syn.ot6Shifted) pill.classList.add('is-ot6-shift');
         if (syn.triggeredThisStep) pill.classList.add('is-triggered');
         else if (syn.perStageUses > 0 && syn.usesLeft <= 0) pill.classList.add('is-spent');
         const rareBadge = coord.getRetroChipRarityBadge(syn.rarity);
         const rareHtml = rareBadge
           ? `<span class="${syn.rarity === 'cursed' ? 'syn-cursed-tag' : 'syn-rare-tag'}">${escapeHtml(rareBadge)}</span>`
+          : '';
+        const ot6Html = syn.ot6Shifted
+          ? `<span class="syn-ot6-tag" title="${escapeHtml(syn.ot6EffectNote || '')}">${escapeHtml(t('preOt6ShiftTag'))}</span>`
           : '';
         const usesHtml = syn.perStageUses > 0 ? `<span class="syn-uses-tag">${syn.usesLeft}/${syn.perStageUses}</span>` : '';
         if (validPendingReplace) {
@@ -1964,12 +1968,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           pill.dataset.replaceSlot = String(si);
           pill.dataset.slot = String(si);
           pill.setAttribute('aria-label', t('retroReplaceSlotBtn', { slot: si + 1, name: syn.name }));
-          pill.innerHTML = `<span class="retro-slot-key">[${si + 1}]</span> ★ ${escapeHtml(syn.name)}${rareHtml}${usesHtml}`;
+          pill.innerHTML = `<span class="retro-slot-key">[${si + 1}]</span> ★ ${escapeHtml(syn.name)}${rareHtml}${ot6Html}${usesHtml}`;
           pill.addEventListener('click', () => {
             coord.stepAction(appState.pendingRetroReplaceChoice, { replaceSlot: si });
           });
         } else {
-          pill.innerHTML = `★ ${escapeHtml(syn.name)}${rareHtml}${usesHtml}`;
+          pill.innerHTML = `★ ${escapeHtml(syn.name)}${rareHtml}${ot6Html}${usesHtml}`;
           coord.bindDisclosureTrigger(
             pill,
             () => coord.buildShelfChipDisclosurePayload(syn),
@@ -2712,12 +2716,56 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       openRetroBtn.remove();
     }
 
+    // SG-PX-11: Visible Pre-OT6 Overtime Pit-Stop banner before OT6 (Day 11)
+    const pitStop = mission.retroWindow && isPlaying ? mission.preOt6PitStop : null;
+    if (ui.shelfSpace) ui.shelfSpace.classList.toggle('is-pitstop', Boolean(pitStop));
+    if (ui.shelfChipsBar) ui.shelfChipsBar.classList.toggle('is-pitstop', Boolean(pitStop));
+    if (ui.retroPitstopBanner) {
+      if (pitStop) {
+        ui.retroPitstopBanner.hidden = false;
+        const shiftIds = (pitStop.shiftingChips || []).map((c) => c.id).join(',');
+        const pitSig = `${appState.currentLocale}|${pitStop.nextDay}|${shiftIds}`;
+        if (ui.retroPitstopBanner.dataset.sig !== pitSig) {
+          ui.retroPitstopBanner.dataset.sig = pitSig;
+          const modsHtml = (pitStop.nextModifiers || [])
+            .filter((mod) => mod.isMilestone || mod.key === 'ot_mod_free_cap_0' || mod.key === 'ot_mod_budget' || mod.key === 'ot_mod_smart_cap')
+            .map((mod) => `<span class="pitstop-mod-pill${mod.isMilestone ? ' is-milestone' : ''}">${escapeHtml(mod.text)}</span>`)
+            .join('');
+          const shiftHtml = (pitStop.shiftingChips && pitStop.shiftingChips.length > 0)
+            ? `<div class="pitstop-shift-list">`
+              + `<span class="pitstop-shift-head">${escapeHtml(t('preOt6PitstopShiftingHead'))}</span>`
+              + pitStop.shiftingChips
+                .map((c) => `<span class="pitstop-shift-item" title="${escapeHtml(c.ot6Note)}">${escapeHtml(c.name)}</span>`)
+                .join('')
+              + `</div>`
+            : `<div class="pitstop-shift-clean">${escapeHtml(t('preOt6PitstopNoShift'))}</div>`;
+          ui.retroPitstopBanner.innerHTML =
+            `<div class="pitstop-head">`
+            + `<span class="pitstop-badge">${escapeHtml(t('preOt6PitstopBadge'))}</span>`
+            + `<strong class="pitstop-title">${escapeHtml(t('preOt6PitstopTitle', { day: pitStop.nextDay, ot: pitStop.nextOvertimeDay }))}</strong>`
+            + `</div>`
+            + `<div class="pitstop-mods">${modsHtml}</div>`
+            + shiftHtml;
+        }
+      } else {
+        ui.retroPitstopBanner.hidden = true;
+        ui.retroPitstopBanner.innerHTML = '';
+        delete ui.retroPitstopBanner.dataset.sig;
+      }
+    }
+
     // Round 11 (Q1-A / Q9-A): 4-Slot (or 5-Slot Lena) Shelf Replace / Salvage bar (inline on desktop, unified Bottom Sheet on mobile M2!)
     if (ui.retroSalvageBar) {
       if (shelfFull && isPlaying) {
         ui.retroSalvageBar.hidden = false;
         const owned = view.synergies || [];
         const maxSlotsCount = view.maxRetroSlots || 4;
+        const salvageHealPct = mission.retroSalvageHealPct ?? 15;
+        const salvageHealLabel = mission.retroSalvageRestoresS
+          ? t('retroSalvageHealDefuseSBtn', { pct: salvageHealPct })
+          : (mission.retroSalvageDefusesBomb
+            ? t('retroSalvageHealDefuseBtn', { pct: salvageHealPct })
+            : t('retroSalvageHealBtn', { pct: salvageHealPct }));
         const resolvePendingRetroCard = () => {
           if (!appState.pendingRetroReplaceChoice) return null;
           const act = handList.find((a) => a.id === appState.pendingRetroReplaceChoice);
@@ -2754,7 +2802,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
             + `<div class="rsb-sticky-foot">`
             + `<div class="rsb-salvage-row">`
             + `<button type="button" class="ga-button tab-btn" id="rsb-hours">${escapeHtml(t('retroSalvageHoursBtn'))}</button>`
-            + `<button type="button" class="ga-button tab-btn" id="rsb-heal">${escapeHtml(t('retroSalvageHealBtn', { pct: mission.retroSalvageHealPct ?? 15 }))}</button>`
+            + `<button type="button" class="ga-button tab-btn${mission.retroSalvageDefusesBomb ? ' is-rehab' : ''}" id="rsb-heal">${escapeHtml(salvageHealLabel)}</button>`
             + `</div>`
             + `<button type="button" class="ga-button tab-btn" id="rsb-cancel">${escapeHtml(t('mobileBackBtn'))}</button>`
             + `</div>`;
@@ -2782,7 +2830,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
             + `<div class="rsb-btns">`
             + `<button type="button" class="ga-button tab-btn" id="rsb-cancel">${escapeHtml(t('retroCancelBtn'))}</button>`
             + `<button type="button" class="ga-button tab-btn" id="rsb-hours">${escapeHtml(t('retroSalvageHoursBtn'))}</button>`
-            + `<button type="button" class="ga-button tab-btn" id="rsb-heal">${escapeHtml(t('retroSalvageHealBtn', { pct: mission.retroSalvageHealPct ?? 15 }))}</button>`
+            + `<button type="button" class="ga-button tab-btn${mission.retroSalvageDefusesBomb ? ' is-rehab' : ''}" id="rsb-heal">${escapeHtml(salvageHealLabel)}</button>`
             + `</div>`;
           const cancelBtn = ui.retroSalvageBar.querySelector('#rsb-cancel');
           const hBtn = ui.retroSalvageBar.querySelector('#rsb-hours');
@@ -2795,7 +2843,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
             `<div class="rsb-title">${escapeHtml(t('retroShelfFullHint', { cur: owned.length, max: maxSlotsCount }))}</div>`
             + `<div class="rsb-btns">`
             + `<button type="button" class="ga-button tab-btn" id="rsb-hours">${escapeHtml(t('retroSalvageHoursBtn'))}</button>`
-            + `<button type="button" class="ga-button tab-btn" id="rsb-heal">${escapeHtml(t('retroSalvageHealBtn', { pct: mission.retroSalvageHealPct ?? 15 }))}</button>`
+            + `<button type="button" class="ga-button tab-btn${mission.retroSalvageDefusesBomb ? ' is-rehab' : ''}" id="rsb-heal">${escapeHtml(salvageHealLabel)}</button>`
             + `</div>`;
           const hBtn = ui.retroSalvageBar.querySelector('#rsb-hours');
           const hpBtn = ui.retroSalvageBar.querySelector('#rsb-heal');
@@ -2818,7 +2866,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         const hackCost = S ? GAME_RULES.tokenCost(S, 'denis_hack') : 0;
         const willTornado = hackCost > 0 && (((S && S.contextK) || 0) + hackCost > resources.riskMax);
         const hpBadge = `<span class="c-pill pill-risk">${escapeHtml(t('denisHackHpBadge', { hp: hack.immediateHpLoss || 10 }))}</span>`;
-        const noSBadge = `<span class="c-pill pill-risk">${escapeHtml(t('denisHackNoSBadge'))}</span>`;
+        const canRehabSingle = Boolean(hack.canRehabilitate && (hack.unrehabilitatedHacks || 0) === 0);
+        const noSBadge = canRehabSingle
+          ? `<span class="c-pill pill-rehab">${escapeHtml(t('denisHackNoSRehabBadge'))}</span>`
+          : `<span class="c-pill pill-risk">${escapeHtml(t('denisHackNoSBadge'))}</span>`;
         const tornadoBadge = willTornado
           ? `<span class="c-pill pill-tornado">⚡ ${escapeHtml(t('riskTornadoBadge'))}</span>`
           : '';

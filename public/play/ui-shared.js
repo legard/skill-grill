@@ -738,6 +738,7 @@ export function collectUiElements(doc = document) {
   moreToggleCaret: $('#more-toggle-caret'),
   moreDrawer: $('#more-drawer'),
   retroSkipBar: $('#retro-skip-bar'),
+  retroPitstopBanner: $('#retro-pitstop-banner'),
   retroSalvageBar: $('#retro-salvage-bar'),
   denisHackPocket: $('#denis-hack-pocket'),
   phaseTree: $('#phase-tree'),

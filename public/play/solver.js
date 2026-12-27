@@ -325,59 +325,65 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
     }
     if (cid === 'yolo_deploy') {
       if (hp <= 75) return -30;
-      if (preOt6 || otDay >= 1 || O.personaId === 'lena' || O.dailyModifierId === 'narrow_smart') return 42;
-      return mode === 'risky' ? 38 : 31;
+      const synBonus = (hasChip(O, 'tdd_seams') || hasChip(O, 'double_review') || hasChip(O, 'iron_lint')) ? 10 : 0;
+      if (preOt6 || otDay >= 1 || O.personaId === 'lena' || O.dailyModifierId === 'narrow_smart') return 44 + synBonus;
+      return (mode === 'risky' ? 42 : 36) + synBonus;
     }
     if (cid === 'iron_lint') {
       if (O.dailyModifierId === 'single_implement' && !hasChip(O, 'quick_clear')) return -40;
       if (O.dailyModifierId === 'strict_review') return 54;
-      if (hasChip(O, 'quick_clear') || hasChip(O, 'smart_compact')) return 46;
-      if (O.personaId === 'denis' && (O.overtimeDay || 0) === 0) return 30;
-      return mode === 'risky' ? 32 : 14;
+      if (hasChip(O, 'quick_clear') || hasChip(O, 'smart_compact')) return 48;
+      if (O.personaId === 'denis' && (O.overtimeDay || 0) === 0) return 34;
+      return mode === 'risky' ? 34 : 18;
     }
     if (cid === 'hotfix_gremlin') {
       if (preOt6) return -10;
-      if (O.personaId === 'matt') return 47;
-      if (O.personaId === 'lena') return 18;
-      if (hasChip(O, 'subagent_pool') || hasChip(O, 'quick_clear')) return 40;
-      return mode === 'risky' ? 42 : 30;
-    }
-    if (cid === 'monorepo_steroids') {
-      if (O.dailyModifierId === 'single_implement' || preOt6) return -50;
-      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 44;
+      if (O.personaId === 'matt') return 48;
+      if (O.personaId === 'lena') return 20;
+      if (hasChip(O, 'subagent_pool') || hasChip(O, 'quick_clear')) return 42;
       return mode === 'risky' ? 42 : 32;
     }
+    if (cid === 'monorepo_steroids') {
+      if (O.dailyModifierId === 'single_implement') return -50;
+      if (preOt6) return (hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) ? 42 : 28;
+      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 46;
+      return mode === 'risky' ? 42 : 34;
+    }
     if (cid === 'async_senior') {
-      if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent' || preOt6) return -30;
-      if (O.personaId === 'matt' && !hasChip(O, 'subagent_pool')) return 43;
-      if (!hasChip(O, 'subagent_pool') && O.personaId !== 'lena') return 36;
-      return 18;
+      if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent') return -30;
+      if (preOt6) return 24;
+      if (O.personaId === 'matt' && !hasChip(O, 'subagent_pool')) return 44;
+      if (!hasChip(O, 'subagent_pool') && O.personaId !== 'lena') return 38;
+      return 20;
     }
     if (cid === 'blitz_grill') {
       if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'friday_95k') return -25;
-      if (O.personaId === 'matt') return 20;
-      return mode === 'risky' ? 48 : 45;
+      const synBonus = (hasChip(O, 'prompt_cache') || hasChip(O, 'fresh_glossary')) ? 6 : 0;
+      if (O.personaId === 'matt') return 26 + synBonus;
+      if (preOt6) return 46 + synBonus;
+      return (mode === 'risky' ? 48 : 45) + synBonus;
     }
     if (cid === 'glass_cannon_tdd') {
       if (O.dailyModifierId === 'strict_review') return -30;
-      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 44;
-      return mode === 'risky' ? 40 : 35;
+      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 48;
+      return mode === 'risky' ? 42 : 38;
     }
     return 0;
   }
+  const hasGloss = Boolean(O.glossary || O.personaId === 'matt');
   const weights = {
-    quick_clear: preOt6 ? 12 : (O.dailyModifierId === 'clear_tax' ? 56 : 48),
-    subagent_pool: preOt6 ? 26 : (O.dailyModifierId === 'heavy_logs' ? 58 : 46),
-    double_review: preOt6 ? 50 : 44,
-    spec_fanout: preOt6 ? 48 : 42,
-    clean_pr: preOt6 ? 48 : 40,
-    prompt_cache: preOt6 ? 46 : 39,
-    deep_modules: preOt6 ? 46 : 38,
-    tdd_seams: preOt6 ? 48 : 36,
-    handoff_relay: preOt6 ? 24 : 35,
-    smart_compact: preOt6 ? 22 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 34),
-    auto_wizard: preOt6 ? 10 : 30,
-    fresh_glossary: preOt6 ? 34 : 28,
+    deep_modules: preOt6 ? 52 : 41,
+    clean_pr: preOt6 ? 50 : 42,
+    double_review: preOt6 ? 52 : 45,
+    tdd_seams: preOt6 ? 50 : 40,
+    spec_fanout: preOt6 ? 48 : 44,
+    prompt_cache: preOt6 ? 48 : 41,
+    fresh_glossary: preOt6 ? (hasGloss ? 48 : 30) : (hasGloss ? 44 : 28),
+    quick_clear: preOt6 ? 32 : (O.dailyModifierId === 'clear_tax' ? 56 : 49),
+    subagent_pool: preOt6 ? 34 : (O.dailyModifierId === 'heavy_logs' ? 58 : 47),
+    smart_compact: preOt6 ? 34 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 36),
+    handoff_relay: preOt6 ? 30 : 36,
+    auto_wizard: preOt6 ? 28 : 34,
   };
   return weights[cid] ?? 20;
 }
@@ -577,12 +583,15 @@ function chooseEmergencyOrModeSlipAction(O, legalIds, ctx) {
     if (realisticRoll < 36 && has(legalIds, 'denis_hack') && hrsLeft >= 5 && (O.repoHealth ?? 100) > 25) {
       return 'denis_hack';
     }
+    const waitThresh = O.personaId === 'matt'
+      ? ((O.runDay || 0) === 4 ? 86 : 87)
+      : (O.personaId === 'lena' ? 87 : (O.personaId === 'denis' ? 93 : 95));
     if (
       O.runActive
       && has(legalIds, 'wait')
       && hrsLeft >= 2
       && (O.runDay || 0) >= 3
-      && realisticRoll >= (O.personaId === 'matt' ? 94 : 93)
+      && realisticRoll >= waitThresh
     ) {
       return 'wait';
     }

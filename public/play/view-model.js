@@ -38,12 +38,15 @@ import {
 import {
   DENIS_HACKS,
   MID_STAGE_EVENTS,
+  OT6_SHIFT_GUARDRAIL_IDS,
   countClearedOvertimeDays,
   getOvertimeDayLabel,
+  getOvertimeMilestoneTwist,
   isFreeRunVictoryLocked,
   localizeCaprice,
   localizeCompletedNode,
   localizeDenisHack,
+  localizeOvertimeMilestoneTwist,
   localizeOvertimeModifiers,
   localizeRunMapDay,
   localizeRunNode,
@@ -534,9 +537,14 @@ function buildShelfItemMeta(S, loc, itemId, extra = {}) {
     const descKey = `denisHack_${bombId}_bombDesc`;
     const cmd = typeof getLocaleEntry(loc, cmdKey) === 'string' ? i18nT(loc, cmdKey) : bombId;
     const desc = typeof getLocaleEntry(loc, descKey) === 'string' ? i18nT(loc, descKey) : '';
+    const inRun = Boolean(S && S.run && S.run.active);
+    const unrehab = Math.max(0, ((S && S.trail && S.trail.denisHacksUsed) || 0) - ((S && S.trail && S.trail.denisHacksRehabilitated) || 0));
+    const prevKey = inRun
+      ? (unrehab <= 1 ? 'shelf_prev_bomb_run_rehab_s' : 'shelf_prev_bomb_run_rehab')
+      : 'shelf_prev_bomb_template';
     return {
       role: i18nT(loc, 'shelf_role_bomb'),
-      preview: i18nT(loc, 'shelf_prev_bomb_template', { cmd, desc }),
+      preview: i18nT(loc, prevKey, { cmd, desc }),
     };
   }
 
@@ -1008,10 +1016,15 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
   const owned = (S.shelf && S.shelf.retroChips) || [];
   const triggered = (S.synergyState && S.synergyState.triggeredThisStep) || [];
   const triggeredStage = (S.synergyState && S.synergyState.triggeredThisStage) || [];
+  const isOt6OrPre = Boolean(
+    S.run && S.run.active
+    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild)),
+  );
   return owned.map((id) => {
     const def = RETRO_UPGRADES.find((u) => u.id === id);
     if (!def) return null;
     const locDef = localizeRetroChip(def, loc, S);
+    const ot6Shifted = Boolean(isOt6OrPre && OT6_SHIFT_GUARDRAIL_IDS.has(id));
     return {
       id: locDef.id,
       name: locDef.name,
@@ -1020,6 +1033,8 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
       ...(locDef.principle ? { principle: locDef.principle } : {}),
       rarity: locDef.rarity,
       cursed: Boolean(locDef.cursed),
+      ot6Shifted,
+      ot6EffectNote: ot6Shifted ? i18nT(loc, `synergy_${id}_ot6_note`) : '',
       perStageUses: getSynergyPerStageUses(S, def),
       usesLeft: getSynergyUsesLeft(S, id),
       triggeredThisStep: triggered.includes(id),
@@ -3139,10 +3154,16 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
             }
           }
         }
+        const unrehabilitatedHacks = Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0));
+        const activeBombsCount = (S.shelf && Array.isArray(S.shelf.denisBombs)) ? S.shelf.denisBombs.length : 0;
+        const canRehabilitate = Boolean(S.run && S.run.active && !onFinalStage);
         return {
           ...localizeDenisHack(denisHack, loc),
           immediateHpLoss,
           capsRankBelowS: true,
+          canRehabilitate,
+          unrehabilitatedHacks,
+          activeBombsCount,
           isFinalStage: onFinalStage,
           finalStageEffect,
           finalStageRiskPct,
@@ -3218,6 +3239,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       overtimeModifiers: (S.run && S.run.active && (S.run.overtimeDay || 0) > 0)
         ? localizeOvertimeModifiers(S.run.overtimeDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 })
         : [],
+      overtimeMilestoneTwist: (S.run && S.run.active && (S.run.overtimeDay || 0) > 0)
+        ? localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(S.run.overtimeDay), loc)
+        : null,
       nextOvertimePreview: (S.run && S.run.active && S.run.phase === 'overtime_choice')
         ? (() => {
             const nextDay = (S.run.day || 5) + 1;
@@ -3226,6 +3250,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
               day: nextDay,
               overtimeDay: nextOtDay,
               dayLabel: getOvertimeDayLabel(nextDay, nextOtDay, loc),
+              milestoneTwist: localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(nextOtDay), loc),
               modifiers: localizeOvertimeModifiers(nextOtDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 }),
             };
           })()
@@ -3360,6 +3385,43 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         return resolved;
       })(),
       retroSalvageHealPct: getRetroSalvageHealPct(S),
+      retroSalvageDefusesBomb: Boolean(
+        S.run && S.run.active
+        && (
+          ((S.shelf && Array.isArray(S.shelf.denisBombs)) ? S.shelf.denisBombs.length : 0) > 0
+          || Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)) > 0
+        ),
+      ),
+      retroSalvageRestoresS: Boolean(
+        S.run && S.run.active
+        && Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)) === 1,
+      ),
+      unrehabilitatedHacks: Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)),
+      overtimeMilestoneTwist: m.overtimeMilestoneTwist
+        ? localizeOvertimeMilestoneTwist(m.overtimeMilestoneTwist, loc)
+        : null,
+      preOt6Rebuild: Boolean(m.preOt6Rebuild),
+      preOt6PitStop: (m.retroWindow && m.preOt6Rebuild && S.run && S.run.active)
+        ? (() => {
+            const nextOtDay = (S.run.overtimeDay || 5) + 1;
+            const nextDay = (S.run.day || 10) + 1;
+            const shiftingChips = ((S.shelf && S.shelf.retroChips) || [])
+              .filter((cid) => OT6_SHIFT_GUARDRAIL_IDS.has(cid))
+              .map((cid) => ({
+                id: cid,
+                name: i18nT(loc, `synergy_${cid}_name`),
+                ot6Note: i18nT(loc, `synergy_${cid}_ot6_note`),
+              }));
+            return {
+              nextDay,
+              nextOvertimeDay: nextOtDay,
+              nextModifiers: localizeOvertimeModifiers(nextOtDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 }),
+              milestoneTwist: localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(nextOtDay), loc),
+              shiftingChipIds: shiftingChips.map((c) => c.id),
+              shiftingChips,
+            };
+          })()
+        : null,
       ...(m.release && {taskCode:'RELEASE-100',release:{...releaseView(m.release),mapView:releaseMapView(S,key=>i18nT(loc,key))}}),
       ...(m.billing && {taskCode:'BILLING-70',billing:billingView(m,key => i18nT(loc,key))}),
       ...(hasAccessTicket(S) && {taskCode:'AUTH-42'}),

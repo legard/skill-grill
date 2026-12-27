@@ -133,7 +133,7 @@ export function renderRunMap({ elements, data, commands }) {
         + `<div class="run-map-overtime-copy">`
         + `<span class="run-map-overtime-head">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
         + `<div class="run-map-overtime-pills">`
-        + otMods.map((mod) => `<span class="run-map-overtime-pill">${escapeHtml(mod.text)}</span>`).join('')
+        + otMods.map((mod) => `<span class="run-map-overtime-pill${mod.isMilestone ? ' is-milestone' : ''}">${escapeHtml(mod.text)}</span>`).join('')
         + `</div>`
         + `</div>`;
     } else {
@@ -325,7 +325,7 @@ export function renderOvertimeModal({ elements, data, commands }) {
       preview.hidden = false;
       preview.innerHTML =
         `<div class="overtime-preview-head">${escapeHtml(t('overtimePreviewHead', { n: nextPrev.day }))}</div>`
-        + `<ul class="overtime-preview-list">${nextPrev.modifiers.map((m) => `<li>${escapeHtml(m.text)}</li>`).join('')}</ul>`;
+        + `<ul class="overtime-preview-list">${nextPrev.modifiers.map((m) => `<li${m.isMilestone ? ' class="is-milestone"' : ''}>${escapeHtml(m.text)}</li>`).join('')}</ul>`;
     } else {
       preview.hidden = true;
       preview.innerHTML = '';
