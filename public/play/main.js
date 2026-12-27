@@ -1549,6 +1549,16 @@ function deriveStepFacts(prevSnap, payload, S, view) {
   const subagentReviewApplied = Boolean(
     prevSnap && !stageChanged && !prevSnap.subagentReviewed && S.mission && S.mission.subagentReviewed,
   );
+  const enteredRiskZone = Boolean(
+    prevSnap
+    && !stageChanged
+    && prevSnap.zone === 'smart'
+    && S.zone
+    && S.zone.id === 'risk'
+    && view.status === 'playing'
+    && !(view.boss && view.boss.active)
+    && !(view.feedback && view.feedback.rolledBack),
+  );
 
   return {
     actId,
@@ -1562,6 +1572,7 @@ function deriveStepFacts(prevSnap, payload, S, view) {
     denisBombDetonated,
     removedNoiseK,
     subagentReviewApplied,
+    enteredRiskZone,
   };
 }
 
@@ -1648,6 +1659,7 @@ function handleAcceptedStep(payload, uiPresentation = null) {
       if (facts.denisBombDetonated) soundEngine.playDenisBomb();
       if (facts.capriceCompletedNow) soundEngine.playCapriceComplete();
       if (facts.midStageEventId) soundEngine.playMidStageEvent(facts.midStageEventId);
+      if (facts.enteredRiskZone) soundEngine.playCue('risk_zone');
     }
     if (view.boss && view.boss.active && view.status === 'playing') {
       const bossPlan = planBossTurnCues({
@@ -1721,7 +1733,7 @@ function handleAcceptedStep(payload, uiPresentation = null) {
     if (!prevSnap.retro && nowRetroAfterSync && (actId === 'implement' || actId === 'implement-spec' || actId === 'review_fix') && !fx.isMotionReduced() && ui.objects) {
       fx.triggerOverlayAnim(ui.objects, 'is-retro-defer', 340);
     }
-    if (!showStageResult && !(view.boss && view.boss.active) && !(view.run.active && view.run.phase === 'map')) {
+    if (!showStageResult && !(view.run.active && view.run.phase === 'map')) {
       fx.orchestrateMoveVfx({
         actId,
         sourcePt: uiPresentation.sourcePt,
@@ -1738,6 +1750,9 @@ function handleAcceptedStep(payload, uiPresentation = null) {
         prevTicketsDone: stageChanged ? null : prevSnap.ticketsDone,
         prevZone: prevSnap.zone,
         prevRetroIds: prevSnap.retroIds,
+        prevBossPhase: prevSnap.bossPhase,
+        prevBossSuper: prevSnap.bossSuper,
+        enteredRiskZone: facts.enteredRiskZone,
         capriceCompletedNow: facts.capriceCompletedNow,
         capriceTitleNow: facts.capriceTitleNow,
         midStageEventId: facts.midStageEventId,

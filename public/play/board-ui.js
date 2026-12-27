@@ -744,6 +744,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.stage.style.setProperty('--sunset', String(1 - resources.hoursLeft / Math.max(1, resources.hoursLimit)));
     ui.flaskTube.classList.toggle('is-warming', resources.contextK >= resources.smartMax * .8 && resources.zone.id !== 'dumb');
     ui.stage.dataset.zone = resources.zone.id;
+    if (resources.zone.id !== 'risk') {
+      for (const el of [ui.flaskLaserSmart, ui.flaskMarkSmart, ui.tickSmart, ui.stackSpace]) {
+        if (el) el.classList.remove('is-risk-threshold-static');
+      }
+    }
     const isRunMapActive = Boolean(run.active && run.phase === 'map' && view.status === 'playing');
     ui.stage.classList.toggle('in-run-map', isRunMapActive);
     ui.stage.classList.toggle('in-boss-fight', isBoss);
@@ -2462,7 +2467,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const cardTagLabel = t(cm.tagKey || 'cardTag_default');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `ga-button playing-card suit-${cm.suit}${isBoundaryCard ? ' is-boundary-card' : ''}${isWfBranchCard ? ' is-wayfinder-branch-card' : ''}${shouldDealAnimate ? ' is-dealing' : ''}`;
+      btn.className = `ga-button playing-card suit-${cm.suit}${isBoundaryCard ? ' is-boundary-card' : ''}${isWfBranchCard ? ' is-wayfinder-branch-card' : ''}`;
       btn.dataset.gaAction = act.id;
       btn.dataset.suit = cm.suit;
       if (isBoundaryCard) btn.dataset.boundary = act.id;
@@ -2477,10 +2482,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const arcY = handList.length > 1 ? Math.round(Math.abs(distFromCenter) * 1.4) : 0;
       btn.style.setProperty('--arc-r', `${arcDeg.toFixed(2)}deg`);
       btn.style.setProperty('--arc-y', `${arcY}px`);
-      if (shouldDealAnimate) {
-        btn.style.setProperty('--deal-idx', String(idx));
-        btn.style.setProperty('--fan', String(distFromCenter));
-      }
 
       const isUnaffordable = Boolean(act.unaffordable);
       const mobileInspectable = isUnaffordable && usesCardConfirmation();
@@ -2702,8 +2703,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       coord.attachHoverTip(btn, act.id);
 
       const slot = document.createElement('div');
-      slot.className = `card-slot${isFifthSlot ? ' is-slot-5' : ''}`;
+      slot.className = `card-slot${isFifthSlot ? ' is-slot-5' : ''}${shouldDealAnimate ? ' is-dealing' : ''}`;
       slot.dataset.slotIndex = String(slotNum - 1);
+      if (shouldDealAnimate) {
+        slot.style.setProperty('--deal-idx', String(idx));
+        slot.style.setProperty('--fan', String(distFromCenter));
+      }
       slot.appendChild(btn);
 
       if (appState.dict[`learn_${baseActId}_when`]) {

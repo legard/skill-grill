@@ -229,6 +229,7 @@
 }
 
 .shelf-panel {
+  container-type: inline-size;
   background-color: #f3f9f5;
   background-image: linear-gradient(180deg, rgba(32, 88, 77, 0.08) 0%, rgba(32, 88, 77, 0) 42%);
   border-color: var(--ga-success);
@@ -2823,7 +2824,7 @@ html:not([data-reduced="1"]) .compact-jaw.is-bot.is-crushing {
   }
   100% {
     opacity: 1;
-    transform: translateX(var(--spread-x, 0px)) translateY(var(--arc-y, 0px)) rotate(var(--arc-r, 0deg)) scale(1);
+    transform: translate(0, 0) rotate(0deg) scale(1);
   }
 }
 
@@ -2889,7 +2890,62 @@ html:not([data-reduced="1"]) .compact-jaw.is-bot.is-crushing {
   0% { opacity: 0; transform: translateX(0); }
   12% { opacity: 1; }
   88% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(calc(100vw * 0.72)); }
+  100% { opacity: 0; transform: translateX(calc(100cqw + 96px)); }
+}
+
+@keyframes riskThresholdWave {
+  0% { opacity: 0.95; transform: scaleY(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.85); }
+  45% { opacity: 1; transform: scaleY(2.2); box-shadow: 0 0 18px 6px rgba(245, 158, 11, 0.55); }
+  100% { opacity: 0; transform: scaleY(1); box-shadow: 0 0 0 14px rgba(245, 158, 11, 0); }
+}
+
+@keyframes riskThresholdPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  35% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.85), 0 0 16px rgba(245, 158, 11, 0.55); }
+  70% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 0 8px rgba(245, 158, 11, 0.30); }
+}
+
+html:not([data-reduced="1"]) .flask-laser.l100.is-risk-pulse::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 6px;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(255, 225, 116, 0.95) 50%, rgba(245, 158, 11, 0.2));
+  border-radius: 999px;
+  animation: riskThresholdWave 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+html:not([data-reduced="1"]) .ruler-mark.m100.is-risk-pulse, html:not([data-reduced="1"]) .zone-tick.tick-100.is-risk-pulse {
+  color: #fff6db;
+  background: #b86a00;
+  border-radius: 4px;
+  padding-inline: 3px;
+  animation: riskThresholdPulse 880ms ease-out forwards;
+}
+
+html:not([data-reduced="1"]) #stack-space.is-risk-pulse {
+  animation: riskThresholdPulse 880ms ease-out forwards;
+}
+
+.flask-laser.l100.is-risk-threshold-static, html[data-reduced="1"] #stage[data-zone="risk"] .flask-laser.l100 {
+  border-top-style: solid;
+  border-top-width: 3px;
+  border-top-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.42);
+}
+
+.ruler-mark.m100.is-risk-threshold-static, .zone-tick.tick-100.is-risk-threshold-static, html[data-reduced="1"] #stage[data-zone="risk"] .ruler-mark.m100, html[data-reduced="1"] #stage[data-zone="risk"] .zone-tick.tick-100 {
+  background: #b86a00;
+  color: #fff8e6;
+  border-radius: 4px;
+  padding-inline: 3px;
+  font-weight: 700;
+}
+
+#stack-space.is-risk-threshold-static, html[data-reduced="1"] #stage[data-zone="risk"] #stack-space {
+  box-shadow: 0 0 0 3px #f59e0b, 5px 5px 0 var(--ga-ink);
 }
 
 @keyframes slotSheen {
@@ -4702,7 +4758,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   html:not([data-reduced="1"]) .desk-world .ga-button.playing-card[data-spread="1"] { --spread-x: 7px; }
 
-  html:not([data-reduced="1"]) .desk-world .ga-button.playing-card.is-dealing {
+  html:not([data-reduced="1"]) .desk-world .card-slot.is-dealing {
     animation: cardDealIn 185ms cubic-bezier(0.18, 1.2, 0.36, 1) backwards;
     animation-delay: calc(var(--deal-idx, 0) * 38ms);
   }
