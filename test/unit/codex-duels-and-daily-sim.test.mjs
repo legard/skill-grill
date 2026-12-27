@@ -2146,12 +2146,12 @@ test('Ticket 05 (Slice 2): Daily Grill (all 6 modifiers + share card RU/EN) & al
     assert.equal(shareDefault, shareEn, 'buildDailyShareText must default to en');
     assertNoCyrillicDeep(shareEn, `buildDailyShareText(${modId}, en)`);
     assertNoCyrillicDeep(shareEnNoUrl, `buildDailyShareText(${modId}, en, noUrl)`);
-    assert.equal(shareEn.split('\n').length, 3, 'EN share card must be exactly 3 lines');
+    assert.equal(shareEn.split('\n').length, 5, 'EN 2-stage share card must be 5 lines');
     assert.ok(shareEn.includes('Skill Grill'), 'EN share card must include Skill Grill');
     assert.ok(shareEn.includes(infoEn.modifier.title), 'EN share card must include localized modifier title');
     assert.ok(shareEn.includes(url), 'EN share card must include shareUrl');
     assert.equal(/Telegram/i.test(shareEn), false, 'EN share card must be platform-neutral (no Telegram mention)');
-    assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(shareEn.split('\n')[1] + shareEn.split('\n')[2]), false);
+    assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(shareEn.split('\n').slice(1).join('\n')), false);
     assert.ok(finalVmEn.daily.shareText.includes('Skill Grill'));
   }
 
@@ -2291,10 +2291,11 @@ test('Ticket 08 (Slice 1): buildReleasePassData localizes all 4 Release Pass car
     assert.equal(passEn.mode, 'daily');
     assert.equal(passEn.stampLabel, 'RANK');
     assert.ok(passEn.title.includes('Daily Grill #'), `EN Daily title must use Daily Grill: ${passEn.title}`);
-    assert.ok(passEn.title.includes('2026-01-06'));
+    assert.equal(passEn.title.includes('2026-01-06'), false, `EN Daily title must use localized date instead of raw ISO: ${passEn.title}`);
+    assert.ok(passEn.title.includes('2026'), `EN Daily title must include localized year: ${passEn.title}`);
     assert.ok(passRu.title.includes('Гриль дня #'));
     assert.ok(passEn.subtitle.includes('Peak context: 98k') && passEn.subtitle.includes('Repo Health: 92%'));
-    assert.ok(passEn.detailsLine1.startsWith('Moves: '), `EN Daily line1 must start with Moves: ${passEn.detailsLine1}`);
+    assert.ok(passEn.detailsLine1.startsWith('Moves'), `EN Daily line1 must start with Moves: ${passEn.detailsLine1}`);
     assert.ok(passEn.detailsLine2.includes('Modifier:') && passEn.detailsLine2.includes('Strict /code-review'), `EN Daily line2 must show localized modifier: ${passEn.detailsLine2}`);
     assert.ok(passRu.detailsLine2.includes('Модификатор:'));
     assertNoCyrillicDeep(passEn, 'releasePass(daily, en)');
@@ -2359,7 +2360,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= v2 only) encode lan
     const ruView = getViewModel(ruState, 'ru');
     const expectedScore = ruView.rank.score;
     const payload = createDuelPayload(ruView, { nickname: 'Alex', archetypeId: 'architect' });
-    assert.equal(payload.v, 2);
+    assert.equal(payload.v, 3);
     assert.equal(payload.mode, 'daily');
     assert.equal(payload.date, '2026-01-06');
     assert.equal(payload.modifierId, 'strict_review');
@@ -2436,7 +2437,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= v2 only) encode lan
 
     const encoded = encodeDuelPayload(getViewModel(enState, 'en'));
     const decoded = decodeDuelPayload(encoded);
-    assert.equal(decoded.v, 2);
+    assert.equal(decoded.v, 3);
     assert.equal(decoded.mode, 'run');
     assert.equal(decoded.seed, 777);
     assert.equal(decoded.personaId, 'lena');

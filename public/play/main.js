@@ -17,7 +17,7 @@ import GAME_RULES, {
   parseDuelFromSearch,
 } from './rules.js';
 import { STAGE_SLOTS, TROPHIES } from './scenarios.js';
-import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate, parseStrictDailyDate } from './daily.js';
+import { buildDailyArchiveEntries, buildSavedDailyShareState, getDailyInfo, normalizeDailyDate, parseStrictDailyDate } from './daily.js';
 import { buildTomorrowPlan } from './codex.js';
 import { hasPreciseGlossaryWin, recordWitnessedProjectScenes } from './project.js';
 import { clearForecastCache } from './forecast.js';
@@ -397,12 +397,22 @@ appState.unlockedStrips = new Set(['strip_act1_open', ...storage.loadStringArray
 
 function buildDuelUrl(view) {
   const base = `${location.origin}${location.pathname}`;
-  return buildDuelChallengeUrl(view, base, { moves: (kernel.S && kernel.S.turn) || 0 });
+  return buildDuelChallengeUrl(view, base, {
+    moves: (view && view.daily && view.daily.moves) || (kernel.S && kernel.S.turn) || 0,
+    nickname: appState.meta.duelNickname || '',
+  });
+}
+
+function getReleasePassOpts() {
+  return {
+    equippedBadge: appState.meta.equippedBadge || null,
+    goldenBot: Boolean(appState.meta.goldenBot && storage.hasTrophy('survived_vibecode')),
+  };
 }
 
 async function generateAndShareResultPng(view) {
   const mod = await loadEndUi();
-  return mod.generateAndShareResultPng(view, appState.currentLocale);
+  return mod.generateAndShareResultPng(view, appState.currentLocale, getReleasePassOpts());
 }
 
 // =========================================================
@@ -650,6 +660,21 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
   );
   const activeMode = inBoss ? 'boss' : (inDaily ? 'daily' : (inRun ? 'run' : 'campaign'));
 
+  const todayRec = appState.dailyHistory.playedDates && appState.dailyHistory.playedDates[today];
+  const todaySavedState = todayRec && todayRec.won
+    ? buildSavedDailyShareState(today, todayRec, appState.currentLocale)
+    : null;
+  const formatTodayShareText = () => (todaySavedState
+    ? buildDailyShareText(todaySavedState, buildDuelUrl(todaySavedState), appState.currentLocale)
+    : '');
+  const todayShare = todaySavedState ? {
+    rank: todaySavedState.rank.rank,
+    score: todaySavedState.rank.score,
+    repoHealth: todaySavedState.repoHealth,
+    nickname: appState.meta.duelNickname || '',
+    shareText: formatTodayShareText(),
+  } : null;
+
   return {
     container: ui.modesGrid,
     data: {
@@ -689,6 +714,7 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         hasActiveOrSaved: hasActiveOrSavedDaily,
         stageNum: dailyStageNum,
         isOvernightPersonal: isOvernightPersonalDaily,
+        todayShare,
       },
       boss: {
         unlocked: Boolean(appState.meta.campaignRunCount > 0 || appState.meta.bossDefeated),
@@ -872,6 +898,20 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
       onOpenTrophies: () => {
         modals.setModal('trophies');
       },
+      onUpdateDuelNickname: (val) => {
+        storage.saveMeta({ duelNickname: val });
+        return formatTodayShareText();
+      },
+      onCopyTodayDailyShare: () => import('./ui-shared.js').then((m) => m.copyToClipboard(formatTodayShareText())),
+      onExportTodayDailyPng: async () => {
+        if (!todaySavedState) return '';
+        const pass = GAME_RULES.buildReleasePassData(todaySavedState, appState.currentLocale, getReleasePassOpts());
+        const res = await generateAndShareResultPng(todaySavedState);
+        return (res === 'shared' || res === 'downloaded') ? pass.readyStatus : (res === 'failed' ? pass.failedStatus : '');
+      },
+      onCopyTodayDailyDuel: () => (todaySavedState
+        ? import('./ui-shared.js').then((m) => m.copyToClipboard(GAME_RULES.buildDuelShareText(todaySavedState, buildDuelUrl(todaySavedState), appState.currentLocale)))
+        : Promise.resolve(false)),
     },
   };
 }
@@ -1014,6 +1054,8 @@ const endModalElements = {
   bossCertBox: ui.bossCertBox,
   tally: ui.tally,
   viralBar: ui.endViralBar,
+  duelNickRow: ui.endDuelNickRow,
+  duelNickInput: ui.endDuelNickInput,
   sharePngBtn: ui.endSharePngBtn,
   duelBtn: ui.endDuelBtn,
   dailyShareBox: ui.dailyShareBox,
@@ -1052,7 +1094,7 @@ function buildEndRenderArgs(view) {
     storage.refreshDailyStreakForToday();
     const baseUrl = `${location.origin}${location.pathname}`;
     const shareUrl = won
-      ? buildDuelChallengeUrl(view, baseUrl)
+      ? buildDuelChallengeUrl(view, baseUrl, { moves: S.turn || 0, nickname: appState.meta.duelNickname || '' })
       : `${baseUrl}?mode=daily&date=${view.daily.dateStr}`;
     dailyShareText = buildDailyShareText(S, shareUrl, appState.currentLocale);
   }
@@ -1077,6 +1119,7 @@ function buildEndRenderArgs(view) {
       visible,
       wasVisible: appState.endWasVisible,
       duelVerdict,
+      duelNickname: appState.meta.duelNickname || '',
       earnedTrophies: appState.lastRunEarnedTrophies,
       runRecord: appState.runRecord,
       dailyStreak: appState.dailyHistory.streak,
@@ -1093,6 +1136,7 @@ function buildEndRenderArgs(view) {
       playClick: () => soundEngine.playClick(),
       copyToClipboard: (text) => import('./ui-shared.js').then((m) => m.copyToClipboard(text)),
       openTrophiesModal: () => modals.setModal('trophies'),
+      playOwnDailyForStreak: () => startDailyGrill(getTodayDateStr(), { keepDuel: false, isolated: false, scope: 'personal' }),
       openEpilogueComic: (archId) => modals.openComicStrip('strip_victory_epilogue', { archetypeId: archId, isRewatch: true }),
       renderPortraitInto: coord.renderPortraitInto,
       renderTomorrowPlanInto: modals.renderTomorrowPlanInto,

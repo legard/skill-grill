@@ -1074,12 +1074,19 @@ test('Review & Playtest Regressions (F1-F12 + Hydrogen): all confirmed fixes', (
       'v2 payload missing ruleset must be rejected under strict ruleset=2 schema',
     );
 
-    const mismatchModObj = { ...legacyNoRulesetObj, ruleset: 2 };
-    const mismatchModB64 = Buffer.from(JSON.stringify(mismatchModObj), 'utf8').toString('base64url');
-    const decodedMismatch = GAME_RULES.decodeDuelPayload(mismatchModB64);
-    assert.ok(decodedMismatch, 'v2 ruleset=2 payload with valid alternate modifier must decode');
+    const legacyV2B64 = Buffer.from(JSON.stringify({ ...legacyNoRulesetObj, ruleset: 2 }), 'utf8').toString('base64url');
     assert.equal(
-      isDuelMatchingView(decodedMismatch, daily2026),
+      GAME_RULES.decodeDuelPayload(legacyV2B64),
+      null,
+      'Legacy v2 object payload must be rejected under compact v3 zero-BC schema',
+    );
+
+    const mismatchModPayload = {
+      ...freshPayload,
+      modifierId: currentModId === 'tight_clock' ? 'strict_review' : 'tight_clock',
+    };
+    assert.equal(
+      isDuelMatchingView(mismatchModPayload, daily2026),
       false,
       'Daily Duel payload with different modifier must not match current Daily view',
     );

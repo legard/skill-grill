@@ -6,6 +6,7 @@ import {
   normalizeDailyDate,
   recomputeDailyStats,
 } from './daily.js';
+import { sanitizeDuelNickname } from './duels.js';
 import GAME_RULES, {
   buildDuelVerdictData,
   evaluateOutcomeTrophies,
@@ -418,6 +419,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       trophies,
       unseenTrophies: migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)),
       equippedBadge: sanitizeEquippedBadge(raw.equippedBadge, trophies),
+      duelNickname: sanitizeDuelNickname(raw.duelNickname),
       goldenBot: Boolean(raw.goldenBot),
       deskNewItems: safeNonNegNumber(raw.deskNewItems, 0),
       bestCleanBoundaryStreak: safeNonNegNumber(raw.bestCleanBoundaryStreak, 0),
@@ -500,6 +502,8 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       won,
       startedAsLiveToday: Boolean(daily.startedAsLiveToday),
       moveStrip: daily.moveStrip,
+      stageMoves: daily.stageMoves,
+      moves: daily.moves,
       peakContextK: daily.peakContextK,
       tornadoCount: daily.tornadoCount,
       repoHealth,
@@ -581,12 +585,16 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     const nextEquippedRaw = Object.hasOwn(patch, 'equippedBadge')
       ? patch.equippedBadge
       : (fresh.equippedBadge ?? appState.meta.equippedBadge);
+    const nextDuelNick = Object.hasOwn(patch, 'duelNickname')
+      ? sanitizeDuelNickname(patch.duelNickname)
+      : sanitizeDuelNickname(fresh.duelNickname || appState.meta.duelNickname);
     const next = {
       ...fresh,
       ...patch,
       trophies: [...mergedTrophies],
       unseenTrophies: nextUnseenTrophies,
       equippedBadge: sanitizeEquippedBadge(nextEquippedRaw, mergedTrophies),
+      duelNickname: nextDuelNick,
       bossCertificateJson: (typeof patch.bossCertificateJson === 'string' && patch.bossCertificateJson)
         ? patch.bossCertificateJson
         : (fresh.bossCertificateJson || appState.meta.bossCertificateJson || ''),
@@ -1828,6 +1836,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
             trophies: mergedCrossTrophies,
             unseenTrophies: migrateTrophyIds(fresh.unseenTrophies || []),
             equippedBadge: sanitizeEquippedBadge(fresh.equippedBadge, mergedCrossTrophies),
+            duelNickname: sanitizeDuelNickname(fresh.duelNickname),
             deskNewItems: safeNonNegNumber(fresh.deskNewItems, 0),
             bestCleanBoundaryStreak: Math.max(
               safeNonNegNumber(appState.meta.bestCleanBoundaryStreak, 0),

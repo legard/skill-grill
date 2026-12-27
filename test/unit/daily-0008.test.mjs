@@ -300,31 +300,36 @@ test('Task 0008 (3/4): Unified Wordle (>16 moves truncation + score + rank + ?ch
   st.stagesCleared = 2;
   st.peakTokens = 112;
 
-  // 1. Wordle strip >16 moves has explicit truncation indicator …(+6)… and preserves trailing emoji + ✅
+  // 1. Wordle 2-stage lines keep all 22 moves cleanly across 2 stages with ZERO mid-run truncation
   const strip = formatDailyMoveStrip(st);
-  assert.ok(strip.includes('…(+6)…'), `Expected explicit truncation marker …(+6)… for 22 moves, got: ${strip}`);
-  assert.match(strip, /[🟢🟡🔴]{12}✅$/u, `Truncated strip must end with 12 emoji + ✅: ${strip}`);
+  const stripLines = strip.split('\n');
+  assert.equal(stripLines.length, 2, `Expected 2 stage lines for completed Daily, got: ${strip}`);
+  assert.equal(strip.includes('…(+'), false, `2-stage Wordle strip must NOT truncate mid-run: ${strip}`);
+  assert.match(stripLines[0], /^1\/2 [🟢🟡🔴]{11}✅$/u, `Stage 1 line must keep all 11 moves + ✅: ${stripLines[0]}`);
+  assert.match(stripLines[1], /^2\/2 [🟢🟡🔴]{11}✅$/u, `Stage 2 line must keep all 11 moves + ✅: ${stripLines[1]}`);
 
-  // 2. Unified buildDailyShareText includes score, rank, truncated strip, and strict v2 ?challenge=<b64> across EN/ZH/RU
+  // 2. Unified buildDailyShareText includes localized date, 2-stage Wordle, score, rank, and compact v3 ?challenge=<b64> across EN/ZH/RU
   for (const loc of ['en', 'zh', 'ru']) {
     const text = buildDailyShareText(st, 'https://legard.github.io/skill-grill/', loc);
     const lines = text.split('\n');
-    assert.equal(lines.length, 3, `${loc}: Daily share card must be 3 lines`);
+    assert.equal(lines.length, 5, `${loc}: 2-stage Daily share card must be 5 lines`);
+    assert.equal(lines[0].includes('2026-01-24'), false, `${loc}: line 1 must use localized date instead of raw ISO: ${lines[0]}`);
     assert.ok(lines[0].includes('551') && lines[0].includes('A'), `${loc}: line 1 must include score & rank: ${lines[0]}`);
-    assert.ok(lines[1].includes('…(+6)…'), `${loc}: line 2 must include truncated Wordle strip: ${lines[1]}`);
-    const urlMatch = lines[2].match(/https?:\/\/\S+/);
-    assert.ok(urlMatch && urlMatch[0].includes('?challenge='), `${loc}: line 3 must include direct ?challenge= link: ${lines[2]}`);
+    assert.ok(lines[1].startsWith('1/2 ') && lines[2].startsWith('2/2 '), `${loc}: lines 2-3 must be 2-stage Wordle lines`);
+    const urlMatch = lines[4].match(/https?:\/\/\S+/);
+    assert.ok(urlMatch && urlMatch[0].includes('?challenge='), `${loc}: line 5 must include direct ?challenge= link: ${lines[4]}`);
     const parsed = parseDuelFromSearch(urlMatch[0]);
-    assert.ok(parsed && parsed.v === 2 && parsed.ruleset === 2 && parsed.mode === 'daily', `${loc}: embedded ?challenge= must decode cleanly under strict v2 schema`);
+    assert.ok(parsed && parsed.v === 3 && parsed.ruleset === 2 && parsed.mode === 'daily', `${loc}: embedded ?challenge= must decode cleanly under compact v3 schema`);
     assert.equal(parsed.score, 551);
     assert.equal(parsed.rank, 'A');
   }
 
-  // 3. Daily Release Pass PNG includes score, date, and clean URL across EN/ZH/RU
+  // 3. Daily Release Pass PNG includes score, localized date, and clean URL across EN/ZH/RU
   for (const loc of ['en', 'zh', 'ru']) {
     const pass = buildReleasePassData(st, loc);
     assert.ok(pass.subtitle.includes('551'), `${loc}: Daily Release Pass subtitle must include score 551: ${pass.subtitle}`);
-    assert.ok(pass.title.includes('2026-01-24'), `${loc}: Daily Release Pass title must include date: ${pass.title}`);
+    assert.equal(pass.title.includes('2026-01-24'), false, `${loc}: Daily Release Pass title must localize date: ${pass.title}`);
+    assert.ok(pass.title.includes('2026'), `${loc}: Daily Release Pass title must include year: ${pass.title}`);
     assert.ok(pass.footer.includes('legard.github.io/skill-grill'), `${loc}: Release Pass footer must include clean URL: ${pass.footer}`);
   }
 

@@ -3490,6 +3490,7 @@ function startDailyState(dateStr, _tools, options = {}) {
       startedAsLiveToday: Boolean(options.startedAsLiveToday),
       budgetTotal: queue.reduce((sum, item) => sum + (Number(item && item.hoursBudget) || 0), 0),
       stageBudgets: queue.map((item) => Number(item && item.hoursBudget) || 0),
+      stageMoves: [[], []],
     },
     mission: current,
     future: remaining,
@@ -3683,6 +3684,16 @@ function applyWithTeachingInner(S, act, tools = null) {
     : (S.zone && S.zone.id === 'risk' ? 'yellow' : 'green');
   S.moveHistory.push(moveColor);
   if (S.moveHistory.length > 80) S.moveHistory.shift();
+  if (S.daily && S.daily.active) {
+    if (!Array.isArray(S.daily.stageMoves)) S.daily.stageMoves = [[], []];
+    const dailyStageIdx = Math.min(
+      1,
+      Math.max(0, Number(S.mission && S.mission.dailyStageIndex !== undefined ? S.mission.dailyStageIndex : S.stagesCleared) || 0),
+    );
+    while (S.daily.stageMoves.length <= dailyStageIdx) S.daily.stageMoves.push([]);
+    S.daily.stageMoves[dailyStageIdx].push(moveColor);
+    if (S.daily.stageMoves[dailyStageIdx].length > 80) S.daily.stageMoves[dailyStageIdx].shift();
+  }
 
   if (inRetro && S.mission.num !== levelNum) return;
   const hoursLost = (!S.ok && !S.rolledBack)

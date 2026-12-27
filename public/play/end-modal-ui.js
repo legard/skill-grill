@@ -330,8 +330,36 @@ export function fitCanvasText(ctx, text, maxWidth, {
   return truncateWithEllipsis(ctx, str, maxWidth, resolveSegmenterLocale(str, locale));
 }
 
-export function wrapCanvasText(ctx, text, maxWidth, maxLines = 2, locale = 'en') {
-  const str = String(text || '').replace(/\s+/g, ' ').trim();
+function balanceTwoLineWrap(ctx, lines, maxWidth) {
+  if (lines.length !== 2) return lines;
+  const line1 = lines[0];
+  const line2 = lines[1];
+  const words1 = line1.split(' ').filter(Boolean);
+  const words2 = line2.split(' ').filter(Boolean);
+  // Avoid orphan/widow single short word on line 2 (e.g. closing parenthetical "(по зонам / контекста)")
+  if (words1.length >= 3 && words2.length === 1 && !line2.endsWith('…')) {
+    const moved = words1[words1.length - 1];
+    const nextL1 = words1.slice(0, -1).join(' ');
+    const nextL2 = `${moved} ${line2}`;
+    if (nextL1 && ctx.measureText(nextL2).width <= maxWidth) {
+      // If moved word still leaves an opening '(' dangling on line 1, pull one more word if it fits
+      const nextWords1 = words1.slice(0, -1);
+      if (nextWords1.length >= 2 && nextWords1[nextWords1.length - 1].startsWith('(')) {
+        const movedParen = nextWords1[nextWords1.length - 1];
+        const pullL1 = nextWords1.slice(0, -1).join(' ');
+        const pullL2 = `${movedParen} ${nextL2}`;
+        if (pullL1 && ctx.measureText(pullL2).width <= maxWidth) {
+          return [pullL1, pullL2];
+        }
+      }
+      return [nextL1, nextL2];
+    }
+  }
+  return lines;
+}
+
+function wrapSingleParagraph(ctx, rawPara, maxWidth, maxLines, locale) {
+  const str = String(rawPara || '').replace(/\s+/g, ' ').trim();
   if (!str) return [''];
   if (ctx.measureText(str).width <= maxWidth) return [str];
 
@@ -403,17 +431,177 @@ export function wrapCanvasText(ctx, text, maxWidth, maxLines = 2, locale = 'en')
   if (current) {
     lines.push(current.trimEnd());
   }
-  return lines.length ? lines.slice(0, maxLines) : [''];
+  const out = lines.length ? lines.slice(0, maxLines) : [''];
+  return balanceTwoLineWrap(ctx, out, maxWidth);
 }
 
-export async function generateAndShareResultPng(view, locale) {
+export function wrapCanvasText(ctx, text, maxWidth, maxLines = 2, locale = 'en') {
+  const raw = String(text || '');
+  if (!raw.trim()) return [''];
+  const paragraphs = raw.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
+  if (paragraphs.length <= 1) {
+    return wrapSingleParagraph(ctx, paragraphs[0] || raw, maxWidth, maxLines, locale);
+  }
+  const collected = [];
+  for (let i = 0; i < paragraphs.length && collected.length < maxLines; i += 1) {
+    const remaining = maxLines - collected.length;
+    const isLastSlot = remaining === 1 && i < paragraphs.length - 1;
+    const paraText = isLastSlot ? paragraphs.slice(i).join(' · ') : paragraphs[i];
+    const wrapped = wrapSingleParagraph(ctx, paraText, maxWidth, remaining, locale);
+    for (const ln of wrapped) {
+      if (collected.length < maxLines) collected.push(ln);
+    }
+  }
+  return collected.length ? collected : [''];
+}
+
+function loadCanvasImage(src, timeoutMs = 1500) {
+  if (!src || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      clearTimeout(timer);
+      done(img.naturalWidth > 0 ? img : null);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      done(null);
+    };
+    img.src = src;
+  });
+}
+
+function drawReleasePassShowcase(ctx, showcase, img, { uiFont, displayFont, locale }) {
+  if (!showcase) return;
+  const boxX = 574;
+  const boxY = 244;
+  const boxW = 152;
+  const boxH = 110;
+  const isAccent = Boolean(showcase.isGolden || showcase.kind === 'sticker' || showcase.kind === 'trophy');
+
+  ctx.save();
+  // Hard comic shadow
+  ctx.fillStyle = '#241f3a';
+  ctx.fillRect(boxX + 4, boxY + 4, boxW, boxH);
+  // Card body
+  ctx.fillStyle = showcase.isGolden ? '#ffe98c' : (isAccent ? '#fff4c8' : '#fffdf4');
+  ctx.strokeStyle = '#241f3a';
+  ctx.lineWidth = 3;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  // Subtle gold inner border for Golden Bot or equipped badge
+  if (isAccent) {
+    ctx.strokeStyle = showcase.isGolden ? '#b57400' : '#842950';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
+  }
+
+  // Framed artwork medallion centered in upper half
+  const artSize = 58;
+  const artX = boxX + Math.round((boxW - artSize) / 2);
+  const artY = boxY + 9;
+  ctx.fillStyle = showcase.isGolden ? '#fff8d4' : '#241f3a';
+  ctx.fillRect(artX - 2, artY - 2, artSize + 4, artSize + 4);
+
+  if (img) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(artX, artY, artSize, artSize);
+    ctx.clip();
+    // Cover-fit crop
+    const scale = Math.max(artSize / img.naturalWidth, artSize / img.naturalHeight);
+    const drawW = img.naturalWidth * scale;
+    const drawH = img.naturalHeight * scale;
+    const dx = artX + (artSize - drawW) / 2;
+    const dy = artY + (artSize - drawH) / 2;
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = isAccent ? '#ffe174' : '#dff4ec';
+    ctx.fillRect(artX, artY, artSize, artSize);
+    ctx.fillStyle = '#241f3a';
+    ctx.textAlign = 'center';
+    ctx.font = `700 24px ${displayFont}`;
+    ctx.fillText(isAccent ? '★' : '🤖', artX + artSize / 2, artY + 38);
+  }
+
+  ctx.strokeStyle = showcase.isGolden ? '#b57400' : '#241f3a';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(artX, artY, artSize, artSize);
+
+  // Caption & subtle tag below art
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#241f3a';
+  const labelText = fitCanvasText(ctx, showcase.label || '', boxW - 14, {
+    weight: 700,
+    maxSize: 12,
+    minSize: 9.5,
+    family: uiFont,
+    locale,
+  });
+  ctx.fillText(labelText, boxX + boxW / 2, boxY + 84);
+
+  if (showcase.tag) {
+    ctx.fillStyle = showcase.isGolden ? '#7a4b00' : '#842950';
+    const tagText = fitCanvasText(ctx, showcase.tag, boxW - 14, {
+      weight: 700,
+      maxSize: 10,
+      minSize: 8.5,
+      family: uiFont,
+      locale,
+    });
+    ctx.fillText(tagText, boxX + boxW / 2, boxY + 100);
+  }
+  ctx.restore();
+}
+
+export async function generateAndShareResultPng(view, locale, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 760;
   canvas.height = 440;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return 'failed';
+  const pass = await renderReleasePassCanvas(canvas, view, locale, opts);
+  if (!pass) return 'failed';
 
-  const rawPass = buildReleasePassData(view, locale);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return 'failed';
+  if (opts && opts.returnBlobOnly) return blob;
+  const file = new File([blob], pass.filename, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+    try {
+      await navigator.share({ title: pass.shareTitle, text: pass.shareText, files: [file] });
+      return 'shared';
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'cancelled';
+      // Technical share error -> fall back to download
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = pass.filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return 'downloaded';
+}
+
+export async function renderReleasePassCanvas(canvas, view, locale, opts = {}) {
+  canvas.width = 760;
+  canvas.height = 440;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const rawPass = buildReleasePassData(view, locale, opts);
   const passLocale = rawPass.locale || locale || 'en';
   const rawDailyDate = rawPass.mode === 'daily' && view?.daily?.dateStr ? String(view.daily.dateStr) : '';
   const formattedDailyDate = rawDailyDate ? formatDate(passLocale, rawDailyDate) : '';
@@ -451,15 +639,20 @@ export async function generateAndShareResultPng(view, locale) {
     pass.detailsLine1,
     pass.detailsLine2,
     pass.footer,
+    pass.showcase?.label,
+    pass.showcase?.tag,
     ...synergyLabels,
   ].filter(Boolean).join(' ');
 
-  await ensureCanvasFontsReady([
-    `700 30px ${displayFont}`,
-    `600 16px ${uiFont}`,
-    `700 14px ${uiFont}`,
-    `700 14px ${monoFont}`,
-  ], fontSampleText);
+  const [, showcaseImg] = await Promise.all([
+    ensureCanvasFontsReady([
+      `700 30px ${displayFont}`,
+      `600 16px ${uiFont}`,
+      `700 14px ${uiFont}`,
+      `700 14px ${monoFont}`,
+    ], fontSampleText),
+    pass.showcase && pass.showcase.artPath ? loadCanvasImage(pass.showcase.artPath) : Promise.resolve(null),
+  ]);
 
   // Hybrid F flat Bold Comic Release Pass card (strict 760x440)
   ctx.fillStyle = '#fffdf4';
@@ -503,30 +696,30 @@ export async function generateAndShareResultPng(view, locale) {
   const stampAccent = (rankKey === 'C') ? '#a7353a' : (rankKey === 'A' ? '#20584d' : '#842950');
 
   ctx.save();
-  ctx.translate(646, 178);
-  ctx.rotate(-0.1);
+  ctx.translate(646, 170);
+  ctx.rotate(-0.08);
   // Flat hard ink shadow
   ctx.fillStyle = '#241f3a';
-  ctx.fillRect(-58, -48, 124, 106);
+  ctx.fillRect(-58, -46, 124, 100);
   // Stamp body
   ctx.fillStyle = stampBg;
   ctx.strokeStyle = '#241f3a';
   ctx.lineWidth = 4;
-  ctx.fillRect(-64, -54, 124, 106);
-  ctx.strokeRect(-64, -54, 124, 106);
+  ctx.fillRect(-64, -52, 124, 100);
+  ctx.strokeRect(-64, -52, 124, 100);
   ctx.strokeStyle = stampAccent;
   ctx.lineWidth = 2;
-  ctx.strokeRect(-58, -48, 112, 94);
+  ctx.strokeRect(-58, -46, 112, 88);
   ctx.fillStyle = stampAccent;
   ctx.textAlign = 'center';
   const stampMainText = fitCanvasText(ctx, pass.stampValue, 106, {
     weight: 700,
-    maxSize: 48,
+    maxSize: 46,
     minSize: 26,
     family: displayFont,
     locale: passLocale,
   });
-  ctx.fillText(stampMainText, -2, 12);
+  ctx.fillText(stampMainText, -2, 10);
   ctx.fillStyle = '#241f3a';
   const stampSub = fitCanvasText(ctx, pass.stampLabel, 106, {
     weight: 700,
@@ -535,8 +728,15 @@ export async function generateAndShareResultPng(view, locale) {
     family: uiFont,
     locale: passLocale,
   });
-  ctx.fillText(stampSub, -2, 36);
+  ctx.fillText(stampSub, -2, 33);
   ctx.restore();
+
+  // Showcase panel (Persona / Golden Bot / Equipped Badge) in open space below stamp
+  drawReleasePassShowcase(ctx, pass.showcase, showcaseImg, {
+    uiFont,
+    displayFont,
+    locale: passLocale,
+  });
 
   // Headline & subtitle (clear of tilted stamp at x≈576)
   ctx.textAlign = 'left';
@@ -562,12 +762,12 @@ export async function generateAndShareResultPng(view, locale) {
 
   // Framed flat details card with hard comic shadow
   ctx.fillStyle = '#241f3a';
-  ctx.fillRect(41, 207, 516, 142);
+  ctx.fillRect(41, 207, 516, 147);
   ctx.fillStyle = '#fff5cc';
   ctx.strokeStyle = '#241f3a';
   ctx.lineWidth = 3;
-  ctx.fillRect(36, 202, 516, 142);
-  ctx.strokeRect(36, 202, 516, 142);
+  ctx.fillRect(36, 202, 516, 147);
+  ctx.strokeRect(36, 202, 516, 147);
 
   if (synergyLabels.length > 0) {
     const sectionHeader = extractSynergySectionHeader(pass.detailsLine1);
@@ -621,8 +821,8 @@ export async function generateAndShareResultPng(view, locale) {
     const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2, passLocale);
     const lineH = 18;
     let cursorY = lines2.length <= 1
-      ? Math.min(324, Math.max(pillsBottomY + 24, 314))
-      : Math.min(312, pillsBottomY + 20);
+      ? Math.min(328, Math.max(pillsBottomY + 24, 316))
+      : Math.min(314, pillsBottomY + 20);
     for (const ln of lines2) {
       ctx.fillText(ln, 52, cursorY);
       cursorY += lineH;
@@ -633,7 +833,7 @@ export async function generateAndShareResultPng(view, locale) {
     ctx.font = `700 14px ${monoFont}`;
     const lines2 = wrapCanvasText(ctx, pass.detailsLine2, 484, 2, passLocale);
     const lineH = 22;
-    let cursorY = lines1.length + lines2.length <= 2 ? 250 : 234;
+    let cursorY = lines1.length + lines2.length <= 2 ? 252 : 236;
 
     ctx.fillStyle = '#241f3a';
     ctx.font = `600 14.5px ${uiFont}`;
@@ -641,7 +841,7 @@ export async function generateAndShareResultPng(view, locale) {
       ctx.fillText(ln, 52, cursorY);
       cursorY += lineH;
     }
-    cursorY += lines1.length + lines2.length <= 2 ? 16 : 12;
+    cursorY += lines1.length + lines2.length <= 2 ? 18 : 14;
     ctx.fillStyle = '#20584d';
     ctx.font = `700 14px ${monoFont}`;
     for (const ln of lines2) {
@@ -664,28 +864,7 @@ export async function generateAndShareResultPng(view, locale) {
     locale: passLocale,
   });
   ctx.fillText(footerText, 36, 405);
-
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) return 'failed';
-  const file = new File([blob], pass.filename, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-    try {
-      await navigator.share({ title: pass.shareTitle, text: pass.shareText, files: [file] });
-      return 'shared';
-    } catch (err) {
-      if (err && err.name === 'AbortError') return 'cancelled';
-      // Technical share error -> fall back to download
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = pass.filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return 'downloaded';
+  return pass;
 }
 
 export function updateEndScrollHint(elements) {
@@ -813,7 +992,6 @@ function buildBossEndSpec(view, { elements, data, commands }, { won }) {
       ],
     },
     tallyItems: [
-      { label: t('boss_tally_rank'), value: bossRank },
       { label: t('boss_tally_score'), value: String(bossScore) },
       { label: t('boss_tally_bot_hp'), value: `${boss.playerHp}/${boss.playerMaxHp}` },
       { label: t('boss_tally_matt_hp'), value: `${boss.bossHp}/${boss.bossMaxHp}` },
@@ -997,7 +1175,6 @@ function buildDailyEndSpec(view, { elements, data }, { won }) {
         },
     tallyItems: [
       { label: t('tallyScore'), value: `${rankBreakdown.score} / ${rankBreakdown.sThreshold}` },
-      { label: t('tallyStages'), value: `${safeDailyStages}/${safeDailyTotal}` },
       { label: t('tallyPeakContext'), value: `${safeDailyPeak}k` },
       { label: t('tallyTornado'), value: String(safeDailyTornado) },
       { label: t('meterRepoHealth'), value: `${safeDailyHealth}%` },
@@ -1125,7 +1302,6 @@ function buildRunEndSpec(view, { data }, { won, effectiveWin, overtimeStopped })
       { label: t('tallyDaysCleared'), value: daysDoneFmt },
       { label: t('meterRepoHealth'), value: `${toSafeNonNegInt(displayHp)}%` },
       { label: t('tallyRetroSynergies'), value: String((synergies || []).length) },
-      { label: t('tallyRunSeed'), value: `#${run.seed}` },
     ],
     debriefMode: 'full-run',
     footer: {
@@ -1442,6 +1618,7 @@ export function renderEndModal({ elements, data, commands }) {
     visible,
     wasVisible,
     duelVerdict,
+    duelNickname = '',
     earnedTrophies,
     tomorrowPlan,
   } = data;
@@ -1449,6 +1626,7 @@ export function renderEndModal({ elements, data, commands }) {
     setEndWasVisible,
     playClick,
     openTrophiesModal,
+    playOwnDailyForStreak,
     renderPortraitInto,
     renderTomorrowPlanInto,
     renderDebrief,
@@ -1470,12 +1648,17 @@ export function renderEndModal({ elements, data, commands }) {
   const overtimeStopped = Boolean(isRun && !won && (run.overtimeStopped || run.victoryLocked));
   const effectiveWin = won || overtimeStopped;
   const isShipWeekEnd = !isBoss && !isDaily && !isRun;
+  const isSmallMobile = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(max-width: 780px)').matches
+    : false;
+  const shouldCollapsePlan = (isShipWeekEnd && !won) || isSmallMobile;
 
   const fold = document.querySelector('#plan-fold');
   if (fold) {
     fold.hidden = isBoss;
-    fold.classList.toggle('can-fold', isShipWeekEnd && !won);
-    if (!wasVisible || effectiveWin) fold.open = !(isShipWeekEnd && !won);
+    fold.classList.toggle('can-fold', shouldCollapsePlan);
+    if (!wasVisible) fold.open = !shouldCollapsePlan;
+    else if (!shouldCollapsePlan && effectiveWin) fold.open = true;
   }
   const nextModes = document.querySelector('#next-modes');
   if (nextModes) nextModes.hidden = true;
@@ -1484,6 +1667,8 @@ export function renderEndModal({ elements, data, commands }) {
   elements.end.classList.toggle('is-boss-win', Boolean(isBoss && won));
   elements.end.classList.toggle('is-boss-defeat', Boolean(isBoss && !won));
   elements.end.classList.toggle('is-ship-week-v2', isShipWeekEnd);
+  elements.end.classList.toggle('is-daily-end', isDaily);
+  elements.end.classList.toggle('is-run-end', isRun);
 
   // Reset optional mode-specific blocks before filling
   if (elements.restartBtn) elements.restartBtn.hidden = false;
@@ -1496,12 +1681,20 @@ export function renderEndModal({ elements, data, commands }) {
 
   if (elements.viralBar) {
     const showViral = effectiveWin && !(isShipWeekEnd && campaign && campaign.startStage > 1);
+    const showDuel = Boolean(effectiveWin && (isDaily || isRun));
     elements.viralBar.hidden = !showViral;
     if (elements.sharePngBtn) elements.sharePngBtn.hidden = !showViral;
-    if (elements.duelBtn) elements.duelBtn.hidden = !(effectiveWin && (isDaily || isRun));
+    if (elements.duelBtn) elements.duelBtn.hidden = !showDuel;
+    if (elements.duelNickRow) elements.duelNickRow.hidden = !showDuel;
+    if (elements.duelNickInput) {
+      elements.duelNickInput.placeholder = t('duelNickPlaceholder');
+      if (document.activeElement !== elements.duelNickInput) {
+        elements.duelNickInput.value = duelNickname || '';
+      }
+    }
   }
 
-  // Duel verdict comparison when playing a colleague's ?challenge=<base64> or ?duel=<base64>
+  // Duel verdict comparison when playing a colleague's ?challenge=<base64>
   if (elements.duelVerdict && duelVerdict && duelVerdict.visible) {
     elements.duelVerdict.hidden = false;
     const verdictClass = duelVerdict.outcome === 'beat'
@@ -1518,9 +1711,23 @@ export function renderEndModal({ elements, data, commands }) {
       targetScore: duelVerdict.targetScore,
       targetRank: duelVerdict.targetRank,
     });
+    const guestDailyCtaHtml = isDaily
+      ? `<div class="end-duel-guest-row">`
+        + `<span class="end-duel-guest-note">${escapeHtml(t('duelGuestDailyEndNote'))}</span>`
+        + `<button type="button" class="ga-button tab-btn end-duel-own-daily-btn" id="end-guest-own-daily-btn">${escapeHtml(t('duelGuestPlayOwnDailyBtn'))}</button>`
+        + `</div>`
+      : '';
     elements.duelVerdict.innerHTML =
       `<div class="end-duel-verdict-main">${escapeHtml(duelVerdict.text)}</div>`
-      + `<div class="end-duel-verdict-goals">${escapeHtml(sGoalSummary)}</div>`;
+      + `<div class="end-duel-verdict-goals">${escapeHtml(sGoalSummary)}</div>`
+      + guestDailyCtaHtml;
+    const ownBtn = elements.duelVerdict.querySelector('#end-guest-own-daily-btn');
+    if (ownBtn && typeof playOwnDailyForStreak === 'function') {
+      ownBtn.addEventListener('click', () => {
+        playClick();
+        playOwnDailyForStreak();
+      });
+    }
   }
 
   // Newly unlocked trophies banner on end screen (visible across all modes)

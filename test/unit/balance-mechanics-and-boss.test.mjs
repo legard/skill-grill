@@ -1112,7 +1112,7 @@ test('Balance T02 (Slice 5): Dark Matt 7-point CI gate (>=50 seeds × Normal & C
   const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
   const modalsSrc = readFileSync(new URL('../../public/play/modals-ui.js', import.meta.url), 'utf8');
   const endModalUiSrc = readFileSync(new URL('../../public/play/end-modal-ui.js', import.meta.url), 'utf8');
-  assert.ok(endModalUiSrc.includes("t('boss_tally_rank')"), 'end-modal-ui.js must render boss_tally_rank on boss end screen');
+  assert.ok(endModalUiSrc.includes("t('boss_tally_score')") && endModalUiSrc.includes('rankGlyph: bossRank'), 'end-modal-ui.js must render boss rank stamp and 4-tile 2x2 boss tally');
   assert.ok(disclosuresSrc.includes("t('discRankBossFormulaText'"), 'disclosures.js must render boss rank formula in disclosure popover');
   assert.ok(boardSrc.includes("t('bossAskBotRevealBtn')"), 'board-ui.js must render L1->L2 reveal label on boss hint button');
   assert.ok(modalsSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'modals-ui.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');

@@ -238,6 +238,11 @@
   color: #5b3100;
 }
 
+.duel-goal-chip.is-guest-note {
+  background: #ece8ff;
+  color: #2c2052;
+}
+
 .daily-culprit {
   display: block;
   width: 100%;
@@ -463,6 +468,38 @@
   font-size: 11px;
   font-weight: 600;
   opacity: 0.92;
+}
+
+.end-duel-guest-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1.5px dashed rgba(36, 31, 58, 0.35);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.end-duel-guest-note {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ga-button.end-duel-own-daily-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  min-height: 30px;
+  font-size: 11.5px;
+  background: #842950;
+  color: #ffffff;
+  border-color: var(--ga-ink);
+}
+
+.ga-button.end-duel-own-daily-btn:is(:hover, :focus-visible) {
+  background: #671c3c;
+  color: #ffe174;
 }
 
 .end-rank-breakdown {
@@ -1748,6 +1785,94 @@
   color: #1f1933;
 }
 
+.modes-duel-callout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  background: #fff4d4;
+  color: #241f3a;
+  border: 1.5px solid var(--ga-ink);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.modes-duel-callout-badge {
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
+.modes-daily-share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #fffdf4;
+  color: #241f3a;
+  border: 2.5px solid var(--ga-ink);
+  border-radius: 7px;
+  box-shadow: 3px 3px 0 var(--ga-ink);
+}
+
+.modes-daily-share-card.is-highlighted {
+  outline: 2.5px solid #842950;
+  outline-offset: 1px;
+}
+
+.modes-daily-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+
+.modes-daily-nick-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--comic-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.modes-daily-share-preview {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.modes-daily-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modes-daily-share-actions .ga-button {
+  flex: 1 1 130px;
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+#stage[data-shift="night"] .modes-duel-callout,
+#stage.in-boss-fight .modes-duel-callout {
+  background: #2b2244;
+  color: #ffe8a3;
+  border-color: #9e90c4;
+}
+
+#stage[data-shift="night"] .modes-daily-share-card,
+#stage.in-boss-fight .modes-daily-share-card {
+  background: #221a38;
+  color: #f6f0ff;
+  border-color: #8f80ba;
+}
+
 .modes-collection-bar .ga-button.modes-col-open-btn {
   width: auto;
   flex: 0 0 auto;
@@ -2059,6 +2184,10 @@
    ========================================================================= */
 
 @media (max-width: 780px) {
+  .daily-share-box { padding: 7px 9px; }
+  .daily-share-head { margin-bottom: 4px; }
+  .daily-share-preview { margin-bottom: 6px; padding: 6px 8px; font-size: 10.5px; line-height: 1.32; }
+  .daily-share-btns .ga-button { min-height: 36px; padding: 6px 10px; font-size: 12px; }
   /* Mobile .archive-day-pill (owned exclusively by roguelite.css — zero cascade collision) */
   .archive-day-pill {
     font-size: 9.5px;

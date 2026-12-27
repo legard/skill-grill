@@ -3641,13 +3641,29 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         scrollContainerByStep(ui.endBodyScroll, coord.updateEndScrollHint);
       });
     }
+    if (ui.endDuelNickInput) {
+      ui.endDuelNickInput.addEventListener('input', () => {
+        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value });
+        const S = kernel.S;
+        if (S && S.daily && S.daily.active && G.status() === 'won' && ui.dailySharePreview && ui.dailyShareCopyBtn) {
+          const view = getViewModel(S, appState.currentLocale);
+          const url = coord.buildDuelUrl(view);
+          const refreshed = GAME_RULES.buildDailyShareText(S, url, appState.currentLocale);
+          ui.dailySharePreview.textContent = refreshed;
+          ui.dailyShareCopyBtn.dataset.shareText = refreshed;
+        }
+      });
+    }
     if (ui.endSharePngBtn) {
       ui.endSharePngBtn.addEventListener('click', async () => {
         soundEngine.playClick();
         const startResetGen = appState.localResetGeneration;
         const startRunToken = appState.currentRunToken;
         const view = getViewModel(kernel.S, appState.currentLocale);
-        const pass = buildReleasePassData(view, appState.currentLocale);
+        const pass = buildReleasePassData(view, appState.currentLocale, {
+          equippedBadge: appState.meta.equippedBadge || null,
+          goldenBot: Boolean(appState.meta.goldenBot && coord.hasTrophy('survived_vibecode')),
+        });
         const res = await coord.generateAndShareResultPng(view);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
         if (res === 'shared' || res === 'downloaded') {

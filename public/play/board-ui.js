@@ -778,12 +778,16 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         const titleHtml = banner.nickname
           ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
           : escapeHtml(banner.title);
+        const guestNoteHtml = banner.guestStreakNote
+          ? `<span class="duel-goal-chip is-guest-note">${escapeHtml(banner.guestStreakNote)}</span>`
+          : '';
         const goalsHtml = banner.goals
           ? `<span class="duel-goals-pair">`
             + `<span class="duel-goal-chip is-s-goal">${escapeHtml(banner.goals.sGoalText)}</span>`
             + `<span class="duel-goal-chip is-peer-goal">${escapeHtml(banner.goals.duelGoalText)}</span>`
+            + guestNoteHtml
             + `</span>`
-          : '';
+          : guestNoteHtml;
         ui.duelBanner.innerHTML = `<span>⚔️ <strong>${titleHtml}</strong> ${escapeHtml(banner.targetText)}</span>${goalsHtml}`;
       }
     }
