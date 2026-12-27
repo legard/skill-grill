@@ -34,7 +34,11 @@ const LANDING_JSON_MAX_BYTES = 5 * 1024;
 
 const REQUIRED_RUNTIME_FILES = [
   'index.html',
-  'scene.css',
+  'layout.css',
+  'cards-board.css',
+  'modals.css',
+  'boss.css',
+  'workshops.css',
   'roguelite.css',
   'main.js',
   'run-map-ui.js',

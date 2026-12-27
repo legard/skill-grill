@@ -23,7 +23,11 @@ const REQUIRED_LANDING = [
 ];
 const REQUIRED_RUNTIME = [
   'index.html',
-  'scene.css',
+  'layout.css',
+  'cards-board.css',
+  'modals.css',
+  'boss.css',
+  'workshops.css',
   'roguelite.css',
   'main.js',
   'run-map-ui.js',
@@ -151,7 +155,11 @@ function createValidFixture(t) {
   <link rel="stylesheet" href="style-pack/tokens.css">
   <link rel="stylesheet" href="style-pack/kit.css">
   <link rel="stylesheet" href="style-pack/theme.css">
-  <link rel="stylesheet" href="scene.css">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="cards-board.css">
+  <link rel="stylesheet" href="modals.css">
+  <link rel="stylesheet" href="boss.css">
+  <link rel="stylesheet" href="workshops.css">
   <link rel="stylesheet" href="roguelite.css">
   <script type="module" async src="i18n/preload.js"></script>
 </head>
@@ -169,7 +177,7 @@ function createValidFixture(t) {
   );
   writeFile(
     dir,
-    'public/play/scene.css',
+    'public/play/layout.css',
     '.card { background: url("assets/cards/sample.webp") center/cover; }\n.svg { clip-path: url(#clip); }\n.inline { background: url("data:image/svg+xml,<svg/>"); }\n',
   );
 
@@ -420,7 +428,7 @@ describe('preflight checks', () => {
       '\n<link rel="stylesheet" href="missing-runtime.css">\n',
     );
     fs.appendFileSync(
-      path.join(dir, 'public/play/scene.css'),
+      path.join(dir, 'public/play/layout.css'),
       '\n.broken { background: url("assets/cards/missing-bg.webp"); }\n',
     );
     fs.appendFileSync(
@@ -433,7 +441,7 @@ describe('preflight checks', () => {
     assert.equal(res.errors.length, 4, `Expected 4 broken link errors, got: ${res.errors.join('; ')}`);
     assert.ok(res.errors.some((e) => /Broken local link in public\/index\.html: \.\/play\/assets\/cards\/does-not-exist\.webp/.test(e)));
     assert.ok(res.errors.some((e) => /Broken local link in public\/play\/index\.html: missing-runtime\.css/.test(e)));
-    assert.ok(res.errors.some((e) => /Broken local link in public\/play\/scene\.css: assets\/cards\/missing-bg\.webp/.test(e)));
+    assert.ok(res.errors.some((e) => /Broken local link in public\/play\/layout\.css: assets\/cards\/missing-bg\.webp/.test(e)));
     assert.ok(res.errors.some((e) => /Broken local link in public\/play\/style-pack\/tokens\.css: \.\/missing-import\.css/.test(e)));
   });
 
@@ -457,7 +465,7 @@ describe('preflight checks', () => {
     const manifestPath = path.join(dir, 'public/play/assets/manifest.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     manifest.assets.push({
-      path: '../scene.css',
+      path: '../layout.css',
       kind: 'ui',
       source: { kind: 'generated', sha256: '0'.repeat(64) },
     });
@@ -465,7 +473,7 @@ describe('preflight checks', () => {
 
     const manifestRes = verifyAssetManifest(path.join(dir, 'public/play/assets'));
     assert.equal(manifestRes.errors.length, 1, `Expected 1 manifest error, got: ${manifestRes.errors.join('; ')}`);
-    assert.match(manifestRes.errors[0], /Unsafe asset path.*\.\.\/scene\.css/);
+    assert.match(manifestRes.errors[0], /Unsafe asset path.*\.\.\/layout\.css/);
   });
 
   test('verifyI18nHtmlTags & runPreflight enforce strict <b>/<code>/<br> zero-attribute whitelist across en/zh/ru', async (t) => {
@@ -480,7 +488,11 @@ describe('preflight checks', () => {
   <link rel="stylesheet" href="style-pack/tokens.css">
   <link rel="stylesheet" href="style-pack/kit.css">
   <link rel="stylesheet" href="style-pack/theme.css">
-  <link rel="stylesheet" href="scene.css">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="cards-board.css">
+  <link rel="stylesheet" href="modals.css">
+  <link rel="stylesheet" href="boss.css">
+  <link rel="stylesheet" href="workshops.css">
   <link rel="stylesheet" href="roguelite.css">
 </head>
 <body>

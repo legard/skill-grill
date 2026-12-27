@@ -2713,7 +2713,9 @@ test('Stage Clarity Ticket 02 (Slice 2): Stages 2-10 ship_week_v3 hand cards exp
 
 test('Stage Clarity Ticket 02 (Slice 3): main.js showCardInfo & renderDeck wire stageContext, raw wayfinder_pick_*, and bounded .c-stage-effect CSS', () => {
   const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
-  const cssSrc = readFileSync(new URL('../../public/play/scene.css', import.meta.url), 'utf8');
+  const cssSrc = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(new URL(`../../public/play/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
 
   const showInfoStart = mainSrc.indexOf('function showCardInfo(');
   assert.ok(showInfoStart > 0, 'showCardInfo must exist in main.js');

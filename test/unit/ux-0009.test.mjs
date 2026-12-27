@@ -256,7 +256,9 @@ test('Task 0009: MotionVfxEngine never renders raw truncated choose_nod token on
 
 test('Task 0009: index.html consolidates aria-live to <= 2 non-nested regions and fixes #mission-scale-pill / #route-choice', () => {
   const html = readFileSync(path.resolve('public/play/index.html'), 'utf8');
-  const css = readFileSync(path.resolve('public/play/scene.css'), 'utf8');
+  const css = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css', 'roguelite.css']
+    .map((f) => readFileSync(path.resolve('public/play', f), 'utf8'))
+    .join('\n');
 
   const liveMatches = html.match(/aria-live\s*=/g) || [];
   assert.ok(liveMatches.length >= 1 && liveMatches.length <= 2, `Expected 1-2 aria-live regions in index.html, got ${liveMatches.length}`);

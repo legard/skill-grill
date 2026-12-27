@@ -2,7 +2,7 @@
    SKILL GRILL — ROGUELITE & DAILY STYLESHEET (roguelite.css)
    Dedicated styles for Run Map, Overtime / Review Choice Modals,
    Modes Modal & Persona Picker, and Daily Grill / 7-Day Archive / Duels.
-   Loaded immediately after scene.css.
+   Loaded immediately after layout/cards-board/modals/boss/workshops stylesheets.
    ========================================================================= */
 
 /* =========================================================================
@@ -242,9 +242,6 @@
   font-weight: 700;
 }
 
-.archive-label {
-  flex: 1 0 100%;
-}
 
 .archive-day-btn {
   display: inline-flex;
@@ -1769,6 +1766,13 @@
    ========================================================================= */
 
 @media (max-width: 780px) {
+  /* Mobile .archive-day-pill (owned exclusively by roguelite.css — zero cascade collision) */
+  .archive-day-pill {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    line-height: 1.15;
+  }
+
   .run-fork-grid,
   .review-choice-actions,
   .modes-grid {

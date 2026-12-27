@@ -1311,7 +1311,9 @@ test('Visual Redesign Ticket 01: Onest variable WOFF2 fonts are bundled, sized, 
   assert.ok(!/\bAnton\b/i.test(tokensCss), 'tokens.css must not mention Anton');
 
   // scene.css wires --comic-ui-font to Onest / --ga-ui-font
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   assert.match(sceneCss, /--comic-ui-font:\s*var\(--ga-ui-font,\s*"Onest"/, 'scene.css --comic-ui-font must use --ga-ui-font / Onest');
   assert.match(tokensCss, /--ga-font:\s*"Oswald"/, 'tokens.css must expose --ga-font starting with Oswald');
   assert.equal(existsSync(path.join(gameDir, 'style-pack', 'tokens.mjs')), false, 'Unused style-pack/tokens.mjs must be removed');
@@ -1416,7 +1418,9 @@ test('T06 Remediation Ticket 01: JetBrains Mono WOFF2 bundled and 3-role typogra
   assert.match(tokensCss, /@font-face\s*\{[^}]*font-family:\s*"JetBrains Mono"[^}]*mono-latin\.woff2[^}]*font-weight:\s*(?:400 700|500 700)[^}]*font-display:\s*swap[^}]*unicode-range:/s, 'tokens.css must declare JetBrains Mono latin @font-face');
   assert.match(tokensCss, /--ga-mono-font:\s*"JetBrains Mono"/, 'tokens.css must expose --ga-mono-font starting with JetBrains Mono');
 
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   assert.match(sceneCss, /--comic-mono:\s*var\(--ga-mono-font,\s*"JetBrains Mono"/, 'scene.css --comic-mono must start with --ga-mono-font / JetBrains Mono');
   assert.ok(!/font-weight:\s*(?:800|900)\b/.test(sceneCss), 'scene.css must not request degenerate font-weight 800/900 over 400..700 fonts');
 });
@@ -1639,7 +1643,9 @@ test('Visual Redesign Ticket 05 (Slice 1): paired contrast tokens (WCAG 2.2 AA+)
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const kitCss = readFileSync(path.join(gameDir, 'style-pack', 'kit.css'), 'utf8');
   const tokensCss = readFileSync(path.join(gameDir, 'style-pack', 'tokens.css'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   const hexLum = (hex) => {
     const clean = hex.replace('#', '');
@@ -1738,7 +1744,9 @@ test('Visual Redesign Ticket 05 (Slice 2): 3 affordance classes strip .ga-button
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   const classBPattern = /\b(?:info-disclosure-btn|cascade-chip-btn|c-info-trigger|shelf-card|retro-chip-pill|stack-block|run-build-chip|msb-pill|mobile-shelf-toggle)\b/;
 
@@ -1831,7 +1839,9 @@ test('Visual Redesign Ticket 06 (Slice 2): two-world desktop DOM, data-ga-goal i
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   // 1. Two-world desktop containers in index.html
   const botWorldStart = html.indexOf('id="bot-world"');
@@ -1937,7 +1947,9 @@ test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgro
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2044,7 +2056,9 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   // 1. index.html #end structure: fixed header with Rank stamp + metrics, 2-column body wrappers
   const endStart = html.indexOf('<section id="end"');
@@ -2104,7 +2118,9 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
 test('Visual Redesign Ticket 11 (Slice 3): #menu 2x3 compact layout and adaptive Day / Night / Arena modal tokens (WCAG 2.2 AA+, zero Night white flash)', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   // 1. #menu compact DOM structure (wide Resume, 2x3 sections grid, 1-row settings, Clean Run + mode note, calm reset strip)
   const menuStart = html.indexOf('<section id="menu"');
@@ -2170,7 +2186,9 @@ test('Visual Redesign Ticket 07 (Slice 1): Manila Repo Files tabs/preview, mud/b
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2217,7 +2235,9 @@ test('Visual Redesign Ticket 07 (Slice 2): 2-mode right-column #card-info after 
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2258,7 +2278,9 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   // 1. #hand-skill-intro precedes .hand-row-shell (#hand-cards + #denis-hack-pocket) inside #objects
   const objectsStart = html.indexOf('<section id="objects"');
@@ -2289,7 +2311,9 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
 test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti sticker (-2.5deg) with tape strip, denis-hack.webp art, right vertical dock clamp width, and compliant .denis-hack-info-trigger', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2312,7 +2336,9 @@ test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti st
 test('Visual Redesign Ticket 09 (Slice 1): Mobile M2 DOM landmarks, i18n keys, 92px two-world grid, open 2x2 hand without card ?, single #news feedback & safe-area dock shell', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2646,7 +2672,9 @@ test('Visual Redesign Ticket 08 (Slice 2): main.js replaces always-spinning rend
 
 test('Visual Redesign Ticket 08 (Slice 3): scene.css implements card hover/spread/press/deal choreography, state-bound ambient life, isolated /retro slotSheen, bot-world-only Tornado VFX, and prefers-reduced-motion / data-reduced="1" overrides', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const sceneCss = readFileSync(path.join(gameDir, 'scene.css'), 'utf8');
+  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
 
   // 1. Old full-table shake (#stage.fx-hitstop .app-shell) is gone
   assert.equal(sceneCss.includes('#stage.fx-hitstop .app-shell'), false, 'HUD & hand must NEVER shake via #stage.fx-hitstop .app-shell');
@@ -3020,7 +3048,9 @@ test('Audit Ticket 11: single feedback render, dead code/CSS cleanup & exact /re
   const pkgRoot = path.resolve(new URL('../..', import.meta.url).pathname);
   const rulesSrc = readFileSync(path.join(pkgRoot, 'public/play/rules.js'), 'utf8');
   const mainSrc = readFileSync(path.join(pkgRoot, 'public/play/main.js'), 'utf8');
-  const cssSrc = readFileSync(path.join(pkgRoot, 'public/play/scene.css'), 'utf8');
+  const cssSrc = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(path.join(pkgRoot, 'public/play', f), 'utf8'))
+    .join('\n');
   const soundSrc = readFileSync(path.join(pkgRoot, 'public/play/sound.js'), 'utf8');
 
   // 1. applyRetroAction extracted cleanly from applyAction with immediate return

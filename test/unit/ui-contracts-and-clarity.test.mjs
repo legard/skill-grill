@@ -1279,7 +1279,9 @@ test('Orca Review F7 & F8: Overtime budget modifier copy names persona-aware flo
 });
 
 test('Ticket 01 Slice 2: --comic-gold CSS token is defined in :root with high contrast against --ga-ink for all 4 usages', () => {
-  const css = readFileSync(new URL('../../public/play/scene.css', import.meta.url), 'utf8');
+  const css = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(new URL(`../../public/play/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
   const rootMatch = css.match(/:root\s*\{([^}]*)\}/);
   assert.ok(rootMatch, 'scene.css must have a :root block');
   const goldMatch = rootMatch[1].match(/--comic-gold\s*:\s*#([0-9a-fA-F]{6})\s*;/);
@@ -1735,7 +1737,9 @@ test('UI Clarity T01 (Slice 3): Final-stage view.denisHack flags isFinalStage + 
   assert.match(i18nT('en', 'denisHackFinalStageDesc'), /\+25%.*\/code-review|\/code-review.*\+25%/, 'EN denisHackFinalStageDesc must mention +25% and /code-review');
 
   // CSS visibility contract: .denis-hack-info-trigger must be visible on desktop (display: inline-flex) without overriding 44px mobile/touch target
-  const css = readFileSync(new URL('../../public/play/scene.css', import.meta.url), 'utf8');
+  const css = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(new URL(`../../public/play/${f}`, import.meta.url), 'utf8'))
+    .join('\n');
   const triggerRule = css.match(/\.denis-hack-info-trigger\s*\{([^}]*)\}/);
   assert.ok(triggerRule, 'scene.css must define .denis-hack-info-trigger rule');
   assert.match(triggerRule[1], /display\s*:\s*inline-flex\s*;/, '.denis-hack-info-trigger must set display: inline-flex for desktop visibility');
@@ -2741,7 +2745,9 @@ test('UI Clarity Orca-Review Fixes (F1–F10): Overtime hours forecast, disclosu
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
   const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
   const html = readFileSync(new URL('index.html', gameDir), 'utf8');
-  const css = readFileSync(new URL('scene.css', gameDir), 'utf8');
+  const css = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
+    .map((f) => readFileSync(new URL(f, gameDir), 'utf8'))
+    .join('\n');
 
   // F1: Overtime node hoursBudget matches S.hoursLimit after choose_node_0 across all 3 cases
   const runOvertimeCase = ({ withFreshGlossary = false, lastOvertimeEvent = '' } = {}) => {
