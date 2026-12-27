@@ -104,23 +104,6 @@ export function readResetGeneration() {
   }
 }
 
-export const VALID_SIDE_BRIDGE_MODES = ['run', 'daily', 'boss'];
-
-export function sanitizeSideModeBridge(raw) {
-  if (raw === true) return VALID_SIDE_BRIDGE_MODES.slice();
-  if (Array.isArray(raw)) {
-    const out = [];
-    for (const item of raw) {
-      if (VALID_SIDE_BRIDGE_MODES.includes(item) && !out.includes(item)) out.push(item);
-    }
-    return out;
-  }
-  if (raw && typeof raw === 'object') {
-    return VALID_SIDE_BRIDGE_MODES.filter((m) => Boolean(raw[m]));
-  }
-  return [];
-}
-
 export function sanitizeEquippedBadge(raw, unlockedTrophies = []) {
   if (!isPlainObject(raw)) return null;
   const kind = raw.kind === 'sticker' ? 'sticker' : (raw.kind === 'trophy' ? 'trophy' : '');
@@ -129,7 +112,6 @@ export function sanitizeEquippedBadge(raw, unlockedTrophies = []) {
   if (Array.isArray(unlockedTrophies) && !unlockedTrophies.includes(id)) return null;
   return { kind, id };
 }
-
 export const TAB_WRITER_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function validateAndMigrateSavedState(st) {
@@ -428,7 +410,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       hideBadgesFromAct1: Boolean(raw.hideBadgesFromAct1),
       clearedStages: sanitizeNumberArray(raw.clearedStages),
       seenCues: sanitizeStringArray(raw.seenCues),
-      seenSideModeBridge: sanitizeSideModeBridge(raw.seenSideModeBridge),
       bossUnlocked: Boolean(raw.bossUnlocked),
       bossDefeated: Boolean(raw.bossDefeated),
       bossCertificateJson: typeof raw.bossCertificateJson === 'string' ? raw.bossCertificateJson : '',
@@ -587,13 +568,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       ...(Array.isArray(patch.seenCues) ? patch.seenCues : []),
     ]);
     for (const c of mergedSeenCues) appState.seenCues.add(c);
-    const mergedBridge = new Set([
-      ...sanitizeSideModeBridge(fresh.seenSideModeBridge),
-      ...sanitizeSideModeBridge(appState.meta.seenSideModeBridge),
-      ...appState.seenSideModeBridge,
-      ...sanitizeSideModeBridge(patch.seenSideModeBridge),
-    ]);
-    for (const b of mergedBridge) appState.seenSideModeBridge.add(b);
     const mergedTrophies = migrateTrophyIds([
       ...(fresh.trophies || []),
       ...(appState.meta.trophies || []),
@@ -630,7 +604,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         safeNonNegNumber(patch.bestRunDenisHacks, 0),
       ),
       seenCues: [...mergedSeenCues],
-      seenSideModeBridge: [...mergedBridge],
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
       bossUnlocked: Boolean(fresh.bossUnlocked || appState.meta.bossUnlocked || patch.bossUnlocked),
       bossDefeated: Boolean(fresh.bossDefeated || appState.meta.bossDefeated || patch.bossDefeated),
@@ -720,8 +693,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
     appState.clearedStages.clear();
     appState.seenCues.clear();
-    appState.seenSideModeBridge.clear();
-    appState.activeSideModeBridgeMode = null;
     appState.stage1FirstFileId = null;
     appState.activeJitCues = [];
     appState.seenStrips.clear();
@@ -1615,8 +1586,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
     appState.clearedStages.clear();
     appState.seenCues.clear();
-    appState.seenSideModeBridge.clear();
-    appState.activeSideModeBridgeMode = null;
     appState.stage1FirstFileId = null;
     appState.activeJitCues = [];
     appState.seenStrips.clear();
@@ -1814,7 +1783,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         Object.assign(appState.runRecord, loadRunRecordFromStorage());
         appState.clearedStages.clear();
         appState.seenCues.clear();
-        appState.seenSideModeBridge.clear();
         appState.activeJitCues = [];
         appState.codexSeen.clear();
         appState.viewedLessons.clear();

@@ -799,22 +799,26 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ? formatDate(appState.currentLocale, daily.dateStr)
       : '';
 
+    const withCaret = (label) => {
+      const text = String(label || '').trim();
+      return text.endsWith('▾') ? text : `${text} ▾`;
+    };
     ui.modesBtn.classList.toggle('in-run', Boolean(run.active));
     ui.modesBtn.classList.toggle('in-daily', isDaily);
     if (isBoss) {
-      ui.stageBadge.textContent = t('boss_stage_badge');
+      ui.stageBadge.textContent = withCaret(t('boss_stage_badge'));
       ui.stageBadge.title = t('stageBadgeModesTitle');
       ui.stageBadge.classList.add('side-mode-badge');
       ui.shiftPill.textContent = t(boss.phase >= 2 ? 'boss_shift_pill_p2' : 'boss_shift_pill_p1');
     } else if (isDaily) {
-      ui.stageBadge.textContent = t('dailyBadge', { n: daily.dayNumber });
+      ui.stageBadge.textContent = withCaret(t('dailyBadge', { n: daily.dayNumber }));
       ui.stageBadge.title = t('stageBadgeModesTitle');
       ui.stageBadge.classList.add('side-mode-badge');
       ui.shiftPill.textContent = `🔥 ${dailyShortDate} · ${dailyStageNum}/${daily.totalStages} · ${shift.label}`;
     } else if (run.active) {
-      ui.stageBadge.textContent = run.isOvertime
+      ui.stageBadge.textContent = withCaret(run.isOvertime
         ? t('runBadgeOvertime', { n: run.day })
-        : t('runBadgeDay', { n: run.day });
+        : t('runBadgeDay', { n: run.day }));
       ui.stageBadge.title = t('stageBadgeModesTitle');
       ui.stageBadge.classList.add('side-mode-badge');
       ui.shiftPill.textContent = run.phase === 'map'
@@ -823,7 +827,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           ? `☾ ${shift.label} · ${shift.subtitle}`
           : `☀ ${shift.label} · ${shift.subtitle}`;
     } else {
-      ui.stageBadge.textContent = `${t('stageBadgeCampaign', { n: campaign.stageNum, total: campaign.totalStages })} ▾`;
+      ui.stageBadge.textContent = withCaret(t('stageBadgeCampaign', { n: campaign.stageNum, total: campaign.totalStages }));
       ui.stageBadge.title = t('stageBadgeTitle');
       ui.stageBadge.classList.remove('side-mode-badge');
       ui.shiftPill.textContent = shift.id === 'night'
@@ -831,6 +835,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : `☀ ${shift.label} · ${shift.subtitle}`;
     }
     ui.stageBadge.setAttribute('aria-description', ui.stageBadge.title);
+    ui.shiftPill.title = ui.shiftPill.textContent;
 
     if (ui.archiveDayPill) {
       ui.archiveDayPill.hidden = !isArchiveDaily;
@@ -912,7 +917,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
     const zoneLevel = resources.zone.id === 'dumb' ? 'danger' : resources.zone.id === 'risk' ? 'warn' : 'ok';
     const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
-    const hoursLevel = inRunMapNow ? 'ok' : (resources.hoursLeft <= 2 ? 'danger' : resources.hoursLeft <= 4 ? 'warn' : 'ok');
+    const hoursLevel = (inRunMapNow || mission.retroWindow)
+      ? 'ok'
+      : (resources.hoursLeft <= 2 ? 'danger' : resources.hoursLeft <= 4 ? 'warn' : 'ok');
     const contextPct = Math.min(100, Math.round((safeContextK / 172) * 100));
     const zoneHudValue = resources.zone.id === 'smart'
       ? `${resources.tokensLabel} / ${safeSmartMax}k`
@@ -984,13 +991,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.tickSmart.style.left = `${smartPct}%`;
     }
     if (ui.stackThresh) {
-      ui.stackThresh.textContent = !isFocusedTablePolicy
-        ? `· ${t('stackThreshLabel', { k: safeSmartMax })}`
-        : resources.zone.id === 'smart'
-          ? t('stackRoom', { k: safeSmartMax - safeContextK })
-          : resources.zone.id === 'risk'
-            ? t('stackRiskRoom', { k: safeRiskMax - safeContextK })
-            : t('stackOverflow');
+      ui.stackThresh.textContent = resources.zone.id === 'smart'
+        ? t('stackRoom', { k: safeSmartMax - safeContextK })
+        : resources.zone.id === 'risk'
+          ? t('stackRiskRoom', { k: safeRiskMax - safeContextK })
+          : t('stackOverflow');
     }
     const smartRatio = (safeSmartMax / 172).toFixed(4);
     if (ui.flaskWrap) {
@@ -1150,6 +1155,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
       ui.dailyModBanner.hidden = true;
       ui.dailyModBanner.innerHTML = '';
+      if (ui.dailyModRow) ui.dailyModRow.hidden = !isArchiveDaily;
+      if (ui.overtimeModBanner) {
+        ui.overtimeModBanner.hidden = true;
+        ui.overtimeModBanner.innerHTML = '';
+      }
       ui.midEventBanner.hidden = true;
       ui.midEventBanner.innerHTML = '';
       ui.missionSymptoms.hidden = true;
@@ -1182,7 +1192,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const inbox = view.project && mission.scenarioId === 'wh-storm-triage';
       setTextIfChanged(ui.missionText, inbox ? t(S.mission.triaged ? 'inboxResult' : 'inboxBrief') : read + (view.project && mission.scenarioId === 'wh-flaky-bug' ? t('raceBrief') : intro.text));
 
-      if (isDaily && daily.modifier) {
+      if (isDaily && daily.modifier && !isBoss) {
         coord.refreshDailyStreakForToday();
         ui.dailyModBanner.hidden = false;
         const stripHtml = daily.moveStrip
@@ -1195,17 +1205,38 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           ? `<span class="daily-culprit">${escapeHtml(daily.modifier.culprit)}</span>`
           : '';
         const archiveNoteHtml = isArchiveDaily
-          ? `<div class="daily-archive-note" role="status"><span class="daily-archive-note-tag">${escapeHtml(t('dailyArchiveHudBadge'))}</span> <span>${escapeHtml(t('dailyArchiveHudNote', { date: dailyFullDate }))}</span></div>`
+          ? `<div class="daily-archive-note" role="status"><span>${escapeHtml(t('dailyArchiveHudNote', { date: dailyFullDate }))}</span></div>`
           : '';
         setHtmlIfChanged(
           ui.dailyModBanner,
           `<span class="daily-mod-tag">🔥 ${escapeHtml(daily.modifier.title)}</span>`
-          + `<span>${escapeHtml(daily.modifier.desc)}</span>`
+          + `<span class="daily-mod-desc">${escapeHtml(daily.modifier.desc)}</span>`
           + culpritHtml + stripHtml + streakHtml + archiveNoteHtml,
         );
       } else {
         ui.dailyModBanner.hidden = true;
         setHtmlIfChanged(ui.dailyModBanner, '');
+      }
+      if (ui.dailyModRow) {
+        ui.dailyModRow.hidden = ui.dailyModBanner.hidden && (!ui.archiveDayPill || ui.archiveDayPill.hidden);
+      }
+
+      // Dedicated non-clipping Overtime modifier strip (SG-PX-02)
+      const otMods = (run.active && run.isOvertime && !inRunMapNow && !isBoss && Array.isArray(run.overtimeModifiers))
+        ? run.overtimeModifiers
+        : [];
+      if (ui.overtimeModBanner) {
+        if (otMods.length > 0) {
+          ui.overtimeModBanner.hidden = false;
+          setHtmlIfChanged(
+            ui.overtimeModBanner,
+            `<span class="overtime-mod-tag">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
+            + `<span class="overtime-mod-pills">${otMods.map((mod) => `<span class="overtime-mod-pill">${escapeHtml(mod.text)}</span>`).join('')}</span>`,
+          );
+        } else {
+          ui.overtimeModBanner.hidden = true;
+          setHtmlIfChanged(ui.overtimeModBanner, '');
+        }
       }
 
       // Mid-stage event banner (oauth_wall / jargon_burst)
@@ -1253,7 +1284,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     if (!campaign.showSymptomBadges && !mission.retroWindow && !inRunMapNow && !hasAct2NoBadgesJit) {
       notes.push(`<span class="note-pill">${escapeHtml(t('noBadgesHint'))}</span>`);
     }
+    const showOtStripNow = Boolean(ui.overtimeModBanner && !ui.overtimeModBanner.hidden);
     for (const tr of (mission.trailEffects || [])) {
+      if (showOtStripNow && tr && tr.id === 'overtime-escalation') continue;
       notes.push(`<span class="note-pill trail-warn">⚡ ${escapeHtml(tr.label)}</span>`);
     }
     if (!mission.retroWindow) {
@@ -1305,6 +1338,16 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
     }
 
+    if (ui.modeStrip) {
+      const hasAnyModeStripItem = !isBoss && !inRunMapNow && Boolean(
+        (ui.dailyModRow && !ui.dailyModRow.hidden)
+        || (ui.overtimeModBanner && !ui.overtimeModBanner.hidden)
+        || (ui.midEventBanner && !ui.midEventBanner.hidden)
+        || (ui.jitCueBanner && !ui.jitCueBanner.hidden),
+      );
+      ui.modeStrip.hidden = !hasAnyModeStripItem;
+    }
+
     // 3. Feedback / Consequences Strip (#news) — single feedback source across desktop & mobile
     ui.news.toggleAttribute('data-story-line', !appState.hintData && isFocusedTablePolicy && (
       feedback.notice === 'stageTransitionClean' || feedback.notice === 'bugFixedRetro'
@@ -1332,9 +1375,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     } else {
       const transitioned = S.project && feedback.notice === 'stageTransitionClean';
       const isIntroDuplicate = !mission.retroWindow && (
-        transitioned ||
-        feedback.notice === 'opening'
+        transitioned
+        || feedback.notice === 'opening'
         || feedback.notice === 'levelJumped'
+        || (isDaily && S.turn === 0 && !S.lastAction)
         || (mission.intro && feedback.consequence && feedback.consequence === mission.intro.text)
       );
       if (isIntroDuplicate) {
@@ -1507,7 +1551,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     // 4. Context Stack (#stack-space)
     coord.renderPortraitInto(ui.botPortrait, 'bot', bot.emotion);
     ui.botZonePill.textContent = resources.zone.label;
-    ui.stackTokens.textContent = isFocusedTablePolicy && !isMobileM2Viewport()
+    ui.stackTokens.textContent = !isMobileM2Viewport()
       ? zoneHudValue : resources.tokensLabel;
     ui.stackZoneFill.style.width = `${contextPct}%`;
 
@@ -1595,23 +1639,24 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       appState.lastStackClearStageKey = clearStageKey;
       appState.stackClearPreviewExpanded = false;
     }
-    const clearForecast = isFocusedTablePolicy && !mission.retroWindow && S.contextK > 0 && view.actions.all.some(a=>a.id === 'clear')
+    const clearForecast = !mission.retroWindow && S.contextK > 0 && view.actions.all.some((a) => a.id === 'clear')
       ? coord.buildActionForecast('clear') : null;
-    ui.stackClearPreview.hidden = !clearForecast?.lossWarning;
+    ui.stackClearPreview.hidden = !(clearForecast && (clearForecast.lossWarning || clearForecast.clearSummary));
     if (!ui.stackClearPreview.hidden) {
       const isEarlyStage1 = Boolean(mission.tutorial && (Number(S.goodMoves) || 0) === 0);
-      const isCollapsedEarly = isEarlyStage1 && !appState.stackClearPreviewExpanded;
-      ui.stackClearPreview.classList.toggle('is-early-collapsed', isCollapsedEarly);
+      const isCollapsibleByDefault = !isFocusedTablePolicy || isEarlyStage1;
+      const isCollapsed = isCollapsibleByDefault && !appState.stackClearPreviewExpanded;
+      ui.stackClearPreview.classList.toggle('is-early-collapsed', isCollapsed);
       if (ui.stackClearToggle) {
-        ui.stackClearToggle.hidden = !isEarlyStage1;
-        if (isEarlyStage1) {
+        ui.stackClearToggle.hidden = !isCollapsibleByDefault;
+        if (isCollapsibleByDefault) {
           ui.stackClearToggle.setAttribute('aria-expanded', String(appState.stackClearPreviewExpanded));
           const curK = Math.round(Number(S.contextK) || 0);
           ui.stackClearToggle.textContent = `/clear · ${curK}k → 0k ${appState.stackClearPreviewExpanded ? '▴' : '▾'}`;
         }
       }
       ui.stackClearTitle.textContent = `/clear · ${clearForecast.text}`;
-      ui.stackClearDetail.textContent = clearForecast.lossWarning;
+      ui.stackClearDetail.textContent = clearForecast.lossWarning || '';
       coord.renderClearSummary(ui.stackClearPreview, ui.stackClearTitle, ui.stackClearDetail, clearForecast.clearSummary);
     } else if (ui.stackClearToggle) {
       ui.stackClearToggle.hidden = true;
@@ -1636,6 +1681,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         coord.setDisclosurePillText(ui.shelfPrepBadge, goalsDone
           ? `✓ ${mission.stageGoals.badgeLabel}`
           : mission.stageGoals.badgeLabel);
+      } else if (!mission.retroWindow && mission.autoShelfTrack && mission.autoShelfTrack.badgeLabel) {
+        const goalsDone = mission.autoShelfTrack.done >= mission.autoShelfTrack.total;
+        ui.shelfPrepBadge.hidden = false;
+        ui.shelfPrepBadge.classList.toggle('is-done', goalsDone);
+        coord.setDisclosurePillText(ui.shelfPrepBadge, goalsDone
+          ? `✓ ${mission.autoShelfTrack.badgeLabel}`
+          : mission.autoShelfTrack.badgeLabel);
       } else if (!mission.retroWindow && prep.total > 0) {
         const prepDone = prep.done >= prep.total;
         ui.shelfPrepBadge.hidden = false;
@@ -1674,10 +1726,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     if (ui.shelfTrack) {
       const isMilestonesTrack = Boolean(mission.stage10Milestones && Array.isArray(mission.stage10Milestones.steps));
-      const isStageGoalsTrack = Boolean(!isMilestonesTrack && mission.stageGoals && Array.isArray(mission.stageGoals.steps));
+      const isAutoShelfTrack = Boolean(!isMilestonesTrack && !mission.stageGoals && mission.autoShelfTrack && Array.isArray(mission.autoShelfTrack.steps));
+      const isStageGoalsTrack = Boolean(!isMilestonesTrack && ((mission.stageGoals && Array.isArray(mission.stageGoals.steps)) || isAutoShelfTrack));
       const track = isMilestonesTrack
         ? mission.stage10Milestones
-        : (isStageGoalsTrack ? mission.stageGoals : mission.shelfTrack);
+        : (mission.stageGoals && Array.isArray(mission.stageGoals.steps)
+          ? mission.stageGoals
+          : (isAutoShelfTrack ? mission.autoShelfTrack : mission.shelfTrack));
       const prepTrack = Boolean(track && !isMilestonesTrack && !isStageGoalsTrack && isFocusedTablePolicy);
       ui.shelfTrack.classList.toggle('is-prep-track', prepTrack);
       ui.shelfTrack.classList.toggle('is-stage-goals', isStageGoalsTrack);
@@ -2063,14 +2118,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.debriefModal.hidden = appState.activeModal !== 'debrief';
     if (ui.sceneModal) ui.sceneModal.hidden = appState.activeModal !== 'scene';
     ui.confirmModal.hidden = appState.activeModal !== 'confirm';
-    if (ui.sideModeBridgeModal) ui.sideModeBridgeModal.hidden = appState.activeModal !== 'side-mode-bridge';
 
     if (appState.activeModal === 'levels') coord.renderLevelsModal(view);
     if (appState.activeModal === 'comics') coord.renderComicsModal(view);
     if (appState.activeModal === 'modes') coord.renderModesModal(view);
     if (appState.activeModal === 'codex') coord.renderCodexModal();
     if (appState.activeModal === 'trophies') coord.renderTrophiesModal();
-    if (appState.activeModal === 'side-mode-bridge') coord.renderSideModeBridgeModal();
     if (appState.activeModal === 'scene') coord.renderSceneModal(view);
     const isStageResult = appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && Boolean(view.lastStageDebrief);
     ui.debriefModal.classList.toggle('is-stage-result', isStageResult);
@@ -2244,27 +2297,37 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.moreDrawer.replaceChildren(frag);
   }
 
-  function renderInspRestKeys(view, isFocusedTable, handLength) {
+  function renderInspRestKeys(view, isFocusedTable, handListOrLen) {
     if (!ui.inspRestKeys) return;
-    const { actions } = view;
-    if (isFocusedTable) {
-      const boundaryKeys = (actions.boundaries || []).filter(({ id }) => BOUNDARY_HOTKEY[id])
-        .map(({ id, cmd }) => id === 'clear' ? t('deckClear') : `${BOUNDARY_HOTKEY[id]} ${cmd}`);
-      ui.inspRestKeys.innerHTML = [
-        t('deckPlay', { n: handLength }),
-        !ui.moreActionsWrap.hidden && t('deckMore'),
-        ...boundaryKeys,
-        t(appState.moreDrawerOpen ? 'deckClose' : 'deckMenu'),
-      ].filter(Boolean).map((label) => {
-        const [key, ...action] = label.split(' ');
-        return `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(action.join(' '))}</span>`;
-      }).join(' · ');
+    const { actions, mission } = view;
+    let maxSlot = 0;
+    if (Array.isArray(handListOrLen)) {
+      handListOrLen.forEach((act, idx) => {
+        if (act && !act.empty) {
+          const slotNum = Number.isInteger(act.slotIndex) ? act.slotIndex + 1 : idx + 1;
+          if (slotNum > maxSlot) maxSlot = slotNum;
+        }
+      });
     } else {
-      const bKeys = (actions.boundaries || []).map((b) => BOUNDARY_HOTKEY[b.id]).filter(Boolean);
-      ui.inspRestKeys.textContent = bKeys.length
-        ? `1–5 · ${bKeys.join('/')} · Esc`
-        : '1–5 · Esc';
+      maxSlot = Math.max(0, Number(handListOrLen) || 0);
     }
+    const playLabel = maxSlot === 1
+      ? t('deckPlaySingle')
+      : (maxSlot > 1 ? t('deckPlay', { n: maxSlot }) : '');
+    const boundaryKeys = (actions.boundaries || [])
+      .filter(({ id }) => BOUNDARY_HOTKEY[id])
+      .map(({ id, cmd }) => (id === 'clear' ? t('deckClear') : `${BOUNDARY_HOTKEY[id]} ${cmd}`));
+    const hasHack = Boolean(!mission.retroWindow && view.denisHack);
+    ui.inspRestKeys.innerHTML = [
+      playLabel,
+      hasHack && t('deckHack'),
+      !ui.moreActionsWrap.hidden && t('deckMore'),
+      ...boundaryKeys,
+      t(appState.moreDrawerOpen ? 'deckClose' : 'deckMenu'),
+    ].filter(Boolean).map((label) => {
+      const [key, ...action] = label.split(' ');
+      return `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(action.join(' '))}</span>`;
+    }).join(' · ');
   }
 
   function renderDeck(view) {
@@ -2471,9 +2534,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         + `<span class="c-cost cost-tok ${tokCls}">${escapeHtml(tokLabel)}</span>`
         + `</span>`;
 
-      // Card title & subtitle (in ship_week_v2 focusedTable: Verb -> Artifact on top, canonical /cmd below)
+      // Unified card anatomy (Variant C): human action headline on top, calm /command below in ALL modes
       let cmdText = act.cmd;
-      let ruText = isFocusedTable ? (act.focusLabel || act.label || t(`act_${baseActId}_ru`)) : (act.label || t(`act_${baseActId}_ru`));
+      let ruText = act.focusLabel || act.label || t(`act_${baseActId}_ru`);
       let retroEffectHtml = '';
       const shiftSuffix = (view.shift && view.shift.id === 'night') ? 'night' : 'day';
       let artSrc = cm.isBoundary || isBoundaryCard
@@ -2495,10 +2558,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
             artSrc = `assets/cards/${getRetroCardArtFile(act.id, chip)}`;
             btn.dataset.retroChipId = chip.id;
           } else {
-            cmdText = `/retro · ${chip.name}`;
-            ruText = chip.cursed
+            const raritySub = chip.cursed
               ? t('retroCardCursed')
               : (chip.rarity === 'rare' ? t('retroCardRare') : t('retroCardActive'));
+            ruText = chip.name;
+            cmdText = `/retro · ${raritySub}`;
             if (chip.cursed) btn.classList.add('is-cursed-card');
             const cursedWarnHtml = chip.cursed ? `<div class="c-retro-warn">${escapeHtml(t('retroCursedLockWarning'))}</div>` : '';
             retroEffectHtml = `<div class="c-retro-effect">${escapeHtml(chip.effect)}${cursedWarnHtml}</div>`;
@@ -2507,8 +2571,8 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           }
         }
       } else if (act.id === 'retro-log') {
-        cmdText = t('retroLogCmd');
         ruText = t('retroLogSub');
+        cmdText = t('retroLogCmd');
 
         retroEffectHtml = `<div class="c-retro-effect">${escapeHtml(t('retroLogEffect'))}</div>`;
         artSrc = `assets/cards/${getRetroCardArtFile(act.id)}`;
@@ -2517,28 +2581,26 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const isWorkshopCard = !mission.retroWindow && !isUnaffordable && workshopActionIds.has(act.id);
       btn.dataset.cardKind = isWorkshopCard ? 'workshop' : 'instant';
       if (isWorkshopCard) btn.classList.add('is-workshop-card');
-      const badges = [];
-      if (isWorkshopCard) {
-        badges.push(`<span class="c-pill pill-workshop">${escapeHtml(t('cardWorkshopBadge'))}</span>`);
-      }
-      if (isBoundaryCard) {
-        badges.push(`<span class="c-pill pill-boundary">${escapeHtml(t('focusedBoundaryBadge'))}</span>`);
-      }
-      if (isWfBranchCard && act.branchTypeLabel) {
-        badges.push(`<span class="c-pill pill-wf-branch">${escapeHtml(act.branchTypeLabel)}</span>`);
-        if (act.hasFogLink) badges.push(`<span class="c-pill pill-wf-branch">${escapeHtml(t('wfBonus'))}</span>`);
-      }
+      // Prioritized <=2 non-overlapping badges on every card face (Variant C)
+      const urgentBadges = [];
+      const forecastBadges = [];
+      const metaBadges = [];
       if (isUnaffordable) {
-        badges.push(`<span class="c-pill pill-tornado">${escapeHtml(t('cardUnaffordable'))}</span>`);
+        urgentBadges.push(`<span class="c-pill pill-tornado">${escapeHtml(t('cardUnaffordable'))}</span>`);
       }
-      if (act.modelInvoked) {
-        badges.push(`<span class="c-pill pill-model" title="${escapeHtml(t('modelInvokedTip'))}">${escapeHtml(t('modelInvokedBadge'))}</span>`);
-      }
-      if (isNew) {
-        badges.push(`<span class="c-pill pill-new">${escapeHtml(t('newBadge'))}</span>`);
-      }
-      if (isDilemma) {
-        badges.push(`<span class="c-pill pill-dilemma">⚖ ${escapeHtml(t('dilemmaLabel'))}</span>`);
+      if (!willTornado && act.reviewRisk > 0) {
+        const warning = act.id === 'diagnose' && isFocusedTable
+          ? t('diagnoseRiskBadge', { risk: act.reviewRisk, n: DIAGNOSE_FIX_HOURS })
+          : t('riskReviewBadge', { n: act.reviewRisk });
+        urgentBadges.push(`<span class="c-pill pill-risk">⚠ ${escapeHtml(warning)}</span>`);
+      } else if (
+        !willTornado
+        && !mission.retroWindow
+        && (act.id === 'grill' || act.id === 'grill-me' || act.id === 'to-spec' || act.id === 'to-tickets')
+        && afterK > resources.smartMax
+        && afterK <= resources.riskMax
+      ) {
+        urgentBadges.push(`<span class="c-pill pill-risk">⚠ ${escapeHtml(t('noisySpecBadge'))}</span>`);
       }
       if (!mission.retroWindow && !isUnaffordable && !(isFocusedTable && isBoundaryCard && act.id === 'clear')) {
         const forecastKey = afterZoneId === 'dumb'
@@ -2551,24 +2613,30 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           : afterZoneId === 'risk'
             ? 'c-pill c-forecast is-risk'
             : 'c-pill c-forecast is-smart';
-        badges.push(
-          `<span class="${forecastCls}" data-forecast-k="${afterK}" data-forecast-zone="${afterZoneId}">${escapeHtml(t(isFocusedTable && afterZoneId === 'smart' ? 'stackAfter' : forecastKey, { k: afterK }))}</span>`,
+        forecastBadges.push(
+          `<span class="${forecastCls}" data-forecast-k="${afterK}" data-forecast-zone="${afterZoneId}">${escapeHtml(t(afterZoneId === 'smart' ? 'stackAfter' : forecastKey, { k: afterK }))}</span>`,
         );
       }
-      if (!willTornado && act.reviewRisk > 0) {
-        const warning = act.id === 'diagnose' && isFocusedTable
-          ? t('diagnoseRiskBadge', { risk: act.reviewRisk, n: DIAGNOSE_FIX_HOURS })
-          : t('riskReviewBadge', { n: act.reviewRisk });
-        badges.push(`<span class="c-pill pill-risk">⚠ ${escapeHtml(warning)}</span>`);
-      } else if (
-        !willTornado
-        && !mission.retroWindow
-        && (act.id === 'grill' || act.id === 'grill-me' || act.id === 'to-spec' || act.id === 'to-tickets')
-        && afterK > resources.smartMax
-        && afterK <= resources.riskMax
-      ) {
-        badges.push(`<span class="c-pill pill-risk">⚠ ${escapeHtml(t('noisySpecBadge'))}</span>`);
+      if (isWorkshopCard) {
+        metaBadges.push(`<span class="c-pill pill-workshop">${escapeHtml(t('cardWorkshopBadge'))}</span>`);
       }
+      if (isBoundaryCard) {
+        metaBadges.push(`<span class="c-pill pill-boundary">${escapeHtml(t('focusedBoundaryBadge'))}</span>`);
+      }
+      if (isWfBranchCard && act.branchTypeLabel) {
+        metaBadges.push(`<span class="c-pill pill-wf-branch">${escapeHtml(act.branchTypeLabel)}</span>`);
+        if (act.hasFogLink) metaBadges.push(`<span class="c-pill pill-wf-branch">${escapeHtml(t('wfBonus'))}</span>`);
+      }
+      if (isDilemma) {
+        metaBadges.push(`<span class="c-pill pill-dilemma">⚖ ${escapeHtml(t('dilemmaLabel'))}</span>`);
+      }
+      if (isNew) {
+        metaBadges.push(`<span class="c-pill pill-new">${escapeHtml(t('newBadge'))}</span>`);
+      }
+      if (act.modelInvoked) {
+        metaBadges.push(`<span class="c-pill pill-model" title="${escapeHtml(t('modelInvokedTip'))}">${escapeHtml(t('modelInvokedBadge'))}</span>`);
+      }
+      const badges = [...urgentBadges, ...forecastBadges, ...metaBadges].slice(0, 2);
 
       const artLoading = (act.id === 'setup' || act.id === 'grill' || act.id === 'implement') ? 'eager' : 'lazy';
       const bKeyPill = isBoundaryCard && BOUNDARY_HOTKEY[act.id]
@@ -2578,16 +2646,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const introEffect = mission.tutorial && effectKey && mission.prepProgress?.done === 0
         ? `<div class="c-intro-effect">${escapeHtml(t(effectKey))}</div>`
         : (act.cardEffect ? `<div class="c-stage-effect">${escapeHtml(act.cardEffect)}</div>` : '');
-      const cardBodyHtml = isFocusedTable
-        ? (badges.length ? `<div class="c-badges">${badges.join('')}</div>` : '')
-          + `<div class="c-ru is-focus-verb">${escapeHtml(ruText)}</div>`
-          + introEffect
-          + `<div class="c-cmd-row"><div class="c-cmd">${escapeHtml(cmdText)}</div><span class="c-suit-dot" aria-hidden="true"></span></div>`
-          + retroEffectHtml
-        : (badges.length ? `<div class="c-badges">${badges.join('')}</div>` : '')
-          + `<div class="c-cmd-row"><div class="c-cmd">${escapeHtml(cmdText)}</div><span class="c-suit-dot" aria-hidden="true"></span></div>`
-          + `<div class="c-ru">${escapeHtml(ruText)}</div>`
-          + retroEffectHtml;
+      const cardBodyHtml =
+        (badges.length ? `<div class="c-badges">${badges.join('')}</div>` : '')
+        + `<div class="c-ru is-focus-verb">${escapeHtml(ruText)}</div>`
+        + introEffect
+        + `<div class="c-cmd-row"><div class="c-cmd">${escapeHtml(cmdText)}</div><span class="c-suit-dot" aria-hidden="true"></span></div>`
+        + retroEffectHtml;
       btn.innerHTML =
         medalHtml
         + `<div class="c-fullart">`
@@ -2665,9 +2729,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
     }
 
-    // Ship Week v2 (campaign_interceptors): explicit 1-click skip button (`retro_skip`)
+    // Explicit 1-click Skip /retro button across ALL modes (Ship Week, Open Run, Daily Grill)
     if (ui.retroSkipBar) {
-      const skipAct = mission.retroWindow && isCampaignRetro && isPlaying
+      const skipAct = mission.retroWindow && isPlaying
         ? (actions.retro || []).find((a) => a.id === 'retro_skip')
         : null;
       if (skipAct) {
@@ -2831,7 +2895,8 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         const finalStageBadge = (hack.isFinalStage && hack.finalStageEffect !== 'none')
           ? `<span class="c-pill pill-tornado dh-final-warn">⚠ ${escapeHtml(finalWarnText)}</span>`
           : '';
-        const badgesHtml = `<span class="dh-badges">${hpBadge}${noSBadge}${finalStageBadge}${tornadoBadge}</span>`;
+        const denisBadges = [tornadoBadge, finalStageBadge, hpBadge, noSBadge].filter(Boolean).slice(0, 2);
+        const badgesHtml = `<span class="dh-badges">${denisBadges.join('')}</span>`;
         const hackAria = t('denisHackBtnAria', { cmd: hack.cmd, title: hack.title, key: 'D' });
         ui.denisHackPocket.innerHTML =
           `<div class="denis-hack-slot">`
@@ -2844,10 +2909,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           + `<span class="dh-art" aria-hidden="true"><img src="assets/cards/denis-hack.webp" alt="" loading="lazy" decoding="async"></span>`
           + `<span class="dh-body">`
           + `<span class="dh-left">`
-          + `<strong class="dh-cmd">${escapeHtml(hack.cmd)}</strong>`
-          + `<span class="dh-gain"><span aria-hidden="true">⚡ </span>${escapeHtml(hack.title)}</span>`
-          + `<span class="dh-cost">${escapeHtml(hack.costText)}</span>`
           + `${badgesHtml}`
+          + `<span class="dh-gain">${escapeHtml(hack.title)}</span>`
+          + `<strong class="dh-cmd">${escapeHtml(hack.cmd)}</strong>`
+          + `<span class="dh-cost">${escapeHtml(hack.costText)}</span>`
           + `</span>`
           + `</span>`
           + `</button>`
@@ -2910,7 +2975,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
     }
     ui.boundaryControls.innerHTML = '';
-    renderInspRestKeys(view, isFocusedTable, handList.length);
+    renderInspRestKeys(view, isFocusedTable, handList);
     if (appState.activeModal === 'guide') {
       coord.syncGuideCurrentRoute(view);
     }
@@ -3046,7 +3111,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     const handList = mission.retroWindow
       ? actions.retro.filter((a) => !a.id.startsWith('retro-salvage-') && a.id !== 'retro_skip')
       : (isFocusedTable ? actions.focused : (Array.isArray(actions.skillSlots) && actions.skillSlots.length ? actions.skillSlots : actions.skills));
-    renderInspRestKeys(view, isFocusedTable, handList.length);
+    renderInspRestKeys(view, isFocusedTable, handList);
     if (ui.mcdIdle && !appState.mobileFocusedAction) {
       ui.mcdIdle.textContent = appState.moreDrawerOpen ? t('mobileMoreIdle') : t('mobileConfirmIdle');
     }
@@ -3063,14 +3128,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     requestAnimationFrame(() => {
       if (!appState.moreDrawerOpen) return;
       const desk = ui.deskWorld.querySelector('.desk-content');
-      const first = ui.moreDrawer.querySelector('.more-item-btn');
-      if (!first || !desk || !desk.clientHeight) return;
-      const firstRect = first.getBoundingClientRect();
+      if (!ui.moreDrawer || ui.moreDrawer.hidden || !desk || !desk.clientHeight) return;
+      const drawerRect = ui.moreDrawer.getBoundingClientRect();
       const deskRect = desk.getBoundingClientRect();
-      const firstHeight = firstRect.height;
       const prevScrollTop = desk.scrollTop;
-      const overflow = firstRect.bottom + 10 - deskRect.bottom;
-      if (overflow > firstHeight / 2 + 10) {
+      const overflow = drawerRect.bottom + 10 - deskRect.bottom;
+      if (overflow > 0) {
         appState.deskScrollBeforeDrawer = prevScrollTop;
         desk.scrollTop = prevScrollTop + overflow;
       }

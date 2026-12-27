@@ -3751,7 +3751,7 @@ function applyRetroAction(S, act) {
   const m = S.mission;
   const campaignRetro = isCampaignRetroMode(S);
 
-  if (id === 'retro_skip' && campaignRetro) {
+  if (id === 'retro_skip') {
     recordOutcome(S, id, true, 'retroSkippedClean', msg('stamp_retro_skip'), {
       consequence: msg('notice_retro_skip'),
       speaker: 'bot',

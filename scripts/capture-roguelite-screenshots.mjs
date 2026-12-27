@@ -60,10 +60,6 @@ export function evaluateCaptureSummary(summary) {
 
 async function dismissBlockingOverlays(page) {
   await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) {
-      document.getElementById('side-mode-bridge-go')?.click();
-    }
     const comic = document.getElementById('comic-overlay');
     if (comic && !comic.hidden) {
       document.getElementById('comic-skip')?.click();
@@ -90,7 +86,6 @@ async function openSeededPage(browser, { url, viewportKind, unlockMeta = false }
   await page.addInitScript((shouldUnlock) => {
     localStorage.setItem('skill_grill_tour_seen_v1', '1');
     const meta = {
-      seenSideModeBridge: ['run', 'daily', 'boss'],
       trophies: shouldUnlock
         ? ['daily_streak_3', 'run_winner', 'survived_vibecode', 's_rank']
         : [],

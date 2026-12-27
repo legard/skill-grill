@@ -211,7 +211,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (!appState.activeComic) return;
     const closedStripId = appState.activeComic.stripId;
     const wasRewatch = Boolean(appState.activeComic.isRewatch);
-    const wasFromGallery = Boolean(appState.activeComic.fromGallery);
     coord.markStripSeen(closedStripId);
     appState.activeComic = null;
     ui.comicOverlay.hidden = true;
@@ -222,9 +221,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     } else if (!wasRewatch) coord.playTeamPose(ui.missionPortrait);
     if (closedStripId === 'strip_boss_matt_intro' && !wasRewatch) {
       soundEngine.playCue('boss_round');
-      if (!wasFromGallery && kernel.S && kernel.S.boss && kernel.S.boss.active) {
-        coord.maybeOpenSideModeBridge('boss');
-      }
     }
   }
 
@@ -1011,7 +1007,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         debrief: ui.debriefModal,
         scene: ui.sceneModal,
         confirm: ui.confirmModal,
-        'side-mode-bridge': ui.sideModeBridgeModal,
       };
       const host = hosts[appState.activeModal];
       if (host && !host.hidden) return host;
@@ -1081,7 +1076,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.debriefModal,
       ui.sceneModal,
       ui.confirmModal,
-      ui.sideModeBridgeModal,
     ];
 
     coord.clearMobileSheetInert();
@@ -1383,10 +1377,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (prev === 'modes' && next !== 'modes') appState.modesDetailTab = null;
     if (prev === 'trophies' && next !== 'trophies') appState.trophyBossCertOpen = false;
     if (prev === 'confirm') appState.pendingConfirm = null;
-    if (prev === 'side-mode-bridge' && appState.activeSideModeBridgeMode) {
-      coord.markSideModeBridgeSeen(appState.activeSideModeBridgeMode);
-      appState.activeSideModeBridgeMode = null;
-    }
     let sceneReturnJournal = null;
     if (prev === 'scene' && next !== 'scene') {
       if (appState.activeSceneState && appState.activeSceneState.id) {

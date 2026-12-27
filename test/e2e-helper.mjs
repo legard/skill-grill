@@ -290,7 +290,6 @@ export async function openModePage(browser, {
     localStorage.setItem('skill_grill_tour_seen_v1', '1');
     if (!localStorage.getItem('skill-grill-meta-v1')) {
       const baseMeta = {
-        seenSideModeBridge: ['run', 'daily', 'boss'],
         ...(seedMeta || {}),
       };
       localStorage.setItem('skill-grill-meta-v1', JSON.stringify(baseMeta));
@@ -308,8 +307,6 @@ export async function openModePage(browser, {
   await page.waitForFunction(() => window.__GA_READY__ === true);
   if (dismissOverlays) {
     await page.evaluate(() => {
-      const bridge = document.getElementById('side-mode-bridge-modal');
-      if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
       const comic = document.getElementById('comic-overlay');
       if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
     });

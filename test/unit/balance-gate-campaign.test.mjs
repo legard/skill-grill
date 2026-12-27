@@ -2312,11 +2312,8 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
   assert.match(sceneCss, /#stage\[data-shift="night"\]\s+\.desk-world\s+\.playing-card[\s\S]{0,200}--comic-card-paper-night|#f0e6cc/, 'Night shift skill cards must use parchment #f0e6cc');
 });
 
-test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti sticker (-2.5deg) with tape strip, denis-hack.webp art, right vertical dock clamp width, and compliant .denis-hack-info-trigger', () => {
+test('Visual Redesign Ticket 07 (Slice 4) / Issue #19: #denis-hack-pocket clean dark card slot without tilt or tiny 9.5px text, denis-hack.webp art, unified dock width, and compliant .denis-hack-info-trigger', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
-    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
-    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2327,14 +2324,15 @@ test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti st
   // 2. board-ui.js renders denis-hack.webp art, explicit immediate benefit (hack.title), and compliant .denis-hack-info-trigger
   const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
   assert.ok(boardSrc.includes('assets/cards/denis-hack.webp'), 'board-ui.js must render assets/cards/denis-hack.webp in #denis-hack-pocket');
-  assert.ok(boardSrc.includes('dh-gain') && boardSrc.includes('hack.title'), 'board-ui.js must show explicit immediate benefit (hack.title) on Denis Hack sticker');
-  assert.ok(boardSrc.includes('dh-head'), 'board-ui.js must render sticker header .dh-head');
+  assert.ok(boardSrc.includes('dh-gain') && boardSrc.includes('hack.title'), 'board-ui.js must show explicit immediate benefit (hack.title) on Denis Shortcut card');
+  assert.ok(boardSrc.includes('dh-head'), 'board-ui.js must render card header .dh-head');
 
-  // 3. scene.css defines right vertical dock width clamp(148px, 12vw, 206px), 136px compact laptop width, -2.5deg tilt, and tape strip ::before
-  assert.match(sceneCss, /clamp\(148px,\s*12vw,\s*206px\)/, 'scene.css must set clamp(148px, 12vw, 206px) on desktop #denis-hack-pocket');
-  assert.match(sceneCss, /width\s*:\s*136px\s*;/, 'scene.css must set 136px width on compact laptop #denis-hack-pocket');
-  assert.match(sceneCss, /rotate\(-2\.5deg\)/, 'scene.css must tilt Denis Hack sticker by -2.5deg on desktop');
-  assert.match(sceneCss, /\.denis-hack-slot::before\s*\{/, 'scene.css must render duct-tape strip on Denis Hack sticker');
+  // 3. Issue #19 Variant C: clean dark card slot in unified hand row without tilt (-2.5deg), duct-tape ::before, or 9.5px text
+  const cardsCss = readFileSync(path.join(gameDir, 'cards-board.css'), 'utf8');
+  assert.match(cardsCss, /clamp\(164px,\s*14\.5vw,\s*212px\)/, 'cards-board.css must set clamp(164px, 14.5vw, 212px) on desktop #denis-hack-pocket');
+  assert.equal(cardsCss.includes('rotate(-2.5deg)'), false, 'Denis Shortcut must not tilt by -2.5deg in unified Variant C hand');
+  assert.equal(/\.denis-hack-slot::before\s*\{/.test(cardsCss), false, 'Denis Shortcut must not render crooked duct-tape ::before');
+  assert.equal(/\.dh-(?:gain|cost|cmd)\s*\{[^}]*font-size:\s*9\.5px/.test(cardsCss), false, 'Denis Shortcut must not use tiny 9.5px text');
 });
 
 test('Visual Redesign Ticket 09 (Slice 1): Mobile M2 DOM landmarks, i18n keys, 92px two-world grid, open 2x2 hand without card ?, single #news feedback & safe-area dock shell', () => {

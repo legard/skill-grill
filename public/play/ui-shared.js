@@ -678,6 +678,9 @@ export function collectUiElements(doc = document) {
   moveHistoryDetails: $('#move-history-details'),
   moveHistorySummary: $('#move-history-summary'),
   moveHistoryList: $('#move-history-list'),
+  modeStrip: $('#mode-strip'),
+  dailyModRow: $('#daily-mod-row'),
+  overtimeModBanner: $('#overtime-mod-banner'),
   jitCueBanner: $('#jit-cue-banner'),
 
   stackSpace: $('#stack-space'),
@@ -929,14 +932,6 @@ export function collectUiElements(doc = document) {
   confirmText: $('#confirm-text'),
   confirmYes: $('#confirm-yes'),
   confirmNo: $('#confirm-no'),
-
-  sideModeBridgeModal: $('#side-mode-bridge-modal'),
-  sideModeBridgeBadge: $('#side-mode-bridge-badge'),
-  sideModeBridgeTitle: $('#side-mode-bridge-title'),
-  sideModeBridgeLead: $('#side-mode-bridge-lead'),
-  sideModeBridgeList: $('#side-mode-bridge-list'),
-  sideModeBridgeClose: $('#side-mode-bridge-close'),
-  sideModeBridgeGo: $('#side-mode-bridge-go'),
 
   levelsModal: $('#levels-modal'),
   levelsGrid: $('#levels-grid'),

@@ -602,9 +602,6 @@ export async function subpathHosting(browser) {
     // 3. Direct subpath launch into Dark Matt boss arena
     await page.goto(`${BASE_URL}/skill-grill/play/?mode=boss&seed=55&lang=ru&fast=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true);
-    if (await page.evaluate(() => !document.getElementById('side-mode-bridge-modal')?.hidden)) {
-      await page.click('#side-mode-bridge-go');
-    }
     await page.waitForSelector('#boss-arena:not([hidden])');
     await assertLayoutHygiene(page, 'subpath-hosting-boss-ru', {
       consoleErrors, pageErrors, failedResources, expectedLang: 'ru', checkLangPurity: true,

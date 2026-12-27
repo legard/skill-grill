@@ -158,7 +158,6 @@
             <div class="brand-title-row">
               <h1 data-ga-copy="title" data-i18n="title">Skill Grill</h1>
               <span class="shift-pill" id="shift-pill">☀ Day Shift</span>
-              <span class="archive-day-pill" id="archive-day-pill" hidden></span>
               <button type="button" class="clean-run-pill info-disclosure-btn" id="clean-run-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
             </div>
           </div>
@@ -203,11 +202,6 @@
             <div class="retro-header-actions" id="retro-header-actions" hidden>
               <button type="button" class="ga-button tab-btn retro-debrief-btn" id="retro-debrief-btn"></button>
             </div>
-            <div class="mission-edge-chips">
-              <div class="jit-cue-banner" id="jit-cue-banner" hidden></div>
-              <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
-              <div class="mid-event-banner" id="mid-event-banner" hidden></div>
-            </div>
             <div class="mission-symptoms" id="mission-symptoms" hidden></div>
             <div class="mission-notes" id="mission-notes" hidden></div>
           </div>
@@ -232,6 +226,16 @@
             </div>
           </div>
         </aside>
+      </section>
+
+      <section id="mode-strip" class="mode-strip" hidden data-i18n-aria="modeStripAria" aria-label="Active mode rules and alerts">
+        <div class="daily-mod-row" id="daily-mod-row" hidden>
+          <span class="archive-day-pill" id="archive-day-pill" hidden></span>
+          <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
+        </div>
+        <div class="overtime-mod-banner" id="overtime-mod-banner" hidden></div>
+        <div class="mid-event-banner" id="mid-event-banner" hidden></div>
+        <div class="jit-cue-banner" id="jit-cue-banner" hidden></div>
       </section>
 
       <!-- Round 06: 5-Day Branching Free Run Map (shown when run.phase === 'map') -->
@@ -805,22 +809,6 @@
       <div class="menu-actions">
         <button type="button" class="ga-button" data-primary id="confirm-no" data-i18n="confirmNo">Stay in campaign</button>
         <button type="button" class="ga-button" id="confirm-yes" data-i18n="confirmYes">Start over</button>
-      </div>
-    </section>
-
-    <!-- One-time Side-Mode Bridge Modal (Free Run / Daily Grill / Dark Matt) -->
-    <section id="side-mode-bridge-modal" class="ga-menu modal-card side-mode-bridge-modal" hidden role="dialog" aria-modal="true" aria-labelledby="side-mode-bridge-title">
-      <div class="guide-header">
-        <div class="side-mode-bridge-head">
-          <span class="side-mode-bridge-badge" id="side-mode-bridge-badge" data-i18n="sideModeBridgeBadge">Side Mode · Roguelite</span>
-          <h2 id="side-mode-bridge-title"></h2>
-        </div>
-        <button type="button" class="ga-button tab-btn" id="side-mode-bridge-close" data-i18n="closeBtn">Close</button>
-      </div>
-      <p class="side-mode-bridge-lead" id="side-mode-bridge-lead"></p>
-      <ul class="side-mode-bridge-list" id="side-mode-bridge-list"></ul>
-      <div class="menu-actions">
-        <button type="button" class="ga-button" data-primary id="side-mode-bridge-go" data-i18n="sideModeBridgeGo">Got it · Play</button>
       </div>
     </section>
 

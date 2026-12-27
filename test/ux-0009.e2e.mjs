@@ -43,19 +43,7 @@ export async function ux0009MobileA11yAudioI18n(browser) {
       mobile: true,
     });
     try {
-      // If side-mode bridge is visible on first entry, verify mobile-adapted copy then dismiss
-      const bridgeVisible = await page.evaluate(() => !document.getElementById('side-mode-bridge-modal')?.hidden);
-      if (bridgeVisible) {
-        const bridgeText = await page.locator('#side-mode-bridge-list').innerText();
-        assert.equal(
-          /2×2|2x2|on the left|слева|左侧/i.test(bridgeText),
-          false,
-          `Mobile 390x844 (${loc}) Daily side-mode bridge must not mention desktop left 2x2 panel: ${bridgeText}`,
-        );
-        await page.locator('#side-mode-bridge-go').tap();
-        await page.waitForFunction(() => document.getElementById('side-mode-bridge-modal')?.hidden === true);
-      }
-
+      assert.equal(await page.locator('#side-mode-bridge-modal').count(), 0, 'Side-mode bridge modal must be removed');
       await page.waitForSelector('#hand-cards .playing-card');
 
       const geom = await page.evaluate(() => {
@@ -210,12 +198,7 @@ export async function ux0009MobileA11yAudioI18n(browser) {
       mobile: true,
     });
     try {
-      const bridgeVisible = await page.evaluate(() => !document.getElementById('side-mode-bridge-modal')?.hidden);
-      if (bridgeVisible) {
-        const txt = await page.locator('#side-mode-bridge-list').innerText();
-        assert.equal(/2×2|2x2|on the left/i.test(txt), false, `Mobile Run bridge must match device: ${txt}`);
-        await page.locator('#side-mode-bridge-go').tap();
-      }
+      assert.equal(await page.locator('#side-mode-bridge-modal').count(), 0, 'Side-mode bridge modal must be removed');
       await page.waitForSelector('#run-fork-grid .run-node-btn');
       await page.locator('#run-fork-grid .run-node-btn[data-ga-action="choose_node_0"]').tap();
       await page.waitForSelector('#hand-cards .playing-card');
@@ -485,14 +468,9 @@ export async function ux0009MobileA11yAudioI18n(browser) {
       await page.waitForFunction(() => window.__GA_READY__ === true);
       await page.waitForSelector('#run-fork-grid .run-node-btn');
 
-      // First Tab + real click on side-mode bridge (or title) + #skip-cards while masterMuted=true MUST NOT instantiate AudioContext
+      // First Tab + real click on title + #skip-cards while masterMuted=true MUST NOT instantiate AudioContext
       await page.keyboard.press('Tab');
-      if (await page.evaluate(() => !document.getElementById('side-mode-bridge-modal')?.hidden)) {
-        await page.click('#side-mode-bridge-go');
-        await page.waitForFunction(() => document.getElementById('side-mode-bridge-modal')?.hidden === true);
-      } else {
-        await page.click('#run-map-title');
-      }
+      await page.click('#run-map-title');
       await page.focus('#skip-cards');
       await page.keyboard.press('Enter');
       const skipTarget = await page.evaluate(() => ({
