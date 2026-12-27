@@ -21,6 +21,7 @@ import GAME_RULES, {
   getCompactMinK,
   getModePolicy,
   getViewModel,
+  requestHint,
   resolveLearnCopyKey,
 } from './rules.js';
 import {
@@ -1763,6 +1764,111 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     }
   }
 
+  function isInFreeRunMap() {
+    return Boolean(kernel.S && kernel.S.run && kernel.S.run.active && kernel.S.run.phase === 'map');
+  }
+
+  function toggleAskMatt() {
+    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || coord.hasBlockingModalOpen()) return;
+    if (isInFreeRunMap()) {
+      hideCardInfo();
+      appState.hintData = appState.hintData && appState.hintData.isMapHint ? null : { isMapHint: true };
+      if (appState.hintData) soundEngine.playCue('good');
+      else soundEngine.playClick();
+      coord.syncDOM();
+      return;
+    }
+    appState.activeMattPokeIndex = null;
+    const isBossActive = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
+
+    if (isBossActive) {
+      if (!appState.hintData) {
+        const hint = requestHint(kernel.S, appState.currentLocale, {
+          level: 1,
+          record: !appState.hintCountedThisTurn,
+          allowHijack: true,
+        });
+        appState.hintData = hint;
+        if (hint && hint.isHijack) {
+          soundEngine.playCue('bad');
+        } else {
+          if (!appState.hintCountedThisTurn) {
+            appState.hintsUsed += 1;
+            appState.runHintsUsed += 1;
+            appState.hintCountedThisTurn = true;
+          }
+          soundEngine.playCue('good');
+        }
+      } else if (appState.hintData.level === 1 && !appState.hintData.isHijack) {
+        appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
+        appState.directHintCountedThisTurn = true;
+        soundEngine.playCue('good');
+      } else {
+        appState.hintData = null;
+        soundEngine.playClick();
+      }
+      coord.syncDOM();
+      return;
+    }
+
+    if (!appState.hintData) {
+      appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 1, record: !appState.hintCountedThisTurn });
+      if (!appState.hintCountedThisTurn) {
+        appState.hintsUsed += 1;
+        appState.runHintsUsed += 1;
+        appState.hintCountedThisTurn = true;
+        coord.persistActiveState();
+      }
+      soundEngine.playCue('good');
+    } else if (appState.hintData.level === 1 && !appState.hintData.checkShiftBlocked) {
+      const nextHint = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
+      appState.hintData = nextHint;
+      if (nextHint.actionId && nextHint.level === 2 && !nextHint.checkShiftBlocked) {
+        appState.directHintCountedThisTurn = true;
+        coord.persistActiveState();
+        soundEngine.playCue('good');
+      } else {
+        soundEngine.playClick();
+      }
+    } else {
+      appState.hintData = null;
+      soundEngine.playClick();
+    }
+    coord.syncDOM();
+    if (appState.hintData) coord.triggerOverlayAnim(ui.newsStamp, 'is-reviewed', 660);
+  }
+
+  function restorePinnedInfoAfterLocaleSwitch(prevPinnedInfo) {
+    if (!prevPinnedInfo || appState.activeModal || appState.activeComic || appState.activeTour) return;
+    if (prevPinnedInfo.actId) {
+      let refreshedAnchor = null;
+      if (prevPinnedInfo.anchorMeta.type === 'cascade') {
+        if (ui.newsCascade && !ui.newsCascade.hidden) {
+          refreshedAnchor = [...ui.newsCascade.querySelectorAll('button[data-cascade-id]')]
+            .find((b) => b.dataset.cascadeId === prevPinnedInfo.anchorMeta.id) || null;
+        }
+      } else if (prevPinnedInfo.anchorMeta.type === 'mobile-dock-info' && ui.mobileConfirmInfo && !ui.mobileConfirmDock.hidden) {
+        refreshedAnchor = ui.mobileConfirmInfo;
+      } else if (prevPinnedInfo.anchorMeta.type === 'card-trigger') {
+        const cardBtn = [
+          ...ui.handCards.querySelectorAll('[data-ga-action]'),
+          ...ui.boundaryControls.querySelectorAll('[data-ga-action]'),
+        ].find((b) => b.dataset.gaAction === prevPinnedInfo.anchorMeta.id);
+        refreshedAnchor = cardBtn && cardBtn.parentElement
+          ? cardBtn.parentElement.querySelector('.c-info-trigger')
+          : null;
+      }
+      if (refreshedAnchor) {
+        showCardInfo(prevPinnedInfo.actId, refreshedAnchor, { pin: true });
+      }
+    } else if (kernel.S) {
+      const refreshed = resolveCustomDisclosureFromMeta(prevPinnedInfo.anchorMeta, getViewModel(kernel.S, appState.currentLocale));
+      if (refreshed) {
+        showCustomInfo(refreshed.payload, refreshed.anchor, { pin: true, anchorMeta: prevPinnedInfo.anchorMeta });
+      }
+    }
+  }
+
   return {
     advanceTourStep,
     armSuppressHover,
@@ -1800,6 +1906,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     hideCardInfo,
     hideMobileToast,
     isDesktopAnchoredInspector,
+    isInFreeRunMap,
     isInfoToggleTrigger,
     isTouchPrimary,
     maybeReleaseSuppressHover,
@@ -1813,6 +1920,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     renderMattPokeIntoNews,
     renderTourStep,
     resolveCustomDisclosureFromMeta,
+    restorePinnedInfoAfterLocaleSwitch,
     restoreTourMobileShelf,
     shouldAutoStartSpotlightTour,
     showCardInfo,
@@ -1822,6 +1930,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     showTrophyToast,
     startSpotlightTour,
     syncJitCuesOnView,
+    toggleAskMatt,
     toggleCustomInfo,
     bindListeners,
   };

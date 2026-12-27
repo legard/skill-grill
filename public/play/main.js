@@ -373,9 +373,7 @@ Object.assign(coord, storage, fx, disclosures, board, modals, {
   selectRetroCard,
   showWayfinderMap,
   stepAction,
-  toggleAskMatt,
   getStageBadgeModalTarget,
-  isInFreeRunMap,
   renderModesModal,
   openDailyArchiveInModes,
   openFreeRunEntry,
@@ -543,7 +541,7 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
     }
   }
   if (appState.hintData && kernel.S) {
-    if (appState.hintData.isMapHint && isInFreeRunMap()) {
+    if (appState.hintData.isMapHint && disclosures.isInFreeRunMap()) {
       appState.hintData = { isMapHint: true };
     } else if (kernel.S.boss && kernel.S.boss.active && appState.hintData.isHijack) {
       appState.hintData = {
@@ -566,35 +564,7 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   }
   if (appState.activeModal === 'guide') coord.updateGuideScrollHint();
   if (appState.activeTour) coord.positionTourElements();
-  if (prevPinnedInfo && !appState.activeModal && !appState.activeComic && !appState.activeTour) {
-    if (prevPinnedInfo.actId) {
-      let refreshedAnchor = null;
-      if (prevPinnedInfo.anchorMeta.type === 'cascade') {
-        if (ui.newsCascade && !ui.newsCascade.hidden) {
-          refreshedAnchor = [...ui.newsCascade.querySelectorAll('button[data-cascade-id]')]
-            .find((b) => b.dataset.cascadeId === prevPinnedInfo.anchorMeta.id) || null;
-        }
-      } else if (prevPinnedInfo.anchorMeta.type === 'mobile-dock-info' && ui.mobileConfirmInfo && !ui.mobileConfirmDock.hidden) {
-        refreshedAnchor = ui.mobileConfirmInfo;
-      } else if (prevPinnedInfo.anchorMeta.type === 'card-trigger') {
-        const cardBtn = [
-          ...ui.handCards.querySelectorAll('[data-ga-action]'),
-          ...ui.boundaryControls.querySelectorAll('[data-ga-action]'),
-        ].find((b) => b.dataset.gaAction === prevPinnedInfo.anchorMeta.id);
-        refreshedAnchor = cardBtn && cardBtn.parentElement
-          ? cardBtn.parentElement.querySelector('.c-info-trigger')
-          : null;
-      }
-      if (refreshedAnchor) {
-        coord.showCardInfo(prevPinnedInfo.actId, refreshedAnchor, { pin: true });
-      }
-    } else if (kernel.S) {
-      const refreshed = coord.resolveCustomDisclosureFromMeta(prevPinnedInfo.anchorMeta, getViewModel(kernel.S, appState.currentLocale));
-      if (refreshed) {
-        coord.showCustomInfo(refreshed.payload, refreshed.anchor, { pin: true, anchorMeta: prevPinnedInfo.anchorMeta });
-      }
-    }
-  }
+  disclosures.restorePinnedInfoAfterLocaleSwitch(prevPinnedInfo);
 }
 
 // =========================================================
@@ -1982,80 +1952,6 @@ function stepAction(actIdOrObj, extra = null) {
   }
 }
 
-function isInFreeRunMap() {
-  return Boolean(kernel.S && kernel.S.run && kernel.S.run.active && kernel.S.run.phase === 'map');
-}
-
-function toggleAskMatt() {
-  if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || modals.hasBlockingModalOpen()) return;
-  if (isInFreeRunMap()) {
-    disclosures.hideCardInfo();
-    appState.hintData = appState.hintData && appState.hintData.isMapHint ? null : { isMapHint: true };
-    if (appState.hintData) soundEngine.playCue('good');
-    else soundEngine.playClick();
-    board.syncDOM();
-    return;
-  }
-  appState.activeMattPokeIndex = null;
-  const isBossActive = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
-
-  if (isBossActive) {
-    if (!appState.hintData) {
-      const hint = requestHint(kernel.S, appState.currentLocale, {
-        level: 1,
-        record: !appState.hintCountedThisTurn,
-        allowHijack: true,
-      });
-      appState.hintData = hint;
-      if (hint && hint.isHijack) {
-        soundEngine.playCue('bad');
-      } else {
-        if (!appState.hintCountedThisTurn) {
-          appState.hintsUsed += 1;
-          appState.runHintsUsed += 1;
-          appState.hintCountedThisTurn = true;
-        }
-        soundEngine.playCue('good');
-      }
-    } else if (appState.hintData.level === 1 && !appState.hintData.isHijack) {
-      appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
-      appState.directHintCountedThisTurn = true;
-      soundEngine.playCue('good');
-    } else {
-      appState.hintData = null;
-      soundEngine.playClick();
-    }
-    board.syncDOM();
-    return;
-  }
-
-  if (!appState.hintData) {
-    appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 1, record: !appState.hintCountedThisTurn });
-    if (!appState.hintCountedThisTurn) {
-      appState.hintsUsed += 1;
-      appState.runHintsUsed += 1;
-      appState.hintCountedThisTurn = true;
-      storage.persistActiveState();
-    }
-    soundEngine.playCue('good');
-  } else if (appState.hintData.level === 1 && !appState.hintData.checkShiftBlocked) {
-    const nextHint = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
-    appState.hintData = nextHint;
-    if (nextHint.actionId && nextHint.level === 2 && !nextHint.checkShiftBlocked) {
-      appState.directHintCountedThisTurn = true;
-      storage.persistActiveState();
-      soundEngine.playCue('good');
-    } else {
-      soundEngine.playClick();
-    }
-  } else {
-    appState.hintData = null;
-    soundEngine.playClick();
-  }
-  board.syncDOM();
-  if (appState.hintData) fx.triggerOverlayAnim(ui.newsStamp, 'is-reviewed', 660);
-}
-
 // =========================================================
 // COORDINATOR EVENTS, KEYBOARD & KERNEL HOOKS
 // =========================================================
@@ -2076,7 +1972,7 @@ ui.modesBtn.addEventListener('click', () => { soundEngine.playClick(); coord.set
 
 ui.codexBtn.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(appState.activeModal === 'codex' ? null : 'codex'); });
 
-ui.hintBtn.addEventListener('click', toggleAskMatt);
+ui.hintBtn.addEventListener('click', () => disclosures.toggleAskMatt());
 
 ui.guideBtn.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(appState.activeModal === 'guide' ? null : 'guide'); });
 
