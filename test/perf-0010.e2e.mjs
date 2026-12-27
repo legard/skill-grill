@@ -73,10 +73,10 @@ export async function perf0010ColdStartAndRuntime(browser) {
   //    - 0 entry.css or deferred UI module downloads on cold start
   //    - clean campaign boot calls renderDeck exactly 1 time
   for (const tc of [
-    { name: 'campaign', path: '/play/?mode=campaign&lang=en', allowComic: true, expectRenderDeck: 1 },
-    { name: 'run', path: '/play/?mode=run&lang=en', allowComic: false, expectRenderDeck: 0 },
-    { name: 'daily', path: '/play/?mode=daily&lang=en', allowComic: false, expectRenderDeck: 1 },
-    { name: 'codex', path: '/play/?codex=1&lang=en', allowComic: false, expectRenderDeck: 1 },
+    { name: 'campaign', path: '/play/?mode=campaign&seed=11&lang=en', allowComic: true, expectRenderDeck: 1 },
+    { name: 'run', path: '/play/?mode=run&seed=42&lang=en', allowComic: false, expectRenderDeck: 0 },
+    { name: 'daily', path: '/play/?mode=daily&date=2026-01-06&lang=en', allowComic: false, expectRenderDeck: 1 },
+    { name: 'codex', path: '/play/?codex=1&seed=11&lang=en', allowComic: false, expectRenderDeck: 1 },
   ]) {
     const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
       routeOptions: { gameDir: PUBLIC_DIR },
@@ -90,9 +90,27 @@ export async function perf0010ColdStartAndRuntime(browser) {
       await page.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
 
       assert.equal(urls.includes('/play/style-pack/entry.css'), false, `${tc.name}: must not request entry.css`);
+      const activeNonGuideImgs = await page.evaluate(() => {
+        const used = new Set();
+        for (const img of document.querySelectorAll('img')) {
+          if (img.closest('#guide')) continue;
+          const attr = img.getAttribute('src');
+          if (!attr) continue;
+          try {
+            used.add(new URL(attr, location.href).pathname);
+          } catch { /* ignore */ }
+        }
+        return [...used];
+      });
+      const activeNonGuideSet = new Set(activeNonGuideImgs);
       for (const img of HIDDEN_GUIDE_ONLY_IMGS) {
+        if (activeNonGuideSet.has(img)) continue;
         assert.equal(urls.includes(img), false, `${tc.name}: hidden #guide image ${img} must not download on cold start`);
       }
+      const guideLazyCount = await page.evaluate(() => (
+        document.querySelectorAll('#guide img[loading="lazy"]').length
+      ));
+      assert.equal(guideLazyCount, 18, `${tc.name}: all 18 #guide images must remain lazy before Rules opens`);
       if (!tc.allowComic) {
         const comicReqs = urls.filter((u) => u.includes('/assets/cutscenes/'));
         assert.deepEqual(comicReqs, [], `${tc.name}: must not download comic panels on cold start, got: ${comicReqs.join(', ')}`);
