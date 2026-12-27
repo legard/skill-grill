@@ -2253,7 +2253,7 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.equal(en.wf_type_prototype, 'prototype');
   assert.equal(en.wf_type_task, 'task');
 
-  assert.equal(ru.wf_badge_fog, 'Туман войны: {n}');
+  assert.equal(ru.wf_badge_fog, 'Не уточнено: {n}');
   assert.equal(ru.wf_badge_oos, 'Вне рамок: {n}');
   assert.equal(ru.wf_badge_oos_saved, 'Вне рамок: {n} (+{saved})');
   assert.equal(ru.wf_choice_fog_hint, 'Рассеивает Туман войны (+1\u00A0ч)');

@@ -1212,7 +1212,8 @@ async function security0004CspAndStorageXss(browser) {
       assert.equal(debriefCheck.xssRan, false);
       assert.equal(debriefCheck.injectedImgs, 0);
       assert.ok(debriefCheck.debriefItems >= 1, 'Debrief modal must render sanitized entry list');
-      assert.ok(debriefCheck.debriefText.includes('0%'), `Sanitized reviewRisk must render as 0%, got: ${debriefCheck.debriefText}`);
+      assert.equal(debriefCheck.debriefText.includes('· 0%'), false, `Sanitized zero reviewRisk must not render bare · 0%, got: ${debriefCheck.debriefText}`);
+      assert.equal(debriefCheck.debriefText.includes('<img'), false, `Sanitized reviewRisk must not leak raw markup: ${debriefCheck.debriefText}`);
       assert.ok(debriefCheck.progressSpans <= 20, `Debrief progress spans must be bounded <= 20, got ${debriefCheck.progressSpans}`);
 
       const violations = await page.evaluate(() => window.__CSP_VIOLATIONS__ || []);

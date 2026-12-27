@@ -35,7 +35,9 @@ import {
 import {
   escapeHtml,
   illustratedNotes,
+  isTouchPrimaryViewport,
   shelfArtwork,
+  stripTouchHotkeyHints,
 } from './ui-shared.js';
 
 export const VALID_JIT_CUES = new Set([
@@ -170,6 +172,14 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     }
   }
 
+  function hasSeenTour() {
+    try {
+      return localStorage.getItem(coord.TOUR_SEEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   function markTourSeen() {
     if (coord.isResetGenerationStale()) return;
     try {
@@ -222,9 +232,27 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function shouldAutoStartSpotlightTour() {
-    // ADR 0010: Play-first onboarding — 4-step Spotlight Tour never auto-starts after strip_act1_open;
-    // remains available on demand from Rules (#guide-tour-btn) in both ship_week_v2 and roguelite_v1.
+    // ADR 0010: Play-first onboarding — 4-step Spotlight Tour never auto-starts silently after strip_act1_open;
+    // instead, a non-blocking tour choice prompt is offered after closing the opening comic, and the tour
+    // remains available on demand from Rules (#guide-tour-btn) in all modes.
     return false;
+  }
+
+  function shouldOfferTourChoice(stripId, wasRewatch, fromGallery, view) {
+    if (stripId !== 'strip_act1_open' || wasRewatch || fromGallery) return false;
+    if (appState.fastMode || appState.activeTour || appState.activeModal) return false;
+    if (hasSeenTour()) return false;
+    return canRunBoardTour(view);
+  }
+
+  function showTourChoiceBar() {
+    if (!ui.tourChoiceBar) return;
+    ui.tourChoiceBar.hidden = false;
+  }
+
+  function hideTourChoiceBar() {
+    if (!ui.tourChoiceBar) return;
+    ui.tourChoiceBar.hidden = true;
   }
 
   function canRunBoardTour(view) {
@@ -235,13 +263,16 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     return true;
   }
 
-  function getTourSteps() {
-    const v2 = getLocaleEntry(appState.currentLocale, 'tourStepsV2');
-    if (Array.isArray(v2) && v2.length > 0) {
-      return v2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
+  function getTourSteps(view) {
+    const useRoguelite = Boolean(view && view.policy && !view.policy.focusedTable);
+    const key = useRoguelite ? 'tourStepsRoguelite' : 'tourStepsV2';
+    const localized = getLocaleEntry(appState.currentLocale, key);
+    if (Array.isArray(localized) && localized.length > 0) {
+      return localized.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
     }
-    return Array.isArray(appState.dict.tourStepsV2)
-      ? appState.dict.tourStepsV2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }))
+    const fallback = appState.dict[key] || appState.dict.tourStepsV2;
+    return Array.isArray(fallback)
+      ? fallback.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }))
       : [];
   }
 
@@ -255,13 +286,14 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
 
   function resolveTourStepText(step) {
     if (!step) return '';
-    if (window.innerWidth <= 780 && typeof step.mobileText === 'string' && step.mobileText) {
-      return step.mobileText;
+    if ((window.innerWidth <= 780 || isTouchPrimaryViewport()) && typeof step.mobileText === 'string' && step.mobileText) {
+      return stripTouchHotkeyHints(step.mobileText);
     }
-    return step.text || '';
+    return stripTouchHotkeyHints(step.text || '');
   }
 
   function startSpotlightTour() {
+    hideTourChoiceBar();
     const view = kernel.S ? getViewModel(kernel.S, appState.currentLocale) : null;
     if (!canRunBoardTour(view)) return;
     const steps = getTourSteps(view).filter((step) => {
@@ -596,14 +628,27 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       ui.cardInfo.style.top = '';
       ui.cardInfo.style.maxWidth = '';
       if (!appState.infoPinned && ui.objects.contains(anchor) && window.innerHeight > 460) {
-        // Keep the hovered card and the More button reachable as the desk shrinks.
+        // Keep the hovered card, More button, and any open #more-drawer cards clear of #card-info.
         const card = anchor.getBoundingClientRect();
         const panel = ui.cardInfo.getBoundingClientRect();
-        const moreBottom = ui.moreToggleBtn.getBoundingClientRect().bottom;
-        if (panel.top < Math.max(card.bottom, moreBottom) && card.top > panel.height + 12) {
-          ui.cardInfo.classList.add('is-above-card');
-          const bottom = ui.inspectorAnchor.getBoundingClientRect().bottom;
-          ui.cardInfo.style.setProperty('--preview-offset', (bottom - anchor.getBoundingClientRect().top + 6) + 'px');
+        const drawerOpen = Boolean(appState.moreDrawerOpen && ui.moreDrawer && !ui.moreDrawer.hidden);
+        const insideDrawer = Boolean(drawerOpen && ui.moreDrawer.contains(anchor));
+        const drawerRect = drawerOpen ? ui.moreDrawer.getBoundingClientRect() : null;
+        const moreBottom = drawerRect
+          ? drawerRect.bottom
+          : (ui.moreToggleBtn ? ui.moreToggleBtn.getBoundingClientRect().bottom : 0);
+        const mastEl = document.getElementById('mast');
+        const mastBottom = mastEl ? mastEl.getBoundingClientRect().bottom : 0;
+        const overlapsCardOrDrawer = panel.top < Math.max(card.bottom, moreBottom);
+        if (overlapsCardOrDrawer) {
+          const clearanceTop = insideDrawer && drawerRect ? Math.min(card.top, drawerRect.top) : card.top;
+          if (clearanceTop - mastBottom > panel.height + 12) {
+            ui.cardInfo.classList.add('is-above-card');
+            const bottom = ui.inspectorAnchor.getBoundingClientRect().bottom;
+            const maxOffset = Math.max(0, bottom - (mastBottom + panel.height + 8));
+            const rawOffset = bottom - clearanceTop + 8;
+            ui.cardInfo.style.setProperty('--preview-offset', `${Math.round(Math.min(rawOffset, maxOffset))}px`);
+          }
         }
       }
       return;
@@ -1651,6 +1696,20 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         if (!appState.infoPinned && appState.infoOwner === ui.hintBtn) hideCardInfo();
       });
     }
+    if (ui.tourChoiceStart) {
+      ui.tourChoiceStart.addEventListener('click', () => {
+        soundEngine.playClick();
+        hideTourChoiceBar();
+        startSpotlightTour();
+      });
+    }
+    if (ui.tourChoicePlay) {
+      ui.tourChoicePlay.addEventListener('click', () => {
+        soundEngine.playClick();
+        hideTourChoiceBar();
+        markTourSeen();
+      });
+    }
     if (ui.hintInfoBtn) {
       bindDisclosureTrigger(
         ui.hintInfoBtn,
@@ -1920,6 +1979,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     handleMattPortraitPoke,
     hideCardInfo,
     hideMobileToast,
+    hideTourChoiceBar,
     isDesktopAnchoredInspector,
     isInFreeRunMap,
     isInfoToggleTrigger,
@@ -1938,10 +1998,12 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     restorePinnedInfoAfterLocaleSwitch,
     restoreTourMobileShelf,
     shouldAutoStartSpotlightTour,
+    shouldOfferTourChoice,
     showCardInfo,
     showCustomInfo,
     showLazyLoadErrorToast,
     showNoticeToast,
+    showTourChoiceBar,
     showTrophyToast,
     startSpotlightTour,
     syncJitCuesOnView,

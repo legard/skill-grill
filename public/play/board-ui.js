@@ -47,6 +47,7 @@ import {
   setTextIfChanged,
   shelfArtwork,
   shelfStatusGlyph,
+  stripTouchHotkeyHints,
   supportsCodexProgression,
   toSafeNonNegInt,
 } from './ui-shared.js';
@@ -323,14 +324,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
           cmd = `/retro · ${chip.name}`;
           const rawEffect = chip.effect || '';
           const isCursed = chip.rarity === 'cursed' || Boolean(chip.cursed);
-          const splitMatch = isCursed
-            ? (
-              rawEffect.match(/^(.+?),\s+(but|но)\s+(.+)$/i)
-              || rawEffect.match(/^(.+?)[，,]\s*(但是?|不过)\s*(.+)$/)
-              || rawEffect.match(/^(.+?)(?:,\s+|\s+and\s+)((?:builds|сборка)\s+.+)$/i)
-            )
-            : null;
-          desc = splitMatch ? `⚠ ${splitMatch[splitMatch.length - 1]} · ${splitMatch[1]}` : rawEffect;
+          desc = (isCursed && chip.tradeoff && chip.benefit)
+            ? `⚠ ${chip.tradeoff} · ${chip.benefit}`
+            : rawEffect;
           return {
             id: act.id,
             cmd,
@@ -907,11 +903,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.hintBtn.hidden = hintBtnUnavailable;
     ui.hintBtn.disabled = hintBtnUnavailable;
     if (!isBoss) {
-      const hintTitleText = isRunMapHintMode
-        ? t('hintBtnTitleMap')
-        : mission.checkShift
-          ? (hasRankAndScore ? t('hintBtnTitleCheckShift') : t('hintBtnTitleCheckShiftV2'))
-          : (hasRankAndScore ? t('hintBtnTitle') : t('hintBtnTitleV2'));
+      const hintTitleText = stripTouchHotkeyHints(
+        isRunMapHintMode
+          ? t('hintBtnTitleMap')
+          : mission.checkShift
+            ? (hasRankAndScore ? t('hintBtnTitleCheckShift') : t('hintBtnTitleCheckShiftV2'))
+            : (hasRankAndScore ? t('hintBtnTitle') : t('hintBtnTitleV2')),
+      );
       ui.hintBtn.title = hintTitleText;
       ui.hintBtn.setAttribute('aria-label', hintTitleText);
     } else {
@@ -1431,11 +1429,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
               ? t('firstMoveStamp')
               : ((shift && shift.id === 'night') ? t('shiftGuideNight') : t('shiftGuideDay'));
           ui.newsBark.textContent = t('stageSummaryKicker');
+          const expanded = ui.news.classList.contains('is-expanded');
           setHtmlIfChanged(
             ui.newsConsequence,
             `<span class="news-summary-row is-situation"><strong class="news-summary-label">${escapeHtml(t('stageSummarySituationLabel'))}</strong> ${escapeHtml(mission.stageSummary.situation)}</span>`
             + `<br class="news-summary-break">`
-            + `<span class="news-summary-row is-goal"><strong class="news-summary-label">${escapeHtml(t('stageSummaryGoalLabel'))}</strong> ${escapeHtml(mission.stageSummary.goal)}</span>`,
+            + `<span class="news-summary-row is-goal"><strong class="news-summary-label">${escapeHtml(t('stageSummaryGoalLabel'))}</strong> ${escapeHtml(mission.stageSummary.goal)}</span>`
+            + `<button type="button" class="news-details-cue" id="news-details-cue" aria-expanded="${expanded ? 'true' : 'false'}">${escapeHtml(t(expanded ? 'newsDetailsCollapse' : 'newsDetailsExpand'))}</button>`,
           );
         } else {
           ui.news.classList.remove('is-stage-summary');
@@ -2631,7 +2631,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
             cmdText = `/retro · ${raritySub}`;
             if (chip.cursed) btn.classList.add('is-cursed-card');
             const cursedWarnHtml = chip.cursed ? `<div class="c-retro-warn">${escapeHtml(t('retroCursedLockWarning'))}</div>` : '';
-            retroEffectHtml = `<div class="c-retro-effect">${escapeHtml(chip.effect)}${cursedWarnHtml}</div>`;
+            const effectBodyHtml = (chip.cursed && chip.tradeoff && chip.benefit)
+              ? `<span class="c-retro-benefit">${escapeHtml(chip.benefit)}</span><span class="c-retro-tradeoff">⚠ ${escapeHtml(chip.tradeoff)}</span>`
+              : escapeHtml(chip.effect);
+            retroEffectHtml = `<div class="c-retro-effect">${effectBodyHtml}${cursedWarnHtml}</div>`;
             artSrc = `assets/cards/${getRetroCardArtFile(act.id, chip)}`;
             btn.dataset.retroChipId = chip.id;
           }
@@ -2794,8 +2797,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying, workshopActionIds);
 
     if (!appState.moreDrawerOpen && appState.deskScrollBeforeDrawer !== null) {
-      ui.deskWorld.querySelector('.desk-content').scrollTop = appState.deskScrollBeforeDrawer;
-      appState.deskScrollBeforeDrawer = null;
+      resetScrollAfterDrawerClose();
     }
 
     if (focusedHandAction && !appState.activeMobileSheet && !coord.getActiveDialogEl()) {
@@ -3213,6 +3215,17 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
+  function resetScrollAfterDrawerClose() {
+    const targetScroll = appState.deskScrollBeforeDrawer !== null ? appState.deskScrollBeforeDrawer : 0;
+    appState.deskScrollBeforeDrawer = null;
+    const desk = ui.deskWorld && ui.deskWorld.querySelector('.desk-content');
+    if (desk) desk.scrollTop = targetScroll;
+    if (ui.stage && ui.stage.scrollTop > 0) ui.stage.scrollTop = 0;
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }
+
   function toggleMoreDrawer() {
     appState.moreDrawerOpen = !appState.moreDrawerOpen;
     const S = kernel.S;
@@ -3241,12 +3254,8 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.mcdIdle.textContent = appState.moreDrawerOpen ? t('mobileMoreIdle') : t('mobileConfirmIdle');
     }
     if (!appState.moreDrawerOpen) {
-      if (appState.deskScrollBeforeDrawer !== null) {
-        const targetScroll = appState.deskScrollBeforeDrawer;
-        appState.deskScrollBeforeDrawer = null;
-        const desk = ui.deskWorld.querySelector('.desk-content');
-        if (desk) desk.scrollTop = targetScroll;
-      }
+      coord.hideCardInfo();
+      resetScrollAfterDrawerClose();
       return;
     }
     // Batch layout reads after the single DOM write commit to avoid interleaved read/write thrashing.
@@ -3376,8 +3385,14 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     if (ui.news) {
       ui.news.addEventListener('click', (e) => {
         if (!(isMobileM2Viewport() || isMobileLandscapeViewport())) return;
-        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, details, summary, a')) return;
-        ui.news.classList.toggle('is-expanded');
+        const cueBtn = e.target && typeof e.target.closest === 'function' ? e.target.closest('#news-details-cue') : null;
+        if (!cueBtn && e.target && typeof e.target.closest === 'function' && e.target.closest('button, details, summary, a')) return;
+        const expanded = ui.news.classList.toggle('is-expanded');
+        const cue = ui.news.querySelector('#news-details-cue');
+        if (cue) {
+          cue.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+          cue.textContent = t(expanded ? 'newsDetailsCollapse' : 'newsDetailsExpand');
+        }
       });
     }
     if (ui.missionBox) {
@@ -3645,6 +3660,8 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         if (appState.moreDrawerOpen && !appState.activeModal) {
           e.preventDefault();
           appState.moreDrawerOpen = false;
+          coord.hideCardInfo();
+          resetScrollAfterDrawerClose();
           syncDOM();
           if (ui.moreToggleBtn && !ui.moreToggleBtn.hidden) ui.moreToggleBtn.focus({ preventScroll: true });
           return;

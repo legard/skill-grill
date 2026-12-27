@@ -7080,7 +7080,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 }
 
 @media (hover: none), (pointer: coarse) {
-  .hk-pill { display: none; }
+  .hk-pill, .dh-hk-pill, .insp-rest-keys { display: none; }
 
   .c-foot { padding-right: 48px; }
 
@@ -7091,6 +7091,21 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+.c-retro-benefit {
+  display: block;
+}
+
+.c-retro-tradeoff {
+  display: block;
+  margin-top: 2px;
+  color: #a61c3c;
+  font-weight: 700;
+}
+
+#stage[data-shift="night"] .c-retro-tradeoff {
+  color: #ff9ab3;
 }
 
 @media (pointer: coarse) {

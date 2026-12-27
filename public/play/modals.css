@@ -4291,3 +4291,32 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
 
   #end.is-ship-week-v2 .end-actions { padding: 6px; }
 }
+
+.guide-ref-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.guide-ref-cards-2col {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.guide-ref-cards > li {
+  padding: 8px 10px;
+  background: var(--modal-card-bg);
+  color: var(--modal-card-fg);
+  border: 1.5px solid rgba(36, 31, 58, 0.25);
+  border-radius: 8px;
+  line-height: 1.38;
+}
+
+.checkout-samples-hint {
+  margin: 2px 0 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.88;
+}

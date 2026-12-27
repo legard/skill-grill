@@ -55,7 +55,17 @@ function button(parent, id, label, action) {
   return node;
 }
 
-function makeWorkshop(t,card,actionId) {
+function syncWorkshopLocaleBtn(btn, t) {
+  if (!btn) return;
+  const loc = activeLocale();
+  btn.title = t('langSwitchTitle');
+  btn.setAttribute('aria-label', t('langSwitchAria'));
+  btn.querySelectorAll('[data-lang-opt]').forEach((el) => {
+    el.classList.toggle('is-active', el.getAttribute('data-lang-opt') === loc);
+  });
+}
+
+function makeWorkshop(t, card, actionId, onSwitchLocale) {
   for (const stale of document.querySelectorAll('dialog#workshop')) {
     if (!stale.open) stale.remove();
   }
@@ -69,7 +79,29 @@ function makeWorkshop(t,card,actionId) {
   const header = element(dialog,'header');
   const title = element(header,'h2','','workshop-title');
   const trigger = document.activeElement;
-  button(header,'workshop-cancel',t('workshopCancel'),() => dialog.close());
+  const headActions = element(header, 'div', null);
+  headActions.className = 'workshop-head-actions';
+  let localeBtn = null;
+  if (typeof onSwitchLocale === 'function') {
+    localeBtn = document.createElement('button');
+    localeBtn.type = 'button';
+    localeBtn.id = 'workshop-locale-btn';
+    localeBtn.className = 'ga-button tab-btn tool-lang workshop-locale-btn';
+    localeBtn.innerHTML =
+      '<span class="lang-opt" data-lang-opt="en">EN</span>'
+      + '<span class="lang-sep">/</span>'
+      + '<span class="lang-opt" data-lang-opt="zh">中文</span>'
+      + '<span class="lang-sep">/</span>'
+      + '<span class="lang-opt" data-lang-opt="ru">RU</span>';
+    syncWorkshopLocaleBtn(localeBtn, t);
+    localeBtn.onclick = (e) => {
+      const opt = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-lang-opt]') : null;
+      const chosen = opt ? opt.getAttribute('data-lang-opt') : undefined;
+      onSwitchLocale(chosen);
+    };
+    headActions.append(localeBtn);
+  }
+  const cancelBtn = button(headActions,'workshop-cancel',t('workshopCancel'),() => dialog.close());
   const body = element(dialog,'section');
   dialog.onclose = () => {
     dialog.remove();
@@ -83,10 +115,49 @@ function makeWorkshop(t,card,actionId) {
       : 'assets/cards/'+(card==='subagent'?'implement-spec':card)+'.webp';
     header.prepend(image);
   }
-  return {dialog,title,body,trigger};
+  return {dialog,title,body,trigger,cancelBtn,localeBtn};
 }
 
-export function openWorkshop(S, id, t, step, forecast, legalActions) {
+function captureBodyUiState(body) {
+  const detailsOpen = [...body.querySelectorAll('details')].map((d) => d.open);
+  const inputs = {};
+  for (const el of body.querySelectorAll('input, select, textarea')) {
+    if (!el.id) continue;
+    if (el.type === 'checkbox' || el.type === 'radio') inputs[el.id] = { checked: el.checked };
+    else inputs[el.id] = { value: el.value };
+  }
+  const pressedIds = [...body.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.id).filter(Boolean);
+  return { scrollTop: body.scrollTop, detailsOpen, inputs, pressedIds };
+}
+
+function restoreBodyUiState(body, snap) {
+  if (!snap) return;
+  const details = [...body.querySelectorAll('details')];
+  snap.detailsOpen.forEach((isOpen, idx) => {
+    if (details[idx]) details[idx].open = isOpen;
+  });
+  let changedInput = false;
+  for (const [id, st] of Object.entries(snap.inputs || {})) {
+    const el = body.querySelector(`#${CSS.escape(id)}`);
+    if (!el) continue;
+    if ('checked' in st) {
+      if (el.checked !== st.checked) {
+        el.checked = st.checked;
+        changedInput = true;
+      }
+    } else if ('value' in st && el.value !== st.value) {
+      el.value = st.value;
+      changedInput = true;
+    }
+  }
+  if (changedInput) {
+    const first = body.querySelector('input, select, textarea');
+    if (first && typeof first.onchange === 'function') first.onchange();
+  }
+  body.scrollTop = snap.scrollTop;
+}
+
+export function openWorkshop(S, id, t, step, forecast, legalActions, onSwitchLocale) {
   if (document.querySelector('dialog#workshop[open]')) return false;
   const actions=legalActions();
   const check = actions.find(a=>a.id==='subagent' && a.targets?.[0].tickets);
@@ -98,7 +169,7 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
   const art = id==='begin-demo' ? 'pr'
     : route ? 'wayfinder'
     : workshop==='graph' || analytics || id==='prototype' ? id : null;
-  const {dialog,title,body,trigger} = makeWorkshop(t,art,id);
+  const {dialog,title,body,trigger,cancelBtn,localeBtn} = makeWorkshop(t,art,id,onSwitchLocale);
   const price = element(dialog,'p',forecast(id)?.text);
   const confirm = target => {
     if (id==='begin-demo') {
@@ -130,51 +201,80 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
     }
   };
   const submit = button(dialog,'workshop-submit','',() => confirm(options[0].target));
-  const ui = {S,id,t,title,body,price,submit,confirm,options,step,forecast,actions,check,dialog,legalActions};
-  if (id==='begin-demo' && S.mission.release.demo) demoWorkshop(ui);
-  else if (S.mission.release && id==='questionnaire') {
-    title.textContent='RELEASE-100 · /to-questionnaire';
-    element(body,'strong',t('relOwners'));
-    element(body,'p',t('relWaiting'));
-    submit.hidden=true;
-    for (const {target,key} of options) button(body,'rel-'+target,t(key),()=>confirm(target));
-  } else if (route) wayfinderMap(ui);
-  else if (workshop==='release') releaseChoice(ui);
-  else if (workshop==='receipt') refundTerms(ui);
-  else if (workshop==='graph') buildPlan(ui);
-  else if (analytics) analyticsWorkshop(ui);
-  else if (S.mission.auth && id === 'grill') {
-    title.textContent = 'AUTH-42 · AccessGuard';
-    element(body,'strong',t('authCompare'));
-    element(body,'p',t('authQuestionB'));
-    const answer = element(body,'output',t('authADR'));
-    let selected = options[0].target;
+  const sharedState = { authSelected: options[0].target, cart: { op: '', compared: false, invalid: false, extra: '' } };
+  const ui = {S,id,t,title,body,price,submit,confirm,options,step,forecast,actions,check,dialog,legalActions,sharedState};
+  function renderWorkshopBody() {
+    const curActions = legalActions();
+    const curCheck = curActions.find(a=>a.id==='subagent' && a.targets?.[0].tickets);
+    const curAct = curActions.find(a=>a.id===id) || {};
+    ui.actions = curActions;
+    ui.check = curCheck;
+    if (curAct.targets) ui.options = curAct.targets;
+    for (const warn of dialog.querySelectorAll('.plan-warning')) warn.remove();
+    body.replaceChildren();
+    price.replaceChildren();
+    price.textContent = forecast(id)?.text || '';
+    submit.hidden = false;
     submit.disabled = false;
-    submit.textContent = t('authApprove');
-    submit.onclick = () => confirm(selected);
-    const group = element(body,'div');
-    group.className = 'workshop-choice-group';
-    for (const [key,choiceTarget,tradeoffKey,resultKey] of [
-      ['authAllowB','allow_b','authAllowBTradeoff','authADRException'],
-      ['authDenyB','AccessGuard','authDenyBTradeoff','authADR'],
-    ]) {
-      const btn = button(group,key,'',() => {
-        selected = choiceTarget;
-        for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
-        answer.textContent = t(resultKey);
-      });
-      element(btn,'span',t(key));
-      const hint = element(btn,'small',t(tradeoffKey));
-      hint.className = 'choice-tradeoff';
-      btn.setAttribute('aria-pressed',String(choiceTarget===selected));
+    submit.onclick = () => confirm(ui.options[0].target);
+    if (id==='begin-demo' && S.mission.release.demo) demoWorkshop(ui);
+    else if (S.mission.release && id==='questionnaire') {
+      title.textContent='RELEASE-100 · /to-questionnaire';
+      element(body,'strong',t('relOwners'));
+      element(body,'p',t('relWaiting'));
+      submit.hidden=true;
+      for (const {target,key} of ui.options) button(body,'rel-'+target,t(key),()=>confirm(target));
+    } else if (route) wayfinderMap(ui);
+    else if (workshop==='release') releaseChoice(ui);
+    else if (workshop==='receipt') refundTerms(ui);
+    else if (workshop==='graph') buildPlan(ui);
+    else if (analytics) analyticsWorkshop(ui);
+    else if (S.mission.auth && id === 'grill') {
+      title.textContent = 'AUTH-42 · AccessGuard';
+      element(body,'strong',t('authCompare'));
+      element(body,'p',t('authQuestionB'));
+      const answer = element(body,'output',t(sharedState.authSelected === 'allow_b' ? 'authADRException' : 'authADR'));
+      submit.disabled = false;
+      submit.textContent = t('authApprove');
+      submit.onclick = () => confirm(sharedState.authSelected);
+      const group = element(body,'div');
+      group.className = 'workshop-choice-group';
+      for (const [key,choiceTarget,tradeoffKey,resultKey] of [
+        ['authAllowB','allow_b','authAllowBTradeoff','authADRException'],
+        ['authDenyB','AccessGuard','authDenyBTradeoff','authADR'],
+      ]) {
+        const btn = button(group,key,'',() => {
+          sharedState.authSelected = choiceTarget;
+          for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
+          answer.textContent = t(resultKey);
+        });
+        element(btn,'span',t(key));
+        const hint = element(btn,'small',t(tradeoffKey));
+        hint.className = 'choice-tradeoff';
+        btn.setAttribute('aria-pressed',String(choiceTarget===sharedState.authSelected));
+      }
+    } else if (S.mission.auth) {
+      title.textContent = 'AUTH-42 · /research';
+      element(body,'strong',t('authCriteria'));
+      element(body,'p',t('authProvider'));
+      submit.textContent = t('authQuestion');
+    } else if (isPitch(S)) pitchMeeting(ui);
+    else ({prototype:cartDrawer, handoff, grill:couponInterview, 'to-spec':couponSpec})[id](ui);
+  }
+  dialog._refreshLocale = () => {
+    if (!dialog.open) return;
+    const focusId = document.activeElement && dialog.contains(document.activeElement) ? document.activeElement.id : '';
+    const snap = captureBodyUiState(body);
+    cancelBtn.textContent = t('workshopCancel');
+    syncWorkshopLocaleBtn(localeBtn, t);
+    renderWorkshopBody();
+    restoreBodyUiState(body, snap);
+    if (focusId) {
+      const targetFocus = dialog.querySelector(`#${CSS.escape(focusId)}`);
+      if (targetFocus && !targetFocus.disabled && !targetFocus.hidden) targetFocus.focus({ preventScroll: true });
     }
-  } else if (S.mission.auth) {
-    title.textContent = 'AUTH-42 · /research';
-    element(body,'strong',t('authCriteria'));
-    element(body,'p',t('authProvider'));
-    submit.textContent = t('authQuestion');
-  } else if (isPitch(S)) pitchMeeting(ui);
-  else ({prototype:cartDrawer, handoff, grill:couponInterview, 'to-spec':couponSpec})[id](ui);
+  };
+  renderWorkshopBody();
   dialog.showModal();
   return true;
 }
@@ -211,7 +311,8 @@ function cardBudget({S,id,price,t,actions,forecast}) {
 }
 
 function cartDrawer(ui) {
-  const {t,title,body,submit,confirm}=ui;
+  const {t,title,body,submit,confirm,sharedState}=ui;
+  const cartState = sharedState?.cart || { op: '', compared: false, invalid: false, extra: '' };
   title.textContent='/prototype';
   element(title,'small',t('basketPreview'));
   cardBudget(ui);
@@ -225,9 +326,6 @@ function cartDrawer(ui) {
   const guide=element(help,'p',t('couponGuide'));
   element(help,'p',t('couponSandbox'));
   const amounts=couponTrial(true);
-  let compared=false;
-  let invalid=false;
-  let extra='';
   const controls=[
     ['welcome','basketApply','WELCOME100'],
     ['stack','basketAdd','SAVE200'],
@@ -235,25 +333,26 @@ function cartDrawer(ui) {
     ['invalid','basketTry','BAD'],
     ['remove','couponRemove',''],
   ];
-  function update(op) {
+  function update(op, { silentFocus = false } = {}) {
+    cartState.op = op;
     const code={welcome:'WELCOME100',stack:'WELCOME100 + SAVE200',replace:'SAVE200',invalid:'SAVE200'}[op];
     basket(output,t,amounts[op] || 1000,code);
     notes.replaceChildren();
-    if (op==='stack') compared=true;
-    if (compared && (op==='stack' || op==='replace')) {
+    if (op==='stack') cartState.compared=true;
+    if (cartState.compared && (op==='stack' || op==='replace')) {
       element(notes,'span',t('speaker_denis')+' · '+t('couponDenis'));
       element(notes,'span',t('speaker_lena')+' · '+t('couponLena'));
     }
-    if (op==='invalid') invalid=true;
+    if (op==='invalid') cartState.invalid=true;
     const ready=['replace','invalid','remove'].includes(op);
     if (ready) {
-      extra=op==='remove' ? (invalid?'':'remove') : invalid?'invalid':'basic';
+      cartState.extra=op==='remove' ? (cartState.invalid?'':'remove') : cartState.invalid?'invalid':'basic';
       summary.textContent=t('basketDone');
-      const examples=couponTrial(compared,extra);
+      const examples=couponTrial(cartState.compared,cartState.extra);
       guide.textContent=t(couponDetail(examples));
       if (op==='invalid') element(notes,'strong',t('couponError'));
       if (op!=='remove') element(notes,'span',t('basketOptional'));
-      if (compared) element(notes,'code',`${formatRub(activeLocale(), 700)} → ${formatRub(activeLocale(), 800)}`);
+      if (cartState.compared) element(notes,'code',`${formatRub(activeLocale(), 700)} → ${formatRub(activeLocale(), 800)}`);
     }
     const promptKey = !op ? 'couponCompareInit' : op === 'welcome' ? 'couponCompareNow' : op === 'stack' ? 'couponCompareFinish' : '';
     comparePrompt.hidden = !promptKey;
@@ -263,7 +362,7 @@ function cartDrawer(ui) {
     for (const el of actions.children) el.hidden=!next.includes(el.dataset.op);
     actions.hidden=!next.length;
     submit.disabled=!ready;
-    if (op) (submit.disabled ? actions.querySelector('button:not([hidden])') : submit).focus();
+    if (op && !silentFocus) (submit.disabled ? actions.querySelector('button:not([hidden])') : submit).focus();
   }
   for (const [op,label,code] of controls) {
     const el=button(actions,'coupon-'+op,t(label),()=>update(op));
@@ -271,8 +370,8 @@ function cartDrawer(ui) {
     el.dataset.op=op;
   }
   submit.textContent=t('couponSend');
-  submit.onclick=()=>confirm((compared?'compare':'replace')+(extra?':'+extra:''));
-  update('');
+  submit.onclick=()=>confirm((cartState.compared?'compare':'replace')+(cartState.extra?':'+cartState.extra:''));
+  update(cartState.op || '', { silentFocus: Boolean(cartState.op) });
 }
 
 function checkbox(body,id,text,type='checkbox') {
@@ -1367,9 +1466,9 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
 }
 
 // A choice belongs to the active card. Only committed actions enter history.
-export function askActOne(action,t,confirm,S,forecast,previous) {
+export function askActOne(action,t,confirm,S,forecast,previous,onSwitchLocale) {
   if (document.querySelector('dialog#workshop[open]')) return;
-  const {dialog,title,body,trigger}=makeWorkshop(t,action.id,action.id);
+  const {dialog,title,body,trigger,cancelBtn,localeBtn}=makeWorkshop(t,action.id,action.id,onSwitchLocale);
   title.textContent={grill:'/grill-with-docs',triage:'/triage',diagnose:'/diagnosing-bugs'}[action.id];
   const price=element(dialog,'p');
   cardBudget({S,id:action.id,price,t,actions:[action],forecast});
@@ -1425,25 +1524,36 @@ export function askActOne(action,t,confirm,S,forecast,previous) {
       restoreWorkshopFocus(trigger, action.id);
     }
   }
+  let renderCurrent = () => {};
+  let triageFeedbackKey = '';
   if (action.id==='grill') {
-    prompt('lena-pitch','payAsk','payLine');
-    for (const {labelKey,target} of action.targets) {
-      choice(labelKey,target,()=>{
-        if (target==='activation') return submit(target);
-        prompt('lena-skeptic','payRefocus');
-        choice('payQ_activation','activation',()=>submit(target)).focus();
-      });
-    }
-    detail('projectBriefLabel','projectBrief');
+    const renderGrillStart = () => {
+      renderCurrent = renderGrillStart;
+      prompt('lena-pitch','payAsk','payLine');
+      for (const {labelKey,target} of action.targets) {
+        choice(labelKey,target,()=>{
+          if (target==='activation') return submit(target);
+          const renderRefocus = (moveFocus = true) => {
+            renderCurrent = () => renderRefocus(false);
+            prompt('lena-skeptic','payRefocus');
+            const btn = choice('payQ_activation','activation',()=>submit(target));
+            if (moveFocus) btn.focus();
+          };
+          renderRefocus(true);
+        });
+      }
+      detail('projectBriefLabel','projectBrief');
+    };
+    renderGrillStart();
   }
   if (action.id==='triage') {
     const reports=action.targets[0].target==='duplicates';
-    if (reports) prompt('denis-rush','inboxAsk','inboxBugs');
-    else prompt('bot-focus',action.targets[0].target==='signup'?'findings.ana-events-triage':'findings.pay-refunds-triage');
-    const decide=(first,pending)=>{
+    const decide=(first,pending,moveFocus = true)=>{
+      renderCurrent = () => decide(first, pending, false);
       if (!pending.length) {
         prompt('bot-smart','inboxQueue');
-        choice('inbox_link','link',()=>submit(first)).focus();
+        const btn = choice('inbox_link','link',()=>submit(first));
+        if (moveFocus) btn.focus();
         return;
       }
       const [group,...rest]=pending;
@@ -1452,29 +1562,61 @@ export function askActOne(action,t,confirm,S,forecast,previous) {
       const choices=duplicates?['split','merge','close']:['build','request','close'];
       const feedback=element(body,'p');
       feedback.setAttribute('role','status');
+      if (triageFeedbackKey) feedback.textContent = t(triageFeedbackKey);
       for (const id of choices) {
         choice('inbox_'+id,id,()=>{
-          if (id===choices[1]) decide(first,rest);
-          else feedback.textContent=t(duplicates?'inboxProof':'inboxMore');
+          if (id===choices[1]) {
+            triageFeedbackKey = '';
+            decide(first,rest,true);
+          } else {
+            triageFeedbackKey = duplicates ? 'inboxProof' : 'inboxMore';
+            feedback.textContent = t(triageFeedbackKey);
+          }
         });
       }
       detail('mailSample','inboxExamples');
-      body.querySelector('button').focus();
+      if (moveFocus) body.querySelector('button')?.focus();
     };
-    for (const {labelKey,target} of action.targets) {
-      choice(labelKey,target,()=>reports?decide(target,[target,target==='duplicates'?'missing':'duplicates']):submit(target));
-    }
-    if (reports) {
-      if (action.targets.some(item=>item.target===previous)) {
-        button(body,'repeat-inbox',t('againInbox'),()=>submit(previous));
+    const renderTriageStart = () => {
+      renderCurrent = renderTriageStart;
+      if (reports) prompt('denis-rush','inboxAsk','inboxBugs');
+      else prompt('bot-focus',action.targets[0].target==='signup'?'findings.ana-events-triage':'findings.pay-refunds-triage');
+      for (const {labelKey,target} of action.targets) {
+        choice(labelKey,target,()=>reports?decide(target,[target,target==='duplicates'?'missing':'duplicates'],true):submit(target));
       }
-      detail('mailSample','inboxExamples');
-    }
+      if (reports) {
+        if (action.targets.some(item=>item.target===previous)) {
+          button(body,'repeat-inbox',t('againInbox'),()=>submit(previous));
+        }
+        detail('mailSample','inboxExamples');
+      }
+    };
+    renderTriageStart();
   }
   if (action.id==='diagnose') {
-    prompt('bot-strained','raceAsk',S.mission.scenarioId==='wh-flaky-bug'?'raceBrief':null);
-    for (const {target,labelKey} of action.targets) choice(labelKey,target,()=>submit(target));
+    const renderDiagnoseStart = () => {
+      renderCurrent = renderDiagnoseStart;
+      prompt('bot-strained','raceAsk',S.mission.scenarioId==='wh-flaky-bug'?'raceBrief':null);
+      for (const {target,labelKey} of action.targets) choice(labelKey,target,()=>submit(target));
+    };
+    renderDiagnoseStart();
   }
+  dialog._refreshLocale = () => {
+    if (!dialog.open) return;
+    const focusId = document.activeElement && dialog.contains(document.activeElement) ? document.activeElement.id : '';
+    const snap = captureBodyUiState(body);
+    cancelBtn.textContent = t('workshopCancel');
+    syncWorkshopLocaleBtn(localeBtn, t);
+    for (const warn of dialog.querySelectorAll('.plan-warning')) warn.remove();
+    price.replaceChildren();
+    cardBudget({S,id:action.id,price,t,actions:[action],forecast});
+    renderCurrent();
+    restoreBodyUiState(body, snap);
+    if (focusId) {
+      const targetFocus = dialog.querySelector(`#${CSS.escape(focusId)}`);
+      if (targetFocus && !targetFocus.disabled && !targetFocus.hidden) targetFocus.focus({ preventScroll: true });
+    }
+  };
   dialog.showModal();
 }
 

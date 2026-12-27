@@ -549,7 +549,7 @@ test('Skill comics have complete bilingual panels, existing portraits and real C
         : CODEX_MOD.toBareAgentPrompt(cards.find(card => card.id === id).promptExample);
       assert.ok(example.length > 50 && !example.includes('['), `${locale} ${id} example`);
       if (id === 'coupon') {
-        for (const detail of ['WELCOME10', 'SAVE20', '100', '200', '800']) assert.ok(example.includes(detail));
+        for (const detail of ['WELCOME100', 'SAVE200', '100', '200', '800']) assert.ok(example.includes(detail));
       }
       if (id === 'implement') assert.match(example, /#42.*cityId/);
       if (id === 'compact') assert.match(example, /replies\.csv/);
