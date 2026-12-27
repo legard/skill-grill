@@ -4696,6 +4696,40 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     gap: 2px;
   }
 
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-row:not([hidden]) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .archive-day-pill {
+    align-self: flex-start;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-banner {
+    flex: 0 0 auto;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .daily-mod-banner,
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .overtime-mod-banner:not([hidden]) {
+    padding: 4px 6px;
+    font-size: 10.5px;
+    line-height: 1.24;
+    gap: 3px 5px;
+  }
+
+  #stage:not(.in-boss-fight):not(.in-run-map) #mode-strip .jit-cue-item {
+    padding: 3px 6px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
   #stage:not(.in-boss-fight):not(.in-run-map) #mast .brand-cluster { gap: 4px; }
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mast .ga-button.issue-tag {
@@ -4719,7 +4753,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     flex-direction: column;
     gap: 4px;
     grid-column: 1;
-    grid-row: 3 / span 3;
+    grid-row: 4 / span 3;
     align-self: stretch;
     width: 92px;
     min-width: 92px;
@@ -4773,7 +4807,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     min-width: 0;
     padding: 3px 5px;
     gap: 4px;
@@ -4831,7 +4865,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   #stage:not(.in-boss-fight):not(.in-run-map) #news, #stage:not(.in-boss-fight):not(.in-run-map) #news[data-tone="neutral"], #stage:not(.in-boss-fight):not(.in-run-map) #news:has(#move-history-details:not([hidden])) {
     display: flex;
     grid-column: 2;
-    grid-row: 4;
+    grid-row: 5;
     min-width: 0;
     padding: 4px 6px;
     gap: 5px;
@@ -5112,7 +5146,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .bot-world {
     width: 78px;
     min-width: 78px;
-    grid-row: 3 / span 3;
+    grid-row: 4 / span 3;
     padding: 4px;
     gap: 3px;
   }

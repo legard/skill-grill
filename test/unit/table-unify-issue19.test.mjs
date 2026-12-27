@@ -108,9 +108,15 @@ test('Issue #19: Variant C unified layout, non-clipping #mode-strip, dark-theme 
   // Single-line stack blocks are NOT gated behind data-focused-table="1"
   assert.equal(cardsCss.includes('#stage[data-focused-table="1"] .stack-block .block-left'), false, 'Single-line stack blocks must apply to all modes');
 
-  // Dark-theme contrast: .end-scroll-hint keeps dark ink on gold bg; .mobile-sheet-close uses light ink in dark shift / Boss
+  // Dark-theme contrast: .end-scroll-hint keeps dark ink on gold bg; .mobile-sheet-close uses light ink in dark shift / Boss; .daily-strip-pill has explicit contrast
+  const rogueliteCss = readFileSync(path.join(playDir, 'roguelite.css'), 'utf8');
   assert.match(modalsCss, /\.end-scroll-hint\s*\{[\s\S]{0,120}background:\s*#ffe174;[\s\S]{0,80}color:\s*#1f1933;/);
   assert.match(layoutCss, /\.mobile-sheet-close:not\(\[hidden\]\)\s*\{[\s\S]{0,160}color:\s*#fffdf4;/);
+  assert.match(rogueliteCss, /\.daily-strip-pill\s*\{[\s\S]{0,140}color:\s*var\(--ga-ink\);/);
+  assert.match(rogueliteCss, /\.daily-strip-pill\s*\{[\s\S]{0,120}background:\s*#1b1630;[\s\S]{0,60}color:\s*#fffdf4;/);
+
+  // Mobile grid placement: #mode-strip explicitly spans full width (1 / -1) at row 3 below #mast
+  assert.match(layoutCss, /#mode-strip\s*\{[\s\S]{0,80}grid-column:\s*1\s*\/\s*-1;\s*grid-row:\s*3;/);
 
   // Uniform carets on #stage-badge & non-danger hours during /retro
   assert.ok(boardJs.includes('withCaret('), 'board-ui.js must apply uniform ▾ caret on #stage-badge across all modes');

@@ -117,7 +117,14 @@
   font-size: 12px;
   padding: 1px 6px;
   background: #fff;
+  color: var(--ga-ink);
   border: 1.5px solid var(--ga-ink);
+}
+
+#stage[data-shift="night"] .daily-strip-pill {
+  background: #1b1630;
+  color: #fffdf4;
+  border-color: rgba(255, 225, 116, 0.55);
 }
 
 .daily-share-box {
@@ -148,7 +155,14 @@
   font-weight: 700;
   padding: 1px 7px;
   background: var(--ga-surface);
+  color: var(--ga-ink);
   border: 1.5px solid var(--ga-ink);
+}
+
+#stage[data-shift="night"] .daily-streak-pill {
+  background: #1b1630;
+  color: #ffe174;
+  border-color: rgba(255, 225, 116, 0.55);
 }
 
 .daily-share-preview {
