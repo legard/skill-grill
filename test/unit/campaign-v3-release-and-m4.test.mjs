@@ -537,7 +537,7 @@ test('Skill comics have complete bilingual panels, existing portraits and real C
     const copy = getLocalePack(locale).lessons;
     const { cards } = CODEX_MOD.getCodex(locale);
     assert.deepEqual(Object.keys(copy), Object.keys(lessons));
-    assert.equal(cards.filter(card => lessonForCard(card.id)).length, 13);
+    assert.equal(cards.filter(card => lessonForCard(card.id)).length, 18);
     for (const [id, portraits] of Object.entries(lessons)) {
       assert.equal(portraits.length, 3);
       assert.ok(cards.some(c => lessonForCard(c.id) === (id === 'coupon' ? 'grill' : id)));
@@ -2130,7 +2130,13 @@ test('G7.28 The comic, plan and pass follow facts, independently of play style. 
         assert.match(JSON.stringify(end.comic),outcome==='controlled'?/AccessGuard/:/шесть|six/);
         assert.match(JSON.stringify(end.comic.at(-1)),/Контекст очищен\. Знания сохранены|Context cleared\. Knowledge saved/);
         const plan=view.tomorrowPlan;
-        assert.match(plan.recommendations[0].transferPrompt,outcome==='controlled'?/20 000/:/предупрежден|notice/);
+        assert.equal(plan.recommendations.length,2);
+        for (const rec of plan.recommendations) {
+          assert.ok(rec.transferPrompt.includes('{task}'), `${locale} ${rec.id} transferPrompt must keep {task}`);
+          assert.doesNotMatch(rec.transferPrompt,/20\s?000|копе|kopeck|戈比/i);
+        }
+        const agentsMd=GAME_RULES.buildAgentsMdSnippet(plan,s,locale);
+        assert.doesNotMatch(agentsMd,/20\s?000|копе|kopeck|戈比|₽200/i);
         assert.ok(plan.workflow.some(row=>row.used && row.cmd==='/to-spec' && row.source==='SPEC.md'));
         assert.ok(plan.workflow.some(row=>!row.used));
       }

@@ -45,9 +45,6 @@
   "demoClosing": "Context cleared. Knowledge saved.",
   "demoWorkflow": "My workflow",
   "demoAlternatives": "Unused alternatives",
-  "demoTestPrompt": "Compare the receipt and refund tickets with the spec. Name the units at every boundary. Trace 20 000 kopecks to ₽200. List discrepancies without changing code.",
-  "demoNoticePrompt": "Draft questions for Legal about the payment notice. Include the screen with the total, request explicit copy approval and record a retest criterion.",
-  "demoStatusPrompt": "Compare API statuses with subscription rules. Design a pending and cancellation check. Prove that access waits for confirmation.",
   "demo98": "What about 98%?",
   "demo98Lena": "I recognize your handiwork.",
   "demoPraise": "That's the highest praise I've ever heard from her.",
@@ -958,6 +955,17 @@
       "rule": "Use /handoff to send a question to a separate folder. Try it with /prototype. Use /handoff again to bring back the finding and a way to test it.",
       "template": "Send [question] to [prototype folder]. Try [scenario] on a mockup. Bring the finding and steps to repeat the check back to the project. Keep the draft code separate."
     },
+    "subagent": {
+      "title": "Keep raw logs out of the main chat",
+      "tag0": "Flood",
+      "line0": "Here are 40k tokens of crash logs. Find the failing line right here in our main session.",
+      "tag1": "Overload",
+      "line1": "Now my Context Stack is almost full and I can barely remember the spec we agreed on.",
+      "tag2": "Delegate",
+      "line2": "Send the raw logs to a Subagent in a fresh window. Bring back only the 4k summary.",
+      "rule": "Offload noisy logs, broad scans, and independent branch reviews to a Subagent so the main chat stays lean.",
+      "template": "Launch an isolated Subagent to inspect [logs or branch] for [task]. Return only root causes, line numbers, and risks without editing code."
+    },
     "grill": {
       "title": "When is an order ready?",
       "tag0": "Request",
@@ -1024,6 +1032,17 @@
       "rule": "Agree on shared fields and units before /implement-spec. Assign independent tickets to agents. After merging, check the whole path to the screen.",
       "template": "Before parallel work, agree on [shared field] and [units]. Assign independent tickets to agents. After merging, check that [input] produces [result]."
     },
+    "triage": {
+      "title": "Sort the inbox before coding",
+      "tag0": "Inbox",
+      "line0": "Six new webhook reports just landed. Half are duplicates and one has no repro steps.",
+      "tag1": "Rush",
+      "line1": "I will grab the loudest one and start patching before we lose another hour.",
+      "tag2": "Triage",
+      "line2": "Run /triage first: filter duplicates, verify repros, and promote only ready items.",
+      "rule": "Use /triage on raw incoming issues to pick reproducible work. Never re-triage tickets you already sliced with /to-tickets.",
+      "template": "Triage the incoming issues for [area]. Group duplicates, flag missing repro steps, and pick the single highest-impact ready ticket to start."
+    },
     "diagnose": {
       "title": "One order, two boxes",
       "tag0": "Bug",
@@ -1034,6 +1053,39 @@
       "line2": "Fix how we handle repeats. Run the same test. Two requests should produce one shipment.",
       "rule": "In two-step mode, choose /diagnosing-bugs twice. The first move reproduces the bug, the second fixes it. Don't use /clear in between.",
       "template": "Reproduce [bug] in a test. Show how the result differs from [expectation]. Find and fix the cause, then rerun that test. Show both results."
+    },
+    "research": {
+      "title": "Check real docs before guessing",
+      "tag0": "Guess",
+      "line0": "I think the payment API uses HMAC-SHA256 headers. Let us wire it up and see.",
+      "tag1": "Drift",
+      "line1": "Wait — my training data has two different header formats and neither matches v2.",
+      "tag2": "Verify",
+      "line2": "Run /research to inspect the official docs and save cited facts to research.md first.",
+      "rule": "Before designing around an external API or library, verify real docs and repo code with /research and cite the findings.",
+      "template": "Research the official docs and current repo code for [API or library] in [task]. Save verified constraints and citations to research.md without editing code."
+    },
+    "wait-what": {
+      "title": "Translate buzzwords before building",
+      "tag0": "Jargon",
+      "line0": "We will wrap the checkout in a reactive hexagonal event mesh with idempotent sagas.",
+      "tag1": "Fog",
+      "line1": "Wait — what actually happens when a user clicks Pay twice? Nobody can tell from that.",
+      "tag2": "Plain",
+      "line2": "Plain version: one checkout request lock per order ID, plus a retry table in Postgres.",
+      "rule": "Whenever a plan hides behind dense jargon, pause with /wait-what and restate concrete behavior and trade-offs in plain terms.",
+      "template": "Pause [task] and explain the last proposal for [component] in plain language with zero buzzwords. List concrete behavior, trade-offs, and risks."
+    },
+    "arch": {
+      "title": "Deepen modules instead of patching wrappers",
+      "tag0": "Mud",
+      "line0": "Every billing tweak touches five tiny helper files and breaks an unrelated discount check.",
+      "tag1": "Friction",
+      "line1": "Loading all five wrappers fills the Stack before I even write one line of code.",
+      "tag2": "Deepen",
+      "line2": "Run /improve-codebase-architecture to fold one shallow boundary into a deep module.",
+      "rule": "When coupling slows every change, survey module boundaries with /improve-codebase-architecture, then plan and build one focused refactor.",
+      "template": "Survey the modules around [area] for [task]. Identify shallow wrappers or tight coupling and propose one Deep Module refactor with a clear testing seam."
     },
     "wayfinder": {
       "title": "Where can we deliver?",
@@ -3137,7 +3189,8 @@
       "promptExample": "/setup-matt-pocock-skills — connect GitHub Issues and configure the ready-for-agent label.",
       "avoidWhen": "Skip setup if docs/agents already exists. Neither /wait-what nor /diagnosing-bugs needs it.",
       "flavor": "One-time setup ritual. Skip it and every tracker skill pretends it's never met you.",
-      "transferPrompt": "Before starting \"{task}\", set up repo docs (docs/agents, issue tracker config, GLOSSARY.md) so later sessions read constraints from files."
+      "transferPrompt": "Before starting \"{task}\", set up repo docs (docs/agents, issue tracker config, GLOSSARY.md) so later sessions read constraints from files.",
+      "keywords": "setup init tracker github issues config install onboarding"
     },
     "grill": {
       "title": "In-Repo Grill + Glossary & ADR",
@@ -3146,7 +3199,8 @@
       "promptExample": "/grill-with-docs — Seven orders are paid and three of them are packed. Ask me which orders are ready for pickup. After I answer, record the rule in GLOSSARY.md and show the courier's count.",
       "avoidWhen": "Use /grill-me outside a repo. For an unfamiliar API, start with /research.",
       "flavor": "Get the real requirements out of product and nail them to GLOSSARY.md in Repo Files.",
-      "transferPrompt": "For \"{task}\", interview me one question at a time on edge cases and domain rules, then save agreed terms to GLOSSARY.md and decisions to docs/adr/."
+      "transferPrompt": "For \"{task}\", interview me one question at a time on edge cases and domain rules, then save agreed terms to GLOSSARY.md and decisions to docs/adr/.",
+      "keywords": "plan scope requirements glossary terms domain rules interview"
     },
     "grill-me": {
       "title": "Off-Repo Stateless Grill",
@@ -3155,7 +3209,8 @@
       "promptExample": "/grill-me — Help plan a Friday launch. Ask who will check readiness and by when, one question at a time. Use the answers to draft a team message stating the launch condition.",
       "avoidWhen": "Inside a repo, use /grill-with-docs to save terms and decisions for the next session.",
       "flavor": "Sharp stateless grilling. Ideal for a pitch off-repo — but inside a codebase /clear wipes it clean.",
-      "transferPrompt": "For \"{task}\" (outside the repo), ask me one tough question at a time to stress-test assumptions, trade-offs, and gaps — do not edit repo files."
+      "transferPrompt": "For \"{task}\" (outside the repo), ask me one tough question at a time to stress-test assumptions, trade-offs, and gaps — do not edit repo files.",
+      "keywords": "plan pitch brainstorm interview idea strategy off-repo"
     },
     "prototype": {
       "title": "Throwaway UI or State Prototype",
@@ -3164,7 +3219,8 @@
       "promptExample": "/prototype — Build a mobile checkout mockup in a separate folder. Open the keyboard and check whether Pay is tappable. Try moving the button above the keyboard. Show both versions.",
       "avoidWhen": "When behavior is already obvious, or if you plan to merge prototype code straight into main.",
       "flavor": "Kick the tires on a risky UI in a throwaway branch, then burn it without regret.",
-      "transferPrompt": "For \"{task}\", build a quick throwaway prototype in an isolated branch or folder to test the UX and edge cases before committing to the real implementation."
+      "transferPrompt": "For \"{task}\", build a quick throwaway prototype in an isolated branch or folder to test the UX and edge cases before committing to the real implementation.",
+      "keywords": "plan prototype mockup ui ux experiment branch preview"
     },
     "to-spec": {
       "title": "Spec & Testing Seams",
@@ -3173,7 +3229,8 @@
       "promptExample": "/to-spec — In SPEC.md, describe a cancellation on May 12. Access lasts through May 31 and there's no charge on June 1. Describe both checks and the module seams to test.",
       "avoidWhen": "Before clearing ambiguity (/grill-with-docs, /prototype) or for a tiny one-line fix.",
       "flavor": "Carve the seams in stone while Bot still remembers what we actually agreed on.",
-      "transferPrompt": "Turn our agreed decisions for \"{task}\" into a concise SPEC.md with scope, acceptance criteria, and explicit out-of-scope boundaries."
+      "transferPrompt": "Turn our agreed decisions for \"{task}\" into a concise SPEC.md with scope, acceptance criteria, and explicit out-of-scope boundaries.",
+      "keywords": "plan spec design acceptance criteria seams contract"
     },
     "to-tickets": {
       "title": "Vertical Slice Ticket Graph",
@@ -3182,7 +3239,8 @@
       "promptExample": "/to-tickets — Split the address feature in SPEC.md into two tickets. The first keeps an address after a refresh. The second adds an address picker. State the dependency and how to test each.",
       "avoidWhen": "Write SPEC.md first. Generated tickets can go straight to build without /triage.",
       "flavor": "Carve the elephant into vertical steaks so subagents don't choke on it.",
-      "transferPrompt": "Break SPEC.md for \"{task}\" into small, independent tickets that can each be implemented and verified in one fresh session."
+      "transferPrompt": "Break SPEC.md for \"{task}\" into small, independent tickets that can each be implemented and verified in one fresh session.",
+      "keywords": "plan tickets tasks breakdown vertical slices backlog"
     },
     "wayfinder": {
       "title": "Multi-Session Fork Map",
@@ -3191,7 +3249,8 @@
       "promptExample": "/wayfinder — Map a delivery launch in three cities. Rates and delivery times depend on carrier coverage. Save the map and stop. Leave the list of cities served as the first question.",
       "avoidWhen": "For a small, self-contained feature — and never tackle more than one fork in a single session.",
       "flavor": "Three-session expedition: chart the forks first, then take one branch per /clear.",
-      "transferPrompt": "Map \"{task}\" into a living wayfinder map on disk: list open branches, auto-research unknowns first, record findings, and keep out-of-scope items out."
+      "transferPrompt": "Map \"{task}\" into a living wayfinder map on disk: list open branches, auto-research unknowns first, record findings, and keep out-of-scope items out.",
+      "keywords": "plan epic roadmap branches unknown forks explore"
     },
     "questionnaire": {
       "title": "Stakeholder Questionnaire",
@@ -3200,7 +3259,8 @@
       "promptExample": "/to-questionnaire — draft a short list of verification threshold questions for compliance.",
       "avoidWhen": "When the answer is already in the codebase or docs and you can verify it yourself.",
       "flavor": "Ask stakeholders three crisp questions instead of reading tea leaves.",
-      "transferPrompt": "For \"{task}\", draft a short async questionnaire of blocking decisions for stakeholders so I can get concrete answers without a long meeting."
+      "transferPrompt": "For \"{task}\", draft a short async questionnaire of blocking decisions for stakeholders so I can get concrete answers without a long meeting.",
+      "keywords": "blocked stakeholder legal compliance questions async"
     },
     "implement": {
       "title": "Single-Ticket Build",
@@ -3209,7 +3269,8 @@
       "promptExample": "/implement — Take ticket #42 in a fresh session. Check cityId in the current code. Display the selected city after a refresh and add a test. Stop after this ticket.",
       "avoidWhen": "Before grilling requirements, or back-to-back on a second ticket without running /clear.",
       "flavor": "Ship one slice cleanly. Then rinse the Context Stack like a plate after dinner.",
-      "transferPrompt": "Implement the next single ticket for \"{task}\" from SPEC.md, run tests, and stop cleanly before starting another ticket."
+      "transferPrompt": "Implement the next single ticket for \"{task}\" from SPEC.md, run tests, and stop cleanly before starting another ticket.",
+      "keywords": "code build ticket feature single session"
     },
     "implement-spec": {
       "title": "Parallel Subagent Fan-Out",
@@ -3220,7 +3281,8 @@
       "promptExample": "/implement-spec — Specify prices in kopeks in SPEC.md. Assign the server and storefront to two agents. Prepare a shared test and run it after merging. For 500 kopeks the store should show 5 rubles.",
       "avoidWhen": "Use /implement for one ticket. Check for debt, a noisy spec or compression before /to-spec. Bring GLOSSARY.md.",
       "flavor": "Fan out subagents across the Night Shift and sip coffee like a staff architect.",
-      "transferPrompt": "Execute independent tickets for \"{task}\" from SPEC.md using isolated subagents per ticket; if subagents are unavailable, run them sequentially in a fresh session per ticket."
+      "transferPrompt": "Execute independent tickets for \"{task}\" from SPEC.md using isolated subagents per ticket; if subagents are unavailable, run them sequentially in a fresh session per ticket.",
+      "keywords": "build parallel fanout subagents graph multi-ticket"
     },
     "tdd": {
       "title": "Seam Tests (Red → Green)",
@@ -3229,7 +3291,8 @@
       "promptExample": "/tdd — start with a failing test at the discount calculation seam, then write the minimal fix.",
       "avoidWhen": "During a disposable visual mockup on a throwaway prototype/ branch.",
       "flavor": "Red test → green test → refactor. Doing it backward is called vibecoding.",
-      "transferPrompt": "For \"{task}\", work strictly in red-green-refactor cycles: write one failing test for the next behavior, make it pass minimally, then refactor."
+      "transferPrompt": "For \"{task}\", work strictly in red-green-refactor cycles: write one failing test for the next behavior, make it pass minimally, then refactor.",
+      "keywords": "test red green refactor bug regression seams review"
     },
     "code-review": {
       "title": "Dual Review [Standards | Spec]",
@@ -3238,7 +3301,8 @@
       "promptExample": "/code-review — audit the current branch against repo Standards and SPEC.md before opening a PR.",
       "avoidWhen": "Never silently ignore findings — either fix the defect or record an explicit trade-off.",
       "flavor": "Two-axis Standards and Spec check — so no silent bug slips into Friday's release.",
-      "transferPrompt": "Review the diff for \"{task}\" against both project standards and SPEC.md acceptance criteria, listing concrete defects before merging."
+      "transferPrompt": "Review the diff for \"{task}\" against both project standards and SPEC.md acceptance criteria, listing concrete defects before merging.",
+      "keywords": "review pr audit standards defects quality diff"
     },
     "pr": {
       "title": "Pull Request Authoring",
@@ -3247,7 +3311,8 @@
       "promptExample": "/pr — open a draft PR for this branch summarizing the testing seams and checks run.",
       "avoidWhen": "On local-only edits or branch commits where no Pull Request is being opened.",
       "flavor": "Write a PR description so crisp your reviewer approves before their tea cools.",
-      "transferPrompt": "Write a concise PR description for \"{task}\" summarizing what changed, why, how it was verified, and any follow-ups."
+      "transferPrompt": "Write a concise PR description for \"{task}\" summarizing what changed, why, how it was verified, and any follow-ups.",
+      "keywords": "pr pull request merge review summary release"
     },
     "retro": {
       "title": "Improve the Agent Harness",
@@ -3258,7 +3323,8 @@
       "promptExample": "/retro — Require a time zone in the report template. Check two examples. “10 AM” should fail and “10 AM Moscow time” should pass.",
       "avoidWhen": "After /clear, point the agent to the previous session log so it can see what went wrong.",
       "flavor": "Fix the harness instead of yelling at the prompt. +1 karma, fewer repeat footguns.",
-      "transferPrompt": "Run a quick retro on \"{task}\": name the biggest friction point we hit and propose one concrete guardrail for AGENTS.md or repo scripts."
+      "transferPrompt": "Run a quick retro on \"{task}\": name the biggest friction point we hit and propose one concrete guardrail for AGENTS.md or repo scripts.",
+      "keywords": "retro retrospective guardrail linter debt rules lessons"
     },
     "triage": {
       "title": "Triage incoming issues",
@@ -3267,7 +3333,8 @@
       "promptExample": "/triage — sort incoming webhook bug reports and promote reproducible ones to ready-for-agent.",
       "avoidWhen": "On tickets /to-tickets already produced — those are ready to build out of the box.",
       "flavor": "Clean up the incoming backlog. Leave your /to-tickets slices alone — they're already ready.",
-      "transferPrompt": "Triage open issues related to \"{task}\": classify each by impact and readiness, and pick only the highest-leverage item to start."
+      "transferPrompt": "Triage open issues related to \"{task}\": classify each by impact and readiness, and pick only the highest-leverage item to start.",
+      "keywords": "triage backlog inbox bugs logs issues prioritize blocked"
     },
     "diagnose": {
       "title": "Single-Window Bug Fix Loop",
@@ -3278,16 +3345,18 @@
       "promptExample": "/diagnosing-bugs — Test two identical shipping requests for order #17. Show that they create two shipments. Find and fix the cause. Run the same test again to confirm one shipment.",
       "avoidWhen": "Never hit /clear between diagnosis and the fix — you'll throw away the primary failure evidence.",
       "flavor": "No /clear mid-bug, or the root cause enters witness protection and changes its name.",
-      "transferPrompt": "For \"{task}\", reproduce the failure first, form a falsifiable hypothesis, verify the root cause, and write a regression test before fixing."
+      "transferPrompt": "For \"{task}\", reproduce the failure first, form a falsifiable hypothesis, verify the root cause, and write a regression test before fixing.",
+      "keywords": "bug debug crash flaky logs trace repro root cause"
     },
     "arch": {
       "title": "Architecture Survey (Deep Modules)",
       "symptom": "A module turned into a Ball of Mud of shallow wrappers, burning extra tokens on every turn.",
       "shelfEffect": "Runs /codebase-design and saves an HTML report. Take the selected module to /grill-with-docs.",
-      "promptExample": "/improve-codebase-architecture — identify Deep Module refactoring candidates in the billing layer.",
+      "promptExample": "/improve-codebase-architecture — identify Deep Module refactoring candidates in the billing layer and propose one safe refactor.",
       "avoidWhen": "The audit identifies the source of debt. Build the fix to remove the tax.",
       "flavor": "Show Denis exactly where the Ball of Mud formed — calmly, with a map.",
-      "transferPrompt": "Survey the modules touched by \"{task}\", identify shallow wrappers or tight coupling, and propose one deepening refactor before editing."
+      "transferPrompt": "Survey the modules touched by \"{task}\", identify shallow wrappers or tight coupling, and propose one deepening refactor before editing.",
+      "keywords": "refactor architecture debt spaghetti mud coupling cleanup"
     },
     "research": {
       "title": "Background External API Recon",
@@ -3296,7 +3365,8 @@
       "promptExample": "/research — check the provider's Ed25519 webhook signature spec and save cited notes to research.md.",
       "avoidWhen": "When the API is already well known or the answer lives right inside local repo code.",
       "flavor": "Offload external doc reading to the background before 40k of fluff floods your Stack.",
-      "transferPrompt": "Before designing \"{task}\", check primary docs and current repo code to verify real APIs, constraints, and edge cases; cite findings."
+      "transferPrompt": "Before designing \"{task}\", check primary docs and current repo code to verify real APIs, constraints, and edge cases; cite findings.",
+      "keywords": "research docs api external library unknown blocked"
     },
     "wizard": {
       "title": "Interactive Human-Step Wizard",
@@ -3305,7 +3375,8 @@
       "promptExample": "/wizard — generate an interactive bash script to configure OAuth credentials and CI secrets.",
       "avoidWhen": "For commands the agent can safely run in the terminal on its own.",
       "flavor": "OAuth consoles block robots — humans with CAPTCHAs and tired eyes only.",
-      "transferPrompt": "For \"{task}\", list the human-only setup steps (credentials, access, external dashboards) as a short step-by-step checklist."
+      "transferPrompt": "For \"{task}\", list the human-only setup steps (credentials, access, external dashboards) as a short step-by-step checklist.",
+      "keywords": "blocked secrets oauth credentials captcha manual setup"
     },
     "wait-what": {
       "title": "Plain-English Jargon Check",
@@ -3314,7 +3385,8 @@
       "promptExample": "/wait-what — restate that last architecture plan in plain English using GLOSSARY.md terms.",
       "avoidWhen": "Never use it instead of /compact to save tokens — it adds another message to the Context Stack.",
       "flavor": "Translate enterprise jargon back into human speech (+6k now, hours of pain saved).",
-      "transferPrompt": "Pause \"{task}\" and explain the last proposal in plain language without jargon, listing concrete trade-offs and risks."
+      "transferPrompt": "Pause \"{task}\" and explain the last proposal in plain language without jargon, listing concrete trade-offs and risks.",
+      "keywords": "blocked unclear jargon buzzwords explain plain language"
     },
     "continue": {
       "title": "1. Continue in the Same Session",
@@ -3323,7 +3395,8 @@
       "promptExample": "Send the next command (/to-spec, /to-tickets) directly in the same chat window.",
       "avoidWhen": "When Stack climbs past 145k toward Tactical Tornado, or artifacts are already in Repo Files before coding.",
       "flavor": "Just play the next card — sometimes the smartest phase boundary is not overthinking it.",
-      "transferPrompt": "Stay in the current session for \"{task}\" only while context is still clean and the next step directly builds on the active thread."
+      "transferPrompt": "Stay in the current session for \"{task}\" only while context is still clean and the next step directly builds on the active thread.",
+      "keywords": "memory context keep window next step flow"
     },
     "clear": {
       "title": "2. Flush Bot's Context to 0k",
@@ -3332,7 +3405,8 @@
       "promptExample": "/clear — Before clearing the chat, add this rule to the Email ticket. The email may only be sent after the draft is saved successfully. Show the updated ticket.",
       "avoidWhen": "On multi-ticket tasks, SPEC.md alone is too early. Run /to-tickets first. Save the /grill-me outcome before clearing. Keep the chat between reproducing and fixing a bug.",
       "flavor": "Burn the scratchpad, keep Repo Files. Like moving out of a rental with only what matters.",
-      "transferPrompt": "Save durable findings for \"{task}\" to repo files first, then clear context and resume from those files in a fresh session."
+      "transferPrompt": "Save durable findings for \"{task}\" to repo files first, then clear context and resume from those files in a fresh session.",
+      "keywords": "memory context reset clean flush fresh window"
     },
     "handoff": {
       "title": "3. Handoff File via $TMPDIR",
@@ -3343,7 +3417,8 @@
       "promptExample": "/handoff — Send the prototype folder a question about the Pay button with the keyboard open. Test it on a phone. Return the finding, solution and test steps to the project. Leave the mockup behind.",
       "avoidWhen": "For an ordinary git branch switch or staying inside the same directory without a new context.",
       "flavor": "Pass the baton through $TMPDIR — strictly for the 4 real cases, not every branch hop.",
-      "transferPrompt": "Write a tight handoff note for \"{task}\" with goal, current state, verified facts, and the exact next step for a fresh session or colleague."
+      "transferPrompt": "Write a tight handoff note for \"{task}\" with goal, current state, verified facts, and the exact next step for a fresh session or colleague.",
+      "keywords": "memory context transfer session folder teammate note"
     },
     "subagent": {
       "title": "4. Isolated Subagent in a Fresh Window",
@@ -3352,7 +3427,8 @@
       "promptExample": "Launch a subagent to run an independent branch review and return only the defect list.",
       "avoidWhen": "When the main Stack is already clean and you need interactive dialogue with the user.",
       "flavor": "Hand 40k of logs to an intern in the next room. Get back a 4k sticky note.",
-      "transferPrompt": "Offload noisy exploration or log analysis for \"{task}\" to a focused subagent that returns only a brief summary; if subagents are unavailable, do the check sequentially in a fresh session and bring back only the summary."
+      "transferPrompt": "Offload noisy exploration or log analysis for \"{task}\" to a focused subagent that returns only a brief summary; if subagents are unavailable, do the check sequentially in a fresh session and bring back only the summary.",
+      "keywords": "memory context offload logs review isolate delegate"
     },
     "compact": {
       "title": "5. Last Resort: Compact Stack to Summary",
@@ -3361,7 +3437,8 @@
       "promptExample": "/compact — Compare the ten guests with replies.csv. Exclude the three who replied. Show the seven addresses. Ask for any missing data. Don't send any emails yet.",
       "avoidWhen": "As a habit in the Smart Zone, or whenever artifacts are already in Repo Files for a clean /clear.",
       "flavor": "Squash 140k into a murky summary. Like reading War and Peace through voice notes.",
-      "transferPrompt": "Summarize the active thread for \"{task}\" into a compact checkpoint keeping key decisions and constraints, dropping noisy tool output."
+      "transferPrompt": "Summarize the active thread for \"{task}\" into a compact checkpoint keeping key decisions and constraints, dropping noisy tool output.",
+      "keywords": "memory context compress summarize shrink full window"
     }
   },
   "codex_boundaries": {
@@ -3531,7 +3608,7 @@
   "tpTaskInputPlaceholder": "e.g. Migrate OAuth token refresh",
   "tpTaskHint": "Local only — inserted into the prompts below, never sent anywhere.",
   "tpInstallTitle": "Install mattpocock/skills in 2 minutes",
-  "tpInstallBody": "Or paste any prompt above into a bare agent right now. To install the full skill pack, open the repo and run /setup-matt-pocock-skills once in your project:",
+  "tpInstallBody": "Or paste any prompt above into a bare agent right now. To install the full skill pack, run the command below and then /setup-matt-pocock-skills once in your project.",
   "tpInstallLinkLabel": "Open github.com/mattpocock/skills ↗",
   "tpAgentsSummary": "Next step: AGENTS.md template for your repo",
   "moveHistorySummary": "Move history (last {n})",
@@ -5637,5 +5714,70 @@
   "cardWorkshopBadge": "💬 Dialog",
   "sideModeBridgeRogueliteBoundaryBulletMobile": "Phase Boundaries (4) drawer above the hand (plus quick /clear under the flask) and /handoff up to 42k.",
   "vfxTokenRoute": "ROUTE",
-  "stackClearToggleAria": "Toggle /clear forecast details"
+  "stackClearToggleAria": "Toggle /clear forecast details",
+  "demoWorkflowUsed": "Used this week",
+  "tpSummaryMinorSlip": "Strong run with 1 minor slip — tomorrow sharpen {cmd} until it is automatic.",
+  "tpPreset1": "Migrate OAuth token refresh",
+  "tpPreset2": "Fix flaky webhook retries",
+  "tpPreset3": "Extract billing tax module",
+  "tpPresetsAria": "Example tasks for tomorrow",
+  "tpCopyAllBtn": "Copy full plan + AGENTS.md",
+  "tpCopyAllDone": "Full plan copied ✓",
+  "tpInstallCopyBtn": "Copy command",
+  "codexStartShipWeekBtn": "Start Ship Week",
+  "codexSymptomsAria": "Filter by everyday symptom",
+  "codexFormatAria": "Prompt format",
+  "codexFormatPlain": "Plain chat prompt",
+  "codexFormatSlash": "mattpocock/skills slash",
+  "book_scope": "Scope & plan",
+  "book_diag": "Bugs & debt",
+  "bookScopeTitle": "How should you clarify scope?",
+  "bookDiagTitle": "Backlog triage, bug, or tech debt?",
+  "compare_subagent_When": "Heavy logs, repo scans, or review checks would bloat the main chat.",
+  "compare_subagent_Result": "Isolated worker reads raw data and returns a tight summary.",
+  "compare_subagent_Limits": "Skip it when the main Stack is clean or you need direct dialogue.",
+  "compare_grill_When": "Building inside a repo with unclear domain rules or edge cases.",
+  "compare_grill_Result": "Saves agreed terms in GLOSSARY.md and decisions in repo docs.",
+  "compare_grill_Limits": "Do not use outside a repo when no files should be edited.",
+  "compare_grill-me_When": "Stress-testing a pitch, launch plan, or idea outside the codebase.",
+  "compare_grill-me_Result": "Sharpens decisions in chat without touching repository files.",
+  "compare_grill-me_Limits": "Answers stay only in chat and vanish if you run /clear.",
+  "compare_wayfinder_When": "A multi-branch epic spans several sessions with unknown forks.",
+  "compare_wayfinder_Result": "Writes a living map on disk and clears one fork per session.",
+  "compare_wayfinder_Limits": "Overkill for a single well-scoped ticket or quick bug fix.",
+  "compare_triage_When": "Raw incoming tickets or bug reports need prioritization first.",
+  "compare_triage_Result": "Promotes reproducible, scoped items to ready-for-agent.",
+  "compare_triage_Limits": "Never re-triage tickets you just created with /to-tickets.",
+  "compare_diagnose_When": "A flaky or hidden bug needs proof before editing production code.",
+  "compare_diagnose_Result": "Reproduces failure, isolates root cause, and locks a regression test.",
+  "compare_diagnose_Limits": "Keep diagnosis in one unbroken window — do not /clear mid-bug.",
+  "compare_arch_When": "Shallow wrappers or tight coupling slow down every change.",
+  "compare_arch_Result": "Surveys module seams and proposes one deepening refactor.",
+  "compare_arch_Limits": "Needs grilling and build steps afterward to actually pay off debt.",
+  "codex_symptom_chips": {
+    "memory": {
+      "label": "Memory / context",
+      "query": "memory"
+    },
+    "refactor": {
+      "label": "Refactor / debt",
+      "query": "refactor"
+    },
+    "logs": {
+      "label": "Logs / bugs",
+      "query": "logs"
+    },
+    "plan": {
+      "label": "Plan / spec",
+      "query": "plan"
+    },
+    "review": {
+      "label": "Review / PR",
+      "query": "review"
+    },
+    "blocked": {
+      "label": "Blocked / unclear",
+      "query": "blocked"
+    }
+  }
 }

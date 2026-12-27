@@ -206,6 +206,7 @@ const appState = {
   previewPersonaId: null,
   pendingPersonaId: null,
   codexActiveCategory: 'all',
+  codexPromptFormat: 'plain',
   tomorrowTaskDraft: '',
   activeComic: null,
   activeSceneState: null,
@@ -1000,6 +1001,7 @@ const endModalElements = {
   dailySharePreview: ui.dailySharePreview,
   dailyShareCopyBtn: ui.dailyShareCopyBtn,
   tomorrowPlanBox: ui.tomorrowPlanBox,
+  workflowBox: ui.endWorkflowBox,
   debrief: ui.endDebrief,
   bossBtn: ui.endBossBtn,
   dailyBtn: ui.endDailyBtn,
@@ -2362,6 +2364,7 @@ async function boot() {
       ui.comicOverlay.hidden = true;
       ui.tourOverlay.hidden = true;
       appState.standaloneCodex = true;
+      if (ui.codexShowAll) ui.codexShowAll.checked = true;
       appState.activeModal = 'codex';
     }
   } finally {

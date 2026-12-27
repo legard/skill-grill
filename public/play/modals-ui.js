@@ -35,11 +35,16 @@ import {
   lessons,
 } from './guide.js';
 import {
+  INSTALL_SKILLS_CMD,
+  buildTomorrowPlanBundle,
   formatCodexProgress,
   formatPromptWithTask,
   getCodex,
   getCodexCardArtPath,
+  getCodexSymptomChips,
   getPhaseBoundaryTree,
+  getTomorrowTaskPresets,
+  searchCodexCards,
 } from './codex.js';
 import {
   buildUnifiedActionForecast,
@@ -1242,7 +1247,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const reviewOpen = page.querySelector('.book-review')?.open;
     ui.codexModal.classList.toggle('book-reading', !catalog);
     ui.codexModal.classList.toggle('book-single', single);
-    ui.codexModal.querySelectorAll('.codex-toolbar,.codex-filters,.codex-legend').forEach(el => { el.hidden = !catalog; });
+    ui.codexModal.querySelectorAll('.codex-toolbar,.codex-filters,.codex-symptom-chips,.codex-legend').forEach(el => { el.hidden = !catalog; });
     ui.codexGrid.hidden = !catalog && !single;
     ui.codexClose.textContent = t(appState.bookHistory.length ? 'bookBack' : 'closeBtn');
     tools.hidden = !catalog;
@@ -1260,7 +1265,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (!ids.includes(id)) {
         page.innerHTML = book.gallery(codex.cards, shift, ids, appState.viewedLessons, appState.onlyViewed);
       } else {
-        page.innerHTML = book.comic(id, codex.cards);
+        page.innerHTML = book.comic(id, codex.cards, appState.codexPromptFormat);
         for (const prompt of page.querySelectorAll('.lesson-prompt')) {
           appendPromptCopy(prompt, prompt.querySelector('p'), prompt.dataset.prompt === 'template');
         }
@@ -1281,7 +1286,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const lesson = cardLesson(id);
       const cmd = codex.cards.find(card => card.id === id).cmd;
       page.innerHTML = `<div class="book-actions">${lesson ? book.lessonLink(lesson, cmd) : ''}
-        ${group ? book.link(group, t('bookCompare')) : ''}</div>`;
+        ${group ? book.link(group, t('bookCompare')) : ''}${book.formatToggleHtml(appState.codexPromptFormat)}</div>`;
       if (!standalone && canShowCodexForecast(GAME_RULES, S, id)) {
         const unified = buildUnifiedActionForecast(GAME_RULES, S, id, {
           locale: appState.currentLocale,
@@ -1399,6 +1404,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (next === 'codex' && !navigating) {
       ui.codexSearch.value = '';
       ui.codexScroll.scrollTop = 0;
+      const hasAnyMastered = Object.values((appState.mastery && appState.mastery.skills) || {})
+        .some((rec) => rec && Array.isArray(rec.applied) && rec.applied.length > 0);
+      if (appState.standaloneCodex || (appState.codexSeen.size === 0 && !hasAnyMastered)) {
+        ui.codexShowAll.checked = true;
+      }
     }
     if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0) {
       coord.saveMeta({ unseenTrophies: [] });
@@ -1697,6 +1707,21 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const showAll = ui.codexShowAll.checked;
     ui.codexSearch.placeholder = t('codexSearch');
     const search = ui.codexSearch.value.trim().toLowerCase();
+    if (ui.codexDoneBtn) {
+      ui.codexDoneBtn.textContent = isStandaloneCodex ? codex.labels.startShipWeekBtn : codex.labels.doneBtn;
+    }
+    if (ui.codexFormatToggle) {
+      for (const btn of ui.codexFormatToggle.querySelectorAll('[data-prompt-format]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.promptFormat === appState.codexPromptFormat));
+      }
+    }
+    if (ui.codexSymptomChips) {
+      const chips = getCodexSymptomChips(appState.currentLocale);
+      ui.codexSymptomChips.innerHTML = chips.map((chip) => {
+        const pressed = search === chip.query.toLowerCase();
+        return `<button type="button" class="codex-symptom-chip" data-symptom-query="${escapeHtml(chip.query)}" aria-pressed="${pressed}">${escapeHtml(chip.label)}</button>`;
+      }).join('');
+    }
     if (ui.codexModeFootnote) {
       const showFootnote = isStandaloneCodex || codexPolicy.focusedTable;
       ui.codexModeFootnote.hidden = !showFootnote;
@@ -1781,13 +1806,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (btn.textContent !== tab.label) btn.textContent = tab.label;
     });
 
-    const matches = codex.cards.filter((item) => {
-      if (appState.codexActiveCategory !== 'all' && item.category !== appState.codexActiveCategory) return false;
-      if (!search) return true;
-      // A leading slash looks up the command, excluding mentions on unrelated cards.
-      if (search.startsWith('/')) return item.cmd.startsWith(search);
-      return [item.cmd, item.title, item.symptom, item.shelfEffect, item.avoidWhen]
-        .some((value) => value.toLowerCase().includes(search));
+    const matches = searchCodexCards(codex.cards, ui.codexSearch.value, {
+      category: appState.codexActiveCategory,
     });
     const isCardSeenOrMastered = (id) => appState.codexSeen.has(id) || Boolean(appState.mastery?.skills?.[id]?.applied?.length);
     const list = single ? codex.cards.filter(item => item.id === appState.bookPage.slice(5))
@@ -1833,7 +1853,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
       const artSrc = getCodexCardArtPath(item.id, activeShift);
       const lesson = cardLesson(item.id);
-      const { example: barePrompt, template } = book.prompts(lesson, item);
+      const { example: barePrompt, template } = book.prompts(lesson, item, appState.codexPromptFormat);
       const exampleTitle = lesson ? t('lessons.' + lesson + '.title') : item.flavor;
       const effectLabel = item.writesToShelf === false ? codex.labels.fieldResult : codex.labels.fieldShelf;
       card.innerHTML =
@@ -1928,10 +1948,49 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const taskHint = document.createElement('small');
     taskHint.className = 'tp-task-hint';
     taskHint.textContent = t('tpTaskHint');
-    taskField.append(taskLabel, taskInput, taskHint);
+
+    // Clickable realistic dev task presets (localized EN/ZH/RU)
+    const presetsWrap = document.createElement('div');
+    presetsWrap.className = 'tp-task-presets';
+    presetsWrap.setAttribute('role', 'group');
+    presetsWrap.setAttribute('aria-label', t('tpPresetsAria'));
+    const presets = getTomorrowTaskPresets(appState.currentLocale);
+    const presetButtons = [];
+    const syncPresetStates = () => {
+      const cur = appState.tomorrowTaskDraft.trim();
+      for (const btn of presetButtons) {
+        btn.setAttribute('aria-pressed', String(cur === btn.dataset.presetValue));
+      }
+    };
+    const promptNodes = [];
+    const syncPromptPreviews = () => {
+      for (const node of promptNodes) {
+        node.el.textContent = formatPromptWithTask(node.basePrompt, appState.tomorrowTaskDraft, appState.currentLocale);
+      }
+    };
+    presets.forEach((presetText, idx) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'tp-preset-chip';
+      chip.dataset.presetIdx = String(idx);
+      chip.dataset.presetValue = presetText;
+      chip.textContent = presetText;
+      chip.addEventListener('click', () => {
+        soundEngine.playClick();
+        const isSame = appState.tomorrowTaskDraft.trim() === presetText;
+        appState.tomorrowTaskDraft = isSame ? '' : presetText;
+        taskInput.value = appState.tomorrowTaskDraft;
+        syncPresetStates();
+        syncPromptPreviews();
+      });
+      presetButtons.push(chip);
+      presetsWrap.appendChild(chip);
+    });
+    syncPresetStates();
+
+    taskField.append(taskLabel, taskInput, presetsWrap, taskHint);
     container.appendChild(taskField);
 
-    const promptNodes = [];
     const buildRecCardEl = (rec) => {
       const rc = document.createElement('div');
       rc.className = 'tp-rec-card';
@@ -1967,41 +2026,54 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       recsWrap.appendChild(buildRecCardEl(primaryRec));
     }
     container.appendChild(recsWrap);
-    if (plan.workflow) {
-      const details=document.createElement('details');
-      details.id='demo-workflow';
-      const summary=document.createElement('summary');
-      summary.textContent=t('demoWorkflow');
-      details.append(summary);
-      for (const used of [true,false]) {
-        if (!used) {
-          const label=document.createElement('h4');
-          label.textContent=t('demoAlternatives');
-          details.append(label);
-        }
-        for (const row of plan.workflow.filter(x=>x.used===used)) {
-          const item=document.createElement('p');
-          item.textContent=[row.stage,row.source,row.cmd,row.situation,row.result].filter(Boolean).join(' · ');
-          details.append(item);
-        }
-      }
-      container.append(details);
-    }
+
+    // One-click "Copy all" bundle button (plan + both prompts + install cmd + AGENTS.md)
+    const copyAllBtn = document.createElement('button');
+    copyAllBtn.type = 'button';
+    copyAllBtn.id = 'tp-copy-all-btn';
+    copyAllBtn.className = 'ga-button codex-copy-btn tp-copy-all-btn';
+    copyAllBtn.textContent = t('tpCopyAllBtn');
+    copyAllBtn.addEventListener('click', async () => {
+      soundEngine.playClick();
+      const bundle = buildTomorrowPlanBundle(plan, kernel.S, appState.tomorrowTaskDraft, appState.currentLocale);
+      const ok = await copyToClipboard(bundle);
+      copyAllBtn.textContent = ok ? t('tpCopyAllDone') : t('copyFailedBtn');
+      setTimeout(() => { copyAllBtn.textContent = t('tpCopyAllBtn'); }, 2400);
+    });
+    container.appendChild(copyAllBtn);
 
     taskInput.addEventListener('input', () => {
       appState.tomorrowTaskDraft = taskInput.value;
-      for (const node of promptNodes) {
-        node.el.textContent = formatPromptWithTask(node.basePrompt, appState.tomorrowTaskDraft, appState.currentLocale);
-      }
+      syncPresetStates();
+      syncPromptPreviews();
     });
 
-    // 2. Compact 2-minute install block for mattpocock/skills
+    // 2. Compact 2-minute install block for mattpocock/skills with copyable CLI command
     const installBox = document.createElement('div');
     installBox.className = 'tp-install-box';
     installBox.innerHTML =
       `<div class="tp-install-head"><strong>${escapeHtml(t('tpInstallTitle'))}</strong>`
       + `<a class="tp-install-link" href="https://github.com/mattpocock/skills" target="_blank" rel="noopener noreferrer">${escapeHtml(t('tpInstallLinkLabel'))}</a></div>`
-      + `<p class="tp-install-body">${escapeHtml(t('tpInstallBody'))}</p>`;
+      + `<p class="tp-install-body">${escapeHtml(t('tpInstallBody'))}</p>`
+      + `<div class="tp-install-cmd-row">`
+      + `<code class="tp-install-cmd">${escapeHtml(INSTALL_SKILLS_CMD)}</code>`
+      + `<button type="button" class="ga-button codex-copy-btn tp-install-copy-btn">${escapeHtml(t('tpInstallCopyBtn'))}</button>`
+      + `</div>`;
+    const installCopyBtn = installBox.querySelector('.tp-install-copy-btn');
+    const installCmdEl = installBox.querySelector('.tp-install-cmd');
+    if (installCopyBtn) {
+      installCopyBtn.addEventListener('click', async () => {
+        soundEngine.playClick();
+        const ok = await copyToClipboard(INSTALL_SKILLS_CMD);
+        if (ok) {
+          installCopyBtn.textContent = t('copiedCmdBtn');
+        } else {
+          selectElementText(installCmdEl);
+          installCopyBtn.textContent = t('copyFailedBtn');
+        }
+        setTimeout(() => { installCopyBtn.textContent = t('tpInstallCopyBtn'); }, 2200);
+      });
+    }
     container.appendChild(installBox);
 
     // 3a. Collapsible <details #1>: Second step for later (same live task substitution & copy)
@@ -3191,6 +3263,38 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         }
       });
     }
+    ui.codexModal.addEventListener('click', (ev) => {
+      const fmtBtn = ev.target.closest('[data-prompt-format]');
+      if (fmtBtn) {
+        const nextFmt = fmtBtn.dataset.promptFormat === 'slash' ? 'slash' : 'plain';
+        if (appState.codexPromptFormat !== nextFmt) {
+          soundEngine.playClick();
+          appState.codexPromptFormat = nextFmt;
+          renderCodexModal();
+        }
+        return;
+      }
+      const chipBtn = ev.target.closest('[data-symptom-query]');
+      if (chipBtn) {
+        soundEngine.playClick();
+        const nextQ = chipBtn.dataset.symptomQuery || '';
+        const same = ui.codexSearch.value.trim().toLowerCase() === nextQ.toLowerCase();
+        ui.codexSearch.value = same ? '' : nextQ;
+        if (!same) {
+          if (appState.codexSeen.size === 0) ui.codexShowAll.checked = true;
+          const codexPolicy = appState.standaloneCodex
+            ? MODE_POLICIES.ship_week_v3
+            : (kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v3);
+          const codex = getCodex(appState.currentLocale, codexPolicy);
+          if (appState.codexActiveCategory !== 'all'
+            && searchCodexCards(codex.cards, nextQ, { category: appState.codexActiveCategory }).length === 0) {
+            appState.codexActiveCategory = 'all';
+          }
+        }
+        ui.codexScroll.scrollTop = 0;
+        renderCodexModal();
+      }
+    });
     ui.codexClose.addEventListener('click', () => { soundEngine.playClick(); backInBook(); });
     ui.codexDoneBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
     ui.codexComicsBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('comics'); });

@@ -1381,6 +1381,51 @@ function buildCampaignEndSpec(view, { elements, data, commands }, { won }) {
   };
 }
 
+function renderWorkflowRetrospective(container, workflow, t) {
+  if (!container) return;
+  if (!Array.isArray(workflow) || workflow.length === 0) {
+    container.hidden = true;
+    container.innerHTML = '';
+    return;
+  }
+  const wasOpen = Boolean(container.querySelector('#demo-workflow')?.open);
+  const usedRows = workflow.filter((row) => row && row.used);
+  const altRows = workflow.filter((row) => row && !row.used);
+
+  const renderRow = (row) => {
+    const stageTag = row.stage
+      ? `<span class="wf-stage">${escapeHtml(t('debriefStageBadge', { n: row.stage }))}</span>`
+      : '';
+    const sourceTag = row.source
+      ? `<span class="wf-source">${escapeHtml(row.source)}</span>`
+      : '';
+    const detail = row.used ? row.result : (row.situation || row.result);
+    return `<li class="wf-item${row.used ? ' is-used' : ' is-alt'}">`
+      + `<div class="wf-item-head">${stageTag}<code class="wf-cmd">${escapeHtml(row.cmd)}</code>${sourceTag}</div>`
+      + (detail ? `<p class="wf-item-body">${escapeHtml(detail)}</p>` : '')
+      + `</li>`;
+  };
+
+  container.hidden = false;
+  container.innerHTML =
+    `<details id="demo-workflow" class="workflow-retro"${wasOpen ? ' open' : ''}>`
+    + `<summary class="workflow-retro-summary">`
+    + `<span>${escapeHtml(t('demoWorkflow'))}</span>`
+    + `<span class="wf-count-pill">${usedRows.length}/${workflow.length}</span>`
+    + `</summary>`
+    + `<div class="workflow-retro-body">`
+    + (usedRows.length
+      ? `<div class="workflow-section"><h4>${escapeHtml(t('demoWorkflowUsed'))} (${usedRows.length})</h4>`
+        + `<ul class="workflow-list">${usedRows.map(renderRow).join('')}</ul></div>`
+      : '')
+    + (altRows.length
+      ? `<div class="workflow-section"><h4>${escapeHtml(t('demoAlternatives'))} (${altRows.length})</h4>`
+        + `<ul class="workflow-list is-alt">${altRows.map(renderRow).join('')}</ul></div>`
+      : '')
+    + `</div>`
+    + `</details>`;
+}
+
 export function renderEndModal({ elements, data, commands }) {
   const {
     view,
@@ -1437,6 +1482,7 @@ export function renderEndModal({ elements, data, commands }) {
   if (elements.bossCertBox) { elements.bossCertBox.hidden = true; elements.bossCertBox.innerHTML = ''; }
   if (elements.duelVerdict) { elements.duelVerdict.hidden = true; elements.duelVerdict.innerHTML = ''; }
   if (elements.rankBreakdown) { elements.rankBreakdown.hidden = true; elements.rankBreakdown.innerHTML = ''; }
+  if (elements.workflowBox) { elements.workflowBox.hidden = true; elements.workflowBox.innerHTML = ''; }
   elements.dailyShareBox.hidden = true;
 
   if (elements.viralBar) {
@@ -1510,6 +1556,13 @@ export function renderEndModal({ elements, data, commands }) {
   } else {
     renderTomorrowPlanInto(elements.tomorrowPlanBox, null);
   }
+
+  // Fictional Ship Week retrospective belongs cleanly in the results column, separate from Tomorrow's Plan.
+  renderWorkflowRetrospective(
+    elements.workflowBox,
+    (isShipWeekEnd && won && tomorrowPlan && Array.isArray(tomorrowPlan.workflow)) ? tomorrowPlan.workflow : null,
+    t,
+  );
 
   // Shared header, portrait, cause, facts, tally & debrief rendering
   renderPortraitInto(elements.portrait, spec.portrait.speaker, spec.portrait.emotion);

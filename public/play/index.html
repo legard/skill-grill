@@ -592,6 +592,7 @@
               <button type="button" class="ga-button" data-primary id="daily-share-copy-btn" data-i18n="dailyShareCopyBtn">Copy result</button>
             </div>
           </div>
+          <div id="end-workflow-box" class="end-workflow-box" hidden></div>
           <div id="end-debrief" class="debrief end-debrief" data-i18n-aria="endDebriefAria" aria-label="Stage debrief"></div>
         </div>
       </div>
@@ -714,11 +715,16 @@
       <div class="codex-filters">
         <input type="search" id="codex-search" data-i18n-aria="codexSearch" autocomplete="off" aria-controls="codex-grid">
         <span id="codex-count" role="status"></span>
+        <div id="codex-format-toggle" class="codex-format-toggle" role="group" data-i18n-aria="codexFormatAria" aria-label="Prompt format">
+          <button type="button" class="codex-format-btn" data-prompt-format="plain" aria-pressed="true" data-i18n="codexFormatPlain">Plain chat prompt</button>
+          <button type="button" class="codex-format-btn" data-prompt-format="slash" aria-pressed="false" data-i18n="codexFormatSlash">mattpocock/skills /cmd</button>
+        </div>
         <label class="codex-show-all" for="codex-show-all">
           <input type="checkbox" id="codex-show-all">
           <span data-i18n="codexShowAll">Show all 25</span>
         </label>
       </div>
+      <div id="codex-symptom-chips" class="codex-symptom-chips" role="group" data-i18n-aria="codexSymptomsAria" aria-label="Filter by everyday symptom"></div>
       <div class="codex-scroll" id="codex-scroll">
         <div id="book-tools" class="book-actions"></div>
         <div id="book-page"></div>
