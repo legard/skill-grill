@@ -2187,7 +2187,8 @@ test('UI Clarity T02 (Slice 3): Honest core-loop, boundary, Ask Matt, #menu, and
 test('UI Clarity T02 (Slice 4): Main table disclosure triggers use button.info-disclosure-btn, preserve classes on #shelf-debt-badge, and register live RU/EN refresh handlers', () => {
   const gameDir = new URL('../../public/play/', import.meta.url);
   const html = readFileSync(new URL('index.html', gameDir), 'utf8');
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const boardSrc = readFileSync(new URL('board-ui.js', gameDir), 'utf8');
+  const disclosuresSrc = readFileSync(new URL('disclosures.js', gameDir), 'utf8');
 
   const staticDisclosureIds = [
     'mission-rank-pill',
@@ -2209,16 +2210,16 @@ test('UI Clarity T02 (Slice 4): Main table disclosure triggers use button.info-d
 
   // #shelf-debt-badge must NOT overwrite className (which would strip info-disclosure-btn)
   assert.equal(
-    /ui\.shelfDebtBadge\.className\s*=/.test(mainSrc),
+    /ui\.shelfDebtBadge\.className\s*=/.test(boardSrc),
     false,
-    'main.js must use classList.toggle on #shelf-debt-badge instead of overwriting className',
+    'board-ui.js must use classList.toggle on #shelf-debt-badge instead of overwriting className',
   );
 
   // Every new disclosure type must be handled in DISCLOSURE_RESOLVERS / resolveCustomDisclosureFromMeta for live RU<->EN refresh
-  const resolveStart = mainSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
-  const resolveEnd = mainSrc.indexOf('function isTouchPrimary(');
+  const resolveStart = disclosuresSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
+  const resolveEnd = disclosuresSrc.indexOf('function isTouchPrimary(');
   assert.ok(resolveStart > 0 && resolveEnd > resolveStart, 'DISCLOSURE_RESOLVERS lookup table must exist');
-  const resolveBody = mainSrc.slice(resolveStart, resolveEnd);
+  const resolveBody = disclosuresSrc.slice(resolveStart, resolveEnd);
   for (const type of ['rank', 'prep', 'debt', 'persona', 'check-shift', 'clean-run', 'scale', 'hand-queue', 'stat', 'stack-block', 'ask-matt']) {
     const keyRe = new RegExp(`(?:['"]${type}['"]|\\b${type})\\s*:`);
     assert.ok(
@@ -2287,13 +2288,14 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.match(en.codex_cards.wayfinder.shelfEffect, /\/to-spec/i, 'EN wayfinder Codex card must explain inplace vs /to-spec');
 
   // 3. Choice modals wire RU/EN toggle buttons and hotkey badges 1/2
+  const modalsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   assert.ok(html.includes('id="glossary-locale-btn"'), 'index.html must include #glossary-locale-btn');
   assert.ok(html.includes('id="wayfinder-locale-btn"'), 'index.html must include #wayfinder-locale-btn');
   assert.ok(mainSrc.includes('ui.glossaryLocaleBtn') && mainSrc.includes('ui.wayfinderLocaleBtn'), 'main.js getLocaleSwitchButtons must register glossary/wayfinder locale toggles');
   for (const fnName of ['renderReviewChoiceModal', 'renderGlossaryChoiceModal', 'renderWayfinderChoiceModal']) {
-    const start = mainSrc.indexOf(`function ${fnName}(`);
-    const nextFn = mainSrc.indexOf('\nfunction ', start + 1);
-    const body = mainSrc.slice(start, nextFn > start ? nextFn : mainSrc.length);
+    const start = modalsSrc.indexOf(`function ${fnName}(`);
+    const nextFn = modalsSrc.indexOf('\n  function ', start + 1);
+    const body = modalsSrc.slice(start, nextFn > start ? nextFn : modalsSrc.length);
     assert.ok(body.includes('hk-pill'), `${fnName} must render visual 1/2 hotkey badge (.hk-pill)`);
   }
 });
@@ -2332,7 +2334,6 @@ test('UI Clarity T03 (Slice 3): Free Run fork cards expose exact hoursBudget & h
   const gameDir = new URL('../../public/play/', import.meta.url);
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
 
   // 1. Free Run node hoursBudget matches actual stage S.hoursLimit on entry, and hasRetro matches RUN_NODE_TYPES
   for (const personaId of ['default', 'denis', 'matt', 'lena']) {
@@ -2392,9 +2393,10 @@ test('UI Clarity T03 (Slice 3): Free Run fork cards expose exact hoursBudget & h
   assert.match(en.persona_lena_tradeoff, /\+12k/i, `EN Lena tradeoff must explain +12k bloated scope: ${en.persona_lena_tradeoff}`);
 
   // 4. #run-map-build-bar disclosure handlers registered in DISCLOSURE_RESOLVERS
-  const resolveStart = mainSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
-  const resolveEnd = mainSrc.indexOf('function isTouchPrimary(');
-  const resolveBody = mainSrc.slice(resolveStart, resolveEnd);
+  const disclosuresSrc = readFileSync(new URL('disclosures.js', gameDir), 'utf8');
+  const resolveStart = disclosuresSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
+  const resolveEnd = disclosuresSrc.indexOf('function isTouchPrimary(');
+  const resolveBody = disclosuresSrc.slice(resolveStart, resolveEnd);
   for (const type of ['run-map-persona', 'run-map-files', 'run-map-guardrails']) {
     assert.ok(resolveBody.includes(`'${type}':`), `DISCLOSURE_RESOLVERS must handle '${type}'`);
   }
@@ -2448,7 +2450,6 @@ test('UI Clarity T03 (Slice 5): Boss Arena Guard/Ult%/Streak/EN P2 copy matches 
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
   const html = readFileSync(new URL('index.html', gameDir), 'utf8');
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
   const scenariosSrc = readFileSync(new URL('scenarios.js', gameDir), 'utf8');
 
   // 1. Boss Arena: Hard Guard caption reflects BOTH normal guard (-8/-10 HP, clears CD, +10% Super) AND Feint catch (+streak, counter-hit, +25% Super)
@@ -2462,8 +2463,9 @@ test('UI Clarity T03 (Slice 5): Boss Arena Guard/Ult%/Streak/EN P2 copy matches 
   assert.match(enGuardCombined, /25%/, `EN Guard must document +25% Super on Feint catch: ${enGuardCombined}`);
 
   // 2. Super % readout & Streak with flat +bonus damage
+  const modalsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   assert.ok(html.includes('id="boss-super-pct"'), 'index.html must include #boss-super-pct numeric Super meter label');
-  assert.ok(mainSrc.includes('bossSuperPct'), 'main.js must update #boss-super-pct');
+  assert.ok(modalsSrc.includes('bossSuperPct'), 'modals-ui.js must update #boss-super-pct');
   assert.equal(ru.boss_hud_combo, 'СЕРИЯ {n} (+{bonus}\u00A0урона)');
   assert.equal(en.boss_hud_combo, 'STREAK {n} (+{bonus} DMG)');
   assert.equal(/КОМБО ×|COMBO ×/.test(ru.boss_hud_combo + en.boss_hud_combo), false);
@@ -2684,56 +2686,59 @@ test('UI Clarity Review Fixes (Slice 2): ADR 0004 no КД/CD or snake_case IDs, 
   assert.notEqual(ru.discRankFormulaText, en.discRankFormulaText, 'RU and EN discRankFormulaText must remain distinct');
 });
 
-test('UI Clarity Review Fixes (Slice 3): A11y aria-controls on Denis hack trigger, Check Shift #hint-btn disclosure, deduplicated main.js helpers, debt /retro lock row, and always-visible menu mode applicability note', () => {
+test('UI Clarity Review Fixes (Slice 3): A11y aria-controls on Denis hack trigger, Check Shift #hint-btn disclosure, deduplicated helpers, debt /retro lock row, and always-visible menu mode applicability note', () => {
   const gameDir = new URL('../../public/play/', import.meta.url);
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const boardSrc = readFileSync(new URL('board-ui.js', gameDir), 'utf8');
+  const disclosuresSrc = readFileSync(new URL('disclosures.js', gameDir), 'utf8');
+  const modalsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   const html = readFileSync(new URL('index.html', gameDir), 'utf8');
 
   // 1. Finding 4: .denis-hack-info-trigger declares aria-controls="card-info"
-  const denisBtnMatch = mainSrc.match(/class="[^"]*denis-hack-info-trigger[^"]*"[^>]*>/);
-  assert.ok(denisBtnMatch, '.denis-hack-info-trigger button markup must exist in main.js');
+  const denisBtnMatch = boardSrc.match(/class="[^"]*denis-hack-info-trigger[^"]*"[^>]*>/);
+  assert.ok(denisBtnMatch, '.denis-hack-info-trigger button markup must exist in board-ui.js');
   assert.ok(denisBtnMatch[0].includes('aria-controls="card-info"'), `.denis-hack-info-trigger must have aria-controls="card-info": ${denisBtnMatch[0]}`);
 
   // 2. Finding 5: #hint-btn hover uses buildAskMattDisclosurePayload with Check Shift check (discCheckShiftL2) and live refresh
-  assert.ok(mainSrc.includes('function buildAskMattDisclosurePayload('), 'main.js must define buildAskMattDisclosurePayload');
-  const askMattStart = mainSrc.indexOf('function buildAskMattDisclosurePayload(');
-  const askMattBody = mainSrc.slice(askMattStart, askMattStart + 600);
+  assert.ok(disclosuresSrc.includes('function buildAskMattDisclosurePayload('), 'disclosures.js must define buildAskMattDisclosurePayload');
+  const askMattStart = disclosuresSrc.indexOf('function buildAskMattDisclosurePayload(');
+  const askMattBody = disclosuresSrc.slice(askMattStart, askMattStart + 600);
   assert.ok(askMattBody.includes('checkShift') && askMattBody.includes('discCheckShiftL2'), 'buildAskMattDisclosurePayload must show discCheckShiftL2 on Check Shift');
 
   // 3. Finding 6a: renderBossArena consumes b.comboBonus instead of recomputing (b.combo - 1) * 2
-  const bossStart = mainSrc.indexOf('function renderBossArena(');
-  const bossBody = mainSrc.slice(bossStart, bossStart + 1800);
+  const bossStart = modalsSrc.indexOf('function renderBossArena(');
+  const bossEnd = modalsSrc.indexOf('function formatReviewHpReasons(', bossStart);
+  const bossBody = modalsSrc.slice(bossStart, bossEnd);
   assert.ok(bossBody.includes('b.comboBonus'), 'renderBossArena must consume view.boss.comboBonus');
   assert.equal(/\(b\.combo\s*-\s*1\)\s*\*\s*2/.test(bossBody), false, 'renderBossArena must not duplicate comboBonus math');
 
   // 4. Finding 6b: showStackHoverPreview('subagent') delegates to GAME_RULES.getSubagentNetAfterK(S)
-  const previewStart = mainSrc.indexOf('function showStackHoverPreview(');
-  const previewEnd = mainSrc.indexOf('function clearStackHoverPreview(');
-  const previewBody = mainSrc.slice(previewStart, previewEnd);
+  const previewStart = boardSrc.indexOf('function showStackHoverPreview(');
+  const previewEnd = boardSrc.indexOf('function clearStackHoverPreview(');
+  const previewBody = boardSrc.slice(previewStart, previewEnd);
   assert.ok(previewBody.includes('GAME_RULES.getSubagentNetAfterK('), 'showStackHoverPreview must delegate subagent netK math to GAME_RULES.getSubagentNetAfterK');
   assert.equal(/heaviestNoise/.test(previewBody), false, 'showStackHoverPreview must not duplicate heaviestNoise >= 18 math');
 
   // 5. Finding 6c: resolveCustomDisclosureFromMeta uses DISCLOSURE_RESOLVERS lookup table
-  const resolveFnStart = mainSrc.indexOf('function resolveCustomDisclosureFromMeta(');
-  const resolveFnEnd = mainSrc.indexOf('function isTouchPrimary(');
-  const resolveFnBody = mainSrc.slice(resolveFnStart, resolveFnEnd);
+  const resolveFnStart = disclosuresSrc.indexOf('function resolveCustomDisclosureFromMeta(');
+  const resolveFnEnd = disclosuresSrc.indexOf('function isTouchPrimary(');
+  const resolveFnBody = disclosuresSrc.slice(resolveFnStart, resolveFnEnd);
   assert.ok(resolveFnBody.includes('DISCLOSURE_RESOLVERS[metaObj.type]'), 'resolveCustomDisclosureFromMeta must dispatch via DISCLOSURE_RESOLVERS');
 
   // 6. Finding 6d: buildRankDisclosurePayload consumes r.breakdown and r.sChecks directly without fallback math
-  const rankStart = mainSrc.indexOf('function buildRankDisclosurePayload(');
-  const rankEnd = mainSrc.indexOf('function buildPrepDisclosurePayload(');
-  const rankBody = mainSrc.slice(rankStart, rankEnd);
+  const rankStart = disclosuresSrc.indexOf('function buildRankDisclosurePayload(');
+  const rankEnd = disclosuresSrc.indexOf('function buildPrepDisclosurePayload(');
+  const rankBody = disclosuresSrc.slice(rankStart, rankEnd);
   assert.equal(/r\.breakdown\s*\|\|\s*\{/.test(rankBody), false, 'buildRankDisclosurePayload must not duplicate r.breakdown fallback math');
   assert.equal(/r\.sChecks\s*\|\|\s*\{/.test(rankBody), false, 'buildRankDisclosurePayload must not duplicate r.sChecks fallback math');
 
   // 7. Finding 7: buildDebtDisclosurePayload includes discDebtLockRow
-  const debtStart = mainSrc.indexOf('function buildDebtDisclosurePayload(');
-  const debtEnd = mainSrc.indexOf('function buildPersonaDisclosurePayload(');
-  const debtBody = mainSrc.slice(debtStart, debtEnd);
+  const debtStart = disclosuresSrc.indexOf('function buildDebtDisclosurePayload(');
+  const debtEnd = disclosuresSrc.indexOf('function buildPersonaDisclosurePayload(');
+  const debtBody = disclosuresSrc.slice(debtStart, debtEnd);
   assert.ok(debtBody.includes("t('discDebtLockRow')"), 'buildDebtDisclosurePayload must include discDebtLockRow');
 
   // 8. Finding 8: #toggle-hide-badges-mode-note is always visible in #menu (including Ship Week)
-  assert.equal(/ui\.toggleHideBadgesModeNote\.hidden\s*=\s*!forcedHiddenMode/.test(mainSrc), false, '#toggle-hide-badges-mode-note must stay visible in Ship Week too');
+  assert.equal(/ui\.toggleHideBadgesModeNote\.hidden\s*=\s*!forcedHiddenMode/.test(boardSrc), false, '#toggle-hide-badges-mode-note must stay visible in Ship Week too');
   const noteHtmlMatch = html.match(/<small[^>]*id="toggle-hide-badges-mode-note"[^>]*>/);
   assert.ok(noteHtmlMatch, 'index.html must include #toggle-hide-badges-mode-note');
   assert.equal(/\bhidden\b/.test(noteHtmlMatch[0]), false, '#toggle-hide-badges-mode-note must not default to hidden');
@@ -2744,6 +2749,9 @@ test('UI Clarity Orca-Review Fixes (F1–F10): Overtime hours forecast, disclosu
   const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
   const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const boardSrc = readFileSync(new URL('board-ui.js', gameDir), 'utf8');
+  const disclosuresSrc = readFileSync(new URL('disclosures.js', gameDir), 'utf8');
+  const modalsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   const html = readFileSync(new URL('index.html', gameDir), 'utf8');
   const css = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(new URL(f, gameDir), 'utf8'))
@@ -2784,8 +2792,8 @@ test('UI Clarity Orca-Review Fixes (F1–F10): Overtime hours forecast, disclosu
 
   // F2: Disclosure accessibility (aria-live + aria-describedby lifecycle) & mobile sticky touch target height
   assert.ok(/<div[^>]*id="card-info"[^>]*aria-live="polite"/.test(html), 'F2: #card-info must have aria-live="polite"');
-  assert.ok(mainSrc.includes("anchor.setAttribute('aria-describedby', 'card-info')"), 'F2: openCardInfoPopover must set aria-describedby="card-info"');
-  assert.ok(mainSrc.includes("infoOwner.removeAttribute('aria-describedby')"), 'F2: hideCardInfo/openCardInfoPopover must clean up aria-describedby');
+  assert.ok(disclosuresSrc.includes("anchor.setAttribute('aria-describedby', 'card-info')"), 'F2: openCardInfoPopover must set aria-describedby="card-info"');
+  assert.ok(disclosuresSrc.includes("appState.infoOwner.removeAttribute('aria-describedby')"), 'F2: hideCardInfo/openCardInfoPopover must clean up aria-describedby');
   assert.ok(/button\.msb-pill\.info-disclosure-btn[\s\S]{0,200}min-height:\s*3[2-9]px|min-height:\s*4[0-9]px/.test(css), 'F2: mobile sticky bar pills must have >= 32px min-height');
 
   // F3: Stage 6 single-ticket clean /clear at 46k succeeds (clearClean) and copy puts phase readiness before < 50k
@@ -2887,12 +2895,12 @@ test('UI Clarity Orca-Review Fixes (F1–F10): Overtime hours forecast, disclosu
 
   // F6: Ask Matt Check Shift title/aria-label sync + #hint-info-btn touch disclosure + keyboard focus
   assert.ok(en.hintBtnTitleCheckShift && ru.hintBtnTitleCheckShift, 'F6: hintBtnTitleCheckShift must exist in EN & RU');
-  assert.ok(mainSrc.includes("t('hintBtnTitleCheckShift')"), 'F6: main.js must sync Check Shift title on #hint-btn');
-  assert.ok(mainSrc.includes("'ask-matt-info'") && html.includes('id="hint-info-btn"'), 'F6: #hint-info-btn touch disclosure must exist in HTML and main.js');
+  assert.ok(boardSrc.includes("t('hintBtnTitleCheckShift')"), 'F6: board-ui.js must sync Check Shift title on #hint-btn');
+  assert.ok(disclosuresSrc.includes("'ask-matt-info'") && html.includes('id="hint-info-btn"'), 'F6: #hint-info-btn touch disclosure must exist in HTML and disclosures.js');
 
   // F7: Cumulative runHintsUsed for full-week Campaign Debrief
-  assert.ok(mainSrc.includes('let runHintsUsed = 0;'), 'F7: main.js must track cumulative runHintsUsed');
-  assert.ok(mainSrc.includes('useFullRunLog ? runHintsUsed : hintsUsed'), 'F7: renderDebriefInto must use runHintsUsed when useFullRunLog is true');
+  assert.ok(mainSrc.includes('runHintsUsed: 0,'), 'F7: main.js appState must track cumulative runHintsUsed');
+  assert.ok(modalsSrc.includes('useFullRunLog ? appState.runHintsUsed : appState.hintsUsed'), 'F7: renderDebriefInto must use runHintsUsed when useFullRunLog is true');
 
   // F8: debtInfo.ironLintActive exposed by rules.js and rendered by buildDebtDisclosurePayload
   {
@@ -2906,7 +2914,7 @@ test('UI Clarity Orca-Review Fixes (F1–F10): Overtime hours forecast, disclosu
     api.restore(st);
     const vm = getViewModel(api.state(), 'en');
     assert.equal(vm.mission.debtInfo.ironLintActive, true, 'F8: view.mission.debtInfo.ironLintActive must be true when iron_lint is active');
-    assert.ok(mainSrc.includes("t('discDebtRiskRowIronLint'"), 'F8: buildDebtDisclosurePayload must render discDebtRiskRowIronLint when Iron Lint is active');
+    assert.ok(disclosuresSrc.includes("t('discDebtRiskRowIronLint'"), 'F8: buildDebtDisclosurePayload must render discDebtRiskRowIronLint when Iron Lint is active');
   }
 
   // F9: RU Wayfinder action notices contain zero raw English 'research' or 'Out of Scope'

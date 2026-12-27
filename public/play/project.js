@@ -457,6 +457,23 @@ export function archiveScene(S, id, lines, { shown = false, requires, stage = S.
   return true;
 }
 
+export function recordWitnessedProjectScenes(S, { actId = '', stageChanged = false, lastStageNum = null, activeComic = false } = {}) {
+  const project = S && S.project;
+  if (!project || !Array.isArray(project.scenes) || !Array.isArray(project.seen)) return;
+  const markIfArchived = (sceneId) => {
+    if (sceneId && project.scenes.some((x) => x.id === sceneId) && !project.seen.includes(sceneId)) {
+      project.seen.push(sceneId);
+    }
+  };
+  if (S.ok && !S.rolledBack && (actId === 'triage' || actId === 'diagnose')) {
+    markIfArchived(actId === 'triage' ? OPENER_SCENE_IDS_BY_STAGE[2] : 'hooks-reproduction');
+  }
+  if (stageChanged && !activeComic && lastStageNum === 1) {
+    markIfArchived('checkout-clicks');
+    markIfArchived('checkout-orchestration');
+  }
+}
+
 export function recordProjectMove(S, m, id, target, reviewChoice) {
   const failedIntegration = m.receipt && id==='implement-spec' && S.lastNotice==='reviewFixDeadline';
   if ((!S.ok && !failedIntegration) || S.rolledBack || !m.briefId || S.lastNotice === 'tddSeamsIntercepted') return;
@@ -606,4 +623,8 @@ function readiness(S,materials,loc) {
       ...(records.length && candidate?.verifiedStages.includes(stage) && {checkedOn:candidate.version}),
       ...(policy && {policy,limit:t(loc,policy==='local'?'relLocal':'relShared')})};
   });
+}
+
+export function hasPreciseGlossaryWin(S) {
+  return Boolean(S.runLog?.some((e) => e.action === 'glossary_precise' && e.ok) && S.runLog.some((e) => e.consequence?.key === 'notice_glossary_proof_clean_v2'));
 }

@@ -1,35 +1,14 @@
 // Modes modal (#modes-modal), Persona picker & details, Daily Grill / 7-day Archive UI,
-// and mode launch/entry helpers. Zero circular imports with main.js.
+// and mode launch/entry helpers. Zero circular imports, zero localStorage access during render.
 
 import { PERSONAS } from './rules.js';
-import { buildDailyArchiveEntries, getDailyInfo, normalizeDailyDate } from './daily.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
+import { PERSONA_AVATARS, escapeHtml } from './ui-shared.js';
 
-export const PERSONA_AVATARS = {
-  default: 'assets/characters/bot-smart.webp',
-  denis: 'assets/characters/denis-cocky.webp',
-  matt: 'assets/characters/matt-calm.webp',
-  lena: 'assets/characters/lena-pitch.webp',
-};
+export { PERSONA_AVATARS };
 
-function stateHasRunProgress(st) {
-  if (!st || typeof st !== 'object') return false;
-  const dayNum = st.run ? (st.run.day || 1) : 1;
-  return Boolean(
-    st.turn > 0
-    || st.stagesCleared > 0
-    || dayNum > 1
-    || (st.run && (st.run.phase !== 'map' || (Array.isArray(st.run.completedNodes) && st.run.completedNodes.length > 0))),
-  );
-}
-
-function stateHasDailyProgress(st) {
-  return Boolean(st && typeof st === 'object' && (st.turn > 0 || st.stagesCleared > 0));
-}
-
-export function openDailyArchiveInModes(ctx) {
-  const { setModal } = ctx;
-  setModal('modes');
+export function openDailyArchiveInModes({ openModesModal }) {
+  openModesModal();
   requestAnimationFrame(() => {
     const archiveEl = document.getElementById('modes-daily-archive');
     if (archiveEl) {
@@ -40,13 +19,10 @@ export function openDailyArchiveInModes(ctx) {
   });
 }
 
-export function openFreeRunEntry(ctx) {
-  const { ui, isPersonaUnlocked, setPreviewPersonaId, setModal, startFreeRun } = ctx;
-  const unlockedCount = PERSONAS.filter((p) => isPersonaUnlocked(p)).length;
-  if (unlockedCount >= 2) {
-    setPreviewPersonaId(null);
-    setModal('modes');
-    const runCard = ui.modesGrid && ui.modesGrid.querySelector('.mode-run');
+export function openFreeRunEntry({ container, unlockedPersonaCount, openModesModal, onStartFreeRun }) {
+  if (unlockedPersonaCount >= 2) {
+    openModesModal();
+    const runCard = container && container.querySelector('.mode-run');
     if (runCard) {
       runCard.classList.add('is-focused');
       runCard.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -55,92 +31,43 @@ export function openFreeRunEntry(ctx) {
     }
     return;
   }
-  startFreeRun();
+  onStartFreeRun();
 }
 
-export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
+export function renderModesModal({ container, data, commands }) {
   const {
-    ui,
     t,
-    escapeHtml,
-    currentLocale,
-    meta,
-    runRecord,
-    dailyHistory,
-    clearedStages,
-    isolatedSession,
-    sessionScope,
-    staleSession,
-    isRemoteSaveFresher,
-    initialSeed,
-    soundEngine,
-    getKernelState,
-    getGameStatus,
-    getCurrentView,
-    getPreviewPersonaId,
-    setPreviewPersonaId,
-    getPendingPersonaId,
-    setPendingPersonaId,
-    getTodayDateStr,
-    refreshDailyStreakForToday,
-    loadSavedCampaign,
-    loadSavedFreeRun,
-    loadSavedDaily,
-    isPersonaUnlocked,
-    saveMeta,
-    setModal,
-    guardIsolatedLeave,
-    openConfirmModal,
-    resumeSavedCampaign,
-    startFreshCampaign,
-    resumeSavedFreeRun,
-    startFreeRun,
-    resumeSavedDaily,
-    startDailyGrill,
-    startBossFight,
-  } = ctx;
+    locale,
+    today,
+    dailyInfo,
+    archiveEntries,
+    activeMode,
+    campaign,
+    run,
+    daily,
+    boss,
+    focusPersonaId = null,
+  } = data;
 
-  refreshDailyStreakForToday();
-  const today = getTodayDateStr();
-  const dailyInfo = getDailyInfo(today, currentLocale);
-  const inDaily = Boolean(view.daily && view.daily.active);
-  const inRun = Boolean(view.run && view.run.active);
-  const inBoss = Boolean(view.boss && view.boss.active);
-  const inCampaign = !inDaily && !inRun && !inBoss;
-  const saved = loadSavedCampaign();
-  const savedRun = loadSavedFreeRun();
-  const savedDaily = loadSavedDaily(today);
-  const isPlaying = getGameStatus() === 'playing';
-  const S = getKernelState();
-  const inPersonalRun = Boolean(inRun && !isolatedSession && isPlaying);
-  const inPersonalDaily = Boolean(
-    inDaily
-    && !isolatedSession
-    && isPlaying
-    && S
-    && S.daily
-    && (normalizeDailyDate(S.daily.dateStr) === today || Boolean(S.daily.startedAsLiveToday))
-  );
-  const isOvernightPersonalDaily = Boolean(
-    inPersonalDaily
-    && S
-    && S.daily
-    && normalizeDailyDate(S.daily.dateStr) !== today
-  );
+  const {
+    playClick,
+    onPlayCampaign,
+    onReplaySameProject,
+    onPlayRun,
+    onStartNewRun,
+    onPlayDaily,
+    onStartNewDaily,
+    onPlayArchiveDaily,
+    onPlayBoss,
+    onSelectPersona,
+  } = commands;
 
-  const hasActiveOrSavedRun = Boolean(inPersonalRun || savedRun);
-  const runDayNum = Math.max(
-    inPersonalRun && S && S.run ? (S.run.day || 1) : 1,
-    savedRun && savedRun.state && savedRun.state.run ? (savedRun.state.run.day || 1) : 1,
-  );
+  const inCampaign = activeMode === 'campaign';
+  const inRun = activeMode === 'run';
+  const inDaily = activeMode === 'daily';
+  const inBoss = activeMode === 'boss';
 
-  const hasActiveOrSavedDaily = Boolean(inPersonalDaily || savedDaily);
-  const dailyStageNum = Math.max(
-    inPersonalDaily && S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1,
-    savedDaily && savedDaily.state ? Math.min((savedDaily.state.stage || 0) + 1, savedDaily.state.totalStages || 2) : 1,
-  );
-
-  ui.modesGrid.innerHTML = '';
+  container.innerHTML = '';
 
   const cards = [
     {
@@ -150,29 +77,17 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       badge: t('modesCampaignBadge'),
       title: t('modesCampaignTitle'),
       desc: t('modesCampaignDesc'),
-      meta: saved
-        ? t('modesCampaignMetaSaved', { n: saved.state.mission.num })
-        : t('modesCampaignMetaCleared', { n: clearedStages.size }),
-      btnText: saved && !inCampaign ? t('resumeCampaignBtn', { n: saved.state.mission.num }) : t('modesPlayCampaign'),
-      onClick: () => {
-        if (inCampaign && !isolatedSession) {
-          setModal(null);
-          return;
-        }
-        guardIsolatedLeave(() => {
-          setModal(null);
-          if (!resumeSavedCampaign()) startFreshCampaign(initialSeed);
-        });
-      },
-      secondaryBtn: (meta.campaignRunCount > 0 || saved) ? {
+      meta: campaign.savedStageNum
+        ? t('modesCampaignMetaSaved', { n: campaign.savedStageNum })
+        : t('modesCampaignMetaCleared', { n: campaign.clearedCount }),
+      btnText: campaign.savedStageNum && !inCampaign
+        ? t('resumeCampaignBtn', { n: campaign.savedStageNum })
+        : t('modesPlayCampaign'),
+      onClick: onPlayCampaign,
+      secondaryBtn: campaign.canReplaySameProject ? {
         text: t('modesReplaySameProjectBtn'),
         action: 'replay-same-project',
-        onClick: () => {
-          guardIsolatedLeave(() => {
-            setModal(null);
-            startFreshCampaign((S ? S.seed : initialSeed) + 1, { replaySameProject: true });
-          });
-        },
+        onClick: onReplaySameProject,
       } : null,
     },
     {
@@ -182,175 +97,47 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       badge: t('modesRunBadge'),
       title: t('modesRunTitle'),
       desc: t('modesRunDesc'),
-      meta: runRecord.bestDays > 0
-        ? t('modesRunMetaRecord', { days: formatUnit(currentLocale, 'day', runRecord.bestDays), seed: runRecord.bestSeed })
+      meta: run.bestDays > 0
+        ? t('modesRunMetaRecord', { days: formatUnit(locale, 'day', run.bestDays), seed: run.bestSeed })
         : t('modesRunMetaDefault'),
-      btnText: hasActiveOrSavedRun ? t('modesContinueRun', { n: runDayNum }) : t('modesPlayRun'),
-      btnAction: hasActiveOrSavedRun ? 'continue-run' : 'start-run',
-      onClick: () => {
-        if (hasActiveOrSavedRun) {
-          if (inPersonalRun && !staleSession && !(typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('run'))) {
-            setModal(null);
-            return;
-          }
-          guardIsolatedLeave(() => {
-            setModal(null);
-            if (!resumeSavedFreeRun()) startFreeRun();
-          });
-          return;
-        }
-        guardIsolatedLeave(() => startFreeRun());
-      },
-      secondaryBtn: hasActiveOrSavedRun ? {
+      btnText: run.hasActiveOrSaved ? t('modesContinueRun', { n: run.dayNum }) : t('modesPlayRun'),
+      btnAction: run.hasActiveOrSaved ? 'continue-run' : 'start-run',
+      onClick: onPlayRun,
+      secondaryBtn: run.hasActiveOrSaved ? {
         text: t('modesStartNewBtn'),
         action: 'new-run',
-        onClick: () => {
-          const liveSavedRun = loadSavedFreeRun();
-          const remoteFresher = Boolean(
-            (staleSession && inPersonalRun)
-            || (typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('run')),
-          );
-          const liveProgress = Boolean(
-            (inPersonalRun && stateHasRunProgress(S))
-            || (liveSavedRun && stateHasRunProgress(liveSavedRun.state)),
-          );
-          const liveDayNum = Math.max(
-            inPersonalRun && S && S.run ? (S.run.day || 1) : 1,
-            liveSavedRun && liveSavedRun.state && liveSavedRun.state.run ? (liveSavedRun.state.run.day || 1) : 1,
-          );
-          if (remoteFresher || liveProgress) {
-            openConfirmModal({
-              titleKey: 'confirmRunTitle',
-              textKey: remoteFresher ? 'confirmOverwriteOtherTabRun' : 'confirmNewRun',
-              textParams: { n: liveDayNum },
-              yesKey: 'confirmYes',
-              noKey: 'confirmStay',
-              run: () => guardIsolatedLeave(() => startFreeRun()),
-            });
-            return;
-          }
-          guardIsolatedLeave(() => startFreeRun());
-        },
+        onClick: onStartNewRun,
       } : null,
     },
     {
       cls: 'mode-daily',
       headerArt: 'assets/cutscenes/strip_friday_boss-p1.webp',
       active: inDaily,
-      badge: t('modesDailyBadge', { n: dailyInfo.dayNumber, date: formatDate(currentLocale, today, { month: 'short', day: 'numeric' }) }),
+      badge: t('modesDailyBadge', {
+        n: dailyInfo.dayNumber,
+        date: formatDate(locale, today, { month: 'short', day: 'numeric' }),
+      }),
       title: t('modesDailyTitle'),
-      desc: t('modesDailyDesc', { date: formatDate(currentLocale, today) }),
-      meta: dailyHistory.streak > 0
-        ? `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaStreak', { days: formatUnit(currentLocale, 'day', dailyHistory.streak), wins: dailyHistory.wins })}`
-        : `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaWins', { wins: dailyHistory.wins })}`,
+      desc: t('modesDailyDesc', { date: formatDate(locale, today) }),
+      meta: daily.streak > 0
+        ? `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaStreak', { days: formatUnit(locale, 'day', daily.streak), wins: daily.wins })}`
+        : `${t('modesDailyMetaMod', { mod: dailyInfo.modifier.title })} · ${t('modesDailyMetaWins', { wins: daily.wins })}`,
       modDesc: dailyInfo.modifier.desc || '',
       streakLegend: t('modesDailyStreakLegend'),
-      btnText: hasActiveOrSavedDaily && !isOvernightPersonalDaily ? t('modesContinueDaily', { n: dailyStageNum }) : t('modesPlayDaily'),
-      btnAction: hasActiveOrSavedDaily && !isOvernightPersonalDaily ? 'continue-daily' : 'start-daily',
-      onClick: () => {
-        const liveToday = getTodayDateStr();
-        if (liveToday !== today) {
-          renderModesModal(getCurrentView(), {}, ctx);
-          return;
-        }
-        if (isOvernightPersonalDaily) {
-          const overnightStage = S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1;
-          openConfirmModal({
-            titleKey: 'confirmDailyTitle',
-            textKey: 'confirmNewDaily',
-            textParams: { n: overnightStage },
-            yesKey: 'confirmYes',
-            noKey: 'confirmStay',
-            run: () => guardIsolatedLeave(() => {
-              const confirmToday = getTodayDateStr();
-              if (confirmToday !== today) {
-                setModal('modes');
-                return;
-              }
-              startDailyGrill(confirmToday);
-            }),
-          });
-          return;
-        }
-        if (hasActiveOrSavedDaily) {
-          if (inPersonalDaily && !staleSession && !(typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('daily'))) {
-            setModal(null);
-            return;
-          }
-          guardIsolatedLeave(() => {
-            const confirmToday = getTodayDateStr();
-            if (confirmToday !== today) {
-              setModal('modes');
-              return;
-            }
-            setModal(null);
-            if (!resumeSavedDaily(confirmToday)) startDailyGrill(confirmToday);
-          });
-          return;
-        }
-        guardIsolatedLeave(() => {
-          const confirmToday = getTodayDateStr();
-          if (confirmToday !== today) {
-            setModal('modes');
-            return;
-          }
-          startDailyGrill(confirmToday);
-        });
-      },
-      secondaryBtn: hasActiveOrSavedDaily ? {
+      btnText: daily.hasActiveOrSaved && !daily.isOvernightPersonal
+        ? t('modesContinueDaily', { n: daily.stageNum })
+        : t('modesPlayDaily'),
+      btnAction: daily.hasActiveOrSaved && !daily.isOvernightPersonal ? 'continue-daily' : 'start-daily',
+      onClick: onPlayDaily,
+      secondaryBtn: daily.hasActiveOrSaved ? {
         text: t('modesStartNewBtn'),
         action: 'new-daily',
-        onClick: () => {
-          const liveToday = getTodayDateStr();
-          if (liveToday !== today) {
-            renderModesModal(getCurrentView(), {}, ctx);
-            return;
-          }
-          const liveSavedDaily = loadSavedDaily(liveToday);
-          const remoteFresher = Boolean(
-            (staleSession && inPersonalDaily)
-            || (typeof isRemoteSaveFresher === 'function' && isRemoteSaveFresher('daily')),
-          );
-          const liveProgress = Boolean(
-            (inPersonalDaily && stateHasDailyProgress(S))
-            || (liveSavedDaily && stateHasDailyProgress(liveSavedDaily.state)),
-          );
-          const liveStageNum = Math.max(
-            inPersonalDaily && S ? Math.min((S.stage || 0) + 1, S.totalStages || 2) : 1,
-            liveSavedDaily && liveSavedDaily.state ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
-          );
-          if (remoteFresher || liveProgress) {
-            openConfirmModal({
-              titleKey: 'confirmDailyTitle',
-              textKey: remoteFresher ? 'confirmOverwriteOtherTabDaily' : 'confirmNewDaily',
-              textParams: { n: liveStageNum },
-              yesKey: 'confirmYes',
-              noKey: 'confirmStay',
-              run: () => guardIsolatedLeave(() => {
-                const confirmToday = getTodayDateStr();
-                if (confirmToday !== today) {
-                  setModal('modes');
-                  return;
-                }
-                startDailyGrill(confirmToday);
-              }),
-            });
-            return;
-          }
-          guardIsolatedLeave(() => {
-            const confirmToday = getTodayDateStr();
-            if (confirmToday !== today) {
-              setModal('modes');
-              return;
-            }
-            startDailyGrill(confirmToday);
-          });
-        },
+        onClick: onStartNewDaily,
       } : null,
     },
   ];
 
-  if (meta.campaignRunCount > 0 || meta.bossDefeated || inBoss) {
+  if (boss.unlocked || inBoss) {
     cards.push({
       cls: 'mode-boss',
       headerArt: 'assets/cutscenes/strip_boss_matt_intro-p1.webp',
@@ -358,9 +145,9 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       badge: t('boss_modes_badge'),
       title: t('boss_modes_title'),
       desc: t('modesBossDesc'),
-      meta: t(meta.bossDefeated ? 'boss_modes_meta_defeated' : 'boss_modes_meta_default'),
+      meta: t(boss.defeated ? 'boss_modes_meta_defeated' : 'boss_modes_meta_default'),
       btnText: t('modesPlayBoss'),
-      onClick: () => guardIsolatedLeave(() => startBossFight()),
+      onClick: onPlayBoss,
     });
   }
 
@@ -384,6 +171,7 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
           : `<div class="mode-card-mod-desc">${escapeHtml(c.modDesc)}</div>`)
         : '')
       + (c.streakLegend ? `<div class="mode-card-legend">${escapeHtml(c.streakLegend)}</div>` : '');
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = c.cls === 'mode-run' ? 'ga-button mode-run-play-btn' : 'ga-button';
@@ -391,7 +179,7 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     if (c.btnAction) btn.dataset.modeAction = c.btnAction;
     btn.textContent = c.btnText;
     btn.addEventListener('click', () => {
-      soundEngine.playClick();
+      playClick();
       c.onClick();
     });
 
@@ -399,14 +187,13 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     if (c.cls === 'mode-run') {
       const pWrap = document.createElement('div');
       pWrap.className = 'persona-picker';
-      const pendingPersona = typeof getPendingPersonaId === 'function' ? getPendingPersonaId() : null;
-      const chosenPersonaId = pendingPersona || meta.selectedPersona;
-      const activePersona = PERSONAS.find((p) => p.id === chosenPersonaId && isPersonaUnlocked(p)) || PERSONAS[0];
-      const previewPersonaId = getPreviewPersonaId();
-      const previewPersona = (previewPersonaId && PERSONAS.find((p) => p.id === previewPersonaId)) || activePersona;
-      const previewIsLocked = !isPersonaUnlocked(previewPersona);
+      const unlockedById = new Map(run.personas.map((p) => [p.id, Boolean(p.unlocked)]));
+      const activePersona = PERSONAS.find((p) => p.id === run.activePersonaId && unlockedById.get(p.id)) || PERSONAS[0];
+      const previewPersona = (run.previewPersonaId && PERSONAS.find((p) => p.id === run.previewPersonaId)) || activePersona;
+      const previewIsLocked = !unlockedById.get(previewPersona.id);
+
       for (const p of PERSONAS) {
-        const unlocked = isPersonaUnlocked(p);
+        const unlocked = Boolean(unlockedById.get(p.id));
         const pName = t(`persona_${p.id}_name`);
         const pRole = t(`persona_${p.id}_role`);
         const pUnlockHint = t(`persona_${p.id}_unlockHint`);
@@ -426,20 +213,8 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
           + (stampText ? `<span class="pb-stamp" aria-hidden="true">${stampText}</span>` : '');
         pb.addEventListener('click', (e) => {
           e.stopPropagation();
-          soundEngine.playClick();
-          if (!unlocked) {
-            setPreviewPersonaId(p.id);
-            renderModesModal(view, { focusPersonaId: p.id }, ctx);
-            return;
-          }
-          setPreviewPersonaId(null);
-          if (sessionScope === 'duel' || sessionScope === 'seeded') {
-            if (typeof setPendingPersonaId === 'function') setPendingPersonaId(p.id);
-          } else {
-            if (typeof setPendingPersonaId === 'function') setPendingPersonaId(null);
-            saveMeta({ selectedPersona: p.id });
-          }
-          renderModesModal(view, { focusPersonaId: p.id }, ctx);
+          playClick();
+          onSelectPersona(p.id, unlocked);
         });
         pWrap.appendChild(pb);
       }
@@ -460,7 +235,6 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     }
 
     if (c.cls === 'mode-daily') {
-      const archiveEntries = buildDailyArchiveEntries(today, dailyHistory.playedDates, currentLocale, 7);
       const strip = document.createElement('div');
       strip.id = 'modes-daily-archive';
       strip.className = 'daily-archive-strip';
@@ -470,13 +244,13 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
         + `<div class="daily-archive-head">${escapeHtml(t('trophyRewardArchiveLabel'))}</div>`
         + `</div>`
         + `<div class="daily-archive-chips">`
-        + archiveEntries.map((entry) => {
+        + (archiveEntries || []).map((entry) => {
           const baseStatusText = t(entry.cleared ? 'trophyArchiveStatusCleared' : 'trophyArchiveStatusOpen');
           const bestLabel = entry.cleared && entry.bestScore > 0
             ? (entry.bestRank ? `${entry.bestRank} · ${entry.bestScore}` : String(entry.bestScore))
             : baseStatusText;
-          const shortDateLabel = formatDate(currentLocale, entry.dateStr, { month: 'short', day: 'numeric', year: undefined });
-          const fullDateLabel = formatDate(currentLocale, entry.dateStr);
+          const shortDateLabel = formatDate(locale, entry.dateStr, { month: 'short', day: 'numeric', year: undefined });
+          const fullDateLabel = formatDate(locale, entry.dateStr);
           const tip = `${fullDateLabel} · ${entry.modifierTitle} (${bestLabel})`;
           return `<button type="button" class="ga-button tab-btn archive-day-btn${entry.cleared ? ' is-cleared' : ''}" data-daily-date="${entry.dateStr}" data-cleared="${entry.cleared ? '1' : '0'}" data-best-score="${entry.bestScore || 0}" data-best-rank="${escapeHtml(entry.bestRank || '')}" title="${escapeHtml(tip)}">`
             + `<span class="archive-day-top">`
@@ -489,8 +263,8 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
         + `</div>`;
       strip.querySelectorAll('.archive-day-btn').forEach((ab) => {
         ab.addEventListener('click', () => {
-          soundEngine.playClick();
-          guardIsolatedLeave(() => startDailyGrill(ab.dataset.dailyDate));
+          playClick();
+          onPlayArchiveDaily(ab.dataset.dailyDate);
         });
       });
       el.appendChild(strip);
@@ -506,7 +280,7 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
       secBtn.dataset.modeAction = c.secondaryBtn.action;
       secBtn.textContent = c.secondaryBtn.text;
       secBtn.addEventListener('click', () => {
-        soundEngine.playClick();
+        playClick();
         c.secondaryBtn.onClick();
       });
       actionsWrap.appendChild(secBtn);
@@ -514,10 +288,11 @@ export function renderModesModal(view, { focusPersonaId = null } = {}, ctx) {
     } else {
       el.appendChild(btn);
     }
-    ui.modesGrid.appendChild(el);
+    container.appendChild(el);
   }
+
   if (focusPersonaId) {
-    const nextBtn = ui.modesGrid.querySelector(`.persona-btn[data-persona-id="${CSS.escape(focusPersonaId)}"]`);
+    const nextBtn = container.querySelector(`.persona-btn[data-persona-id="${CSS.escape(focusPersonaId)}"]`);
     if (nextBtn) nextBtn.focus({ preventScroll: true });
   }
 }

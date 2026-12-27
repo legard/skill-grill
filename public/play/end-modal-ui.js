@@ -1,21 +1,23 @@
 // Unified End Modal (#end) renderer across Ship Week, Run Mode, Daily Grill, and Dark Matt Boss,
-// plus Release Pass 760x440 PNG Canvas export helpers. Zero circular imports with main.js.
+// plus Release Pass 760x440 PNG Canvas export helpers.
+// Narrow { elements, data, commands } contract — zero global ui bag, zero raw kernel.S, zero localStorage access.
 
-import GAME_RULES, {
+import {
   CAMPAIGN_RETRO_FILE_BY_ID,
-  MODE_POLICIES,
-  buildDailyShareText,
-  buildDuelUrl,
-  buildDuelVerdictData,
   buildReleasePassData,
   getActiveSynergies,
-  getModePolicy,
 } from './rules.js';
-import { getDailyInfo } from './daily.js';
-import { buildTomorrowPlan, getCodexCardArtPath } from './codex.js';
+import { getCodexCardArtPath } from './codex.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
+import {
+  FALLBACK_CJK_STACK,
+  PORTRAIT_FALLBACK_EMOTIONS,
+  escapeHtml,
+  illustratedNotes,
+  readCssFontVar,
+  toSafeNonNegInt,
+} from './ui-shared.js';
 
-const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
 const HAN_CHAR_RE = /\p{Script=Han}/u;
 const NON_LINE_START_PUNCT_RE = /^[,.;:!?%)\]}，。、；：！？）》」』】％…·—–”’»]+$/u;
 const NON_LINE_END_PUNCT_RE = /^[([{（《「『【«“‘/#]+$/u;
@@ -107,14 +109,6 @@ function tokenizeCanvasText(str, segLocale) {
     tokens.push(seg);
   }
   return tokens;
-}
-
-function readCssFontVar(styles, prop, fallback, cjkFallback) {
-  if (!styles) return fallback;
-  const raw = styles.getPropertyValue(prop).trim();
-  if (!raw) return fallback;
-  if (!raw.includes('var(')) return raw;
-  return raw.replace(/var\(--ga-cjk-fallback\)/g, cjkFallback);
 }
 
 async function ensureCanvasFontsReady(fontSpecs = [], sampleText = '') {
@@ -694,90 +688,99 @@ export async function generateAndShareResultPng(view, locale) {
   return 'downloaded';
 }
 
-export function updateEndScrollHint(ui) {
-  if (!ui.endScrollHint || !ui.endBodyScroll || ui.end.hidden) return;
-  const hasMore = ui.endBodyScroll.scrollHeight - ui.endBodyScroll.clientHeight - ui.endBodyScroll.scrollTop > 18;
-  ui.endScrollHint.hidden = !hasMore;
+export function updateEndScrollHint(elements) {
+  const endEl = elements && (elements.end || null);
+  const bodyScroll = elements && (elements.bodyScroll || elements.endBodyScroll || null);
+  const scrollHint = elements && (elements.scrollHint || elements.endScrollHint || null);
+  if (!scrollHint || !bodyScroll || !endEl || endEl.hidden) return;
+  const hasMore = bodyScroll.scrollHeight - bodyScroll.clientHeight - bodyScroll.scrollTop > 18;
+  scrollHint.hidden = !hasMore;
 }
 
-function renderTallyItems(tallyEl, items, escapeHtml) {
+function renderTallyItems(tallyEl, items) {
   tallyEl.innerHTML = (items || [])
     .map((item) => `<div class="tally-item">${escapeHtml(item.label)}<strong>${escapeHtml(String(item.value))}</strong></div>`)
     .join('');
 }
 
-function setEndHeadSummary(ui, escapeHtml, rankGlyph, metrics, { factual = false, stampSub = '', stampCode = '' } = {}) {
-  if (ui.endRankStamp) {
-    ui.endRankStamp.classList.toggle('is-factual', Boolean(factual));
+function setEndHeadSummary(elements, rankGlyph, metrics, { factual = false, stampSub = '', stampCode = '' } = {}) {
+  if (elements.rankStamp) {
+    elements.rankStamp.classList.toggle('is-factual', Boolean(factual));
     if (factual) {
-      ui.endRankStamp.dataset.rank = String(stampCode || 'SHIPPED').toUpperCase();
-      ui.endRankStamp.innerHTML =
+      elements.rankStamp.dataset.rank = String(stampCode || 'SHIPPED').toUpperCase();
+      elements.rankStamp.innerHTML =
         `<span class="end-stamp-main">${escapeHtml(String(rankGlyph || ''))}</span>`
         + (stampSub ? `<span class="end-stamp-sub">${escapeHtml(String(stampSub))}</span>` : '');
     } else {
       const normalized = String(rankGlyph || 'C').toUpperCase();
-      ui.endRankStamp.textContent = normalized;
-      ui.endRankStamp.dataset.rank = normalized;
+      elements.rankStamp.textContent = normalized;
+      elements.rankStamp.dataset.rank = normalized;
     }
   }
-  if (ui.endHeadMetrics) {
-    ui.endHeadMetrics.innerHTML = (metrics || [])
+  if (elements.headMetrics) {
+    elements.headMetrics.innerHTML = (metrics || [])
       .map((m) => `<span class="end-head-metric"><span>${escapeHtml(m.label)}</span><strong>${escapeHtml(m.value)}</strong></span>`)
       .join('');
   }
 }
 
-function applyEndFooterButtons(ui, cfg) {
+function applyEndFooterButtons(elements, cfg) {
   const buttons = [
-    ui.endBossBtn,
-    ui.endDailyBtn,
-    ui.endArchiveBtn,
-    ui.endFreeRunBtn,
-    ui.endCodexBtn,
-    ui.endSameSeedBtn,
-    ui.watchEpilogueBtn,
-    ui.retryLevelBtn,
-    ui.endResumeCampaignBtn,
-    ui.restartBtn,
+    elements.bossBtn,
+    elements.dailyBtn,
+    elements.archiveBtn,
+    elements.freeRunBtn,
+    elements.codexBtn,
+    elements.sameSeedBtn,
+    elements.watchEpilogueBtn,
+    elements.retryLevelBtn,
+    elements.resumeCampaignBtn,
+    elements.restartBtn,
   ];
   for (const btn of buttons) {
     if (btn) btn.removeAttribute('data-primary');
   }
 
-  ui.endBossBtn.hidden = !cfg.showBossBtn;
-  if (cfg.bossBtnText !== undefined) ui.endBossBtn.textContent = cfg.bossBtnText;
+  elements.bossBtn.hidden = !cfg.showBossBtn;
+  if (cfg.bossBtnText !== undefined) elements.bossBtn.textContent = cfg.bossBtnText;
 
-  ui.endDailyBtn.hidden = !cfg.showDailyBtn;
+  elements.dailyBtn.hidden = !cfg.showDailyBtn;
 
-  ui.endArchiveBtn.hidden = !cfg.showArchiveBtn;
-  if (cfg.archiveBtnText !== undefined) ui.endArchiveBtn.textContent = cfg.archiveBtnText;
+  elements.archiveBtn.hidden = !cfg.showArchiveBtn;
+  if (cfg.archiveBtnText !== undefined) elements.archiveBtn.textContent = cfg.archiveBtnText;
 
-  ui.endFreeRunBtn.hidden = !cfg.showFreeRunBtn;
-  if (cfg.freeRunBtnText !== undefined) ui.endFreeRunBtn.textContent = cfg.freeRunBtnText;
+  elements.freeRunBtn.hidden = !cfg.showFreeRunBtn;
+  if (cfg.freeRunBtnText !== undefined) elements.freeRunBtn.textContent = cfg.freeRunBtnText;
 
-  ui.endCodexBtn.hidden = !cfg.showCodexBtn;
+  elements.codexBtn.hidden = !cfg.showCodexBtn;
 
-  ui.endSameSeedBtn.hidden = !cfg.showSameSeedBtn;
-  if (cfg.sameSeedBtnText !== undefined) ui.endSameSeedBtn.textContent = cfg.sameSeedBtnText;
+  elements.sameSeedBtn.hidden = !cfg.showSameSeedBtn;
+  if (cfg.sameSeedBtnText !== undefined) elements.sameSeedBtn.textContent = cfg.sameSeedBtnText;
 
-  ui.watchEpilogueBtn.hidden = !cfg.showWatchEpilogueBtn;
-  if (cfg.watchEpilogueText !== undefined) ui.watchEpilogueBtn.textContent = cfg.watchEpilogueText;
+  elements.watchEpilogueBtn.hidden = !cfg.showWatchEpilogueBtn;
+  if (cfg.watchEpilogueText !== undefined) elements.watchEpilogueBtn.textContent = cfg.watchEpilogueText;
 
-  ui.retryLevelBtn.hidden = !cfg.showRetryLevelBtn;
-  if (cfg.retryLevelText !== undefined) ui.retryLevelBtn.textContent = cfg.retryLevelText;
+  elements.retryLevelBtn.hidden = !cfg.showRetryLevelBtn;
+  if (cfg.retryLevelText !== undefined) elements.retryLevelBtn.textContent = cfg.retryLevelText;
 
-  ui.endResumeCampaignBtn.hidden = !cfg.showResumeCampaignBtn;
-  if (cfg.resumeCampaignText !== undefined) ui.endResumeCampaignBtn.textContent = cfg.resumeCampaignText;
+  elements.resumeCampaignBtn.hidden = !cfg.showResumeCampaignBtn;
+  if (cfg.resumeCampaignText !== undefined) elements.resumeCampaignBtn.textContent = cfg.resumeCampaignText;
 
-  ui.restartBtn.hidden = cfg.showRestartBtn === false;
-  if (cfg.restartBtnText !== undefined) ui.restartBtn.textContent = cfg.restartBtnText;
+  elements.restartBtn.hidden = cfg.showRestartBtn === false;
+  if (cfg.restartBtnText !== undefined) elements.restartBtn.textContent = cfg.restartBtnText;
 
-  const primaryEl = cfg.primaryBtn ? ui[cfg.primaryBtn] : null;
+  const primaryMap = {
+    endDailyBtn: elements.dailyBtn,
+    restartBtn: elements.restartBtn,
+    retryLevelBtn: elements.retryLevelBtn,
+  };
+  const primaryEl = cfg.primaryBtn ? (primaryMap[cfg.primaryBtn] || elements[cfg.primaryBtn]) : null;
   if (primaryEl) primaryEl.setAttribute('data-primary', '');
 }
 
-function buildBossEndSpec(view, ctx, { won }) {
-  const { ui, t, escapeHtml, soundEngine, copyToClipboard } = ctx;
+function buildBossEndSpec(view, { elements, data, commands }, { won }) {
+  const { t } = data;
+  const { playClick, copyToClipboard } = commands;
   const { boss, campaign } = view;
   const bossRank = (view.rank && view.rank.rank) || (won ? 'S' : 'C');
   const bossScore = Math.round((view.rank && view.rank.score) ?? campaign.score ?? 0);
@@ -811,16 +814,16 @@ function buildBossEndSpec(view, ctx, { won }) {
     ],
     debriefMode: 'none',
     afterRender: () => {
-      if (won && boss.certificateJson && ui.bossCertBox) {
-        ui.bossCertBox.hidden = false;
-        ui.bossCertBox.innerHTML =
+      if (won && boss.certificateJson && elements.bossCertBox) {
+        elements.bossCertBox.hidden = false;
+        elements.bossCertBox.innerHTML =
           `<div class="boss-cert-head"><span>${escapeHtml(t('boss_cert_box_head'))}</span></div>`
           + `<pre class="boss-cert-pre">${escapeHtml(boss.certificateJson)}</pre>`
           + `<button type="button" class="ga-button codex-copy-btn" id="boss-cert-copy-btn">${escapeHtml(t('bossCertCopyBtn'))}</button>`;
-        const cb = ui.bossCertBox.querySelector('#boss-cert-copy-btn');
+        const cb = elements.bossCertBox.querySelector('#boss-cert-copy-btn');
         if (cb) {
           cb.addEventListener('click', async () => {
-            soundEngine.playClick();
+            playClick();
             const ok = await copyToClipboard(boss.certificateJson);
             cb.textContent = ok ? t('bossCertCopied') : t('copyFailedBtn');
             setTimeout(() => { cb.textContent = t('bossCertCopyBtn'); }, 2200);
@@ -928,16 +931,14 @@ function buildRankBreakdownSpec(view, { t, isDaily, effectiveWin, closedSnap = n
   };
 }
 
-function buildDailyEndSpec(view, ctx, { won }) {
+function buildDailyEndSpec(view, { elements, data }, { won }) {
   const {
-    ui,
     t,
-    currentLocale,
-    dailyHistory,
-    toSafeNonNegInt,
-    refreshDailyStreakForToday,
-    S,
-  } = ctx;
+    locale,
+    dailyStreak,
+    dailyWins,
+    dailyShareText,
+  } = data;
   const { daily, resources, feedback, rank } = view;
   const dailyRank = (rank && rank.rank) || (won ? 'A' : 'C');
   const rankBreakdown = buildRankBreakdownSpec(view, { t, isDaily: true, effectiveWin: won });
@@ -956,7 +957,7 @@ function buildDailyEndSpec(view, ctx, { won }) {
     },
     seal: won ? t('dailyEndSealWon', { n: daily.dayNumber }) : t('dailyEndSealLost', { n: daily.dayNumber }),
     title: won ? t('dailyWonTitle', { n: daily.dayNumber }) : t('dailyLostTitle', { n: daily.dayNumber }),
-    archetype: t('dailyEndArchetype', { date: formatDate(currentLocale, daily.dateStr), mod: daily.modifier.title }),
+    archetype: t('dailyEndArchetype', { date: formatDate(locale, daily.dateStr), mod: daily.modifier.title }),
     cause: won
       ? t('dailyEndCauseWon')
       : (feedback.cause === 'tornado'
@@ -994,20 +995,14 @@ function buildDailyEndSpec(view, ctx, { won }) {
     ],
     debriefMode: 'full-run',
     afterRender: () => {
-      const baseUrl = `${location.origin}${location.pathname}`;
-      const shareUrl = won
-        ? buildDuelUrl(view, baseUrl)
-        : `${baseUrl}?mode=daily&date=${daily.dateStr}`;
-      const shareText = buildDailyShareText(S, shareUrl, currentLocale);
-      refreshDailyStreakForToday();
-      ui.dailyShareBox.hidden = false;
-      ui.dailyEndStreak.textContent = t('dailyEndStreak', {
-        days: formatUnit(currentLocale, 'day', dailyHistory.streak),
-        wins: dailyHistory.wins,
+      elements.dailyShareBox.hidden = false;
+      elements.dailyEndStreak.textContent = t('dailyEndStreak', {
+        days: formatUnit(locale, 'day', dailyStreak),
+        wins: dailyWins,
       });
-      ui.dailySharePreview.textContent = shareText;
-      ui.dailyShareCopyBtn.dataset.shareText = shareText;
-      ui.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
+      elements.dailySharePreview.textContent = dailyShareText || '';
+      elements.dailyShareCopyBtn.dataset.shareText = dailyShareText || '';
+      elements.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
     },
     footer: {
       showBossBtn: false,
@@ -1030,8 +1025,8 @@ function buildDailyEndSpec(view, ctx, { won }) {
   };
 }
 
-function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
-  const { t, currentLocale, runRecord, toSafeNonNegInt } = ctx;
+function buildRunEndSpec(view, { data }, { won, effectiveWin, overtimeStopped }) {
+  const { t, locale, runRecord } = data;
   const { run, resources, synergies, feedback, rank } = view;
   const daysDone = (run.completedNodes || []).length;
   const otCleared = typeof run.overtimeCleared === 'number'
@@ -1039,8 +1034,8 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
     : ((run.mapDays || []).some((d) => d && (d.overtimeDay || 0) > 0)
       ? (run.mapDays || []).filter((d) => d && d.completed && (d.overtimeDay || 0) > 0).length
       : Math.max(0, daysDone - 5));
-  const daysDoneFmt = formatUnit(currentLocale, 'day', daysDone);
-  const bestDaysFmt = formatUnit(currentLocale, 'day', Math.max(daysDone, runRecord.bestDays));
+  const daysDoneFmt = formatUnit(locale, 'day', daysDone);
+  const bestDaysFmt = formatUnit(locale, 'day', Math.max(daysDone, runRecord.bestDays));
   const synNames = (synergies || []).map((s) => s.name);
   const runRank = (rank && rank.rank) || (effectiveWin ? 'A' : 'C');
   const closedSnap = (overtimeStopped && run.lastClosedSnapshot && run.lastClosedSnapshot.days === daysDone)
@@ -1054,7 +1049,7 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
   let causeText;
   if (won) {
     causeText = otCleared > 0
-      ? t('runEndCauseOvertime', { days: formatUnit(currentLocale, 'day', otCleared) })
+      ? t('runEndCauseOvertime', { days: formatUnit(locale, 'day', otCleared) })
       : t('runEndCauseWon');
   } else {
     const causeMap = {
@@ -1071,7 +1066,7 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
 
   const factsList = [
     otCleared > 0
-      ? t('runEndFactNodesOt', { days: daysDoneFmt, ot: formatUnit(currentLocale, 'day', otCleared) })
+      ? t('runEndFactNodesOt', { days: daysDoneFmt, ot: formatUnit(locale, 'day', otCleared) })
       : t('runEndFactNodes', { days: daysDoneFmt }),
     synNames.length ? t('runEndFactSynergies', { list: synNames.join(', ') }) : t('runEndFactNoSynergies'),
     t('runEndFactRecord', { days: bestDaysFmt, seed: runRecord.bestSeed || run.seed }),
@@ -1144,20 +1139,16 @@ function buildRunEndSpec(view, ctx, { won, effectiveWin, overtimeStopped }) {
   };
 }
 
-function buildCampaignEndSpec(view, ctx, { won }) {
+function buildCampaignEndSpec(view, { elements, data, commands }, { won }) {
   const {
-    ui,
     t,
-    escapeHtml,
-    currentLocale,
-    toSafeNonNegInt,
-    getTodayDateStr,
-    illustratedNotes,
-    PORTRAIT_FALLBACK_EMOTIONS,
-    soundEngine,
-    openComicStrip,
-    S,
-  } = ctx;
+    locale,
+    peakContextK,
+    hygieneFactKey,
+    hasPreciseGlossaryWin,
+    todayModifier,
+  } = data;
+  const { playClick, openEpilogueComic } = commands;
   const { campaign, resources, synergies, feedback, trail, epilogueTeamFates } = view;
   const partialWeek = campaign.startStage > 1;
   const stageRetries = toSafeNonNegInt(campaign.stageRetries);
@@ -1167,7 +1158,7 @@ function buildCampaignEndSpec(view, ctx, { won }) {
     ? t('autonomy_l2_used', { n: l2 })
     : (l1 > 0 ? t('autonomy_l1_only', { k: l1 }) : t('autonomy_no_hints')));
 
-  const peakK = toSafeNonNegInt(campaign.peakContextK ?? S.peakTokens ?? resources.contextK);
+  const peakK = toSafeNonNegInt(campaign.peakContextK ?? peakContextK ?? resources.contextK);
   const peakStage = campaign.peakContextStage;
   const stagePeakK = toSafeNonNegInt((view.mission && view.mission.stagePeakTokens) ?? resources.contextK);
   const stageHoursLost = toSafeNonNegInt(view.mission && view.mission.stageHoursLostOnMistakes);
@@ -1225,16 +1216,16 @@ function buildCampaignEndSpec(view, ctx, { won }) {
           ? t('endFactGuardrailsInstalled', { files: installedFiles.join(', ') })
           : t('endFactGuardrailsNone'));
 
-      const hygieneFact = t(GAME_RULES.getEndHygieneFactKey(S));
+      const hygieneFact = t(hygieneFactKey);
       const saving = trail?.bestSaving;
       const highlight = saving?.origin
         ? t('bestSaving', { ...saving, file: CAMPAIGN_RETRO_FILE_BY_ID[saving.chipId] })
-        : S.runLog?.some((e) => e.action === 'glossary_precise' && e.ok) && S.runLog.some((e) => e.consequence?.key === 'notice_glossary_proof_clean_v2')
+        : hasPreciseGlossaryWin
           ? t('bestGlossary') : guardrailFact;
       factsList = [highlight, contextFact, hygieneFact];
 
       afterRender = () => {
-        const { title: modTitle, desc: modDesc } = getDailyInfo(getTodayDateStr(), currentLocale).modifier;
+        const { title: modTitle, desc: modDesc } = todayModifier || { title: '', desc: '' };
         const nextModesEl = document.querySelector('#next-modes');
         if (nextModesEl) {
           nextModesEl.hidden = false;
@@ -1245,9 +1236,9 @@ function buildCampaignEndSpec(view, ctx, { won }) {
           ]);
         }
 
-        if (ui.endTeamFates && Array.isArray(epilogueTeamFates)) {
-          ui.endTeamFates.hidden = false;
-          ui.endTeamFates.innerHTML =
+        if (elements.teamFates && Array.isArray(epilogueTeamFates)) {
+          elements.teamFates.hidden = false;
+          elements.teamFates.innerHTML =
             `<div class="fates-title">${escapeHtml(t('epilogueTeamFatesTitle'))}</div>`
             + `<div class="fates-grid">`
             + epilogueTeamFates.map((f) => `<div class="fate-item">`
@@ -1256,12 +1247,11 @@ function buildCampaignEndSpec(view, ctx, { won }) {
             + `</div>`
             + `<div class="eval-glitch-line">${escapeHtml(t('epilogueEvalGlitchLine'))}</div>`
             + `<button type="button" class="end-inline-link" id="end-epilogue-comic-btn">${escapeHtml(t('watchEpilogueBtn'))}</button>`;
-          const comicLink = ui.endTeamFates.querySelector('#end-epilogue-comic-btn');
+          const comicLink = elements.teamFates.querySelector('#end-epilogue-comic-btn');
           if (comicLink) {
             comicLink.addEventListener('click', () => {
-              soundEngine.playClick();
-              const arch = ep ? ep.id : 'architect';
-              openComicStrip('strip_victory_epilogue', { archetypeId: arch, isRewatch: true });
+              playClick();
+              openEpilogueComic(ep ? ep.id : 'architect');
             });
           }
         }
@@ -1327,7 +1317,7 @@ function buildCampaignEndSpec(view, ctx, { won }) {
     };
     tallyItems = [
       { label: t('tallyPeakStackStage'), value: `${stagePeakK}k` },
-      { label: t('tallyMistakeHours'), value: formatUnit(currentLocale, 'hour', stageHoursLost) },
+      { label: t('tallyMistakeHours'), value: formatUnit(locale, 'hour', stageHoursLost) },
       { label: t('tallyReviewBounces'), value: String(stageBounces) },
       { label: t('tallyGuardrails'), value: `${installedCount}/5` },
     ];
@@ -1391,29 +1381,28 @@ function buildCampaignEndSpec(view, ctx, { won }) {
   };
 }
 
-export function renderEndModal(view, ctx) {
+export function renderEndModal({ elements, data, commands }) {
   const {
-    ui,
+    view,
     t,
-    escapeHtml,
-    currentLocale,
-    activeComic,
-    activeModal,
-    activeDuelChallenge,
-    lastRunEarnedTrophies,
-    getEndWasVisible,
+    visible,
+    wasVisible,
+    duelVerdict,
+    earnedTrophies,
+    tomorrowPlan,
+  } = data;
+  const {
     setEndWasVisible,
-    soundEngine,
-    setModal,
+    playClick,
+    openTrophiesModal,
     renderPortraitInto,
     renderTomorrowPlanInto,
-    renderDebriefInto,
-    S,
-  } = ctx;
+    renderDebrief,
+  } = commands;
 
   const { status, campaign, run, daily, boss } = view;
-  const shouldShow = status !== 'playing' && !activeComic && activeModal === null;
-  ui.end.hidden = !shouldShow;
+  const shouldShow = Boolean(visible);
+  elements.end.hidden = !shouldShow;
 
   if (!shouldShow) {
     setEndWasVisible(false);
@@ -1427,7 +1416,6 @@ export function renderEndModal(view, ctx) {
   const overtimeStopped = Boolean(isRun && !won && (run.overtimeStopped || run.victoryLocked));
   const effectiveWin = won || overtimeStopped;
   const isShipWeekEnd = !isBoss && !isDaily && !isRun;
-  const wasVisible = getEndWasVisible();
 
   const fold = document.querySelector('#plan-fold');
   if (fold) {
@@ -1438,158 +1426,152 @@ export function renderEndModal(view, ctx) {
   const nextModes = document.querySelector('#next-modes');
   if (nextModes) nextModes.hidden = true;
 
-  ui.end.classList.toggle('lost', !effectiveWin);
-  ui.end.classList.toggle('is-boss-win', Boolean(isBoss && won));
-  ui.end.classList.toggle('is-boss-defeat', Boolean(isBoss && !won));
-  ui.end.classList.toggle('is-ship-week-v2', isShipWeekEnd);
+  elements.end.classList.toggle('lost', !effectiveWin);
+  elements.end.classList.toggle('is-boss-win', Boolean(isBoss && won));
+  elements.end.classList.toggle('is-boss-defeat', Boolean(isBoss && !won));
+  elements.end.classList.toggle('is-ship-week-v2', isShipWeekEnd);
 
   // Reset optional mode-specific blocks before filling
-  if (ui.restartBtn) ui.restartBtn.hidden = false;
-  if (ui.endTeamFates) { ui.endTeamFates.hidden = true; ui.endTeamFates.innerHTML = ''; }
-  if (ui.bossCertBox) { ui.bossCertBox.hidden = true; ui.bossCertBox.innerHTML = ''; }
-  if (ui.endDuelVerdict) { ui.endDuelVerdict.hidden = true; ui.endDuelVerdict.innerHTML = ''; }
-  if (ui.endRankBreakdown) { ui.endRankBreakdown.hidden = true; ui.endRankBreakdown.innerHTML = ''; }
-  ui.dailyShareBox.hidden = true;
+  if (elements.restartBtn) elements.restartBtn.hidden = false;
+  if (elements.teamFates) { elements.teamFates.hidden = true; elements.teamFates.innerHTML = ''; }
+  if (elements.bossCertBox) { elements.bossCertBox.hidden = true; elements.bossCertBox.innerHTML = ''; }
+  if (elements.duelVerdict) { elements.duelVerdict.hidden = true; elements.duelVerdict.innerHTML = ''; }
+  if (elements.rankBreakdown) { elements.rankBreakdown.hidden = true; elements.rankBreakdown.innerHTML = ''; }
+  elements.dailyShareBox.hidden = true;
 
-  if (ui.endViralBar) {
+  if (elements.viralBar) {
     const showViral = effectiveWin && !(isShipWeekEnd && campaign && campaign.startStage > 1);
-    ui.endViralBar.hidden = !showViral;
-    if (ui.endSharePngBtn) ui.endSharePngBtn.hidden = !showViral;
-    if (ui.endDuelBtn) ui.endDuelBtn.hidden = !(effectiveWin && (isDaily || isRun));
+    elements.viralBar.hidden = !showViral;
+    if (elements.sharePngBtn) elements.sharePngBtn.hidden = !showViral;
+    if (elements.duelBtn) elements.duelBtn.hidden = !(effectiveWin && (isDaily || isRun));
   }
 
   // Duel verdict comparison when playing a colleague's ?challenge=<base64> or ?duel=<base64>
-  if (ui.endDuelVerdict && activeDuelChallenge) {
-    const verdict = buildDuelVerdictData(activeDuelChallenge, view, currentLocale);
-    if (verdict.visible) {
-      ui.endDuelVerdict.hidden = false;
-      const verdictClass = verdict.outcome === 'beat'
-        ? 'is-beat'
-        : verdict.outcome === 'draw'
-          ? 'is-draw'
-          : 'is-behind';
-      ui.endDuelVerdict.className = `end-duel-verdict ${verdictClass}`;
-      ui.endDuelVerdict.dataset.outcome = verdict.outcome || 'behind';
-      const sGoalSummary = t('duelVerdictGoalsPair', {
-        myRank: verdict.validFinish ? verdict.myRank : '—',
-        myScore: verdict.myScore,
-        sThreshold: verdict.sThreshold,
-        targetScore: verdict.targetScore,
-        targetRank: verdict.targetRank,
-      });
-      ui.endDuelVerdict.innerHTML =
-        `<div class="end-duel-verdict-main">${escapeHtml(verdict.text)}</div>`
-        + `<div class="end-duel-verdict-goals">${escapeHtml(sGoalSummary)}</div>`;
-    }
+  if (elements.duelVerdict && duelVerdict && duelVerdict.visible) {
+    elements.duelVerdict.hidden = false;
+    const verdictClass = duelVerdict.outcome === 'beat'
+      ? 'is-beat'
+      : duelVerdict.outcome === 'draw'
+        ? 'is-draw'
+        : 'is-behind';
+    elements.duelVerdict.className = `end-duel-verdict ${verdictClass}`;
+    elements.duelVerdict.dataset.outcome = duelVerdict.outcome || 'behind';
+    const sGoalSummary = t('duelVerdictGoalsPair', {
+      myRank: duelVerdict.validFinish ? duelVerdict.myRank : '—',
+      myScore: duelVerdict.myScore,
+      sThreshold: duelVerdict.sThreshold,
+      targetScore: duelVerdict.targetScore,
+      targetRank: duelVerdict.targetRank,
+    });
+    elements.duelVerdict.innerHTML =
+      `<div class="end-duel-verdict-main">${escapeHtml(duelVerdict.text)}</div>`
+      + `<div class="end-duel-verdict-goals">${escapeHtml(sGoalSummary)}</div>`;
   }
 
   // Newly unlocked trophies banner on end screen (visible across all modes)
-  if (ui.endTrophiesBox) {
-    if (lastRunEarnedTrophies.length > 0) {
-      ui.endTrophiesBox.hidden = false;
-      const itemsHtml = lastRunEarnedTrophies.map((id) => (
+  if (elements.trophiesBox) {
+    if (Array.isArray(earnedTrophies) && earnedTrophies.length > 0) {
+      elements.trophiesBox.hidden = false;
+      const itemsHtml = earnedTrophies.map((id) => (
         `<li class="end-trophy-item"><span class="end-trophy-lead"><img class="end-trophy-art" src="assets/trophies/${escapeHtml(id)}.webp" alt="" decoding="async" width="24" height="24"><strong>${escapeHtml(t(`trophy_${id}_title`))}</strong></span><span class="end-trophy-reward">— ${escapeHtml(t(`trophy_${id}_reward`))}</span></li>`
       )).join('');
-      ui.endTrophiesBox.innerHTML =
+      elements.trophiesBox.innerHTML =
         `<div class="end-trophies-head">`
         + `<span class="end-trophies-title">🏆 ${escapeHtml(t('endTrophiesTitle'))}</span>`
         + `</div>`
         + `<ul class="end-trophies-list">${itemsHtml}</ul>`
         + `<button type="button" class="ga-button tab-btn" id="end-trophies-btn">${escapeHtml(t('endTrophiesBtn'))}</button>`;
-      const openBtn = ui.endTrophiesBox.querySelector('#end-trophies-btn');
+      const openBtn = elements.trophiesBox.querySelector('#end-trophies-btn');
       if (openBtn) {
         openBtn.addEventListener('click', () => {
-          soundEngine.playClick();
-          setModal('trophies');
+          playClick();
+          openTrophiesModal();
         });
       }
     } else {
-      ui.endTrophiesBox.hidden = true;
-      ui.endTrophiesBox.innerHTML = '';
+      elements.trophiesBox.hidden = true;
+      elements.trophiesBox.innerHTML = '';
     }
   }
 
   const flags = { won, effectiveWin, overtimeStopped };
+  const bag = { elements, data, commands };
   const spec = isBoss
-    ? buildBossEndSpec(view, ctx, flags)
+    ? buildBossEndSpec(view, bag, flags)
     : isDaily
-      ? buildDailyEndSpec(view, ctx, flags)
+      ? buildDailyEndSpec(view, bag, flags)
       : isRun
-        ? buildRunEndSpec(view, ctx, flags)
-        : buildCampaignEndSpec(view, ctx, flags);
+        ? buildRunEndSpec(view, bag, flags)
+        : buildCampaignEndSpec(view, bag, flags);
 
   // Tomorrow's Plan on both victory (incl. locked Overtime stop) and defeat across Ship Week / Run / Daily
   if (spec.showTomorrowPlan) {
-    const activePlanPolicy = S ? getModePolicy(S) : MODE_POLICIES.ship_week_v3;
-    const localizedPlan = buildTomorrowPlan(S, currentLocale, activePlanPolicy);
-    renderTomorrowPlanInto(ui.tomorrowPlanBox, localizedPlan);
+    renderTomorrowPlanInto(elements.tomorrowPlanBox, tomorrowPlan || null);
   } else {
-    renderTomorrowPlanInto(ui.tomorrowPlanBox, null);
+    renderTomorrowPlanInto(elements.tomorrowPlanBox, null);
   }
 
   // Shared header, portrait, cause, facts, tally & debrief rendering
-  renderPortraitInto(ui.endPortrait, spec.portrait.speaker, spec.portrait.emotion);
-  ui.endSeal.textContent = spec.seal;
-  ui.endTitle.textContent = spec.title;
+  renderPortraitInto(elements.portrait, spec.portrait.speaker, spec.portrait.emotion);
+  elements.seal.textContent = spec.seal;
+  elements.title.textContent = spec.title;
   if (spec.archetype) {
-    ui.endArchetype.hidden = false;
-    ui.endArchetype.textContent = spec.archetype;
+    elements.archetype.hidden = false;
+    elements.archetype.textContent = spec.archetype;
   } else {
-    ui.endArchetype.hidden = true;
+    elements.archetype.hidden = true;
   }
-  ui.endCause.textContent = spec.cause;
+  elements.cause.textContent = spec.cause;
 
-  if (ui.endRankBreakdown) {
+  if (elements.rankBreakdown) {
     if (spec.rankBreakdown) {
       const rb = spec.rankBreakdown;
-      ui.endRankBreakdown.hidden = false;
-      ui.endRankBreakdown.className = `end-rank-breakdown is-${rb.tone}`;
-      ui.endRankBreakdown.dataset.score = String(rb.score);
-      ui.endRankBreakdown.dataset.sThreshold = String(rb.sThreshold);
-      ui.endRankBreakdown.dataset.failedChecks = rb.failedKeys.join(',');
-      ui.endRankBreakdown.innerHTML =
+      elements.rankBreakdown.hidden = false;
+      elements.rankBreakdown.className = `end-rank-breakdown is-${rb.tone}`;
+      elements.rankBreakdown.dataset.score = String(rb.score);
+      elements.rankBreakdown.dataset.sThreshold = String(rb.sThreshold);
+      elements.rankBreakdown.dataset.failedChecks = rb.failedKeys.join(',');
+      elements.rankBreakdown.innerHTML =
         `<div class="end-rank-breakdown-score">${escapeHtml(rb.scoreLine)}</div>`
         + `<div class="end-rank-breakdown-checks">${escapeHtml(rb.statusLine)}</div>`;
     } else {
-      ui.endRankBreakdown.hidden = true;
-      ui.endRankBreakdown.innerHTML = '';
+      elements.rankBreakdown.hidden = true;
+      elements.rankBreakdown.innerHTML = '';
     }
   }
 
   if (Array.isArray(spec.factsList) && spec.factsList.length > 0) {
-    ui.endFacts.hidden = false;
-    ui.endFacts.innerHTML = spec.factsList.map((f) => `<li>${escapeHtml(f)}</li>`).join('');
+    elements.facts.hidden = false;
+    elements.facts.innerHTML = spec.factsList.map((f) => `<li>${escapeHtml(f)}</li>`).join('');
   } else if (spec.factsText) {
-    ui.endFacts.hidden = false;
-    ui.endFacts.textContent = spec.factsText;
+    elements.facts.hidden = false;
+    elements.facts.textContent = spec.factsText;
   } else {
-    ui.endFacts.hidden = true;
-    ui.endFacts.innerHTML = '';
+    elements.facts.hidden = true;
+    elements.facts.innerHTML = '';
   }
 
-  setEndHeadSummary(ui, escapeHtml, spec.headSummary.rankGlyph, spec.headSummary.metrics, spec.headSummary.opts);
-  renderTallyItems(ui.tally, spec.tallyItems, escapeHtml);
+  setEndHeadSummary(elements, spec.headSummary.rankGlyph, spec.headSummary.metrics, spec.headSummary.opts);
+  renderTallyItems(elements.tally, spec.tallyItems);
 
   if (spec.debriefMode === 'none') {
-    ui.endDebrief.innerHTML = '';
-  } else if (spec.debriefMode === 'full-run') {
-    renderDebriefInto(ui.endDebrief, S, { useFullRunLog: true });
+    elements.debrief.innerHTML = '';
   } else {
-    renderDebriefInto(ui.endDebrief, S, { source: spec.debriefMode });
+    renderDebrief(elements.debrief, spec.debriefMode);
   }
 
   if (typeof spec.afterRender === 'function') {
     spec.afterRender();
   }
 
-  applyEndFooterButtons(ui, spec.footer);
+  applyEndFooterButtons(elements, spec.footer);
 
   if (!wasVisible) {
     setEndWasVisible(true);
-    if (ui.endBodyScroll) ui.endBodyScroll.scrollTop = 0;
-    ui.end.scrollTop = 0;
-    const primary = ui.end.querySelector('button[data-primary]:not([hidden])') || ui.end.querySelector('button:not([hidden])');
+    if (elements.bodyScroll) elements.bodyScroll.scrollTop = 0;
+    elements.end.scrollTop = 0;
+    const primary = elements.end.querySelector('button[data-primary]:not([hidden])') || elements.end.querySelector('button:not([hidden])');
     if (primary) primary.focus({ preventScroll: true });
   }
-  requestAnimationFrame(() => updateEndScrollHint(ui));
+  requestAnimationFrame(() => updateEndScrollHint(elements));
 }

@@ -41,6 +41,12 @@ const REQUIRED_RUNTIME_FILES = [
   'workshops.css',
   'roguelite.css',
   'main.js',
+  'ui-shared.js',
+  'storage.js',
+  'disclosures.js',
+  'fx-bridge.js',
+  'board-ui.js',
+  'modals-ui.js',
   'run-map-ui.js',
   'modes-modal-ui.js',
   'end-modal-ui.js',
@@ -665,10 +671,11 @@ export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
       }
     }
 
-    const mainJsPath = path.join(publicDir, 'play', 'main.js');
-    if (fs.existsSync(mainJsPath)) {
-      const mainSrc = fs.readFileSync(mainJsPath, 'utf8');
-      const mapMatch = mainSrc.match(/\bGUIDE_V2_HTML_MAP\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/u);
+    for (const relName of ['ui-shared.js', 'main.js']) {
+      const candidatePath = path.join(publicDir, 'play', relName);
+      if (!fs.existsSync(candidatePath)) continue;
+      const candidateSrc = fs.readFileSync(candidatePath, 'utf8');
+      const mapMatch = candidateSrc.match(/\bGUIDE_V2_HTML_MAP\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/u);
       if (mapMatch) {
         for (const m of mapMatch[1].matchAll(/:\s*(?:"([^"]+)"|'([^']+)')/gu)) {
           const key = (m[1] ?? m[2] ?? '').trim();

@@ -246,9 +246,9 @@ test('0006 AC5 (SG-AUD-17): Dark Matt #toggle-hide-badges combat lock & rematch 
   assert.ok(api.step('boss_guard'));
   assert.equal(hpBefore - kernel.S.boss.playerHp, 10, 'Mid-fight toggle must keep combat damage aligned with locked phase2Threshold/cdMax');
 
-  // Verify main.js checkbox reflects profile meta.hideBadgesFromAct1 outside boss mode
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
-  assert.match(mainSrc, /ui\.toggleHideBadges\.checked\s*=\s*isBoss\s*\?/, 'main.js must bind #toggle-hide-badges to meta.hideBadgesFromAct1 outside Boss mode');
+  // Verify board-ui.js checkbox reflects profile meta.hideBadgesFromAct1 outside boss mode
+  const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
+  assert.match(boardSrc, /ui\.toggleHideBadges\.checked\s*=\s*isBoss\s*\?/, 'board-ui.js must bind #toggle-hide-badges to meta.hideBadgesFromAct1 outside Boss mode');
 
   // 2. Rematch patterns are deterministic via GAKernel _rng and break fixed/greedy sequences
   assert.deepEqual(BOSS_REMATCH_PATTERNS, ['standard', 'cd_blitz', 'feint_surge']);

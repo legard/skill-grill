@@ -1,7 +1,14 @@
 // Run Map board, fork nodes, build bar disclosures, and Overtime choice modal UI.
-// Zero circular imports with main.js — all shared state/callbacks arrive via ctx.
+// Narrow { elements, data, commands } contract — zero global ui bag, zero raw kernel.S, zero circular imports.
 
 import { formatUnit } from './i18n/plural.js';
+import {
+  PERSONA_PORTRAIT_MAP,
+  escapeHtml,
+  normalizeLegacyScenarioIntro,
+} from './ui-shared.js';
+
+export { PERSONA_PORTRAIT_MAP };
 
 export const RUN_MAP_ART_TYPES = new Set([
   'prod_bug',
@@ -11,47 +18,45 @@ export const RUN_MAP_ART_TYPES = new Set([
   'friday_boss',
 ]);
 
-export const PERSONA_PORTRAIT_MAP = {
-  default: { speaker: 'bot', emotion: 'smart' },
-  denis: { speaker: 'denis', emotion: 'cocky' },
-  matt: { speaker: 'matt', emotion: 'calm' },
-  lena: { speaker: 'lena', emotion: 'pitch' },
-};
-
-export function renderRunMap(view, ctx) {
+export function renderRunMap({ elements, data, commands }) {
   const {
-    ui,
-    t,
-    escapeHtml,
-    currentLocale,
-    runRecord,
+    panel,
+    title,
+    seedPill,
+    recordPill,
+    personaPill,
+    daysTrack,
+    overtimeStrip,
+    forkGrid,
+    buildBar,
+  } = elements;
+  const { view, locale, t, runBestDays } = data;
+  const {
     renderPortraitInto,
-    normalizeLegacyScenarioIntro,
     bindDisclosureTrigger,
-    stepAction,
-    getCurrentView,
-    buildPersonaDisclosurePayload,
-    buildRunMapFilesDisclosurePayload,
-    buildRunMapGuardrailsDisclosurePayload,
-  } = ctx;
+    onChooseNode,
+    getPersonaDisclosure,
+    getFilesDisclosure,
+    getGuardrailsDisclosure,
+  } = commands;
 
   const { run, shelf, synergies } = view;
   const isOvertime = Boolean(run.isOvertime || (run.overtimeDay || 0) > 0 || (run.day || 1) > 5);
-  ui.runMapPanel.classList.toggle('is-overtime', isOvertime);
-  ui.runMapTitle.textContent = isOvertime
+  panel.classList.toggle('is-overtime', isOvertime);
+  title.textContent = isOvertime
     ? t('runMapOvertimeTitle', { n: run.day })
     : t('runMapTitle');
-  ui.runSeedPill.textContent = t('runMapSeed', { seed: run.seed });
-  if (runRecord.bestDays > 0) {
-    ui.runRecordPill.hidden = false;
-    ui.runRecordPill.textContent = t('runMapRecord', { days: formatUnit(currentLocale, 'day', runRecord.bestDays) });
+  seedPill.textContent = t('runMapSeed', { seed: run.seed });
+  if (runBestDays > 0) {
+    recordPill.hidden = false;
+    recordPill.textContent = t('runMapRecord', { days: formatUnit(locale, 'day', runBestDays) });
   } else {
-    ui.runRecordPill.hidden = true;
+    recordPill.hidden = true;
   }
-  if (ui.runPersonaPill) {
+  if (personaPill) {
     const pName = view.persona && view.persona.name ? view.persona.name : '';
-    ui.runPersonaPill.hidden = !pName;
-    if (pName) ui.runPersonaPill.textContent = `👤 ${pName}`;
+    personaPill.hidden = !pName;
+    if (pName) personaPill.textContent = `👤 ${pName}`;
   }
 
   // Tier 1: Visual 5-day route graph (collapses to golden stamp + fiery Overtime track on Day 6+)
@@ -61,8 +66,8 @@ export function renderRunMap(view, ctx) {
       completedTypeByDay.set(cn.day, cn.type);
     }
   }
-  ui.runDaysTrack.innerHTML = '';
-  ui.runDaysTrack.classList.toggle('is-overtime-track', isOvertime);
+  daysTrack.innerHTML = '';
+  daysTrack.classList.toggle('is-overtime-track', isOvertime);
 
   const makeRouteNode = ({ label, state, nodeType = '', isBossDay = false, isOtDay = false, isWeekStamp = false }) => {
     const step = document.createElement('div');
@@ -86,7 +91,7 @@ export function renderRunMap(view, ctx) {
   };
 
   if (isOvertime) {
-    ui.runDaysTrack.appendChild(makeRouteNode({
+    daysTrack.appendChild(makeRouteNode({
       label: t('runMapWeekDoneStamp'),
       state: 'done',
       isWeekStamp: true,
@@ -98,7 +103,7 @@ export function renderRunMap(view, ctx) {
       : [...otDays, { day: run.day, completed: false, label: t('runMapDay_overtime', { day: run.day }) }];
     trackDays.forEach((d) => {
       const state = d.completed ? 'done' : d.day === run.day ? 'current' : 'upcoming';
-      ui.runDaysTrack.appendChild(makeRouteNode({
+      daysTrack.appendChild(makeRouteNode({
         label: d.label || t('runMapDay_overtime', { day: d.day }),
         state,
         nodeType: completedTypeByDay.get(d.day) || '',
@@ -108,7 +113,7 @@ export function renderRunMap(view, ctx) {
   } else {
     for (const d of (run.mapDays || [])) {
       const state = d.completed ? 'done' : d.day === run.day ? 'current' : 'upcoming';
-      ui.runDaysTrack.appendChild(makeRouteNode({
+      daysTrack.appendChild(makeRouteNode({
         label: d.label,
         state,
         nodeType: completedTypeByDay.get(d.day) || '',
@@ -119,11 +124,11 @@ export function renderRunMap(view, ctx) {
   }
 
   // Overtime current-day active modifiers strip (strictly above #run-fork-grid)
-  if (ui.runMapOvertimeStrip) {
+  if (overtimeStrip) {
     const otMods = Array.isArray(run.overtimeModifiers) ? run.overtimeModifiers : [];
     if (run.overtimeDay > 0 && otMods.length > 0) {
-      ui.runMapOvertimeStrip.hidden = false;
-      ui.runMapOvertimeStrip.innerHTML =
+      overtimeStrip.hidden = false;
+      overtimeStrip.innerHTML =
         `<img class="run-map-overtime-art" src="assets/run-map/overtime_fire.webp" alt="" width="108" height="36" loading="lazy" decoding="async">`
         + `<div class="run-map-overtime-copy">`
         + `<span class="run-map-overtime-head">🔥 ${escapeHtml(t('overtimePreviewHead', { n: run.day }))}</span>`
@@ -132,13 +137,13 @@ export function renderRunMap(view, ctx) {
         + `</div>`
         + `</div>`;
     } else {
-      ui.runMapOvertimeStrip.hidden = true;
-      ui.runMapOvertimeStrip.innerHTML = '';
+      overtimeStrip.hidden = true;
+      overtimeStrip.innerHTML = '';
     }
   }
 
   // Tier 2: Two equal-weight fork cards with WebP banners and Class A buttons (NO data-primary on choose_node_0)
-  ui.runForkGrid.innerHTML = '';
+  forkGrid.innerHTML = '';
   const choices = run.currentChoices || [];
   choices.forEach((node, idx) => {
     const actId = idx === 1 ? 'choose_node_1' : 'choose_node_0';
@@ -151,9 +156,9 @@ export function renderRunMap(view, ctx) {
     banner.innerHTML =
       `<img class="run-node-art" src="assets/run-map/${artType}.webp" alt="" loading="lazy" decoding="async">`
       + `<div class="run-node-banner-pills">`
-      + `<span class="run-type-pill">${escapeHtml(t('runNode_' + node.type))}</span>`
+      + `<span class="run-type-pill">${escapeHtml(t(`runNode_${node.type}`))}</span>`
       + (typeof node.hoursBudget === 'number'
-        ? `<span class="run-hours-pill">⏱ ${escapeHtml(formatUnit(currentLocale, 'hour', node.hoursBudget))}</span>`
+        ? `<span class="run-hours-pill">⏱ ${escapeHtml(formatUnit(locale, 'hour', node.hoursBudget))}</span>`
         : '')
       + `<span class="run-retro-pill ${node.hasRetro ? 'is-yes' : 'is-no'}">${escapeHtml(t(node.hasRetro ? 'runNodeRetroYes' : 'runNodeRetroNo'))}</span>`
       + `</div>`;
@@ -204,12 +209,12 @@ export function renderRunMap(view, ctx) {
     btn.className = `ga-button run-node-btn type-${artType}`;
     btn.dataset.gaAction = actId;
     btn.textContent = `${t('runChooseNode')} (${idx + 1})`;
-    btn.addEventListener('click', () => stepAction(actId));
+    btn.addEventListener('click', () => onChooseNode(actId));
 
     if (hazRow) body.append(head, sub, hazRow, trade, btn);
     else body.append(head, sub, trade, btn);
     card.append(banner, body);
-    ui.runForkGrid.appendChild(card);
+    forkGrid.appendChild(card);
   });
 
   // Tier 3: Bottom build card tray (#run-map-build-bar) with Class B inspectors (NO .ga-button)
@@ -217,7 +222,7 @@ export function renderRunMap(view, ctx) {
   const synList = synergies || [];
   const synNames = synList.map((s) => s.name);
   const maxSlots = view.maxRetroSlots || 4;
-  ui.runMapBuildBar.innerHTML = '';
+  buildBar.innerHTML = '';
 
   const makeBuildBtn = (kind, labelText, valueText, getPayload, metaType, { portrait = null, countBadge = '' } = {}) => {
     const b = document.createElement('button');
@@ -247,28 +252,28 @@ export function renderRunMap(view, ctx) {
 
   if (view.persona) {
     const pArt = PERSONA_PORTRAIT_MAP[view.persona.id] || PERSONA_PORTRAIT_MAP.default;
-    ui.runMapBuildBar.appendChild(makeBuildBtn(
+    buildBar.appendChild(makeBuildBtn(
       'persona',
       t('runMapBuildPersona'),
       view.persona.name,
-      () => buildPersonaDisclosurePayload(getCurrentView()),
+      getPersonaDisclosure,
       'run-map-persona',
       { portrait: pArt },
     ));
   }
-  ui.runMapBuildBar.appendChild(makeBuildBtn(
+  buildBar.appendChild(makeBuildBtn(
     'files',
     t('runMapBuildShelf'),
     repoFiles.join(', ') || 'docs/agents',
-    () => buildRunMapFilesDisclosurePayload(getCurrentView()),
+    getFilesDisclosure,
     'run-map-files',
     { countBadge: String(repoFiles.length || 1) },
   ));
-  ui.runMapBuildBar.appendChild(makeBuildBtn(
+  buildBar.appendChild(makeBuildBtn(
     'guardrails',
     t('runMapBuildSynergies'),
     synNames.length ? synNames.join(', ') : t('runMapBuildNone'),
-    () => buildRunMapGuardrailsDisclosurePayload(getCurrentView()),
+    getGuardrailsDisclosure,
     'run-map-guardrails',
     { countBadge: `${synList.length}/${maxSlots}` },
   ));
@@ -276,71 +281,67 @@ export function renderRunMap(view, ctx) {
     const bonusEl = document.createElement('span');
     bonusEl.className = 'run-map-bonus-pill';
     bonusEl.textContent = `⏱ ${t('runMapBuildBonusHours', { n: run.bonusHoursCarry })}`;
-    ui.runMapBuildBar.appendChild(bonusEl);
+    buildBar.appendChild(bonusEl);
   }
 }
 
-export function renderOvertimeModal(view, ctx) {
+export function renderOvertimeModal({ elements, data, commands }) {
   const {
-    ui,
-    t,
-    escapeHtml,
-    currentLocale,
-    activeModal,
-    activeComic,
-    activeTour,
-    renderPortraitInto,
-  } = ctx;
+    modal,
+    portrait,
+    seal,
+    title,
+    desc,
+    lockedNote,
+    preview,
+    tally,
+    finishBtn,
+    enterBtn,
+  } = elements;
+  const { view, locale, t, visible } = data;
+  const { renderPortraitInto } = commands;
 
-  const { run, resources, synergies, status } = view;
-  const shouldShow = Boolean(
-    status === 'playing'
-    && run.active
-    && run.phase === 'overtime_choice'
-    && activeModal === null
-    && !activeComic
-    && !activeTour
-  );
-  ui.overtimeModal.hidden = !shouldShow;
-  if (!shouldShow) return;
+  modal.hidden = !visible;
+  if (!visible) return;
 
-  renderPortraitInto(ui.overtimePortrait, 'lena', 'happy');
-  ui.overtimeSeal.textContent = run.isOvertime
+  const { run, resources, synergies } = view;
+  renderPortraitInto(portrait, 'lena', 'happy');
+  seal.textContent = run.isOvertime
     ? t('overtimeSealContinue', { n: run.day })
     : t('overtimeSealBoss');
-  ui.overtimeTitle.textContent = run.isOvertime
+  title.textContent = run.isOvertime
     ? t('overtimeContinueTitle', { n: run.day })
     : t('overtimeTitle');
-  ui.overtimeDesc.textContent = t('overtimeDesc');
+  desc.textContent = t('overtimeDesc');
   const lockedRankGlyph = (run.fiveDayRank && run.fiveDayRank.rank) || (view.rank && view.rank.rank) || '';
-  if (ui.overtimeLockedNote) {
-    ui.overtimeLockedNote.textContent = lockedRankGlyph
+  if (lockedNote) {
+    lockedNote.textContent = lockedRankGlyph
       ? t('overtimeVictoryLockedNoteRank', { rank: lockedRankGlyph })
       : t('overtimeVictoryLockedNote');
   }
-  if (ui.overtimePreview) {
-    const preview = run.nextOvertimePreview;
-    if (preview && Array.isArray(preview.modifiers) && preview.modifiers.length > 0) {
-      ui.overtimePreview.hidden = false;
-      ui.overtimePreview.innerHTML =
-        `<div class="overtime-preview-head">${escapeHtml(t('overtimePreviewHead', { n: preview.day }))}</div>`
-        + `<ul class="overtime-preview-list">${preview.modifiers.map((m) => `<li>${escapeHtml(m.text)}</li>`).join('')}</ul>`;
+  if (preview) {
+    const nextPrev = run.nextOvertimePreview;
+    if (nextPrev && Array.isArray(nextPrev.modifiers) && nextPrev.modifiers.length > 0) {
+      preview.hidden = false;
+      preview.innerHTML =
+        `<div class="overtime-preview-head">${escapeHtml(t('overtimePreviewHead', { n: nextPrev.day }))}</div>`
+        + `<ul class="overtime-preview-list">${nextPrev.modifiers.map((m) => `<li>${escapeHtml(m.text)}</li>`).join('')}</ul>`;
     } else {
-      ui.overtimePreview.hidden = true;
-      ui.overtimePreview.innerHTML = '';
+      preview.hidden = true;
+      preview.innerHTML = '';
     }
   }
   const snapHp = (run.lastClosedSnapshot && typeof run.lastClosedSnapshot.repoHealth === 'number')
     ? run.lastClosedSnapshot.repoHealth
     : resources.repoHealth;
-  ui.overtimeTally.innerHTML =
-    `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(currentLocale, 'day', (run.completedNodes || []).length))}</strong></div>`
+  tally.innerHTML =
+    `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(locale, 'day', (run.completedNodes || []).length))}</strong></div>`
     + (lockedRankGlyph
       ? `<div class="tally-item">${escapeHtml(t('tallyFiveDayRankLocked'))}<strong>${escapeHtml(lockedRankGlyph)}</strong></div>`
       : '')
     + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${snapHp}%</strong></div>`
     + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`
     + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`;
-  ui.overtimeFinishBtn.textContent = t('overtimeFinishBtn');
-  ui.overtimeEnterBtn.textContent = t('overtimeEnterBtn', { n: run.day + 1 });
+  finishBtn.textContent = t('overtimeFinishBtn');
+  enterBtn.textContent = t('overtimeEnterBtn', { n: run.day + 1 });
 }

@@ -434,10 +434,12 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   // Verify clean_boundary streak counter is NOT rendered in combat HUD
   const htmlSrc = readFileSync(new URL('../../public/play/index.html', import.meta.url), 'utf8');
   const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+  const storageSrc = readFileSync(new URL('../../public/play/storage.js', import.meta.url), 'utf8');
+  const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
   assert.equal(/cleanBoundaryStreak|clean-boundary-hud/i.test(htmlSrc), false, 'clean_boundary streak counter must NOT be in combat HUD HTML');
-  assert.equal(/cleanBoundaryStreak/i.test(mainSrc), false, 'clean_boundary streak counter must NOT be rendered in combat HUD JS');
+  assert.equal(/cleanBoundaryStreak/i.test(mainSrc + boardSrc), false, 'clean_boundary streak counter must NOT be rendered in combat HUD JS');
 
-  // 2. duel_challenger: validFinish exposed by buildDuelVerdictData; main.js gates duel unlock on verdict.validFinish and share buttons on victory
+  // 2. duel_challenger: validFinish exposed by buildDuelVerdictData; storage.js gates duel unlock on verdict.validFinish and share buttons on victory
   const dailyS = GAME_RULES.makeDailyState('2026-06-15');
   const duelTarget = {
     v: 2,
@@ -458,12 +460,12 @@ test('Balance T07 (Slice 1): Trophy Board loophole fixes (clean_boundary, duel_c
   assert.equal(wonBehindVerdict.visible, true);
   assert.equal(wonBehindVerdict.validFinish, true, 'Honest Daily Grill finish behind on score must still set validFinish=true');
   const endModalUiSrc = readFileSync(new URL('../../public/play/end-modal-ui.js', import.meta.url), 'utf8');
-  assert.match(mainSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'main.js outcome handler must gate duel_challenger on verdict.validFinish');
+  assert.match(storageSrc, /verdict\.validFinish\s*&&\s*unlockTrophy\('duel_challenger'\)/, 'storage.js outcome handler must gate duel_challenger on verdict.validFinish');
   assert.doesNotMatch(endModalUiSrc, /unlockTrophy\(/, 'end-modal-ui.js render must stay pure and never award trophies');
 
   // 3. overtime_8: mid-run unlock in syncMilestoneRecords on completedNodes.length >= 8
-  assert.match(mainSrc, /overtime8MilestoneRecorded/, 'main.js must track overtime8MilestoneRecorded independently of fridayMilestoneRecorded');
-  assert.match(mainSrc, /unlockTrophy\('overtime_8'\)/, 'main.js syncMilestoneRecords must unlock overtime_8 mid-run');
+  assert.match(storageSrc, /overtime8MilestoneRecorded/, 'storage.js must track overtime8MilestoneRecorded independently of fridayMilestoneRecorded');
+  assert.match(storageSrc, /unlockTrophy\('overtime_8'\)/, 'storage.js syncMilestoneRecords must unlock overtime_8 mid-run');
 
   // 4. daily_streak_3: requires 3 different LIVE calendar dates (liveWins >= 3, legacy liveWin !== false); archive wins (liveWin: false) do NOT count
   const archiveOnlyStats = recomputeDailyStats({
@@ -1256,7 +1258,7 @@ test('Review & Playtest Regressions (F1-F12 + Hydrogen): all confirmed fixes', (
     const ru = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
     const en = JSON.parse(readFileSync(new URL('i18n/en.json', gameDir), 'utf8'));
     const html = readFileSync(new URL('index.html', gameDir), 'utf8');
-    const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+    const boardSrc = readFileSync(new URL('board-ui.js', gameDir), 'utf8');
 
     assert.ok(en.guideRulesS5Li4.includes('−45%') && ru.guideRulesS5Li4.includes('−45%') && html.includes('−45%'));
     assert.ok(en.guideRulesS5Li5.includes('+16%') && en.guideRulesS5Li5.includes('−4%') && !en.guideRulesS5Li5.includes('+22%'));
@@ -1265,7 +1267,7 @@ test('Review & Playtest Regressions (F1-F12 + Hydrogen): all confirmed fixes', (
 
     assert.equal(ru.bossHintStamp, 'ШЁПОТ БОТА');
     assert.equal(en.bossHintStamp, "BOT'S WHISPER");
-    assert.ok(mainSrc.includes("t('bossHintStamp')"));
+    assert.ok(boardSrc.includes("t('bossHintStamp')"));
     assert.equal(ru.bark_tickets_clean_2, 'Файлы репо забиты планом — запускай сборку!');
     assert.equal(ru['sc_auth-friday-boss-rare_wf_1'], 'Плавный перенос активных сессий');
   }
@@ -1596,7 +1598,7 @@ test('Visual Redesign Ticket 03: all 20 side-screen/Codex WebPs (12 trophies + 5
 test('Thematic /retro card art: all 15 RETRO_UPGRADES + retro-log map to unique 480x360 WebPs in cards/retro/ and manifest.json', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const assetsDir = path.join(gameDir, 'assets');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const uiSharedSrc = readFileSync(path.join(gameDir, 'ui-shared.js'), 'utf8');
   const manifest = JSON.parse(readFileSync(path.join(assetsDir, 'manifest.json'), 'utf8'));
   const byPath = new Map(manifest.assets.map((a) => [a.path, a]));
   const sha256Of = (absPath) => createHash('sha256').update(readFileSync(absPath)).digest('hex');
@@ -1606,13 +1608,13 @@ test('Thematic /retro card art: all 15 RETRO_UPGRADES + retro-log map to unique 
 
   for (const chip of RETRO_UPGRADES) {
     assert.ok(
-      mainSrc.includes(`${chip.id}: 'retro/${chip.id}.webp'`),
-      `main.js RETRO_CHIP_ART must map ${chip.id} to retro/${chip.id}.webp`,
+      uiSharedSrc.includes(`${chip.id}: 'retro/${chip.id}.webp'`),
+      `ui-shared.js RETRO_CHIP_ART must map ${chip.id} to retro/${chip.id}.webp`,
     );
   }
   assert.ok(
-    mainSrc.includes("'retro/log.webp'"),
-    'main.js must map retro-log to retro/log.webp',
+    uiSharedSrc.includes("'retro/log.webp'"),
+    'ui-shared.js must map retro-log to retro/log.webp',
   );
 
   for (const stem of expectedRetroStems) {
@@ -1807,12 +1809,12 @@ test('Visual Redesign Ticket 06 (Slice 1): 4-step Spotlight Tour uses spatially 
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const disclosuresSrc = readFileSync(path.join(gameDir, 'disclosures.js'), 'utf8');
 
-  // 1. Canonical 4 tour steps preserved in exact order (targets live in main.js TOUR_TARGETS)
+  // 1. Canonical 4 tour steps preserved in exact order (targets live in disclosures.js TOUR_TARGETS)
   assert.equal(ru.tourStepsV2.length, 4);
   assert.equal(en.tourStepsV2.length, 4);
-  assert.match(mainSrc, /const TOUR_TARGETS = \['#mission-callout', '#bot-world', '#shelf-space', '#objects'\];/);
+  assert.match(disclosuresSrc, /const TOUR_TARGETS = \['#mission-callout', '#bot-world', '#shelf-space', '#objects'\];/);
 
   // 2. Step 1 is spatially neutral (stage goal only); Step 2 covers Bot, Hours to Ship, and Context Stack
   assert.equal(/вверху/i.test(ru.tourStepsV2[0].text), false, `RU tourStepsV2[0] must be spatially neutral: ${ru.tourStepsV2[0].text}`);
@@ -1829,17 +1831,16 @@ test('Visual Redesign Ticket 06 (Slice 1): 4-step Spotlight Tour uses spatially 
   assert.match(en.tourStepsV2[3].text, /Ask Matt \(P\)/i);
 
   // 4. positionTourElements() supports placing #tour-card to the right (spotRight + 14) of tall left targets
-  const fnStart = mainSrc.indexOf('function positionTourElements(');
-  const fnEnd = mainSrc.indexOf('function renderTourStep(');
+  const fnStart = disclosuresSrc.indexOf('function positionTourElements(');
+  const fnEnd = disclosuresSrc.indexOf('function renderTourStep(');
   assert.ok(fnStart > 0 && fnEnd > fnStart);
-  const fnBody = mainSrc.slice(fnStart, fnEnd);
+  const fnBody = disclosuresSrc.slice(fnStart, fnEnd);
   assert.match(fnBody, /spotRight\s*\+\s*14/, 'positionTourElements must place #tour-card at spotRight + 14 for tall left anchors');
 });
 
 test('Visual Redesign Ticket 06 (Slice 2): two-world desktop DOM, data-ga-goal in #menu, DISCLOSURE_RESOLVERS.stat for zone, and paired boundary day/night WebPs', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -1883,13 +1884,14 @@ test('Visual Redesign Ticket 06 (Slice 2): two-world desktop DOM, data-ga-goal i
   assert.ok(newsHtml.includes('id="move-history-details"'), '#news must contain #move-history-details');
 
   // 4. DISCLOSURE_RESOLVERS.stat resolves zone robustly (stats + botWorld fallback) and stays before isTouchPrimary
-  const resolveStart = mainSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
-  const touchStart = mainSrc.indexOf('function isTouchPrimary(');
+  const disclosuresSrc = readFileSync(path.join(gameDir, 'disclosures.js'), 'utf8');
+  const resolveStart = disclosuresSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
+  const touchStart = disclosuresSrc.indexOf('function isTouchPrimary(');
   assert.ok(resolveStart > 0 && touchStart > resolveStart);
-  const statBlockStart = mainSrc.indexOf('stat: (meta, view) =>', resolveStart);
-  const statBlockEnd = mainSrc.indexOf("'mobile-rank':", statBlockStart);
+  const statBlockStart = disclosuresSrc.indexOf('stat: (meta, view) =>', resolveStart);
+  const statBlockEnd = disclosuresSrc.indexOf("'mobile-rank':", statBlockStart);
   assert.ok(statBlockStart > resolveStart && statBlockEnd > statBlockStart && statBlockEnd < touchStart);
-  const statBlock = mainSrc.slice(statBlockStart, statBlockEnd);
+  const statBlock = disclosuresSrc.slice(statBlockStart, statBlockEnd);
   assert.ok(statBlock.includes('ui.botWorld') || statBlock.includes('document.querySelector'), 'DISCLOSURE_RESOLVERS.stat must fall back beyond ui.stats for data-stat-id="zone"');
 
   // 5. scene.css defines fluid left Bot Terminal width and binds all 8 paired boundary day/night WebPs
@@ -1947,7 +1949,6 @@ test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes dat
 test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgrounds, 4-segment Super HUD, 5+3 grid with permanent hotkey 5, 8th Space charger slot, disguised Vibecode mimicry, and Phase 2 transition', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -1966,10 +1967,11 @@ test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgro
   assert.ok(superTrackMatch[0].includes('super-segments'), '.super-track must render 4-segment divider overlay');
 
   // 3. renderBossArena contracts: arena WebPs, permanent hotkey pill + separate status badge, 8th Space charger without data-ga-action="boss_super", disguised Vibecode mimicry
-  const fnStart = mainSrc.indexOf('function renderBossArena(');
-  const fnEnd = mainSrc.indexOf('function syncUnseenTrophiesUI(');
-  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderBossArena must exist in main.js');
-  const fnBody = mainSrc.slice(fnStart, fnEnd);
+  const modalsSrc = readFileSync(path.join(gameDir, 'modals-ui.js'), 'utf8');
+  const fnStart = modalsSrc.indexOf('function renderBossArena(');
+  const fnEnd = modalsSrc.indexOf('function formatReviewHpReasons(', fnStart);
+  assert.ok(fnStart > 0 && fnEnd > fnStart, 'renderBossArena must exist in modals-ui.js');
+  const fnBody = modalsSrc.slice(fnStart, fnEnd);
 
   assert.ok(fnBody.includes('assets/arena/boss-phase-2.webp') && fnBody.includes('assets/arena/boss-phase-1.webp'), 'renderBossArena must swap phase 1/2 WebP backgrounds');
   assert.ok(fnBody.includes('boss-status-badge'), 'renderBossArena must render lock/cooldown status in a separate .boss-status-badge without overwriting hotkey pill');
@@ -1993,7 +1995,6 @@ test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgro
 
 test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trophy WebP icons without 🔒, and Modes cutscene headers + Persona mini-portraits', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
 
   // 1. Codex 25/25 art mapping (cards/*.webp + boundaries/*-{day,night}.webp + boundaries/continue.webp)
   assert.equal(typeof CODEX_MOD.getCodexCardArtPath, 'function', 'codex.js must export getCodexCardArtPath(id, shift)');
@@ -2019,19 +2020,20 @@ test('Visual Redesign Ticket 11 (Slice 1): Codex 25/25 mini-art mapping, 12 Trop
     const rel = `assets/trophies/${tr.id}.webp`;
     assert.ok(existsSync(path.join(gameDir, rel)), `Missing trophy WebP on disk: ${rel}`);
   }
-  const trophiesFnStart = mainSrc.indexOf('function renderTrophiesModal(');
-  const trophiesFnEnd = mainSrc.indexOf('let tomorrowTaskDraft', trophiesFnStart);
+  const modalsSrc = readFileSync(path.join(gameDir, 'modals-ui.js'), 'utf8');
+  const trophiesFnStart = modalsSrc.indexOf('function renderTrophiesModal(');
+  const trophiesFnEnd = modalsSrc.indexOf('function buildCopySkillButton(', trophiesFnStart);
   assert.ok(trophiesFnStart > 0 && trophiesFnEnd > trophiesFnStart);
-  const trophiesFnBody = mainSrc.slice(trophiesFnStart, trophiesFnEnd);
+  const trophiesFnBody = modalsSrc.slice(trophiesFnStart, trophiesFnEnd);
   assert.ok(trophiesFnBody.includes('assets/trophies/'), 'renderTrophiesModal must render assets/trophies/<id>.webp');
   assert.ok(trophiesFnBody.includes('loading="lazy"'), 'renderTrophiesModal trophy images must set loading="lazy"');
   assert.equal(trophiesFnBody.includes('🔒'), false, 'renderTrophiesModal must NOT render 🔒 emoji for locked trophies');
 
   // 3. renderCodexModal renders 25/25 mini-art images via getCodexCardArtPath with loading="lazy"
-  const codexFnStart = mainSrc.indexOf('function renderCodexModal(');
-  const codexFnEnd = mainSrc.indexOf('function renderTomorrowPlanInto(', codexFnStart);
+  const codexFnStart = modalsSrc.indexOf('function renderCodexModal(');
+  const codexFnEnd = modalsSrc.indexOf('function renderTomorrowPlanInto(', codexFnStart);
   assert.ok(codexFnStart > 0 && codexFnEnd > codexFnStart);
-  const codexFnBody = mainSrc.slice(codexFnStart, codexFnEnd);
+  const codexFnBody = modalsSrc.slice(codexFnStart, codexFnEnd);
   assert.ok(codexFnBody.includes('getCodexCardArtPath'), 'renderCodexModal must resolve card art via getCodexCardArtPath');
   assert.ok(codexFnBody.includes('loading="lazy"'), 'renderCodexModal mini-art must set loading="lazy"');
 
@@ -2084,10 +2086,11 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   assert.ok(statsHtml.indexOf('id="end-cause"') < statsHtml.indexOf('id="tally"'), '#end-cause must precede #tally in .end-col-stats');
 
   // 2. renderTomorrowPlanInto must NOT render a duplicate Matt portrait inside .tp-head
-  const tpStart = mainSrc.indexOf('function renderTomorrowPlanInto(');
-  const tpEnd = mainSrc.indexOf('function renderBossArena(', tpStart);
+  const modalsSrc = readFileSync(path.join(gameDir, 'modals-ui.js'), 'utf8');
+  const tpStart = modalsSrc.indexOf('function renderTomorrowPlanInto(');
+  const tpEnd = modalsSrc.indexOf('function renderBossArena(', tpStart);
   assert.ok(tpStart > 0 && tpEnd > tpStart);
-  const tpBody = mainSrc.slice(tpStart, tpEnd);
+  const tpBody = modalsSrc.slice(tpStart, tpEnd);
   assert.equal(tpBody.includes('renderPortraitInto'), false, 'renderTomorrowPlanInto must NOT render a duplicate portrait in .tp-head');
   assert.equal(tpBody.includes('portrait-frame'), false, 'renderTomorrowPlanInto must NOT create a duplicate .portrait-frame');
 
@@ -2096,8 +2099,8 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   const remStart = endUiSrc.indexOf('function setEndHeadSummary(');
   assert.ok(remStart > 0, 'end-modal-ui.js must define setEndHeadSummary & renderEndModal');
   const remBody = endUiSrc.slice(remStart);
-  assert.ok(remBody.includes('endRankStamp'), 'renderEndModal must update ui.endRankStamp');
-  assert.ok(remBody.includes('endHeadMetrics'), 'renderEndModal must update ui.endHeadMetrics');
+  assert.ok(remBody.includes('elements.rankStamp') && mainSrc.includes('rankStamp: ui.endRankStamp'), 'renderEndModal must update #end-rank-stamp');
+  assert.ok(remBody.includes('elements.headMetrics') && mainSrc.includes('headMetrics: ui.endHeadMetrics'), 'renderEndModal must update #end-head-metrics');
   assert.ok(remBody.includes('is-boss-defeat'), 'renderEndModal must toggle .is-boss-defeat for Dark Matt defeat single-column collapse');
   assert.ok(remBody.includes('is-boss-win'), 'renderEndModal must toggle .is-boss-win for Dark Matt victory');
 
@@ -2186,7 +2189,6 @@ test('Visual Redesign Ticket 11 (Slice 3): #menu 2x3 compact layout and adaptive
 test('Visual Redesign Ticket 07 (Slice 1): Manila Repo Files tabs/preview, mud/bomb styling, and inline /retro #retro-salvage-bar inside #shelf-chips-bar', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -2218,11 +2220,12 @@ test('Visual Redesign Ticket 07 (Slice 1): Manila Repo Files tabs/preview, mud/b
   assert.equal(ru.shelfTabDebt, 'ДОЛГ');
   assert.equal(ru.shelfTabBomb, 'БОМБА');
 
-  // 3. main.js renders flat Manila folder tabs, preview cue, mud/bomb classes, and toggles .is-retro-mode on #shelf-chips-bar
-  assert.ok(mainSrc.includes('shelf-folder-tab'), 'main.js must render Manila .shelf-folder-tab');
-  assert.ok(mainSrc.includes('shelf-preview-cue'), 'main.js must render .shelf-preview-cue');
-  assert.ok(mainSrc.includes("classList.toggle('is-retro-mode'"), 'main.js must toggle .is-retro-mode on #shelf-chips-bar');
-  assert.equal(mainSrc.includes('ui.shelfDebtBadge.className ='), false, '#shelf-debt-badge must still update strictly via classList.toggle');
+  // 3. board-ui.js renders flat Manila folder tabs, preview cue, mud/bomb classes, and toggles .is-retro-mode on #shelf-chips-bar
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
+  assert.ok(boardSrc.includes('shelf-folder-tab'), 'board-ui.js must render Manila .shelf-folder-tab');
+  assert.ok(boardSrc.includes('shelf-preview-cue'), 'board-ui.js must render .shelf-preview-cue');
+  assert.ok(boardSrc.includes("classList.toggle('is-retro-mode'"), 'board-ui.js must toggle .is-retro-mode on #shelf-chips-bar');
+  assert.equal(boardSrc.includes('ui.shelfDebtBadge.className ='), false, '#shelf-debt-badge must still update strictly via classList.toggle');
 
   // 4. scene.css styles Manila folders (Day + Night plum #302852), mud blotch, red-striped bomb, and crimson-hatched Risk Guard
   assert.match(sceneCss, /\.shelf-folder-tab\s*\{/, 'scene.css must style .shelf-folder-tab');
@@ -2235,7 +2238,6 @@ test('Visual Redesign Ticket 07 (Slice 1): Manila Repo Files tabs/preview, mud/b
 test('Visual Redesign Ticket 07 (Slice 2): 2-mode right-column #card-info after #objects, outcome forecast first, upward pin + close, no ? in deckHint', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -2260,15 +2262,16 @@ test('Visual Redesign Ticket 07 (Slice 2): 2-mode right-column #card-info after 
   assert.equal(ru.deckHintMouse.includes('?'), false, `ru.deckHintMouse must not mention ? buttons: ${ru.deckHintMouse}`);
   assert.equal(en.deckHintMouse.includes('?'), false, `en.deckHintMouse must not mention ? buttons: ${en.deckHintMouse}`);
 
-  // 3. main.js implements anchored right-column positioning, outcome forecast first, upward pin close button, and move-history disclosure
-  assert.ok(mainSrc.includes('function isDesktopAnchoredInspector('), 'main.js must define isDesktopAnchoredInspector()');
-  assert.ok(mainSrc.includes('function buildActionForecast('), 'main.js must define buildActionForecast()');
-  assert.ok(mainSrc.includes('ci-forecast'), 'main.js must render .ci-forecast first in hover callout');
-  assert.ok(mainSrc.includes('ci-close-btn'), 'main.js must render .ci-close-btn for pinned inspector');
-  const resolversStart = mainSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
-  const touchStart = mainSrc.indexOf('function isTouchPrimary(');
+  // 3. disclosures.js implements anchored right-column positioning, outcome forecast first, upward pin close button, and move-history disclosure
+  const disclosuresSrc = readFileSync(path.join(gameDir, 'disclosures.js'), 'utf8');
+  assert.ok(disclosuresSrc.includes('function isDesktopAnchoredInspector('), 'disclosures.js must define isDesktopAnchoredInspector()');
+  assert.ok(disclosuresSrc.includes('function buildActionForecast('), 'disclosures.js must define buildActionForecast()');
+  assert.ok(disclosuresSrc.includes('ci-forecast'), 'disclosures.js must render .ci-forecast first in hover callout');
+  assert.ok(disclosuresSrc.includes('ci-close-btn'), 'disclosures.js must render .ci-close-btn for pinned inspector');
+  const resolversStart = disclosuresSrc.indexOf('const DISCLOSURE_RESOLVERS = {');
+  const touchStart = disclosuresSrc.indexOf('function isTouchPrimary(');
   assert.ok(resolversStart > 0 && touchStart > resolversStart);
-  assert.ok(mainSrc.slice(resolversStart, touchStart).includes("'move-history':"), "DISCLOSURE_RESOLVERS must include 'move-history' before isTouchPrimary()");
+  assert.ok(disclosuresSrc.slice(resolversStart, touchStart).includes("'move-history':"), "DISCLOSURE_RESOLVERS must include 'move-history' before isTouchPrimary()");
 
   // 4. scene.css anchors .card-info.is-anchored at bottom: 0 inside .inspector-anchor (expands upward)
   assert.match(sceneCss, /\.inspector-anchor\s*\{/, 'scene.css must style .inspector-anchor');
@@ -2278,7 +2281,6 @@ test('Visual Redesign Ticket 07 (Slice 2): 2-mode right-column #card-info after 
 test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.webp art, hanging dual cost medal, banner-edge badge dock, Day/Night paper, and fluid clamp height', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -2293,13 +2295,14 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
   const denisIdx = objectsHtml.indexOf('id="denis-hack-pocket"');
   assert.ok(introIdx > 0 && shellIdx > introIdx && handIdx > shellIdx && denisIdx > handIdx, '#hand-skill-intro must sit strictly above .hand-row-shell wrapping #hand-cards and #denis-hack-pocket');
 
-  // 2. main.js maps all playable skills to assets/cards/*.webp and renders Full-Bleed anatomy (.c-medal, .c-fullart, .c-art-img, .c-suit-dot)
-  assert.ok(mainSrc.includes('assets/cards/'), 'main.js must bind assets/cards/*.webp on skill cards');
+  // 2. board-ui.js maps all playable skills to assets/cards/*.webp and renders Full-Bleed anatomy (.c-medal, .c-fullart, .c-art-img, .c-suit-dot)
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
+  assert.ok(boardSrc.includes('assets/cards/'), 'board-ui.js must bind assets/cards/*.webp on skill cards');
   for (const cls of ['c-medal', 'c-fullart', 'c-art-img', 'c-suit-dot', 'cost-relief']) {
-    assert.ok(mainSrc.includes(cls), `main.js must reference Full-Bleed card class ${cls}`);
+    assert.ok(boardSrc.includes(cls), `board-ui.js must reference Full-Bleed card class ${cls}`);
   }
-  assert.ok(mainSrc.includes('--card-count'), 'main.js must set --card-count on #hand-cards for non-overlapping desktop row');
-  assert.ok(mainSrc.includes('--arc-r'), 'main.js must apply subtle arc custom properties on skill cards');
+  assert.ok(boardSrc.includes('--card-count'), 'board-ui.js must set --card-count on #hand-cards for non-overlapping desktop row');
+  assert.ok(boardSrc.includes('--arc-r'), 'board-ui.js must apply subtle arc custom properties on skill cards');
 
   // 3. scene.css defines fluid height clamp(232px, 30vh, 322px), 210px compact laptop fit, hanging medal, banner-edge badges, and Day/Night paper without ellipsis on .c-cmd
   assert.match(sceneCss, /clamp\(232px,\s*30vh,\s*322px\)/, 'scene.css must define clamp(232px, 30vh, 322px) fluid height for Full-Bleed hand');
@@ -2311,7 +2314,6 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
 
 test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti sticker (-2.5deg) with tape strip, denis-hack.webp art, right vertical dock clamp width, and compliant .denis-hack-info-trigger', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
   const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
     .join('\n');
@@ -2322,10 +2324,11 @@ test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti st
   assert.equal(typeof ru.denisHackStickerHead, 'string');
   assert.equal(typeof en.denisHackStickerHead, 'string');
 
-  // 2. main.js renders denis-hack.webp art, explicit immediate benefit (hack.title), and compliant .denis-hack-info-trigger
-  assert.ok(mainSrc.includes('assets/cards/denis-hack.webp'), 'main.js must render assets/cards/denis-hack.webp in #denis-hack-pocket');
-  assert.ok(mainSrc.includes('dh-gain') && mainSrc.includes('hack.title'), 'main.js must show explicit immediate benefit (hack.title) on Denis Hack sticker');
-  assert.ok(mainSrc.includes('dh-head'), 'main.js must render sticker header .dh-head');
+  // 2. board-ui.js renders denis-hack.webp art, explicit immediate benefit (hack.title), and compliant .denis-hack-info-trigger
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
+  assert.ok(boardSrc.includes('assets/cards/denis-hack.webp'), 'board-ui.js must render assets/cards/denis-hack.webp in #denis-hack-pocket');
+  assert.ok(boardSrc.includes('dh-gain') && boardSrc.includes('hack.title'), 'board-ui.js must show explicit immediate benefit (hack.title) on Denis Hack sticker');
+  assert.ok(boardSrc.includes('dh-head'), 'board-ui.js must render sticker header .dh-head');
 
   // 3. scene.css defines right vertical dock width clamp(148px, 12vw, 206px), 136px compact laptop width, -2.5deg tilt, and tape strip ::before
   assert.match(sceneCss, /clamp\(148px,\s*12vw,\s*206px\)/, 'scene.css must set clamp(148px, 12vw, 206px) on desktop #denis-hack-pocket');
@@ -2394,9 +2397,11 @@ test('Visual Redesign Ticket 09 (Slice 1): Mobile M2 DOM landmarks, i18n keys, 9
   assert.match(sceneCss, /#hand-cards\s+\.c-info-trigger\s*\{[\s\S]{0,120}display\s*:\s*none/, 'scene.css must hide card ? triggers on mobile <=780px');
 });
 
-test('Visual Redesign Ticket 09 (Slices 2-3): main.js implements safe 2-tap #mobile-confirm-dock, double-submit guard, /clear dock select, unified Bottom Sheets & mobile Step 2/3 Tour', () => {
+test('Visual Redesign Ticket 09 (Slices 2-3): board-ui.js implements safe 2-tap #mobile-confirm-dock, double-submit guard, /clear dock select, unified Bottom Sheets & mobile Step 2/3 Tour', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
+  const disclosuresSrc = readFileSync(path.join(gameDir, 'disclosures.js'), 'utf8');
+  const allMobileSrc = boardSrc + '\n' + disclosuresSrc;
 
   for (const sym of [
     'isMobileM2Viewport',
@@ -2412,7 +2417,7 @@ test('Visual Redesign Ticket 09 (Slices 2-3): main.js implements safe 2-tap #mob
     'flaskMiniBars',
     'mobileSheetBackdrop',
   ]) {
-    assert.ok(mainSrc.includes(sym), `main.js must implement ${sym} for Mobile M2`);
+    assert.ok(boardSrc.includes(sym), `board-ui.js must implement ${sym} for Mobile M2`);
   }
 
   for (const key of [
@@ -2427,16 +2432,16 @@ test('Visual Redesign Ticket 09 (Slices 2-3): main.js implements safe 2-tap #mob
     'mobileRetroOpenBtn',
     'mobileBackBtn',
   ]) {
-    assert.ok(mainSrc.includes(key), `main.js must reference i18n key ${key} (zero dead keys)`);
+    assert.ok(allMobileSrc.includes(key), `UI must reference i18n key ${key} (zero dead keys)`);
   }
 
   // Static ordering contracts must remain intact
-  const resolversIdx = mainSrc.indexOf('const DISCLOSURE_RESOLVERS =');
-  const touchIdx = mainSrc.indexOf('function isTouchPrimary(');
+  const resolversIdx = disclosuresSrc.indexOf('const DISCLOSURE_RESOLVERS =');
+  const touchIdx = disclosuresSrc.indexOf('function isTouchPrimary(');
   assert.ok(resolversIdx > 0 && touchIdx > resolversIdx, 'DISCLOSURE_RESOLVERS must remain before isTouchPrimary(');
 
-  const previewIdx = mainSrc.indexOf('function showStackHoverPreview(');
-  const clearPreviewIdx = mainSrc.indexOf('function clearStackHoverPreview(');
+  const previewIdx = boardSrc.indexOf('function showStackHoverPreview(');
+  const clearPreviewIdx = boardSrc.indexOf('function clearStackHoverPreview(');
   assert.ok(previewIdx > 0 && clearPreviewIdx > previewIdx, 'showStackHoverPreview must remain before clearStackHoverPreview');
 });
 
@@ -2619,40 +2624,42 @@ test('Visual Redesign Ticket 08 (Slice 2): main.js replaces always-spinning rend
     assert.ok(html.includes(needle), `index.html must include ${needle}`);
   }
 
-  // 2. Always-spinning renderFxCanvas is completely removed; MotionVfxEngine & idlePrefetchAssets imported
-  assert.equal(mainSrc.includes('function renderFxCanvas('), false, 'Always-spinning renderFxCanvas loop must be removed from main.js');
-  assert.equal(mainSrc.includes('requestAnimationFrame(renderFxCanvas)'), false, 'main.js must not boot always-spinning renderFxCanvas rAF');
-  assert.match(mainSrc, /import\s*\{[^}]*MotionVfxEngine[^}]*idlePrefetchAssets[^}]*\}\s*from\s*['"]\.\/motion-vfx\.js['"]/, 'main.js must import MotionVfxEngine and idlePrefetchAssets from ./motion-vfx.js');
+  // 2. Always-spinning renderFxCanvas is completely removed; MotionVfxEngine & idlePrefetchAssets imported in fx-bridge.js
+  const fxSrc = readFileSync(path.join(gameDir, 'fx-bridge.js'), 'utf8');
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
+  assert.equal((mainSrc + fxSrc).includes('function renderFxCanvas('), false, 'Always-spinning renderFxCanvas loop must be removed');
+  assert.equal((mainSrc + fxSrc).includes('requestAnimationFrame(renderFxCanvas)'), false, 'must not boot always-spinning renderFxCanvas rAF');
+  assert.match(fxSrc, /import\s*\{[^}]*MotionVfxEngine[^}]*idlePrefetchAssets[^}]*\}\s*from\s*['"]\.\/motion-vfx\.js['"]/, 'fx-bridge.js must import MotionVfxEngine and idlePrefetchAssets from ./motion-vfx.js');
 
   // 3. __GA_ART_STAGE__ synced via syncArtStageSnapshot in syncDOM and resize listener (not inside rAF)
-  assert.ok(mainSrc.includes('function syncArtStageSnapshot('), 'main.js must define syncArtStageSnapshot()');
-  const syncDomStart = mainSrc.indexOf('function syncDOM(');
-  const syncDomEnd = mainSrc.indexOf('function renderRunMap(', syncDomStart);
+  assert.ok(fxSrc.includes('function syncArtStageSnapshot('), 'fx-bridge.js must define syncArtStageSnapshot()');
+  const syncDomStart = boardSrc.indexOf('function syncDOM(');
+  const syncDomEnd = boardSrc.indexOf('function addCardCodexLink(', syncDomStart);
   assert.ok(syncDomStart > 0 && syncDomEnd > syncDomStart);
-  assert.ok(mainSrc.slice(syncDomStart, syncDomEnd).includes('syncArtStageSnapshot('), 'syncDOM() must call syncArtStageSnapshot()');
+  assert.ok(boardSrc.slice(syncDomStart, syncDomEnd).includes('syncArtStageSnapshot('), 'syncDOM() must call syncArtStageSnapshot()');
 
   // 4. Diagnostic handle window.__GA_VFX__ exposes rafId, activeParticles, isReducedMotion, prefetched
-  assert.ok(mainSrc.includes('window.__GA_VFX__'), 'main.js must expose window.__GA_VFX__');
+  assert.ok(fxSrc.includes('window.__GA_VFX__'), 'fx-bridge.js must expose window.__GA_VFX__');
   for (const prop of ['rafId', 'activeParticles', 'isReducedMotion', 'prefetched']) {
-    assert.ok(mainSrc.includes(prop), `window.__GA_VFX__ must expose ${prop}`);
+    assert.ok(fxSrc.includes(prop), `window.__GA_VFX__ must expose ${prop}`);
   }
 
-  // 5. Key VFX wiring in main.js: Tornado shakes ui.botWorld ONLY (no stage fx-hitstop), /clear 1.4s repo glow, /compact jaws + 5px recoil, Subagent drone, /handoff envelope, /implement-spec 2 minibots + scanner, cascade 105ms stagger, /retro slot sheen, Denis lightning + bomb slam, neighbor spread, hand deal stagger
-  assert.equal(mainSrc.includes("ui.stage.classList.add('fx-hitstop')"), false, 'Tornado must NOT shake #stage / .app-shell via fx-hitstop');
-  assert.ok(mainSrc.includes('vfxEngine.shakeElement(ui.botWorld, 8, 280'), 'Tornado must shake ui.botWorld (8px, 280ms)');
-  assert.ok(mainSrc.includes('vfxEngine.triggerHitStop(60)'), 'Tornado must trigger 60ms hit-stop');
-  assert.ok(mainSrc.includes('is-persisted-glow'), '/clear must highlight preserved Repo Files');
-  assert.ok(mainSrc.includes('1400'), '/clear preserved Repo Files highlight must last 1.4s (1400ms)');
-  assert.ok(mainSrc.includes('spawnDroneMission'), 'Subagent must launch mini-drone mission');
-  assert.ok(mainSrc.includes("style: 'envelope'"), '/handoff must launch envelope arc');
-  assert.ok(mainSrc.includes("style: 'minibot'"), '/implement-spec must launch 2 mini-bots');
-  assert.ok(mainSrc.includes("style: 'lightning'"), 'Denis Hack must launch crimson-gold lightning arc');
-  assert.ok(mainSrc.includes('is-bomb-slam'), 'Denis Hack must slam Bomb folder into Repo Files');
-  assert.ok(mainSrc.includes('is-guardrail-triggered'), '/retro must trigger isolated slot sheen');
-  assert.ok(mainSrc.includes('is-scanning'), 'Day->Night / /code-review must sweep STANDARDS / SPEC scanner');
-  assert.ok(mainSrc.includes('105'), 'Cascades must stagger at 0/105/210ms');
-  assert.ok(mainSrc.includes('data-spread'), 'Card hand hover must spread neighboring cards via data-spread');
-  assert.ok(mainSrc.includes('is-dealing'), 'Hand deal between phases must animate fan-in');
+  // 5. Key VFX wiring in fx-bridge.js / board-ui.js: Tornado shakes ui.botWorld ONLY (no stage fx-hitstop), /clear 1.4s repo glow, /compact jaws + 5px recoil, Subagent drone, /handoff envelope, /implement-spec 2 minibots + scanner, cascade 105ms stagger, /retro slot sheen, Denis lightning + bomb slam, neighbor spread, hand deal stagger
+  assert.equal((mainSrc + fxSrc).includes("ui.stage.classList.add('fx-hitstop')"), false, 'Tornado must NOT shake #stage / .app-shell via fx-hitstop');
+  assert.ok(fxSrc.includes('vfxEngine.shakeElement(ui.botWorld, 8, 280'), 'Tornado must shake ui.botWorld (8px, 280ms)');
+  assert.ok(fxSrc.includes('vfxEngine.triggerHitStop(60)'), 'Tornado must trigger 60ms hit-stop');
+  assert.ok(fxSrc.includes('is-persisted-glow'), '/clear must highlight preserved Repo Files');
+  assert.ok(fxSrc.includes('1400'), '/clear preserved Repo Files highlight must last 1.4s (1400ms)');
+  assert.ok(fxSrc.includes('spawnDroneMission'), 'Subagent must launch mini-drone mission');
+  assert.ok(fxSrc.includes("style: 'envelope'"), '/handoff must launch envelope arc');
+  assert.ok(fxSrc.includes("style: 'minibot'"), '/implement-spec must launch 2 mini-bots');
+  assert.ok(fxSrc.includes("style: 'lightning'"), 'Denis Hack must launch crimson-gold lightning arc');
+  assert.ok(fxSrc.includes('is-bomb-slam'), 'Denis Hack must slam Bomb folder into Repo Files');
+  assert.ok(fxSrc.includes('is-guardrail-triggered'), '/retro must trigger isolated slot sheen');
+  assert.ok(fxSrc.includes('is-scanning'), 'Day->Night / /code-review must sweep STANDARDS / SPEC scanner');
+  assert.ok(fxSrc.includes('105'), 'Cascades must stagger at 0/105/210ms');
+  assert.ok(fxSrc.includes('data-spread'), 'Card hand hover must spread neighboring cards via data-spread');
+  assert.ok(boardSrc.includes('is-dealing'), 'Hand deal between phases must animate fan-in');
 
   // 6. Bilingual comic stamp keys exist in both RU & EN and differ cleanly
   for (const key of [
@@ -2806,15 +2813,15 @@ test('Orca Review Round 1 (F3): predictActionContextPreview matches actual rules
 
 test('Orca Review Round 1 (F8): non-Matt barks in #news use localized newsAttributedQuote while keeping Matt portrait', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
+  const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
   assert.equal(ru.newsAttributedQuote, '{speaker}: «{text}»');
   assert.equal(en.newsAttributedQuote, '{speaker}: “{text}”');
   assert.equal(/[А-Яа-яЁё]/.test(en.newsAttributedQuote), false);
-  assert.ok(mainSrc.includes("t('newsAttributedQuote'"), 'main.js must attribute non-Matt barks with newsAttributedQuote');
-  assert.ok(mainSrc.includes("bark.speaker !== 'matt'"), 'main.js must distinguish Matt barks from other speakers');
+  assert.ok(boardSrc.includes("t('newsAttributedQuote'"), 'board-ui.js must attribute non-Matt barks with newsAttributedQuote');
+  assert.ok(boardSrc.includes("bark.speaker !== 'matt'"), 'board-ui.js must distinguish Matt barks from other speakers');
 });
 
 test('Orca Review Round 2 (F2): predictActionContextPreview uses simulated post-transition stack & zone for stage-finishing cards', () => {
@@ -3208,7 +3215,6 @@ test('Honest Rules & Onboarding T04: boundary contracts, engine fixes, honest fo
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
   const html = readFileSync(path.join(gameDir, 'index.html'), 'utf8');
-  const mainSrc = readFileSync(path.join(gameDir, 'main.js'), 'utf8');
 
   // 1. Fragile repo threshold on /implement-spec is < 60% (55..59% adds +18% risk) in roguelite_v1 and RU/EN never claim < 55%
   {
@@ -3638,7 +3644,8 @@ test('Honest Rules & Onboarding T04: boundary contracts, engine fixes, honest fo
 
   // Starting later must never award the boss for the full week.
   {
-    const outcome = mainSrc.slice(mainSrc.indexOf('function syncOutcomeRecords('), mainSrc.indexOf('function recordCodexFromStep('));
+    const storageSrc = readFileSync(path.join(gameDir, 'storage.js'), 'utf8');
+    const outcome = storageSrc.slice(storageSrc.indexOf('function syncOutcomeRecords('), storageSrc.indexOf('function recordCodexFromStep('));
     assert.match(outcome, /markStageCleared\(view.campaign.stageNum\);\s*if \(view.campaign.startStage === 1\) \{[\s\S]*?campaignRunCount:/);
   }
 
@@ -3710,7 +3717,8 @@ test('Honest Rules & Onboarding T04: boundary contracts, engine fixes, honest fo
     assert.equal(/\bHP costs\b/.test(guideHtml), false);
 
     // renderReviewChoiceModal must combine fan-out-only warning with guaranteed Repo Health loss
-    assert.match(mainSrc, /isFanoutOnlyFix\s*\?\s*\(fixHpLoss\s*>\s*0\s*\?\s*t\('reviewChoiceFixFanoutOnlyWithHp'/);
+    const modalsSrc = readFileSync(path.join(gameDir, 'modals-ui.js'), 'utf8');
+    assert.match(modalsSrc, /isFanoutOnlyFix\s*\?\s*\(fixHpLoss\s*>\s*0\s*\?\s*t\('reviewChoiceFixFanoutOnlyWithHp'/);
   }
 });
 

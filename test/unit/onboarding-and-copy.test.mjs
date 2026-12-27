@@ -801,7 +801,7 @@ test('Onboarding Ticket 07 + ADR 0005: 4-step top-to-bottom tourStepsV2, concise
   const hasCyrillic = (v) => /[А-Яа-яЁё]/.test(typeof v === 'string' ? v : JSON.stringify(v));
   const ru = getLocalePack('ru');
   const en = getLocalePack('en');
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+  const disclosuresSrc = readFileSync(new URL('../../public/play/disclosures.js', import.meta.url), 'utf8');
 
   // 1. 4-step top-to-bottom Spotlight Tour (tourStepsV2 + TOUR_TARGETS)
   assert.equal(Array.isArray(ru.tourStepsV2), true);
@@ -810,7 +810,7 @@ test('Onboarding Ticket 07 + ADR 0005: 4-step top-to-bottom tourStepsV2, concise
   assert.equal(en.tourStepsV2.length, 4, 'EN tourStepsV2 must have 4 top-to-bottom steps');
 
   for (const target of ['#mission-callout', '#bot-world', '#shelf-space', '#objects']) {
-    assert.ok(mainSrc.includes(`'${target}'`), `main.js TOUR_TARGETS must include ${target}`);
+    assert.ok(disclosuresSrc.includes(`'${target}'`), `disclosures.js TOUR_TARGETS must include ${target}`);
   }
   for (let i = 0; i < 4; i += 1) {
     assert.ok(ru.tourStepsV2[i].title && ru.tourStepsV2[i].text);
@@ -3594,6 +3594,12 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     readFileSync(new URL('../landing.js', gameDir), 'utf8'),
     readFileSync(new URL('index.html', gameDir), 'utf8'),
     readFileSync(new URL('main.js', gameDir), 'utf8'),
+    readFileSync(new URL('ui-shared.js', gameDir), 'utf8'),
+    readFileSync(new URL('storage.js', gameDir), 'utf8'),
+    readFileSync(new URL('disclosures.js', gameDir), 'utf8'),
+    readFileSync(new URL('fx-bridge.js', gameDir), 'utf8'),
+    readFileSync(new URL('board-ui.js', gameDir), 'utf8'),
+    readFileSync(new URL('modals-ui.js', gameDir), 'utf8'),
     readFileSync(new URL('run-map-ui.js', gameDir), 'utf8'),
     readFileSync(new URL('modes-modal-ui.js', gameDir), 'utf8'),
     readFileSync(new URL('end-modal-ui.js', gameDir), 'utf8'),
@@ -3838,8 +3844,8 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     `F14 negative fixture must catch out-of-range sc_pay-checkout-setup_b5, got: ${caughtOrphans}`,
   );
 
-  // 3. Zero unused plural.js imports in view-model.js, forecast.js, and main.js
-  for (const rel of ['view-model.js', 'forecast.js', 'main.js']) {
+  // 3. Zero unused plural.js imports across view-model.js, forecast.js, and extracted UI modules
+  for (const rel of ['view-model.js', 'forecast.js', 'board-ui.js', 'disclosures.js', 'modals-ui.js', 'modes-modal-ui.js', 'end-modal-ui.js', 'run-map-ui.js']) {
     const src = readFileSync(new URL(rel, gameDir), 'utf8');
     const m = src.match(/import\s*\{([^}]+)\}\s*from\s*['"]\.\/i18n\/plural\.js['"]/);
     assert.ok(m, `${rel} must import from ./i18n/plural.js`);
@@ -3848,13 +3854,15 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     assert.deepEqual(unused, [], `Unused plural.js imports in ${rel}: ${unused.join(', ')}`);
   }
 
-  // 4. Stale RU/EN fallbacks cleaned in main.js, index.html, and scenarios.js
-  const mainSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  // 4. Stale RU/EN fallbacks cleaned in UI modules, index.html, and scenarios.js
+  const uiCombinedSrc = ['main.js', 'ui-shared.js', 'disclosures.js']
+    .map((f) => readFileSync(new URL(f, gameDir), 'utf8'))
+    .join('\n');
   const htmlSrc = readFileSync(new URL('index.html', gameDir), 'utf8');
   const scenariosSrc = readFileSync(new URL('scenarios.js', gameDir), 'utf8');
-  assert.equal(/name:\s*'(?:Мэтт|Бот|Лена|Денис)'/.test(mainSrc), false, 'main.js SPEAKER_COLORS must not keep unused RU name fields');
-  assert.equal(/title:\s*'1\. Скиллы и кнопка/.test(mainSrc), false, 'main.js getTourSteps() fallback must not keep stale RU steps');
-  assert.equal(/title:\s*'1\. Skills & the/.test(mainSrc), false, 'main.js getTourSteps() must not duplicate hardcoded EN tourSteps from en.json');
+  assert.equal(/name:\s*'(?:Мэтт|Бот|Лена|Денис)'/.test(uiCombinedSrc), false, 'SPEAKER_COLORS must not keep unused RU name fields');
+  assert.equal(/title:\s*'1\. Скиллы и кнопка/.test(uiCombinedSrc), false, 'getTourSteps() fallback must not keep stale RU steps');
+  assert.equal(/title:\s*'1\. Skills & the/.test(uiCombinedSrc), false, 'getTourSteps() must not duplicate hardcoded EN tourSteps from en.json');
   assert.ok(htmlSrc.includes(en.codexModelInvokedNote), 'index.html codexModelInvokedNote static EN must match en.json');
   assert.ok(htmlSrc.includes(en.guideRulesS3Li6), 'index.html guideRulesS3Li6 static EN must match en.json');
   assert.ok(htmlSrc.includes(en.guideRulesS4Li4), 'index.html guideRulesS4Li4 static EN must match en.json');

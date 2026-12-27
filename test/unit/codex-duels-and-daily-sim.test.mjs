@@ -1062,10 +1062,10 @@ test('Orca Review Regressions (F1, F2, F3, F6, F8, F9, F10, F12, F13, F14, F16, 
   const gameDir = new URL('../../public/play/', import.meta.url);
   const ruDict = JSON.parse(readFileSync(new URL('i18n/ru.json', gameDir), 'utf8'));
   const epilogueEndings = Object.keys(ruDict.strips.strip_victory_epilogue.endings);
-  const mainJsSrc = readFileSync(new URL('main.js', gameDir), 'utf8');
+  const modalsJsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   for (const ek of epilogueEndings) {
-    const mArt = mainJsSrc.match(new RegExp(`${ek}:\\s*'([^']+)'`));
-    assert.ok(mArt, `Ending ${ek} must have an explicit artwork mapping in main.js`);
+    const mArt = modalsJsSrc.match(new RegExp(`${ek}:\\s*'([^']+)'`));
+    assert.ok(mArt, `Ending ${ek} must have an explicit artwork mapping in modals-ui.js`);
     assert.ok(existsSync(new URL(mArt[1], gameDir)), `Mapped artwork ${mArt[1]} for ${ek} must exist`);
   }
 

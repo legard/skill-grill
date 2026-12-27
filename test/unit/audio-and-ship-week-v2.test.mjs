@@ -3018,15 +3018,20 @@ test('Ship Week v2 Ticket 03 — Slice 3: Repo Files guardrail previews (buildSh
     }
   }
 
-  // 5. UI static contract check: main.js & index.html wire on-demand debrief, hide auto-debrief/salvage/0-of-4 in campaign_interceptors, and render retro_skip
+  // 5. UI static contract check: UI modules & index.html wire on-demand debrief, hide auto-debrief/salvage/0-of-4 in campaign_interceptors, and render retro_skip
   {
-    const mainJs = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+    const playUi = [
+      readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8'),
+      readFileSync(new URL('../../public/play/ui-shared.js', import.meta.url), 'utf8'),
+      readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8'),
+      readFileSync(new URL('../../public/play/modals-ui.js', import.meta.url), 'utf8'),
+    ].join('\n');
     const html = readFileSync(new URL('../../public/play/index.html', import.meta.url), 'utf8');
-    assert.ok(mainJs.includes('retro-debrief-btn'), 'main.js must wire on-demand #retro-debrief-btn in /retro header');
-    assert.ok(mainJs.includes('transition-debrief-btn'), 'main.js must wire on-demand #transition-debrief-btn in non-retro transition strip');
-    assert.ok(mainJs.includes('retro_skip'), 'main.js must wire 1-click retro_skip button');
-    assert.ok(mainJs.includes('isGuardrailFile'), 'main.js must render campaign Env Guardrail files inside #shelf-items');
-    assert.ok(html.includes('retro-debrief-btn') || mainJs.includes('id="retro-debrief-btn"') || mainJs.includes("id = 'retro-debrief-btn'"), 'UI must expose #retro-debrief-btn');
+    assert.ok(playUi.includes('retro-debrief-btn'), 'UI must wire on-demand #retro-debrief-btn in /retro header');
+    assert.ok(playUi.includes('transition-debrief-btn'), 'UI must wire on-demand #transition-debrief-btn in non-retro transition strip');
+    assert.ok(playUi.includes('retro_skip'), 'UI must wire 1-click retro_skip button');
+    assert.ok(playUi.includes('isGuardrailFile'), 'UI must render campaign Env Guardrail files inside #shelf-items');
+    assert.ok(html.includes('retro-debrief-btn') || playUi.includes('id="retro-debrief-btn"') || playUi.includes("id = 'retro-debrief-btn'"), 'UI must expose #retro-debrief-btn');
   }
 });
 

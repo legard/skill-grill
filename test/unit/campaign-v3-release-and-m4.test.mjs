@@ -2712,23 +2712,24 @@ test('Stage Clarity Ticket 02 (Slice 2): Stages 2-10 ship_week_v3 hand cards exp
   assert.ok(dailyVm.actions.all.every((a) => a.cardEffect === ''));
 });
 
-test('Stage Clarity Ticket 02 (Slice 3): main.js showCardInfo & renderDeck wire stageContext, raw wayfinder_pick_*, and bounded .c-stage-effect CSS', () => {
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+test('Stage Clarity Ticket 02 (Slice 3): disclosures.js showCardInfo & board-ui.js renderDeck wire stageContext, raw wayfinder_pick_*, and bounded .c-stage-effect CSS', () => {
+  const disclosuresSrc = readFileSync(new URL('../../public/play/disclosures.js', import.meta.url), 'utf8');
+  const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
   const cssSrc = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
     .map((f) => readFileSync(new URL(`../../public/play/${f}`, import.meta.url), 'utf8'))
     .join('\n');
 
-  const showInfoStart = mainSrc.indexOf('function showCardInfo(');
-  assert.ok(showInfoStart > 0, 'showCardInfo must exist in main.js');
-  const showInfoEnd = mainSrc.indexOf('\nfunction ', showInfoStart + 10);
-  const showInfoBody = mainSrc.slice(showInfoStart, showInfoEnd);
+  const showInfoStart = disclosuresSrc.indexOf('function showCardInfo(');
+  assert.ok(showInfoStart > 0, 'showCardInfo must exist in disclosures.js');
+  const showInfoEnd = disclosuresSrc.indexOf('\n  function ', showInfoStart + 10);
+  const showInfoBody = disclosuresSrc.slice(showInfoStart, showInfoEnd);
 
   // 1. showCardInfo preserves raw wayfinder_pick_* ID when calling resolveLearnCopyKey
   assert.match(showInfoBody, /lookupId\s*=\s*isWfPick\s*\?\s*String\(rawActId\)\s*:\s*actId/,
     'showCardInfo must pass un-normalized wayfinder_pick_* ID into resolveLearnCopyKey');
-  assert.match(showInfoBody, /resolveLearnCopyKey\(kernel\.S,\s*lookupId,\s*'stage',\s*currentLocale\)/,
+  assert.match(showInfoBody, /resolveLearnCopyKey\(kernel\.S,\s*lookupId,\s*'stage',\s*(?:appState\.)?currentLocale\)/,
     'showCardInfo must resolve stage context via resolveLearnCopyKey(..., "stage")');
-  assert.match(showInfoBody, /resolveLearnCopyKey\(kernel\.S,\s*lookupId,\s*'not',\s*currentLocale\)/,
+  assert.match(showInfoBody, /resolveLearnCopyKey\(kernel\.S,\s*lookupId,\s*'not',\s*(?:appState\.)?currentLocale\)/,
     'showCardInfo must resolve notWhen via resolveLearnCopyKey(..., "not") using lookupId');
 
   // 2. showCardInfo renders separate ci-stage (cardInfoStage) and ci-not (cardInfoNot) rows
@@ -2738,7 +2739,7 @@ test('Stage Clarity Ticket 02 (Slice 3): main.js showCardInfo & renderDeck wire 
     'showCardInfo must render .ci-not with cardInfoNot label');
 
   // 3. renderDeck renders .c-stage-effect from act.cardEffect while preserving Stage 1 .c-intro-effect
-  assert.match(mainSrc, /c-intro-effect[\s\S]{0,220}act\.cardEffect[\s\S]{0,120}c-stage-effect/,
+  assert.match(boardSrc, /c-intro-effect[\s\S]{0,220}act\.cardEffect[\s\S]{0,120}c-stage-effect/,
     'renderDeck must render .c-stage-effect from act.cardEffect alongside Stage 1 .c-intro-effect');
 
   // 4. scene.css styles .ci-stage b and constrains .c-stage-effect (2-line clamp + hidden <= 1150px)
@@ -2803,7 +2804,6 @@ test('Ticket 01: header speaker parity, <= 110 char mission briefs, #mission-bri
   const ru = JSON.parse(readFileSync(new URL('../../public/play/i18n/ru.json', import.meta.url), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('../../public/play/i18n/en.json', import.meta.url), 'utf8'));
   const html = readFileSync(new URL('../../public/play/index.html', import.meta.url), 'utf8');
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
 
   // 1. All 10 stages speaker parity and <= 110 char effective #mission-text in RU and EN
   const expectedSpeakers = ['lena', 'denis', 'denis', 'lena', 'lena', 'lena', 'lena', 'lena', 'denis', 'lena'];
@@ -2829,9 +2829,10 @@ test('Ticket 01: header speaker parity, <= 110 char mission briefs, #mission-bri
     }
   }
 
-  // 2. main.js must not put Denis's payOpening under Lena's portrait in #mission-text
-  assert.equal(/setTextIfChanged\(\s*ui\.missionText[^;]*t\(\s*['"]payOpening['"]\s*\)/.test(mainSrc), false,
-    'main.js must not render Denis payOpening under Lena portrait in #mission-text');
+  // 2. board-ui.js must not put Denis's payOpening under Lena's portrait in #mission-text
+  const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
+  assert.equal(/setTextIfChanged\(\s*ui\.missionText[^;]*t\(\s*['"]payOpening['"]\s*\)/.test(boardSrc), false,
+    'board-ui.js must not render Denis payOpening under Lena portrait in #mission-text');
 
   // 3. Persistent Class B #mission-brief-btn in #mission-callout (and forbidden IDs absent)
   assert.match(html, /id="mission-brief-btn"[^>]*class="[^"]*info-disclosure-btn|class="[^"]*info-disclosure-btn[^"]*"[^>]*id="mission-brief-btn"/,
@@ -2839,11 +2840,11 @@ test('Ticket 01: header speaker parity, <= 110 char mission briefs, #mission-bri
   assert.equal(/id="open-project"|id="menu-project"/.test(html), false, 'index.html must not add forbidden #open-project / #menu-project IDs');
   assert.equal(ru.missionBriefBtn, 'Бриф и история');
   assert.equal(en.missionBriefBtn, 'Brief & history');
-  assert.match(mainSrc, /missionBriefBtn/, 'main.js must wire #mission-brief-btn');
+  assert.match(boardSrc, /missionBriefBtn/, 'board-ui.js must wire #mission-brief-btn');
 
   // 4. #news renders structured mission.stageSummary in ship_week_v3 before 1st move
-  assert.match(mainSrc, /mission\.stageSummary/, 'main.js must render view.mission.stageSummary in #news');
-  assert.match(mainSrc, /is-stage-summary/, 'main.js must toggle .is-stage-summary on #news');
+  assert.match(boardSrc, /mission\.stageSummary/, 'board-ui.js must render view.mission.stageSummary in #news');
+  assert.match(boardSrc, /is-stage-summary/, 'board-ui.js must toggle .is-stage-summary on #news');
 });
 
 // =========================================================
@@ -3637,13 +3638,13 @@ test('Stage Clarity Ticket 08 (Slice 1): dead Practice Mode checks removed while
   };
   assert.deepEqual(collectPracticeKeys(levels), [], 'levels.json must not retain stale practice* fields');
 
-  // 4. rules.js and scenarios.js contain no live practiceMode / mode === "practice" checks; main.js keeps st.practiceMode save guard
+  // 4. rules.js and scenarios.js contain no live practiceMode / mode === "practice" checks; storage.js keeps st.practiceMode save guard
   const rulesSrc = readFileSync(new URL('../../public/play/rules.js', import.meta.url), 'utf8');
   const scenariosSrc = readFileSync(new URL('../../public/play/scenarios.js', import.meta.url), 'utf8');
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+  const storageSrc = readFileSync(new URL('../../public/play/storage.js', import.meta.url), 'utf8');
   assert.equal(/\bpracticeMode\b/.test(rulesSrc), false, 'rules.js must not check practiceMode');
   assert.equal(/mode\s*===\s*['"]practice['"]/.test(scenariosSrc), false, 'scenarios.js must not check mode === "practice"');
-  assert.match(mainSrc, /\|\|\s*st\.practiceMode/, 'main.js must keep st.practiceMode legacy save rejection');
+  assert.match(storageSrc, /\|\|\s*st\.practiceMode/, 'storage.js must keep st.practiceMode legacy save rejection');
 });
 
 test('Stage Clarity Ticket 08 (Slice 2): full 10-stage RU/EN parity, <=110 mission briefs & speaker parity, zero Act 2-3 /command spoilers, spoiler-free #card-info + wayfinder_pick_*, and side-mode isolation', () => {

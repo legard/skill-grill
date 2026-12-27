@@ -280,8 +280,9 @@ test('Task 0008 (2/4): Open 7-day Archive, best-score/rank protection on repeat 
   // Open Archive + non-destructive menu read + midnight autosave contracts
   const modesSrc = readFileSync(new URL('../../public/play/modes-modal-ui.js', import.meta.url), 'utf8');
   const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+  const storageSrc = readFileSync(new URL('../../public/play/storage.js', import.meta.url), 'utf8');
   assert.equal(modesSrc.includes("hasTrophy('daily_streak_3')"), false, 'modes-modal-ui.js must open 7-day Archive immediately');
-  assert.match(mainSrc, /function loadSavedDaily\(todayIso = getTodayDateStr\(\), \{ pruneExpired = false/, 'loadSavedDaily must default to non-destructive read (pruneExpired = false)');
+  assert.match(storageSrc, /function loadSavedDaily\(todayIso = getTodayDateStr\(\), \{ pruneExpired = false/, 'loadSavedDaily must default to non-destructive read (pruneExpired = false)');
   assert.match(mainSrc, /startedAsLiveToday: Boolean\(resolvedScope === 'personal' && targetDate === today\)/, 'startDailyGrill must stamp startedAsLiveToday for personal live runs');
 });
 
@@ -365,8 +366,9 @@ test('Task 0008 (3/4): Unified Wordle (>16 moves truncation + score + rank + ?ch
 
   // 5. duel_challenger MUST NOT be awarded for local PNG download or text copy
   const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
-  assert.equal(mainSrc.includes('awardDuelChallengerWithToast'), false, 'Local PNG download and clipboard copy must NOT award duel_challenger');
-  assert.match(mainSrc, /verdict\.visible && verdict\.validFinish && unlockTrophy\('duel_challenger'\)/, 'Genuine duel completion must still award duel_challenger');
+  const storageSrc = readFileSync(new URL('../../public/play/storage.js', import.meta.url), 'utf8');
+  assert.equal(mainSrc.includes('awardDuelChallengerWithToast') || storageSrc.includes('awardDuelChallengerWithToast'), false, 'Local PNG download and clipboard copy must NOT award duel_challenger');
+  assert.match(storageSrc, /verdict\.visible && verdict\.validFinish && unlockTrophy\('duel_challenger'\)/, 'Genuine duel completion must still award duel_challenger');
 
   // 6. buildDuelUrl for Daily produces valid v2 URL
   const directUrl = buildDuelUrl(getViewModel(st, 'en'), 'https://legard.github.io/skill-grill/');

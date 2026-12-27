@@ -701,11 +701,13 @@ test('Balance T01 Slice 5: HUD consequence previews (R14), Codex NOTICE_TO_PATTE
   }
 
   // 3. HUD elements & no hardcoded > 145 in denisHackPocket
+  const boardSrc = readFileSync(path.resolve(import.meta.dirname, '../../public/play/board-ui.js'), 'utf8');
+  const uiSharedSrc = readFileSync(path.resolve(import.meta.dirname, '../../public/play/ui-shared.js'), 'utf8');
   assert.ok(html.includes('id="mission-noisy-spec-pill"'), 'index.html must include #mission-noisy-spec-pill');
-  assert.ok(mainSrc.includes('missionNoisySpecPill'), 'main.js must wire missionNoisySpecPill');
-  assert.ok(mainSrc.includes('noisySpecBadge'), 'main.js must render noisySpecBadge on Day Shift planning cards');
-  assert.equal(mainSrc.includes('+ hackCost > 145'), false, 'main.js must not hardcode > 145 in denisHackPocket');
-  assert.ok(mainSrc.includes('denisHackNoSBadge'), 'main.js must render No-S badge on Denis Shortcut card');
+  assert.ok(uiSharedSrc.includes('missionNoisySpecPill') && boardSrc.includes('missionNoisySpecPill'), 'UI must wire missionNoisySpecPill');
+  assert.ok(boardSrc.includes('noisySpecBadge'), 'board-ui.js must render noisySpecBadge on Day Shift planning cards');
+  assert.equal(boardSrc.includes('+ hackCost > 145') || mainSrc.includes('+ hackCost > 145'), false, 'UI must not hardcode > 145 in denisHackPocket');
+  assert.ok(boardSrc.includes('denisHackNoSBadge'), 'board-ui.js must render No-S badge on Denis Shortcut card');
 
   // 4. Mechanical effects in /grill-me and /prototype card info (RU & EN)
   assert.ok(ru['learn_grill-me_not'].includes('+10%'), 'RU learn_grill-me_not must mention +10% [Спека] on multiTicket');
@@ -1097,13 +1099,15 @@ test('Balance T02 (Slice 5): Dark Matt 7-point CI gate (>=50 seeds × Normal & C
     assert.equal(r.cappedByHint, useL2);
   }
 
-  // Verify main.js & end-modal-ui.js UI wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
-  const mainSrc = readFileSync(new URL('../../public/play/main.js', import.meta.url), 'utf8');
+  // Verify UI modules & end-modal-ui.js wiring for boss 2-step hints, rank/score end screen, rank disclosure, and dynamic phase2Threshold
+  const disclosuresSrc = readFileSync(new URL('../../public/play/disclosures.js', import.meta.url), 'utf8');
+  const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
+  const modalsSrc = readFileSync(new URL('../../public/play/modals-ui.js', import.meta.url), 'utf8');
   const endModalUiSrc = readFileSync(new URL('../../public/play/end-modal-ui.js', import.meta.url), 'utf8');
   assert.ok(endModalUiSrc.includes("t('boss_tally_rank')"), 'end-modal-ui.js must render boss_tally_rank on boss end screen');
-  assert.ok(mainSrc.includes("t('discRankBossFormulaText'"), 'main.js must render boss rank formula in disclosure popover');
-  assert.ok(mainSrc.includes("t('bossAskBotRevealBtn')"), 'main.js must render L1->L2 reveal label on boss hint button');
-  assert.ok(mainSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'main.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');
+  assert.ok(disclosuresSrc.includes("t('discRankBossFormulaText'"), 'disclosures.js must render boss rank formula in disclosure popover');
+  assert.ok(boardSrc.includes("t('bossAskBotRevealBtn')"), 'board-ui.js must render L1->L2 reveal label on boss hint button');
+  assert.ok(modalsSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'modals-ui.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');
 });
 
 test('Balance T03 (Slice 1): Ship Week 99h curated budget curve (ship_week_v2), roguelite_v1 STAGE_SLOTS 92h preserved, 3-profile SCENARIO_POOL on Stages 4-10, and Stage 1 Tutorial Shield', () => {

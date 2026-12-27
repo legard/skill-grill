@@ -352,6 +352,23 @@ export function createHintsSubsystem(deps) {
       const isHardMode = Boolean(S.settings && S.settings.hideBadgesFromAct1);
 
       if (requestedLevel === 1) {
+        if (opts && opts.allowHijack && S.boss.whisperHijackPending && !S.boss.whisperHijackUsed && isFeint) {
+          // One-time Boss Phase 2 Bot Whisper hijack on Feint ONLY while Feint is active (never increments directHintsUsed)
+          S.boss.whisperHijackUsed = true;
+          S.boss.whisperHijackPending = false;
+          return {
+            level: 2,
+            actionId: 'boss_guard',
+            speaker: 'matt',
+            emotion: 'boss',
+            isHijack: true,
+            canRevealDirect: false,
+            checkShiftBlocked: false,
+            blocked: false,
+            bark: i18nT(loc, 'boss_whisper_hijack_bark'),
+            text: i18nT(loc, 'boss_whisper_hijack_text'),
+          };
+        }
         if (opts && opts.record && S) {
           S.symptomHintsUsed = (Number(S.symptomHintsUsed) || 0) + 1;
           if (S.mission) {
