@@ -20055,6 +20055,91 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   }
 }
 
+/* Task 0010/0009 mobile portrait vertical budget: keep all 10 Ship Week focused hands inside 390x844
+   while preserving >=28px interactive pills/track steps, >=11px labels, and zero badge/title overlap. */
+@media (max-width: 780px) and (orientation: portrait) {
+  #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .app-shell {
+    gap: 2px;
+  }
+  #stage[data-focused-table="1"] #mission-callout {
+    padding: 2px 6px;
+  }
+  #stage[data-focused-table="1"] #mission-callout .mission-edge-chips .jit-cue-item {
+    padding: 3px 6px;
+  }
+  #stage[data-focused-table="1"] #news:not(.is-expanded) {
+    padding: 3px 6px;
+  }
+  #stage[data-focused-table="1"] #news:not(.is-expanded) .news-consequence,
+  #stage[data-focused-table="1"] #news.is-stage-summary:not(.is-expanded) .news-consequence {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed {
+    padding: 2px 6px;
+  }
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    align-items: center;
+    white-space: nowrap;
+    margin-top: 1px;
+    padding: 1px 2px;
+    gap: 3px;
+  }
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track .shelf-track-steps {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+  }
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track > *,
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track .shelf-track-steps > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  #stage[data-focused-table="1"] #objects {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row {
+    padding-top: 2px;
+    gap: 4px;
+  }
+  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card {
+    min-height: 82px;
+  }
+  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-art-img {
+    min-height: 12px;
+    max-height: 18px;
+  }
+  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-body {
+    padding: 3px 4px;
+    gap: 1px;
+  }
+  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    margin-bottom: 1px;
+    gap: 2px;
+  }
+  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-stage-effect {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+}
+
 /* Task 0010: Cold-start localized loading overlay & inert unready board protection */
 #stage[data-boot-loading="1"] .app-shell,
 #stage[data-boot-loading="1"] #skip-cards {

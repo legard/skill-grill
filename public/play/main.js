@@ -10994,7 +10994,7 @@ function renderMoreDrawerSection(view, deckForecasts, isFocusedTable, isPlaying)
       const verbLabel = item.focusLabel || item.label || item.cmd;
       const art = getCodexCardArtPath(item.baseId || item.id, view.shift.id);
       itemBtn.innerHTML =
-        `<img class="more-item-art" src="${escapeHtml(art)}" alt="" loading="lazy" decoding="async">`
+        `<img class="more-item-art" src="${escapeHtml(art)}" alt="" decoding="async">`
         + `<span class="more-item-top"><span class="more-item-cost">${escapeHtml(hrText)} <b>${escapeHtml(tokText)}</b></span>${hkBadge}</span>`
         + `<span class="more-item-verb">${escapeHtml(verbLabel)}</span>`
         + `<span class="more-item-cmd">${escapeHtml(item.cmd)}</span>`;
