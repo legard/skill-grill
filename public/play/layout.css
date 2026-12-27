@@ -5446,13 +5446,15 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage[data-focused-table="1"] .is-retro-intro .jit-cue-text { font-size: 12px; line-height: 1.16; }
 
-  #stage.in-retro-window #mission-callout .mission-meta {
+  #stage.in-retro-window #mission-callout .mission-meta,
+  #stage[data-focused-table="1"] #mission-callout:not(.is-expanded) .mission-meta {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  #stage.in-retro-window #mission-callout .mission-meta > * {
+  #stage.in-retro-window #mission-callout .mission-meta > *,
+  #stage[data-focused-table="1"] #mission-callout:not(.is-expanded) .mission-meta > * {
     flex: 0 0 auto;
   }
 
@@ -5490,6 +5492,20 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   #stage[data-focused-table="1"] #mission-callout .mission-edge-chips .jit-cue-item { padding: 3px 6px; }
 
   #stage[data-focused-table="1"] #news:not(.is-expanded) { padding: 3px 6px; }
+
+  #stage[data-focused-table="1"] #mode-strip .jit-cue-item {
+    padding: 2px 6px;
+    gap: 4px;
+    font-size: 10.5px;
+    line-height: 1.16;
+  }
+
+  #stage[data-focused-table="1"] #mode-strip .jit-cue-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
 
   #stage[data-focused-table="1"] #news:not(.is-expanded) .news-consequence, #stage[data-focused-table="1"] #news.is-stage-summary:not(.is-expanded) .news-consequence {
     display: -webkit-box;
@@ -5812,6 +5828,27 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage[data-focused-table="1"] #mission-notes, #stage[data-focused-table="1"] #mission-symptoms, #stage[data-focused-table="1"] #hand-skill-intro {
     display: none;
+  }
+
+  #stage[data-focused-table="1"] #mode-strip .jit-cue-item {
+    padding: 2px 6px;
+    gap: 4px;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  #stage[data-focused-table="1"] #mode-strip .jit-cue-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  #stage[data-focused-table="1"] #mode-strip .jit-cue-close {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
   }
 
   #stage[data-focused-table="1"] #news:not(.is-expanded) .news-bark { display: none; }

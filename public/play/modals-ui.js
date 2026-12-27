@@ -618,18 +618,22 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
     if (hasIntegrationJobs && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
       appState.lazyInFlight.add('stage-result-workshop');
+      const rerenderStageResult = () => {
+        if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
+          const reviewWasOpen = Boolean(ui.debriefBody.querySelector('.book-review')?.open);
+          const nextView = getViewModel(kernel.S, appState.currentLocale);
+          renderStageResult(nextView);
+          addStageReview(ui.debriefBody, nextView.lastStageDebrief?.stageNum);
+          const nextReview = ui.debriefBody.querySelector('.book-review');
+          if (reviewWasOpen && nextReview) nextReview.open = true;
+        }
+      };
       coord.loadWorkshopUi().then(() => {
         appState.lazyInFlight.delete('stage-result-workshop');
-        if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
-          renderStageResult(getViewModel(kernel.S, appState.currentLocale));
-        }
+        rerenderStageResult();
       }).catch(() => {
         appState.lazyInFlight.delete('stage-result-workshop');
-        coord.showLazyLoadErrorToast(() => {
-          if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
-            renderStageResult(getViewModel(kernel.S, appState.currentLocale));
-          }
-        });
+        coord.showLazyLoadErrorToast(rerenderStageResult);
       });
     }
     const integrationHtml = appState.workshopUiMod ? appState.workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';

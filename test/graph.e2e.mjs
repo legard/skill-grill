@@ -49,17 +49,20 @@ export async function graphs(browser) {
       assert.ok(cart);
       const friday = await reach(9);
       assert.equal(friday.contextK,34);
-      // G8.30 Check Shift permits symptoms but no answer, including after
-      // repeated requests. Use a real campaign stage, not the level picker.
+      // G8.30 Check Shift permits current-step symptoms (jargon before /wait-what,
+      // archive after /wait-what) but never reveals a direct answer or increments directHintsUsed.
       for (let request=1;request<=2;request++) {
         await page.keyboard.press('KeyP');
         const message=await page.textContent('#news-consequence');
         assert.doesNotMatch(message,/\/(wait-what|subagent|grill|implement)/);
-        if (request===1) assert.match(message,/архив|archive/i);
+        if (request===1) assert.match(message,/жаргон|jargon|buzzwords/i);
         assert.equal(await page.locator('.hinted').count(),0);
       }
       assert.equal(await page.evaluate(()=>__GA__.state().directHintsUsed || 0),0);
       await page.evaluate(()=>__GA__.step('wait-what'));
+      await page.keyboard.press('KeyP');
+      assert.match(await page.textContent('#news-consequence'),/архив|archive/i);
+      assert.equal(await page.evaluate(()=>__GA__.state().directHintsUsed || 0),0);
       await open('grill');
       const dialog = await page.innerText('#workshop');
       for (const token of ['64k','121k','61k']) assert.ok(dialog.includes(token),dialog);

@@ -148,7 +148,6 @@ export async function interactiveGuide(browser) {
       await page.click('#codex-done-btn');
       await step(['clear']);
       await page.click('.playing-card[data-ga-action="implement"]');
-      await page.click('#workshop-submit');
       await page.click('#retro-debrief-btn');
       assert.ok(await page.isVisible('#debrief-body .book-review summary'));
       await page.click('#debrief-close');

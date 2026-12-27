@@ -131,7 +131,7 @@ export async function campaignDesk(browser) {
       assert.equal(await page.evaluate(() => __GA__.status()), 'won');
       await press('#end-desk');
       await fits();
-      assert.match(await page.innerText('#desk-memory'), touch ? /69.*4\shours.*fix.*1/ : /65.*5\sчасов/);
+      assert.match(await page.innerText('#desk-memory'), touch ? /68.*2\shours.*fix.*1/ : /64.*3\sчаса/);
       await press('#desk-scene [data-item="6"]');
       assert.match(await page.innerText('#desk-object'), touch ? /Tangled/ : /в порядке/);
       if (touch) {

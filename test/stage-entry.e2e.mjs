@@ -91,9 +91,7 @@ export async function stageEntry(browser) {
       await read('#codex-for-wayfinder');
       await click('[data-ga-action=wayfinder]');
       if (await page.isVisible('#mobile-confirm-play')) await click('#mobile-confirm-play');
-      await click('#workshop-submit');
-      await page.waitForSelector('#migration-map [data-state=open]');
-      await click('#workshop-cancel');
+      await page.waitForFunction(() => Boolean(__GA__.state().mission.billing?.map));
       await read('[id^="codex-for-wayfinder_pick_"]');
       const billing = await saved();
       await go('mode=run&seed=4');

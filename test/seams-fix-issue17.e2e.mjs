@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { encodeDuelPayload } from '../public/play/rules.js';
 
 import {
   BASE_URL,
@@ -47,9 +48,9 @@ export async function seamsFixIssue17E2e(browser) {
       assert.equal(afterRunReload.seed, runSeedBefore, 'F5 must preserve exact Open Run seed');
 
       // Open a valid ?challenge= duel, exit to Ship Week -> ?challenge= cleared -> F5 stays in Ship Week
-      const duelPayload = Buffer.from(JSON.stringify({
-        v: 2, ruleset: 2, mode: 'run', seed: 777, personaId: 'default', days: 5, score: 620, rank: 'A', hp: 85,
-      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const duelPayload = encodeDuelPayload({
+        mode: 'run', seed: 777, personaId: 'default', days: 5, score: 620, rank: 'A', hp: 85,
+      });
       await page.goto(`${BASE_URL}/play/?challenge=${duelPayload}&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
       assert.equal(await page.evaluate(() => !document.getElementById('duel-challenge-banner').hidden), true);

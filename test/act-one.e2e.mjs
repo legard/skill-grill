@@ -95,6 +95,9 @@ export async function actOne(browser) {
       await choose('#scene-ok-btn');
       await page.waitForSelector('#scene-modal', { state: 'hidden' });
       assert.match(await page.innerText('#news-stamp'),/(stage|этап)\s+2/i);
+      if (touch && await page.locator('#news-details-cue').isVisible()) {
+        await choose('#news-details-cue');
+      }
       assert.match(await page.innerText('#news-consequence'),/HOOKS-201/);
       assert.ok(await page.isHidden('#news-cascade'));
       await play('triage');

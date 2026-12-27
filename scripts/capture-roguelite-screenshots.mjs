@@ -252,7 +252,8 @@ async function captureLocale(browser, lang, outDir, results) {
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      await page.waitForSelector('#modes-daily-archive');
+      await page.click('#modes-modal [data-detail-tab="daily"]');
+      await page.waitForSelector('#modes-daily-archive:not([hidden])');
       results.push(await collectAndSnap(page, outDir, `08-modes-modal-${lang}-desktop.png`, {
         screen: 'modes-modal', lang, viewport: 'desktop', consoleErrors: [...consoleErrors], pageErrors: [...pageErrors],
       }));
@@ -313,7 +314,8 @@ async function captureLocale(browser, lang, outDir, results) {
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      await page.waitForSelector('#modes-daily-archive');
+      await page.click('#modes-modal [data-detail-tab="daily"]');
+      await page.waitForSelector('#modes-daily-archive:not([hidden])');
       results.push(await collectAndSnap(page, outDir, `12-modes-modal-${lang}-mobile.png`, {
         screen: 'modes-modal', lang, viewport: 'mobile', consoleErrors: [...consoleErrors], pageErrors: [...pageErrors],
       }));

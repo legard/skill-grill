@@ -627,6 +627,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       ui.cardInfo.style.left = '';
       ui.cardInfo.style.top = '';
       ui.cardInfo.style.maxWidth = '';
+      ui.cardInfo.style.maxHeight = '';
       if (!appState.infoPinned && ui.objects.contains(anchor) && window.innerHeight > 460) {
         // Keep the hovered card, More button, and any open #more-drawer cards clear of #card-info.
         const card = anchor.getBoundingClientRect();
@@ -688,14 +689,18 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       return;
     }
     ui.cardInfo.style.maxWidth = '';
+    ui.cardInfo.style.maxHeight = '';
+    const dock = ui.mobileConfirmDock;
+    const bottom = dock && !dock.hidden ? dock.getBoundingClientRect().top : window.innerHeight;
+    if (dock && !dock.hidden && bottom > 120) {
+      ui.cardInfo.style.maxHeight = `${Math.max(120, Math.floor(bottom - 16))}px`;
+    }
     // Measure at the full available width before centering a wrapped tooltip.
     ui.cardInfo.style.left = '8px';
     const realW = ui.cardInfo.offsetWidth;
     const realH = ui.cardInfo.offsetHeight || 100;
     let left = r.left + r.width / 2 - realW / 2;
     left = Math.max(8, Math.min(window.innerWidth - realW - 8, left));
-    const dock = ui.mobileConfirmDock;
-    const bottom = dock && !dock.hidden ? dock.getBoundingClientRect().top : window.innerHeight;
     const above = r.top - realH - 10;
     const localeBottom = ui.localeBtn ? ui.localeBtn.getBoundingClientRect().bottom : 0;
     const mastEl = document.getElementById('mast');

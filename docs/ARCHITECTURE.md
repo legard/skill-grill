@@ -13,7 +13,7 @@ skill-grill/
 │   ├── favicon.svg                   # Vector favicon
 │   ├── social-preview.png            # Optimized 1280x640 Open Graph & Twitter preview image
 │   └── play/                         # Playable game runtime (/play/)
-│       ├── index.html                # Semantic HTML shell, strict CSP, direct CSS links, modal containers
+│       ├── index.html                # Semantic HTML shell, strict CSP, direct CSS links, #mode-strip, #run-build-summary & modal containers
 │       ├── style-pack/               # Bold-comic design tokens, font-face declarations, base kit (tokens, kit, theme .css)
 │       ├── layout.css                # Shell layout, header, responsive breakpoints, mobile dock
 │       ├── cards-board.css           # Hand cards, Context Stack flask, Repo Files shelf, forecasts
@@ -31,7 +31,7 @@ skill-grill/
 │       ├── scenarios.js              # 10 Ship Week stage slots, cast emotions, comic strips, personas
 │       ├── run.js                    # Open Run 5-day branching map, caprices, Overtime & OT6+ escalation
 │       ├── daily.js                  # Deterministic Daily Grill generator, 11 modifiers, archive & share cards
-│       ├── duels.js                  # Cross-language v2 duel codec (?challenge=), strict validation & verdicts
+│       ├── duels.js                  # Cross-language compact v3 tuple duel codec (?challenge=), strict validation & verdicts
 │       ├── solver.js                 # Pure observation-only policy solver used by hints, balance & E2E
 │       ├── codex.js                  # 25-card Skill Codex (20 skills + 5 context-boundary moves) & Plan for Tomorrow
 │       ├── sound-themes.js           # Pure procedural music theme definitions (8 adaptive scenes)
@@ -44,16 +44,16 @@ skill-grill/
 │       ├── build-graph.js            # Dependency graph & vertical slice build model
 │       ├── workshops.js              # Pure workshop logic & choices
 │       ├── thursday.js               # Act 3 architecture, auth & billing stages
-│       ├── main.js                   # App coordinator, unified UI/__GA__ step pipeline, dynamic modal loader
+│       ├── main.js                   # App coordinator (<2500 lines), unified UI/__GA__ step pipeline, guarded lazy loaders & #end fallback
 │       ├── ui-shared.js              # BUILD_ID, safe escaping, clipboard, font & persona metadata
-│       ├── storage.js                # Session-scoped localStorage persistence, stale-tab & quota guards
-│       ├── disclosures.js            # Card info popover, keyboard/focus management & disclosure controls
-│       ├── fx-bridge.js              # Motion/VFX/audio bridge, __GA_VFX__, __GA_SOUND__, __GA_PERF__
-│       ├── board-ui.js               # Hand, Context Stack, Repo Files, HUD & cached-rect pointer tilt
-│       ├── modals-ui.js              # Codex, Guide, Boss, Dossier, Comics, Pause & Diagnostics modal controller
-│       ├── run-map-ui.js             # Open Run branching map & Overtime choice UI (narrow ctx contract)
-│       ├── modes-modal-ui.js         # Mode switcher, personas & 7-day Daily Archive modal (lazy-imported)
-│       ├── end-modal-ui.js           # End-of-run breakdown, duel verdict & Release Pass PNG export (lazy-imported)
+│       ├── storage.js                # Session-scoped localStorage persistence (incl. BOSS_SAVE_KEY), stale-tab & quota guards
+│       ├── disclosures.js            # Card info popover, Ask Matt / pinned-info locale restore, keyboard/focus & disclosure controls
+│       ├── fx-bridge.js              # Motion/VFX/audio bridge, idle asset prefetch, __GA_VFX__, __GA_SOUND__, __GA_PERF__
+│       ├── board-ui.js               # Unified Variant C table shell (#mode-strip, hand, stack, shelf, HUD) & cached-rect pointer tilt
+│       ├── modals-ui.js              # Codex, Guide, Boss, Dossier, Comics, Pause, Diagnostics & lazy-module prefetch/fallback controller
+│       ├── run-map-ui.js             # Seamless 2-column Open Run map (#run-build-summary rail), route hints & Overtime UI (narrow ctx)
+│       ├── modes-modal-ui.js         # 4-card above-the-fold Modes Hub, contextual detail pane & 7-day Daily Archive (lazy-imported)
+│       ├── end-modal-ui.js           # Unified 2x2 #end layout, duel verdicts, badge showcase & accurate Release Pass PNG (lazy-imported)
 │       ├── workshop-ui.js            # Interactive workshop modal UI (lazy-imported)
 │       ├── desk.js                   # Office desk scene renderer (lazy-imported)
 │       ├── guide.js                  # Interactive field guide, mastery tracking & lesson reviews
@@ -84,12 +84,13 @@ skill-grill/
 
 ### 3. Cold-Start & Runtime Performance
 - The title page (`public/index.html` + `public/landing.js`) fetches only lightweight `public/i18n/landing-{lang}.json` (`< 1.5 KB` for `zh`/`ru`, zero fetch on default `en`).
-- `/play/` starts locale JSON preload in parallel via `public/play/i18n/preload.js`, loads 6 thematic CSS files directly without `@import` waterfalls, keeps off-screen guide/codex art `loading="lazy"`, and dynamically imports heavy modals (`workshop-ui.js`, `modes-modal-ui.js`, `end-modal-ui.js`, `desk.js`) on demand.
+- `/play/` starts locale JSON preload in parallel via `public/play/i18n/preload.js`, loads 6 thematic CSS files directly without `@import` waterfalls, keeps off-screen guide/codex art `loading="lazy"`, and dynamically imports heavy modals (`workshop-ui.js`, `modes-modal-ui.js`, `end-modal-ui.js`, `desk.js`) on demand — backed by idle warm prefetch (`modals.scheduleLazyModulePrefetch()`), `lazyInFlight` concurrency guards, retry toasts, and an inline `#end` fallback screen (`renderEndFallbackModal`).
+- All desktop and mobile modes share the Variant C unified table shell (`#mode-strip` for non-clipping Daily/Overtime/event/JIT alerts, `#run-build-summary` in the `#bot-world` left rail on Open Run Map, and `#side-mode-bridge-modal` removed).
 - `forecast.js` computes hand forecasts in `O(N)` with a single `actions(S)` pass per render, and `board-ui.js` caches pointer geometry on `pointerenter` to avoid forced layouts during `pointermove`.
 
 ### 4. Client-Only Security & Scoped Persistence
 - Both `public/index.html` and `public/play/index.html` enforce a strict Content Security Policy (`script-src 'self'`, `object-src 'none'`, `form-action 'none'`).
-- `public/play/storage.js` isolates sessions by `sessionScope` (`personal`, `archive`, `duel`, `seeded`) so guest `?challenge=` duels and seeded links cannot overwrite personal records, Daily history, or unlocks, while multi-tab revision checks and `QuotaExceededError` handling protect active saves.
+- `public/play/storage.js` isolates sessions by `sessionScope` (`personal`, `archive`, `duel`, `seeded`) so guest `?challenge=` v3 duels and seeded links cannot overwrite personal records, Daily history, or unlocks, persists active Dark Matt boss runs via `BOSS_SAVE_KEY` (`skill-grill-boss-v1`), clears one-shot boot URL params on mode switch, and guards active saves with multi-tab revision checks and `QuotaExceededError` handling.
 - All 122 static asset files (115 `.webp` illustrations, 6 `.woff2` font subsets, and `OFL.txt`) are verified by real SHA-256 checksums and bidirectional disk-to-manifest parity in `npm run preflight`.
 
 ### 5. Test & Diagnostics Harness (`window.__GA__*`)
