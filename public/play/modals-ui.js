@@ -3455,12 +3455,55 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   const weekDesk = $('#week-desk');
 
+  function syncDeskShortcutBadge() {
+    const S = kernel.S;
+    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge)
+      ? Math.max(0, Number(appState.meta.deskNewItems) || 0)
+      : 0;
+    const menuDesk = $('#menu-desk');
+    if (menuDesk) {
+      menuDesk.classList.toggle('has-new-item', newCount > 0);
+      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { n: newCount });
+      else delete menuDesk.dataset.newItems;
+    }
+    const shortcut = ui.stats ? ui.stats.querySelector('.desk-shortcut') : null;
+    if (!shortcut) return;
+    let lbl = shortcut.querySelector('.desk-shortcut-label');
+    if (!lbl) {
+      lbl = document.createElement('span');
+      lbl.className = 'desk-shortcut-label';
+      lbl.setAttribute('aria-hidden', 'true');
+      shortcut.appendChild(lbl);
+    }
+    lbl.textContent = t('deskShortLabel');
+    shortcut.classList.toggle('has-new-item', newCount > 0);
+    let badge = shortcut.querySelector('.desk-new-badge');
+    if (newCount > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'desk-new-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        shortcut.appendChild(badge);
+      }
+      badge.dataset.newItems = String(newCount);
+      badge.textContent = t('deskNewItemBadge', { n: newCount });
+      const newLabel = t('deskOpenNew', { n: newCount });
+      shortcut.setAttribute('title', newLabel);
+      shortcut.setAttribute('aria-label', newLabel);
+    } else {
+      if (badge) badge.remove();
+      const baseLabel = t('deskOpen');
+      shortcut.setAttribute('title', baseLabel);
+      shortcut.setAttribute('aria-label', baseLabel);
+    }
+  }
+
   function showWeekDesk(button, item) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
     if ((appState.meta.deskNewItems || 0) > 0) {
       coord.saveMeta({ deskNewItems: 0 });
-      coord.syncDeskShortcutBadge?.();
+      syncDeskShortcutBadge();
     }
     coord.hideCardInfo();
     const launch = (mod) => {
@@ -3916,6 +3959,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     setModal,
     showBookPage,
     showWeekDesk,
+    syncDeskShortcutBadge,
     syncDialogFocusAndInert,
     syncGuideCurrentRoute,
     syncGuideForPolicy,
