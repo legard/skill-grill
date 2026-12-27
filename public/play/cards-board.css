@@ -139,13 +139,6 @@
   color: #fff;
 }
 
-#stage[data-shift="night"] .mission-bubble.retro-mode {
-  background: #1a2d36;
-  border-color: rgba(59, 224, 178, 0.65);
-}
-
-.mission-bubble.retro-mode { background: #ecfaf4; border-color: var(--ga-success); }
-
 .portrait-frame {
   width: 64px;
   height: 64px;
@@ -1277,6 +1270,17 @@
   border-left: 3px solid var(--ga-accent);
 }
 
+.c-info-flavor {
+  margin: 5px 0 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.32;
+  color: #5a2240;
+  background: #fff3c7;
+  border-left: 3px solid var(--comic-wine, #842950);
+}
+
 .measure.info-disclosure-btn {
   align-items: stretch;
   text-align: left;
@@ -2171,6 +2175,10 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
 
 #stage[data-shift="night"] .insp-rest-keys { color: #d6cceb; }
 
+#stage.in-run-map .inspector-anchor { min-height: 0; height: 0; }
+
+#stage.in-run-map .inspector-rest { display: none; }
+
 .card-info.is-anchored {
   position: absolute;
   left: 0;
@@ -2738,7 +2746,7 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
 
 .stack-blocks-sheet-wrap { display: contents; }
 
-.flask-mini-bars, .mobile-flask-opener, .mobile-clear-select, .mobile-sheet-head, .mobile-sheet-grabber, .mobile-sheet-close, .mobile-phase-trigger, .mobile-confirm-dock, .mobile-sheet-backdrop, .rsb-mobile-open-btn {
+.flask-mini-bars, .mobile-flask-opener, .mobile-clear-select, .mobile-phase-trigger, .rsb-mobile-open-btn {
   display: none;
 }
 
@@ -3179,7 +3187,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   outline-offset: 2px;
 }
 
-#stage[data-focused-table="1"] #phase-tray, #stage[data-focused-table="1"] #boundary-controls, #stage[data-focused-table="1"] #mission-rank-pill, #stage[data-focused-table="1"] #mission-caprice-pill, #stage[data-focused-table="1"] #denis-hack-pocket, #stage[data-focused-table="1"] #retro-salvage-bar {
+#stage[data-focused-table="1"] #phase-tray, #stage[data-focused-table="1"] #denis-hack-pocket, #stage[data-focused-table="1"] #retro-salvage-bar {
   display: none;
 }
 
@@ -3329,13 +3337,13 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   margin-right: 4px;
 }
 
-.ci-forecast.is-neutral, .mcd-forecast.is-neutral {
+.ci-forecast.is-neutral {
   background: #ebe4d5;
   color: #1f1c2e;
   border: 1.5px solid #5a506b;
 }
 
-#stage[data-shift="night"] .ci-forecast.is-neutral, #stage[data-shift="night"] .mcd-forecast.is-neutral {
+#stage[data-shift="night"] .ci-forecast.is-neutral {
   background: #2c2544;
   color: #f2ecff;
   border: 1.5px solid #9e90c4;
@@ -3642,7 +3650,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   align-items: center;
 }
 
-.retro-debrief-btn, .transition-debrief-btn {
+.retro-debrief-btn {
   font-size: 0.78rem;
   padding: 4px 10px;
   min-height: 30px;
@@ -5372,9 +5380,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .dh-body { flex: 1 1 0; min-width: 0; }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world, #stage:not(.in-boss-fight):not(.in-run-map) .story-row, #stage:not(.in-boss-fight):not(.in-run-map) #board {
-    display: contents;
-  }
+  #stage:not(.in-boss-fight):not(.in-run-map) #board { display: contents; }
 
   #stage:not(.in-boss-fight):not(.in-run-map) .bot-hero-grid, #stage:not(.in-boss-fight):not(.in-run-map) .stack-space-header, #stage:not(.in-boss-fight):not(.in-run-map) .mobile-clear-select {
     position: relative;
@@ -5874,7 +5880,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #phase-tray .phase-switch .p-forecast { display: block; }
 
-  #mission-callout .disc-cue, #objects .disc-cue {
+  #objects .disc-cue {
     margin-left: 1px;
     font-size: 0.78em;
     line-height: 1;
@@ -6185,7 +6191,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] #shelf-space { padding: 4px 7px; }
 
-  #stage[data-focused-table="1"] #shelf-space .space-sub, #stage[data-focused-table="1"] #shelf-chips-bar, #stage[data-focused-table="1"] #mission-notes {
+  #stage[data-focused-table="1"] #shelf-space .space-sub, #stage[data-focused-table="1"] #shelf-chips-bar {
     display: none;
   }
 
@@ -6442,7 +6448,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 }
 
 @media (max-width: 780px) and (max-height: 760px) {
-  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track, #stage[data-focused-table="1"] .tray-head, #stage[data-focused-table="1"] #mission-notes {
+  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track, #stage[data-focused-table="1"] .tray-head {
     display: none;
   }
 
@@ -6562,7 +6568,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     text-overflow: ellipsis;
   }
 
-  #stage[data-focused-table="1"] #mission-notes, #stage[data-focused-table="1"] #mission-symptoms, #stage[data-focused-table="1"] #hand-skill-intro, #stage[data-focused-table="1"] #shelf-space .space-sub, #stage[data-focused-table="1"] #shelf-chips-bar, #stage[data-focused-table="1"] #shelf-track {
+  #stage[data-focused-table="1"] #shelf-space .space-sub, #stage[data-focused-table="1"] #shelf-chips-bar, #stage[data-focused-table="1"] #shelf-track {
     display: none;
   }
 
@@ -6583,9 +6589,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     min-height: 0;
   }
 
-  #stage[data-focused-table="1"] #shelf-items .shelf-card .shelf-label, #stage[data-focused-table="1"] #news:not(.is-expanded) .news-bark {
-    display: none;
-  }
+  #stage[data-focused-table="1"] #shelf-items .shelf-card .shelf-label { display: none; }
 
   #stage[data-focused-table="1"] #shelf-space .space-header {
     flex-direction: column;

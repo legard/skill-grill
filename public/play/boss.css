@@ -433,16 +433,6 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
   gap: 6px;
 }
 
-.fighter-portrait-wrap {
-  width: 152px;
-  height: 152px;
-  border: 4px solid var(--ga-ink);
-  box-shadow: 5px 5px 0 var(--ga-ink);
-  background: var(--comic-cream);
-  overflow: hidden;
-  transition: transform 180ms ease;
-}
-
 .fighter-unit.is-boss .fighter-portrait-wrap { border-color: #ffe174; box-shadow: 5px 5px 0 #ff4f7b; }
 
 .fighter-portrait-wrap img {
@@ -911,22 +901,31 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
   background-size: 22px 22px;
 }
 
-#stage.is-golden-bot #bot-portrait, #stage.is-golden-bot #boss-player-portrait, #stage.is-golden-bot [data-speaker="bot"] {
+#stage.is-golden-bot #boss-player-portrait {
   box-shadow: 0 0 0 3px #ffe174, 0 0 14px rgba(255, 204, 0, 0.85);
 }
 
-#stage.in-run-map .inspector-anchor, #stage.in-boss-fight .inspector-anchor { min-height: 0; height: 0; }
+#stage.in-boss-fight .inspector-anchor { min-height: 0; height: 0; }
 
-#stage.in-run-map .inspector-rest, #stage.in-boss-fight .inspector-rest { display: none; }
+#stage.in-boss-fight .inspector-rest { display: none; }
 
 #stage.in-boss-fight .shift-lamp-beam { opacity: 0; }
 
-.mid-event-portrait, .fighter-portrait-wrap, .news-stamp { position: relative; }
+.fighter-portrait-wrap {
+  width: 152px;
+  height: 152px;
+  border: 4px solid var(--ga-ink);
+  box-shadow: 5px 5px 0 var(--ga-ink);
+  background: var(--comic-cream);
+  overflow: hidden;
+  transition: transform 180ms ease;
+  position: relative;
+}
 
 @media (min-width: 781px) {
-  #stage.in-boss-fight .app-shell, #stage.in-run-map .app-shell { grid-template-columns: minmax(0, 1fr); }
+  #stage.in-boss-fight .app-shell { grid-template-columns: minmax(0, 1fr); }
 
-  #stage.in-boss-fight .desk-world, #stage.in-run-map .desk-world {
+  #stage.in-boss-fight .desk-world {
     grid-column: 1 / -1;
     max-width: 1480px;
     width: 100%;
