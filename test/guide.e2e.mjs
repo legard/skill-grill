@@ -71,7 +71,15 @@ export async function interactiveGuide(browser) {
       await team.locator('summary').press('Enter');
       assert.equal(await team.locator('li:visible').count(), 4);
       assert.ok(await team.locator('img').evaluateAll(async images => {
-        await Promise.all(images.map(img => img.decode()));
+        await Promise.all(images.map(async (img) => {
+          if (!img.complete) {
+            await new Promise((resolve) => {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', resolve, { once: true });
+            });
+          }
+          await img.decode();
+        }));
         return images.every(img => img.naturalWidth > 0);
       }));
       await checkLayout(page, '#panel-rules');

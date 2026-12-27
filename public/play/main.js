@@ -8056,9 +8056,12 @@ function showBookPage(page, state) {
   state.pane.scrollTop = state.top;
   const fallback = state.selector && root.querySelectorAll(state.selector)[state.link];
   const target = state.trigger?.isConnected ? state.trigger : fallback;
-  if (target && target.offsetParent) {
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'nearest' });
+  const focusTarget = (target && target.offsetParent)
+    ? target
+    : (state.selector ? [...root.querySelectorAll(state.selector)].find((el) => el.offsetParent) : null);
+  if (focusTarget) {
+    focusTarget.focus({ preventScroll: true });
+    focusTarget.scrollIntoView({ block: 'nearest' });
   } else getFocusableIn(root)[0]?.focus();
   if (modal === 'guide') updateGuideScrollHint();
 }
@@ -8302,6 +8305,11 @@ function setModal(next, { skipSync = false, navigating = false } = {}) {
     if (!activeComic && activeModal !== 'scene') playTeamPose(ui.missionPortrait);
   }
   if (activeModal === 'guide') {
+    if (ui.guide) {
+      for (const img of ui.guide.querySelectorAll('img[loading="lazy"]')) {
+        img.loading = 'eager';
+      }
+    }
     if (kernel.S) syncGuideForPolicy(getModePolicy(kernel.S));
     if (!navigating) $('#book-routes').open = false;
     setGuideTab('quick');
@@ -12724,16 +12732,25 @@ window.addEventListener('resize', () => {
     clearStackHoverPreview();
     hideCardInfo();
     const prevActive = document.activeElement;
+    const prevBookAttr = prevActive instanceof HTMLElement ? (prevActive.dataset?.book || '') : '';
     if (kernel.S) syncDOM();
     if (activeTour) positionTourElements();
-    if (
+    let restoreTarget = (
       prevActive instanceof HTMLElement
       && prevActive.isConnected
       && !prevActive.disabled
       && !prevActive.closest('[hidden]')
       && !prevActive.closest('[inert]')
-    ) {
-      prevActive.focus({ preventScroll: true });
+    ) ? prevActive : null;
+    if (!restoreTarget && prevBookAttr) {
+      const activeDlg = getActiveDialogEl();
+      if (activeDlg) {
+        const matches = [...activeDlg.querySelectorAll(`[data-book="${CSS.escape(prevBookAttr)}"]`)];
+        restoreTarget = matches.find((el) => el.offsetParent) || matches[0] || null;
+      }
+    }
+    if (restoreTarget) {
+      restoreTarget.focus({ preventScroll: true });
     }
   }
 });
