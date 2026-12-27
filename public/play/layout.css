@@ -3756,11 +3756,13 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     min-height: var(--tg-vh, 100dvh);
   }
 
-  #stage.in-run-map .app-shell { grid-template-columns: minmax(0, 1fr); }
-
   #duel-challenge-banner { grid-column: 1 / -1; margin: 6px 12px 0; }
 
   .bot-world[hidden] { display: none; }
+
+  #stage.in-run-map .bot-world > :not(#run-build-summary):not(.bot-zone-overlay):not(.clear-sweep-overlay):not(.tornado-cracks) {
+    display: none;
+  }
 
   #stage[data-shift="day"][data-zone="risk"] .bot-world {
     background: radial-gradient(circle at 50% 8%, rgba(232, 155, 44, 0.24), transparent 55%),
@@ -3816,13 +3818,6 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     min-height: 0;
     position: relative;
     z-index: 3;
-  }
-
-  #stage.in-run-map .desk-world {
-    grid-column: 1 / -1;
-    max-width: 1480px;
-    width: 100%;
-    margin: 0 auto;
   }
 
   .desk-world #mast {
@@ -3939,7 +3934,7 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     border-radius: 4px;
   }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) .app-shell { height: var(--tg-vh, 100dvh); }
+  #stage:not(.in-boss-fight) .app-shell { height: var(--tg-vh, 100dvh); }
 
   .desk-world .story-row {
     flex: none;
@@ -4010,12 +4005,12 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 }
 
 @media (min-width: 781px) and (min-height: 461px) {
-  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world {
+  #stage:not(.in-boss-fight) .desk-world {
     justify-content: flex-start;
     overflow: hidden;
   }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) .desk-content {
+  #stage:not(.in-boss-fight) .desk-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -4024,6 +4019,11 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     padding: 4px 4px 10px;
     margin: -4px -4px 0;
     overflow-y: auto;
+  }
+
+  #stage.in-run-map .desk-content {
+    padding-bottom: 4px;
+    overflow-y: hidden;
   }
 }
 
@@ -4665,6 +4665,10 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   .story-row { order: 2; }
 
   #run-map-panel { order: 3; }
+
+  #stage.in-run-map #run-build-summary { order: 4; }
+
+  #stage.in-run-map .bot-world > :not(#run-build-summary) { display: none; }
 
   .news-footer-row .move-history-list {
     position: static;
