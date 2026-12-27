@@ -1877,8 +1877,13 @@
 
 .modal-card h2, .modal-card h3 { color: var(--modal-fg); }
 
-.modal-card .levels-sub, .modal-card #confirm-text, .modal-card .debrief, .modal-card .debrief-summary, .modal-card .debrief-truncated, .modal-card .guide-scroll-hint, .modal-card .end-scroll-hint {
+.modal-card .levels-sub, .modal-card #confirm-text, .modal-card .debrief, .modal-card .debrief-summary, .modal-card .debrief-truncated, .modal-card .guide-scroll-hint {
   color: var(--modal-fg);
+}
+
+.modal-card .end-scroll-hint {
+  background: #ffe174;
+  color: #1f1933;
 }
 
 .modal-card .levels-sub { color: var(--modal-muted-fg); }
@@ -1983,8 +1988,14 @@
   border-color: var(--ga-ink);
 }
 
-#stage[data-shift="night"] .modal-card .end-scroll-hint, #stage[data-shift="night"] .modal-card .guide-scroll-hint, #stage.in-boss-fight .modal-card .end-scroll-hint, #stage.in-boss-fight .modal-card .guide-scroll-hint {
+#stage[data-shift="night"] .modal-card .guide-scroll-hint, #stage.in-boss-fight .modal-card .guide-scroll-hint {
   color: var(--comic-gold);
+}
+
+#stage[data-shift="night"] .modal-card .end-scroll-hint, #stage.in-boss-fight .modal-card .end-scroll-hint {
+  background: #ffe174;
+  color: #1f1933;
+  border-top-color: #1f1933;
 }
 
 #menu.menu-modal {

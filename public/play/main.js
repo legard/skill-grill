@@ -63,7 +63,6 @@ import {
   SEEN_STRIPS_KEY,
   TOUR_SEEN_KEY,
   UNLOCKED_STRIPS_KEY,
-  VALID_SIDE_BRIDGE_MODES,
   createStorageController,
   enforceMonotonicCleanRunForfeit,
   isValidLevelEntrySnapshotFor,
@@ -155,7 +154,6 @@ const appState = {
   codexSeen: null,
   clearedStages: new Set(),
   seenCues: new Set(),
-  seenSideModeBridge: new Set(),
   seenStrips: new Set(),
   unlockedStrips: new Set(['strip_act1_open']),
   viewedLessons: new Set(),
@@ -200,7 +198,6 @@ const appState = {
   debriefModalSource: 'stage',
   debriefFullWeekMode: 'issues',
   pendingConfirm: null,
-  activeSideModeBridgeMode: null,
   stage1FirstFileId: null,
   lastGuidePolicyId: null,
   previewPersonaId: null,
@@ -324,7 +321,6 @@ function t(key, vars = {}) {
 const coord = {
   REPLAY_KEY,
   TOUR_SEEN_KEY,
-  VALID_SIDE_BRIDGE_MODES,
   enforceMonotonicCleanRunForfeit,
   isMainCampaignState,
   supportsCodexProgression,
@@ -391,7 +387,6 @@ appState.viewedLessons = new Set(storage.loadViewedLessons());
 appState.mastery = mergeMastery(appState.localResetGeneration, storage.loadJson(MASTERY_KEY, null));
 appState.clearedStages = new Set(appState.meta.clearedStages);
 appState.seenCues = new Set(appState.meta.seenCues);
-appState.seenSideModeBridge = new Set(appState.meta.seenSideModeBridge);
 appState.seenStrips = new Set(storage.loadStringArray(SEEN_STRIPS_KEY, []));
 appState.unlockedStrips = new Set(['strip_act1_open', ...storage.loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open'])]);
 
@@ -516,9 +511,6 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   coord.hideCardInfo();
   if (appState.activeModal === 'confirm' && appState.pendingConfirm) {
     coord.applyConfirmModalCopy(appState.pendingConfirm);
-  }
-  if (appState.activeModal === 'side-mode-bridge' && appState.activeSideModeBridgeMode) {
-    coord.renderSideModeBridgeModal();
   }
   if (appState.activeTour) {
     const view = kernel.S ? getViewModel(kernel.S, appState.currentLocale) : null;
@@ -1177,7 +1169,6 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
   appState.levelEntrySnapshot = G.snapshot();
   coord.persistActiveState();
   coord.syncDOM();
-  coord.maybeOpenSideModeBridge('daily');
 }
 
 function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null } = {}) {
@@ -1238,8 +1229,6 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
   coord.syncDOM();
   if (shouldShowBossIntro) {
     coord.openComicStrip('strip_boss_matt_intro', { isRewatch: false });
-  } else {
-    coord.maybeOpenSideModeBridge('boss');
   }
 }
 
@@ -1297,7 +1286,6 @@ function startFreeRun(customSeed = null, personaId = null, { allowDuelPersona = 
   appState.levelEntrySnapshot = G.snapshot();
   coord.persistActiveState();
   coord.syncDOM();
-  coord.maybeOpenSideModeBridge('run');
 }
 
 function startFreshCampaign(seed, {

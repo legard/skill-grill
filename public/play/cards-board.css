@@ -2215,8 +2215,6 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
   pointer-events: auto;
 }
 
-#stage[data-focused-table="0"] .card-info.is-anchored.is-pinned { max-height: min(310px, 28dvh); }
-
 .card-info.is-anchored.is-pinned, .card-info.is-anchored.is-pinned.is-file-preview { pointer-events: auto; }
 
 .card-info.is-pinned .ci-close-btn, .card-info.is-anchored.is-pinned .ci-close-btn { pointer-events: auto; }
@@ -2686,24 +2684,25 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-size: 11.5px;
-  gap: 2px;
+  font-size: 12px;
+  gap: 3px;
 }
 
 .dh-cmd {
   font-family: var(--comic-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.18;
   color: var(--comic-gold);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .dh-gain {
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.15;
-  color: #8af7d7;
+  line-height: 1.2;
+  color: #fffdf4;
+  overflow-wrap: anywhere;
 }
 
 .dh-cost {
@@ -2711,25 +2710,25 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
   font-family: var(--comic-mono);
   display: inline-block;
   align-self: flex-start;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(15, 10, 28, 0.72);
+  background: rgba(15, 10, 28, 0.78);
   color: #ebe4ff;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
 }
 
 .dh-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 2px;
+  gap: 4px;
+  margin-bottom: 1px;
 }
 
 .dh-badges .c-pill {
-  font-size: 8.5px;
-  padding: 1px 4px;
-  border-radius: 3px;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 
 .dh-badges .pill-risk {
@@ -3258,12 +3257,12 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   gap: 6px;
 }
 
-#stage[data-focused-table="1"] .playing-card .c-intro-effect {
+.playing-card .c-intro-effect {
   font: 500 clamp(13px, 0.85vw, 16px)/1.25 var(--comic-ui-font);
   color: #443a52;
 }
 
-#stage[data-focused-table="1"] .playing-card .c-stage-effect {
+.playing-card .c-stage-effect {
   font: 500 clamp(11px, 0.78vw, 13px)/1.2 var(--comic-ui-font);
   color: #443a52;
   display: -webkit-box;
@@ -3272,8 +3271,8 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   overflow: hidden;
 }
 
-#stage[data-focused-table="1"] .playing-card .c-badges .c-forecast {
-  font-size: clamp(11px, 0.75vw, 14px);
+.playing-card .c-badges .c-forecast {
+  font-size: clamp(11px, 0.75vw, 13.5px);
   padding: 2px 7px;
 }
 
@@ -3295,7 +3294,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   margin-left: 3px;
 }
 
-#stage[data-focused-table="1"] .playing-card .c-ru.is-focus-verb {
+.playing-card .c-ru.is-focus-verb {
   font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
@@ -3303,8 +3302,8 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   overflow-wrap: anywhere;
 }
 
-#stage[data-focused-table="1"] .playing-card .c-cmd-row .c-cmd {
-  font-size: clamp(13px, 0.95vw, 17px);
+.playing-card .c-cmd-row .c-cmd {
+  font-size: clamp(12px, 0.9vw, 15.5px);
   line-height: 1.18;
   font-weight: 700;
   text-transform: none;
@@ -3397,7 +3396,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   font-weight: 700;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals {
+#shelf-track.is-stage-goals {
   font-family: var(--comic-ui-font);
   font-size: 11.5px;
   line-height: 1.2;
@@ -3412,18 +3411,18 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   box-sizing: border-box;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-lead {
+#shelf-track.is-stage-goals .shelf-track-lead {
   color: #154c45;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-steps {
+#shelf-track.is-stage-goals .shelf-track-steps {
   gap: 3px 5px;
   max-width: 100%;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step {
+#shelf-track.is-stage-goals .shelf-track-step {
   padding: 2px 7px;
   border-radius: 6px;
   border: 1.5px solid #52486e;
@@ -3435,88 +3434,88 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   max-width: 100%;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step.is-active {
+#shelf-track.is-stage-goals .shelf-track-step.is-active {
   background: #ffe174;
   border-color: #241f3a;
   color: #1d1833;
   font-weight: 700;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step.is-done {
+#shelf-track.is-stage-goals .shelf-track-step.is-done {
   background: #dff3e8;
   border-color: #1b6b45;
   color: #12493d;
   font-weight: 700;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step:is(:hover, :focus-visible) {
+#shelf-track.is-stage-goals .shelf-track-step:is(:hover, :focus-visible) {
   background: #241f3a;
   border-color: #241f3a;
   color: #fffdf4;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step.is-active:is(:hover, :focus-visible) {
+#shelf-track.is-stage-goals .shelf-track-step.is-active:is(:hover, :focus-visible) {
   background: #f5ce47;
   border-color: #241f3a;
   color: #1d1833;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-step.is-done:is(:hover, :focus-visible) {
+#shelf-track.is-stage-goals .shelf-track-step.is-done:is(:hover, :focus-visible) {
   background: #1b6b45;
   border-color: #12493d;
   color: #ffffff;
 }
 
-#stage[data-focused-table="1"] #shelf-track.is-stage-goals .shelf-track-sep { color: #3f4f5c; }
+#shelf-track.is-stage-goals .shelf-track-sep { color: #3f4f5c; }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals {
+#stage[data-shift="night"] #shelf-track.is-stage-goals {
   background: #1f2d38;
   border-color: #54b2a1;
   color: #f3eee2;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-lead {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-lead {
   color: #8ef0dc;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step {
   background: #2b2449;
   border-color: #6b5f94;
   color: #f3eee2;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-active {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-active {
   background: #ffe174;
   border-color: #fff6d1;
   color: #1d1833;
   font-weight: 700;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-done {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-done {
   background: #14453a;
   border-color: #48d6ae;
   color: #d6fff2;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step:is(:hover, :focus-visible) {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step:is(:hover, :focus-visible) {
   background: #3e3566;
   border-color: #ffe174;
   color: #ffffff;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-active:is(:hover, :focus-visible) {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-active:is(:hover, :focus-visible) {
   background: #fff0a8;
   border-color: #ffffff;
   color: #1d1833;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-done:is(:hover, :focus-visible) {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-step.is-done:is(:hover, :focus-visible) {
   background: #1f6353;
   border-color: #7df2d0;
   color: #ffffff;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] #shelf-track.is-stage-goals .shelf-track-sep {
+#stage[data-shift="night"] #shelf-track.is-stage-goals .shelf-track-sep {
   color: #9fb8c4;
 }
 
@@ -4289,6 +4288,23 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     font-weight: 500;
     line-height: 1.22;
     flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .bot-world .stack-block .block-left {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .bot-world .stack-block .block-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bot-world .stack-block .block-tag {
+    flex-shrink: 0;
   }
 
   .bot-world .stack-blocks.is-dense-stack .stack-block {
@@ -4609,6 +4625,8 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .hand-row-shell { height: clamp(232px, 30vh, 322px); padding-top: 8px; }
 
+  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: clamp(196px, 24vh, 250px); padding-top: 6px; }
+
   .desk-world .hand-cards {
     flex: 1 1 0;
     min-width: 0;
@@ -4627,37 +4645,24 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .shelf-card .shelf-folder-tab { font-size: 10px; }
 
   .desk-world .denis-hack-pocket {
-    width: clamp(148px, 12vw, 206px);
+    width: clamp(164px, 14.5vw, 212px);
     flex: none;
     display: flex;
     flex-direction: column;
-    padding: 2px 5px 4px 2px;
+    padding: 0;
   }
 
   .desk-world .denis-hack-slot {
     height: 100%;
-    transform: rotate(-2.5deg);
+    transform: none;
+    box-shadow: 0 3px 0 rgba(36, 31, 58, 0.42);
     transition: transform 145ms cubic-bezier(0.18, 1.25, 0.38, 1), box-shadow 145ms ease;
   }
 
   .desk-world .denis-hack-slot:hover, .desk-world .denis-hack-slot:focus-within {
-    transform: translateY(-6px) rotate(0deg) scale(1.02);
-    box-shadow: 5px 9px 0 var(--ga-ink), 0 0 0 2px #ff6a8b;
+    transform: translateY(-4px);
+    box-shadow: 0 8px 16px rgba(36, 31, 58, 0.32), 0 0 0 2px #ff6a8b;
     z-index: 12;
-  }
-
-  .denis-hack-slot::before {
-    content: "";
-    position: absolute;
-    top: -7px;
-    left: 12px;
-    width: 40px;
-    height: 12px;
-    background: rgba(218, 222, 232, 0.90);
-    border: 1.5px solid var(--ga-ink);
-    transform: rotate(-8deg);
-    z-index: 5;
-    pointer-events: none;
   }
 
   .desk-world .denis-hack-slot .denis-hack-info-trigger {
@@ -4707,54 +4712,55 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .c-art-img { transition: transform 200ms ease; }
-
-  .desk-world #objects { order: 1; }
 }
 
 @media (min-width: 781px) and (min-height: 461px) {
-  #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .desk-world #board, #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space, #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .desk-world #objects {
+  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #board,
+  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space,
+  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #objects {
     flex: 0 0 auto;
     margin-top: 0;
   }
 
-  #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space .shelf-collapsible, #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space .shelf-items {
+  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space .shelf-collapsible,
+  #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space .shelf-items {
     flex: 0 0 auto;
     min-height: auto;
     overflow-y: visible;
   }
 
-  #stage[data-focused-table="1"] .inspector-anchor { min-height: 106px; }
+  .desk-world .inspector-anchor { min-height: 42px; flex: 0 0 auto; }
 
-  #stage[data-focused-table="1"] .inspector-anchor:has(.is-anchored:not([hidden])) .inspector-rest {
+  .desk-world .inspector-anchor:has(.is-anchored:not([hidden])) .inspector-rest {
     display: none;
   }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) {
+  .desk-world .card-info.is-anchored:not(.is-pinned) {
     position: relative;
     bottom: auto;
     padding-block: 5px;
   }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored.is-above-card:not(.is-pinned) {
+  .desk-world .card-info.is-anchored.is-above-card:not(.is-pinned) {
     position: absolute;
     bottom: var(--preview-offset);
   }
 
   #stage[data-focused-table="1"] .desk-world:has(.more-drawer:not([hidden])) .inspector-anchor {
-    min-height: 132px;
+    min-height: 64px;
   }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail) {
+  .desk-world .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail) {
     padding-block: 2px;
   }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail, .ci-model) ~ .c-info-flavor {
+  .desk-world .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail, .ci-model) ~ .c-info-flavor {
     display: none;
   }
 
-  #stage[data-focused-table="1"] .card-info .c-info-flavor { margin-bottom: 0; }
+  .desk-world .card-info .c-info-flavor { margin-bottom: 0; }
 
-  #stage[data-focused-table="1"] .playing-card:is(:hover, :focus-visible):not(:disabled) {
+  .desk-world .playing-card:is(:hover, :focus-visible):not(:disabled) {
     transform: translateY(-3px) rotate(0deg);
   }
 
@@ -4768,13 +4774,13 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] .bot-hero-grid #stats .measure-name { font-size: clamp(13px, 0.85vw, 16px); }
 
-  #stage[data-focused-table="1"] .bot-world .stack-space-header {
+  .bot-world .stack-space-header {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 6px;
   }
 
-  #stage[data-focused-table="1"] .bot-world .stack-readout {
+  .bot-world .stack-readout {
     display: flex;
     flex-direction: row;
     align-items: baseline;
@@ -4782,11 +4788,11 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     flex-wrap: wrap;
   }
 
-  #stage[data-focused-table="1"] .bot-world .stack-k { font-size: clamp(17px, 1.1vw, 21px); }
+  .bot-world .stack-k { font-size: clamp(16px, 1.05vw, 20px); }
 
-  #stage[data-focused-table="1"] .bot-world .stack-thresh { font-size: clamp(11px, 0.8vw, 14px); }
+  .bot-world .stack-thresh { font-size: clamp(11px, 0.8vw, 13.5px); }
 
-  #stage[data-focused-table="1"] .shelf-empty {
+  .desk-world .shelf-empty {
     min-height: 0;
     padding: 3px 0;
     background: none;
@@ -4803,12 +4809,37 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     height: clamp(184px, calc(100vh - 646px), 355px);
   }
 
-  #stage[data-focused-table="1"] .inspector-rest, #stage[data-focused-table="1"] .insp-rest-keys {
+  .desk-world .inspector-rest, .desk-world .insp-rest-keys {
     flex-wrap: wrap;
     white-space: normal;
   }
 
-  #stage[data-focused-table="1"] .insp-rest-keys { margin-left: auto; }
+  .desk-world .insp-rest-keys { margin-left: auto; }
+
+  .stack-clear-preview:not([hidden]) {
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+    border-top: 1px dashed currentColor;
+    font-size: clamp(11.5px, 0.82vw, 14px);
+    line-height: 1.32;
+    overflow-wrap: anywhere;
+  }
+
+  .stack-clear-preview strong { font-family: var(--comic-mono); }
+
+  .stack-clear-preview.has-clear-summary:not([hidden]) {
+    gap: 0;
+    padding: 0;
+    border: 2px solid var(--panel-border);
+    border-radius: 9px;
+    flex: none;
+    overflow: hidden;
+    max-height: max(196px, 34%);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .has-clear-summary #stack-clear-detail { overflow: auto; }
 }
 
 @media (min-width: 1151px) {
@@ -4908,9 +4939,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .has-clear-summary #stack-clear-detail { overflow: auto; }
 
-  #stage[data-focused-table="1"] .stack-block .block-left { flex-wrap: nowrap; }
+  .stack-block .block-left { flex-wrap: nowrap; }
 
-  #stage[data-focused-table="1"] .stack-block .block-label {
+  .stack-block .block-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -4928,11 +4959,11 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 }
 
 @media (min-width: 1151px) and (max-height: 940px) {
-  #stage[data-focused-table="1"] .shelf-space-header .space-heading {
+  .shelf-space-header .space-heading {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 0 12px;
+    gap: 0 10px;
   }
 
   #stage[data-focused-table="1"] .shelf-panel .is-prep-track { padding-block: 3px; }
@@ -4964,11 +4995,13 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .measure-val { font-size: 11px; }
 
-  .desk-world #shelf-space { padding: 6px 9px; gap: 4px; }
+  .desk-world #shelf-space { padding: 5px 8px; gap: 3px; }
 
-  .desk-world .inspector-anchor, .desk-world .inspector-rest { min-height: 30px; }
+  .desk-world #shelf-track.is-stage-goals { padding: 3px 7px; font-size: 11px; }
 
-  .desk-world .inspector-rest { padding: 3px 9px; }
+  .desk-world .inspector-anchor, .desk-world .inspector-rest { min-height: 28px; }
+
+  .desk-world .inspector-rest { padding: 2px 8px; font-size: 11px; }
 
   .desk-world #objects.hand-tray { padding: 4px 8px 5px; gap: 2px; }
 
@@ -4978,21 +5011,23 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .hand-row-shell { height: 210px; padding-top: 8px; }
 
+  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 188px; padding-top: 6px; }
+
   .desk-world .playing-card .c-body { padding: 12px 7px 5px; }
 
-  .desk-world .denis-hack-pocket { width: 136px; }
+  .desk-world .denis-hack-pocket { width: 154px; }
 
   .desk-world .dh-art { min-height: 36px; }
 
-  .desk-world .dh-body { padding: 4px 5px; }
+  .desk-world .dh-body { padding: 5px 6px; }
 
-  .desk-world .dh-cmd { font-size: 10px; }
+  .desk-world .dh-cmd { font-size: 11px; }
 
-  .desk-world .dh-gain { font-size: 9.5px; }
+  .desk-world .dh-gain { font-size: 11.5px; }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) .c-info-flavor { display: none; }
+  .desk-world .card-info.is-anchored:not(.is-pinned) .c-info-flavor { display: none; }
 
-  #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) .ci-row {
+  .desk-world .card-info.is-anchored:not(.is-pinned) .ci-row {
     line-height: 1.2;
     margin-top: 2px;
   }
@@ -5361,8 +5396,6 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .playing-card .c-cmd { font-size: 12px; }
 
   .playing-card .c-ru { font-size: 10.5px; line-height: 1.15; }
-
-  .denis-hack-slot::before { display: none; }
 
   .dh-head .dh-hk-pill { display: none; }
 

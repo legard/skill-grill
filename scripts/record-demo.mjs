@@ -90,7 +90,6 @@ try {
       localStorage.setItem('skill-grill-seen-strips-v1', JSON.stringify(['strip_act1_open']));
       localStorage.setItem('skill_grill_tour_seen_v1', '1');
       localStorage.setItem('skill-grill-meta-v1', JSON.stringify({
-        seenSideModeBridge: ['run', 'daily', 'boss'],
         trophies: [],
       }));
     });

@@ -1566,6 +1566,12 @@ export function renderEndModal({ elements, data, commands }) {
 
   applyEndFooterButtons(elements, spec.footer);
 
+  if (elements.scrollHint) {
+    elements.scrollHint.textContent = (isShipWeekEnd && !won)
+      ? t('end_scroll_hint_defeat')
+      : t('plan_scroll_hint');
+  }
+
   if (!wasVisible) {
     setEndWasVisible(true);
     if (elements.bodyScroll) elements.bodyScroll.scrollTop = 0;

@@ -173,60 +173,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     } catch { /* ignore */ }
   }
 
-  function hasSeenSideModeBridge(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return true;
-    if (appState.seenSideModeBridge.has(modeId)) return true;
-    const fresh = coord.loadMetaFromStorage();
-    for (const m of fresh.seenSideModeBridge) appState.seenSideModeBridge.add(m);
-    return appState.seenSideModeBridge.has(modeId);
-  }
-
-  function markSideModeBridgeSeen(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return;
-    if (!appState.seenSideModeBridge.has(modeId)) {
-      appState.seenSideModeBridge.add(modeId);
-      if (coord.canRecordPersonalProfile()) coord.saveMeta({ seenSideModeBridge: [...appState.seenSideModeBridge] });
-    }
-  }
-
-  function renderSideModeBridgeModal() {
-    if (!ui.sideModeBridgeModal || !appState.activeSideModeBridgeMode) return;
-    const m = appState.activeSideModeBridgeMode;
-    const isBossMode = m === 'boss';
-    const titleKey = isBossMode
-      ? 'sideModeBridgeBossTitle'
-      : (m === 'daily' ? 'sideModeBridgeDailyTitle' : 'sideModeBridgeRunTitle');
-    const leadKey = isBossMode
-      ? 'sideModeBridgeBossLead'
-      : (m === 'daily' ? 'sideModeBridgeDailyLead' : 'sideModeBridgeRunLead');
-    const bulletsKey = isBossMode ? 'sideModeBridgeBossBullets' : 'sideModeBridgeRogueliteBullets';
-    const bullets = getLocaleEntry(appState.currentLocale, bulletsKey);
-
-    ui.sideModeBridgeModal.dataset.bridgeMode = m;
-    if (ui.sideModeBridgeBadge) ui.sideModeBridgeBadge.textContent = t('sideModeBridgeBadge');
-    if (ui.sideModeBridgeTitle) ui.sideModeBridgeTitle.textContent = t(titleKey);
-    if (ui.sideModeBridgeLead) ui.sideModeBridgeLead.textContent = t(leadKey);
-    if (ui.sideModeBridgeList) {
-      const rawItems = Array.isArray(bullets) ? bullets : [];
-      const items = (!isBossMode && coord.isMobileM2Viewport() && rawItems.length > 1)
-        ? rawItems.map((line, idx) => (idx === 1 ? t('sideModeBridgeRogueliteBoundaryBulletMobile') : line))
-        : rawItems;
-      ui.sideModeBridgeList.innerHTML = items.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
-    }
-    if (ui.sideModeBridgeGo) ui.sideModeBridgeGo.textContent = t('sideModeBridgeGo');
-  }
-
-  function maybeOpenSideModeBridge(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return false;
-    if (appState.fastMode || appState.activeDuelChallenge) return false;
-    if (appState.query.has('challenge') || appState.query.get('codex') === '1') return false;
-    if (hasSeenSideModeBridge(modeId)) return false;
-    appState.activeSideModeBridgeMode = modeId;
-    renderSideModeBridgeModal();
-    coord.setModal('side-mode-bridge');
-    return true;
-  }
-
   function getMattPokeStage(idx) {
     if (idx < 5) return 0;
     if (idx < 12) return 1;
@@ -1689,8 +1635,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { type },
       );
     }
-    if (ui.sideModeBridgeClose) ui.sideModeBridgeClose.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(null); });
-    if (ui.sideModeBridgeGo) ui.sideModeBridgeGo.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(null); });
     ui.tourPrev.addEventListener('click', () => advanceTourStep(-1));
     ui.tourNext.addEventListener('click', () => advanceTourStep(1));
     ui.tourSkip.addEventListener('click', () => { soundEngine.playClick(); closeSpotlightTour(); });
@@ -1706,7 +1650,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         positionTourElements();
       }
       if (appState.activeModal === 'guide') coord.updateGuideScrollHint();
-      if (appState.activeModal === 'side-mode-bridge' && appState.activeSideModeBridgeMode) renderSideModeBridgeModal();
       const nowMobile = window.innerWidth <= 780;
       if (nowMobile !== appState.lastWasMobileViewport) {
         appState.lastWasMobileViewport = nowMobile;
@@ -1805,8 +1748,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     isDesktopAnchoredInspector,
     isInfoToggleTrigger,
     isTouchPrimary,
-    markSideModeBridgeSeen,
-    maybeOpenSideModeBridge,
     maybeReleaseSuppressHover,
     maybeShowMobileToast,
     positionCardInfo,
@@ -1816,7 +1757,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     renderCascadeChips,
     renderClearSummary,
     renderMattPokeIntoNews,
-    renderSideModeBridgeModal,
     renderTourStep,
     resolveCustomDisclosureFromMeta,
     restoreTourMobileShelf,

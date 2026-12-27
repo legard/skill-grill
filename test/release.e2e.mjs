@@ -386,7 +386,6 @@ export async function releaseMotion(browser) {
         await page.goto(BASE_URL + '/?mode=boss&lang=en&seed=55');
         await page.waitForFunction(() => window.__GA_READY__);
         if (await page.isVisible('#comic-skip')) await page.click('#comic-skip');
-        if (await page.isVisible('#side-mode-bridge-go')) await page.click('#side-mode-bridge-go');
         await move('boss_guard');
         await page.waitForSelector('#boss-enemy-portrait .portrait-motion');
         await page.waitForSelector('#boss-player-portrait .portrait-motion');

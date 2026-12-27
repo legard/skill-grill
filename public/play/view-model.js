@@ -1917,13 +1917,13 @@ function computeHandLayout(S) {
       ? ['retro-salvage-hours', 'retro-salvage-heal']
       : [];
     if (m.retroCleared) {
-      return { legalIds: [...(choices.length > 0 ? ['retro-log'] : []), ...salvageActs, 'clear'], handSlots: null };
+      return { legalIds: [...(choices.length > 0 ? ['retro-log'] : []), ...salvageActs, 'clear', 'retro_skip'], handSlots: null };
     }
     const retroActs = [];
     if (choices.length >= 1) retroActs.push('retro-a');
     if (choices.length >= 2) retroActs.push('retro-b');
     if (choices.length >= 3) retroActs.push('retro-c');
-    return { legalIds: [...retroActs, ...salvageActs, 'clear'], handSlots: null };
+    return { legalIds: [...retroActs, ...salvageActs, 'clear', 'retro_skip'], handSlots: null };
   }
 
   // ship_week_v2 Focused Table (Hybrid B+C): pure pre-verdict focus row + full unlocked More catalog
@@ -2763,6 +2763,7 @@ function buildStageGoals(S, loc) {
   const done = steps.filter((stp) => stp.done).length;
   const total = steps.length;
   return {
+    isAutoTrack: true,
     lead: i18nT(loc, 'stageGoalsLead'),
     ariaLabel: i18nT(loc, 'stageGoalsAria'),
     badgeLabel: i18nT(loc, done >= total ? 'stageGoalsBadgeDone' : 'stageGoalsBadge', { done, total }),
@@ -2824,6 +2825,89 @@ function buildStageSummary(S, loc) {
   const goal = i18nT(loc, goalKey);
   if (!situation || situation === sitKey || !goal || goal === goalKey) return null;
   return { situation, goal };
+}
+
+function buildAutoShelfTrack(S, loc) {
+  const m = S && S.mission;
+  if (
+    !m
+    || m.retroWindow
+    || (S.boss && S.boss.active)
+    || (S.run && S.run.active && S.run.phase !== 'stage')
+  ) {
+    return null;
+  }
+  const sh = S.shelf || {};
+  const rawSteps = [];
+  const pushStep = (id, label, done, detail) => {
+    rawSteps.push({ id, label, done: Boolean(done), detail: detail || label });
+  };
+
+  if (m.jargonFog) {
+    pushStep('auto_jargon', i18nT(loc, 'autoTrack_jargon'), m.jargonCleared, i18nT(loc, 'autoTrack_jargon_detail'));
+  }
+  if (!sh.docsAgents && (m.multiTicket || m.backlogChaos || m.epicScale)) {
+    pushStep('auto_setup', 'docs/agents', sh.docsAgents, i18nT(loc, 'shelfTrack_docs_agents'));
+  }
+  if (m.backlogChaos) {
+    pushStep('auto_triage', i18nT(loc, 'autoTrack_triage'), m.triaged, i18nT(loc, 'autoTrack_triage_detail'));
+  }
+  if (m.externalUnknown) {
+    pushStep('auto_research', i18nT(loc, 'autoTrack_research'), m.researched, i18nT(loc, 'autoTrack_research_detail'));
+  }
+  if (m.stakeholderBlocked) {
+    pushStep('auto_questionnaire', i18nT(loc, 'autoTrack_questionnaire'), m.questionnaireDone, i18nT(loc, 'autoTrack_questionnaire_detail'));
+  }
+  if (m.mudDebt) {
+    pushStep('auto_refactor', i18nT(loc, 'autoTrack_refactor'), m.archRefactored, i18nT(loc, 'autoTrack_refactor_detail'));
+  }
+  if (m.epicScale) {
+    pushStep('auto_wayfinder', i18nT(loc, 'autoTrack_wayfinder'), m.wayfound, i18nT(loc, 'autoTrack_wayfinder_detail'));
+  }
+  if (m.uiFog) {
+    pushStep('auto_prototype', i18nT(loc, 'autoTrack_prototype'), m.prototypeReturned, i18nT(loc, 'autoTrack_prototype_detail'));
+  }
+
+  if (m.bugOnly) {
+    pushStep('auto_diagnose', i18nT(loc, 'autoTrack_diagnose'), m.diagnosed || m.bugFixed, i18nT(loc, 'autoTrack_diagnose_detail'));
+    pushStep('auto_fix', i18nT(loc, 'autoTrack_fix'), m.bugFixed || m.prMerged, i18nT(loc, 'autoTrack_fix_detail'));
+  } else if (m.offRepo) {
+    pushStep('auto_grill_offrepo', i18nT(loc, 'autoTrack_grill_offrepo'), m.grilled || m.prMerged, i18nT(loc, 'autoTrack_grill_offrepo_detail'));
+  } else {
+    pushStep('auto_glossary', 'GLOSSARY.md', m.grilled, i18nT(loc, 'shelfTrack_glossary'));
+    if (m.multiTicket) {
+      pushStep('auto_spec', 'SPEC.md', sh.spec, i18nT(loc, 'shelfTrack_spec'));
+      pushStep('auto_tickets', 'TICKETS', sh.tickets, i18nT(loc, 'shelfTrack_tickets'));
+    }
+    pushStep('auto_pr', i18nT(loc, 'shelfTrack_pr'), m.prMerged || m.retroWindow, i18nT(loc, 'autoTrack_pr_detail'));
+  }
+
+  if (!rawSteps.length) return null;
+  let activeAssigned = false;
+  const steps = rawSteps.map((stp) => {
+    const isDone = stp.done;
+    const isActive = !isDone && !activeAssigned;
+    if (isActive) activeAssigned = true;
+    return {
+      id: stp.id,
+      label: stp.label,
+      status: isDone ? 'done' : (isActive ? 'active' : 'pending'),
+      done: isDone,
+      active: isActive,
+      detail: stp.detail,
+    };
+  });
+  const done = steps.filter((stp) => stp.done).length;
+  const total = steps.length;
+  return {
+    isAutoTrack: true,
+    lead: i18nT(loc, 'stageGoalsLead'),
+    ariaLabel: i18nT(loc, 'stageGoalsAria'),
+    badgeLabel: i18nT(loc, done >= total ? 'stageGoalsBadgeDone' : 'stageGoalsBadge', { done, total }),
+    done,
+    total,
+    steps,
+  };
 }
 
 function buildTutorialShelfTrack(S, loc) {
@@ -2929,7 +3013,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
     if (id === 'handoff' && m && isReadyForHandoffBack(m)) {
       dynamicLabel = i18nT(loc, 'handoffReturnLabel');
       dynamicFocusLabel = i18nT(loc, 'act_handoff_return_focus');
-    } else if (id === 'handoff' && getModePolicy(S).focusedTable) {
+    } else if (id === 'handoff') {
       dynamicFocusLabel = i18nT(loc, 'act_handoff_focus', { k: getHandoffPreview(S).nextK });
     }
     if (id === 'clear' && m.num === 2 && m.triaged && !m.implementDirtyInWindow
@@ -3325,6 +3409,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       tutorialShieldUsed: Boolean(m.tutorialShieldUsed || (Array.isArray(m.tutorialShieldedNotices) && m.tutorialShieldedNotices.length > 0)),
       tutorialShieldedNotices: Array.isArray(m.tutorialShieldedNotices) ? Array.from(m.tutorialShieldedNotices) : [],
       shelfTrack: buildTutorialShelfTrack(S, loc),
+      autoShelfTrack: (!m.tutorial && !(Array.isArray(m.milestones) && m.milestones.length >= 3) && !buildStageGoals(S, loc))
+        ? buildAutoShelfTrack(S, loc)
+        : null,
       stageGoals: buildStageGoals(S, loc),
       stage10Milestones: buildStage10Milestones(S, loc),
       stageSummary: buildStageSummary(S, loc),
