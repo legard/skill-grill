@@ -54,6 +54,7 @@ import {
   makeRng,
   renderPortraitInto as renderPortraitIntoShared,
   showBootLocaleError,
+  stripTouchHotkeyHints,
   supportsCodexProgression,
 } from './ui-shared.js';
 import {
@@ -448,7 +449,7 @@ function getLocaleSwitchButtons() {
 
 function updateLocaleButtons() {
   const nextLocale = nextLocaleInCycle(appState.currentLocale);
-  const allBtns = [...getLocaleSwitchButtons(), ui.sceneLocaleBtn, $('#project-locale-btn')].filter(Boolean);
+  const allBtns = [...getLocaleSwitchButtons(), ui.sceneLocaleBtn, $('#project-locale-btn'), $('#desk-locale-btn'), $('#workshop-locale-btn')].filter(Boolean);
   for (const btn of allBtns) {
     if (btn === ui.localeBtn || btn === ui.sceneLocaleBtn) {
       btn.setAttribute('data-ga-locale-switch', nextLocale);
@@ -469,7 +470,7 @@ function applyStaticI18n() {
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
-    if (key) el.textContent = t(key);
+    if (key) el.textContent = key === 'menuMuteActiveBanner' ? stripTouchHotkeyHints(t(key)) : t(key);
   });
   document.querySelectorAll('[data-i18n-html]').forEach((el) => {
     const key = el.getAttribute('data-i18n-html');
@@ -483,12 +484,12 @@ function applyStaticI18n() {
       const smartMax = Number(kernel.S && kernel.S.mission && kernel.S.mission.smartZoneOverride) || 100;
       el.title = t(key, { k: smartMax });
     } else {
-      el.title = t(key);
+      el.title = stripTouchHotkeyHints(t(key));
     }
   });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
     const key = el.getAttribute('data-i18n-aria');
-    if (key) el.setAttribute('aria-label', t(key));
+    if (key) el.setAttribute('aria-label', stripTouchHotkeyHints(t(key)));
   });
 
   updateLocaleButtons();
@@ -572,6 +573,13 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
   if (coord.journal && coord.journal.open && appState.journalMode === 'dossier' && kernel.S) {
     coord.openProjectDetails({ preserveTab: true, preserveViewState: true });
   }
+  const openWorkshopEl = document.querySelector('dialog#workshop[open]');
+  if (openWorkshopEl && typeof openWorkshopEl._refreshLocale === 'function') openWorkshopEl._refreshLocale();
+  const openDeskEl = $('#week-desk');
+  if (openDeskEl && openDeskEl.open && kernel.S && typeof openDeskEl._refreshLocale === 'function') {
+    openDeskEl._refreshLocale(getViewModel(kernel.S, appState.currentLocale).resources.hoursLabel);
+  }
+  updateLocaleButtons();
   if (appState.activeModal === 'guide') coord.updateGuideScrollHint();
   if (appState.activeTour) coord.positionTourElements();
   disclosures.restorePinnedInfoAfterLocaleSwitch(prevPinnedInfo);
@@ -1664,6 +1672,7 @@ function deriveStepFacts(prevSnap, payload, S, view) {
 function selectRetroCard(actId, shelfFull) {
   disclosures.armSuppressHover();
   disclosures.hideCardInfo();
+  disclosures.hideTourChoiceBar();
   if (shelfFull && isRetroChipSelectionId(actId)) {
     appState.pendingRetroReplaceChoice = actId;
     soundEngine.playClick();
@@ -1901,7 +1910,7 @@ function stepAction(actIdOrObj, extra = null) {
       board.clearStackHoverPreview();
       let openedSync = false;
       runWithWorkshopUi((mod) => {
-        if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions)) {
+        if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen))) {
           openedSync = true;
           fx.syncAudioMood();
         }
@@ -1920,7 +1929,7 @@ function stepAction(actIdOrObj, extra = null) {
           const turn = kernel.S.turn;
           stepAction(choice);
           if (kernel.S.turn > turn && kernel.S.ok) storage.rememberReplay(key, choice.target);
-        }, kernel.S, disclosures.buildActionForecast, storage.loadPlainObject(REPLAY_KEY)[key]);
+        }, kernel.S, disclosures.buildActionForecast, storage.loadPlainObject(REPLAY_KEY)[key], (chosen) => switchLocale(chosen));
         fx.syncAudioMood();
       }, () => stepAction(actIdOrObj, extra));
       return;
@@ -1952,6 +1961,7 @@ function stepAction(actIdOrObj, extra = null) {
   const sourcePt = sourceActionEl ? fx.getElCenter(sourceActionEl) : null;
   disclosures.armSuppressHover();
   disclosures.hideCardInfo();
+  disclosures.hideTourChoiceBar();
   board.clearStackHoverPreview();
   appState.pendingRetroReplaceChoice = null;
   appState.moreDrawerOpen = false;

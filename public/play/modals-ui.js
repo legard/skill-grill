@@ -68,6 +68,7 @@ import {
   markAssetCooldown,
   selectElementText,
   setHtmlIfChanged,
+  stripTouchHotkeyHints,
   supportsCodexProgression,
   toSafeNonNegInt,
   withRetryQuery,
@@ -134,7 +135,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         return;
       }
       if (!baseKey || !GUIDE_V2_HTML_MAP[baseKey]) return;
-      el.innerHTML = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      const htmlVal = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      el.innerHTML = baseKey === 'guideQuickHelp4' ? stripTouchHotkeyHints(htmlVal) : htmlVal;
     });
     if (ui.guideResHealthLi) ui.guideResHealthLi.hidden = isV2;
     if (ui.guideRefScoreSection) ui.guideRefScoreSection.hidden = isV2;
@@ -211,6 +213,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (!appState.activeComic) return;
     const closedStripId = appState.activeComic.stripId;
     const wasRewatch = Boolean(appState.activeComic.isRewatch);
+    const fromGallery = Boolean(appState.activeComic.fromGallery);
     coord.markStripSeen(closedStripId);
     appState.activeComic = null;
     ui.comicOverlay.hidden = true;
@@ -221,6 +224,9 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     } else if (!wasRewatch) coord.playTeamPose(ui.missionPortrait);
     if (closedStripId === 'strip_boss_matt_intro' && !wasRewatch) {
       soundEngine.playCue('boss_round');
+    }
+    if (kernel.S && coord.shouldOfferTourChoice && coord.shouldOfferTourChoice(closedStripId, wasRewatch, fromGallery, getViewModel(kernel.S, appState.currentLocale))) {
+      coord.showTourChoiceBar();
     }
   }
 
@@ -549,13 +555,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ? Math.max(0, toSafeNonNegInt(e.forecast.hoursAfter) + toSafeNonNegInt(e.forecast.hours) - forecastSpent)
       : 0;
     const safeReviewRisk = e.forecast ? Math.min(100, toSafeNonNegInt(e.forecast.reviewRisk)) : 0;
+    const riskSegment = safeReviewRisk > 0
+      ? ` · ${escapeHtml(t('debriefReviewRisk', { pct: safeReviewRisk }))}`
+      : '';
     return (
       `<span class="db-mark">${e.ok ? '✓' : '✗'}</span>`
       + `<div>${stageBadgeHtml}<span class="db-cmd">${escapeHtml(cmd)}</span>`
       + (e.forecast ? `<div class="db-consequence">${escapeHtml(t('workSpent', {
           cost: formatUnit(appState.currentLocale, 'hour', forecastSpent),
           left: formatUnit(appState.currentLocale, 'hour', forecastLeft),
-        }))} · ${escapeHtml(String(safeReviewRisk))}%${extra ? ' · ' + escapeHtml(extra) : ''}</div>` : hoursLostHtml)
+        }))}${riskSegment}${extra ? ' · ' + escapeHtml(extra) : ''}</div>` : hoursLostHtml)
       + (recCmd ? ` · <span class="db-better">${escapeHtml(t('debriefBetter'))} ${escapeHtml(recCmd)}</span>` : '')
       + (e.usedDirectHint ? ` <span class="db-hint-tag">(${escapeHtml(t('debriefWithMattHint'))})</span>` : '')
       + (e.rolledBack ? ` <span class="db-undone">(${escapeHtml(t('debriefUndone'))})</span>` : '')
@@ -686,7 +695,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       samples.className='checkout-samples';
       const heading=document.createElement('legend');
       heading.textContent=t('checkoutKeep');
-      samples.append(heading);
+      const hint=document.createElement('p');
+      hint.className='checkout-samples-hint';
+      hint.textContent=t('checkoutKeepHint');
+      samples.append(heading, hint);
       const project=kernel.S.project;
       for (const [id,n] of Object.entries(checkoutSamples)) {
         const option=document.createElement('button');
@@ -1395,6 +1407,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       appState.activeSceneState = null;
     }
     coord.hideCardInfo();
+    coord.hideTourChoiceBar?.();
     coord.hideMobileToast();
     if (next !== null) coord.closeMobileSheet({ clearRetro: false, restoreFocus: false });
     if (!prev && next && document.activeElement instanceof HTMLElement) {
@@ -3588,7 +3601,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (appState.activeModal !== startModal || appState.activeComic !== startComic || appState.activeTour !== startTour) return;
       if (document.querySelector('dialog[open]')) return;
       if (!appState.openWeekDeskFn) {
-        appState.openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
+        appState.openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick(), (chosen) => coord.switchLocale(chosen));
       }
       const curS = kernel.S;
       if (!curS || !isMainCampaignState(curS) || curS.campaignStart > 1 || appState.activeDuelChallenge) return;

@@ -106,6 +106,46 @@
 
 #week-desk :is(#desk-close,#desk-play) { margin-left: auto; }
 
+#week-desk .desk-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+#week-desk .desk-head-actions #desk-close {
+  margin-left: 0;
+}
+
+#week-desk .desk-locale-btn,
+#workshop .workshop-locale-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 4px 8px;
+  background: var(--desk-paper);
+  color: var(--desk-ink);
+  font: 700 12px/1.1 var(--comic-body);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+#week-desk .desk-locale-btn .lang-opt.is-active,
+#workshop .workshop-locale-btn .lang-opt.is-active {
+  color: #8e1b40;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+#workshop .workshop-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 #week-desk :is(#desk-back,#desk-next) { font-size: 24px; }
 
 .week-caption {

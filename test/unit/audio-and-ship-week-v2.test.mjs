@@ -3269,8 +3269,9 @@ test('Ship Week v2 T05 (Slice 4): mode-aware Skill Codex (32k vs 42k /handoff, 2
     assert.match(bnd(cV2, 'handoff').whenYes, /32k/);
     assert.match(bnd(cRg, 'handoff').whenYes, /42k/);
 
-    // 2-step /diagnosing-bugs in ship_week_v2
-    assert.match(card(cV2, 'diagnose').shelfEffect, /2[\s\u00a0]шаг|Шаг\s*1|2-step|Step\s*1/i);
+    // Single-window /diagnosing-bugs loop in ship_week_v3 (no stale 2-step claim)
+    assert.equal(/2[\s\u00a0]шаг|Шаг\s*1|2-step|Step\s*1/i.test(card(cV2, 'diagnose').shelfEffect), false);
+    assert.match(card(cV2, 'diagnose').shelfEffect, /\/regression-test/);
 
     // K7 /implement-spec in ship_week_v2 (clean fan-out vs compromised spec, no Repo Health)
     const implV2 = `${card(cV2, 'implement-spec').shelfEffect} ${card(cV2, 'implement-spec').avoidWhen}`;

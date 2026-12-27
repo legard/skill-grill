@@ -331,12 +331,13 @@ function drawDesk(scene, frame, narrow, stamp) {
 }
 
 // Native modal nesting keeps the underlying pause, handoff or report intact.
-export function createDesk(dialog, t, escapeHtml, playClick) {
+export function createDesk(dialog, t, escapeHtml, playClick, onSwitchLocale) {
   const find = (selector) => dialog.querySelector(selector);
   const scene = find('svg'),
     back = find('#desk-back'),
     next = find('#desk-next'),
-    replay = find('#desk-play');
+    replay = find('#desk-play'),
+    localeBtn = find('#desk-locale-btn');
   const portrait = window.matchMedia('(orientation: portrait) and (max-width: 1024px)');
   const tabs = starts.map((start, i) => {
     const button = document.createElement('button');
@@ -416,6 +417,20 @@ export function createDesk(dialog, t, escapeHtml, playClick) {
       jump(stage + (e.key === 'ArrowLeft' ? -1 : 1));
     } else if (e.key === 'Enter' || e.key === ' ') select(e);
   });
+  if (localeBtn && typeof onSwitchLocale === 'function') {
+    localeBtn.onclick = (e) => {
+      playClick();
+      const opt = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-lang-opt]') : null;
+      const chosen = opt ? opt.getAttribute('data-lang-opt') : undefined;
+      onSwitchLocale(chosen);
+    };
+  }
+  dialog._refreshLocale = (hoursLabel) => {
+    if (!dialog.open || !frames || !summary) return;
+    if (hoursLabel !== undefined) summary.hours = hoursLabel;
+    paint();
+    replay.textContent = t(timer ? 'deskPause' : 'deskReplay');
+  };
   find('#desk-close').onclick = () => {
     playClick();
     dialog.close();

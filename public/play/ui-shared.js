@@ -964,6 +964,11 @@ export function collectUiElements(doc = document) {
   guideResHealthLi: $('#guide-res-health-li'),
   guideRefScoreSection: $('#guide-ref-score-section'),
 
+  tourChoiceBar: $('#tour-choice-bar'),
+  tourChoiceStart: $('#tour-choice-start'),
+  tourChoicePlay: $('#tour-choice-play'),
+  deskLocaleBtn: $('#desk-locale-btn'),
+
   tourOverlay: $('#tour-overlay'),
   tourLocaleBtn: $('#tour-locale-btn'),
   tourSpotlight: $('#tour-spotlight'),
@@ -976,6 +981,21 @@ export function collectUiElements(doc = document) {
   tourPrev: $('#tour-prev'),
   tourNext: $('#tour-next'),
   };
+}
+
+export function isTouchPrimaryViewport() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+}
+
+export function stripTouchHotkeyHints(text) {
+  if (typeof text !== 'string' || !text) return text;
+  if (!isTouchPrimaryViewport()) return text;
+  return text
+    .replace(/\s*[(\uFF08](?:[PCEML?]|Esc|Space|1[–-][45])[)\uFF09]/g, '')
+    .replace(/\s*\[(?:[PCEML?]|1[–-][45])\]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 export function hideBootLocaleError() {

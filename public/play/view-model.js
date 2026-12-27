@@ -927,10 +927,17 @@ function localizeRetroChip(def, loc, S = null) {
         : null,
     };
   }
+  const isCursed = Boolean(def.cursed || def.rarity === 'cursed');
+  const benefitKey = `synergy_${def.id}_benefit`;
+  const tradeoffKey = `synergy_${def.id}_tradeoff`;
+  const benefitVal = isCursed ? i18nT(loc, benefitKey) : '';
+  const tradeoffVal = isCursed ? i18nT(loc, tradeoffKey) : '';
   return {
     ...def,
     name: i18nT(loc, `synergy_${def.id}_name`),
     effect: i18nT(loc, `synergy_${def.id}_effect`),
+    ...(benefitVal && benefitVal !== benefitKey ? { benefit: benefitVal } : {}),
+    ...(tradeoffVal && tradeoffVal !== tradeoffKey ? { tradeoff: tradeoffVal } : {}),
     bark: def.bark
       ? {
         speaker: def.bark.speaker,
