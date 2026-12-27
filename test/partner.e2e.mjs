@@ -80,6 +80,7 @@ export async function partner(browser) {
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),before);
       if (await page.isVisible('#mobile-shelf-toggle[aria-expanded=true]')) await use('#mobile-shelf-toggle');
       await play('prototype');
+      assert.ok(await page.isEnabled('#workshop-submit'), 'Stage 10 prototype must not gate submit behind a 5-step 1-button chain');
       for (const id of ['short','request','cancel','retry','confirm']) await use('#rel-'+id);
       assert.match(await page.innerText('#workshop'),/800/);
       await use('#workshop-submit');
@@ -131,6 +132,8 @@ export async function partner(browser) {
       await page.keyboard.up('Enter');
       assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-controls');
       assert.equal(await page.evaluate(()=>__GA__.state().mission.release.demo.last),undefined);
+      assert.equal(await page.locator('.demo-primary-controls #demo-pilot-pay').count(), 1, 'Minimal pilot button must be separated in .demo-primary-controls');
+      assert.equal(await page.locator('.demo-optional-controls #demo-welcome').count(), 1, 'Optional checks must be separated in .demo-optional-controls');
       const demo=async target=>{
         const selector='#demo-'+target;
         const clipping=await page.locator(selector).evaluate(button=>{
@@ -157,7 +160,7 @@ export async function partner(browser) {
         await demo(target);
         assert.doesNotMatch(await page.innerText('#workshop'),/TEST-42|E42|800/);
       }
-      assert.match(await page.innerText('#workshop'),/40 \/ 1 000 = 4%/);
+      assert.match(await page.innerText('#workshop'),/40 \/ 1[,\s\u00A0]000 = 4%/);
       await demo('exit');
       await demo('refund');
       await use('#workshop-cancel');
@@ -179,6 +182,7 @@ export async function partner(browser) {
         return box.top>=pane.top-1 && box.bottom<=pane.bottom+1;
       }),lang+' '+width+' launch button clipped');
       await demo('launch-approved');
+      await page.waitForSelector('#end:not([hidden])');
       assert.ok(await page.evaluate(()=>document.activeElement.closest('#end')!==null));
       assert.deepEqual(await resources(),budget);
       assert.equal(await page.evaluate(()=>__GA__.status()),'won');
@@ -214,7 +218,12 @@ export async function partner(browser) {
       await use('#end-desk');
       assert.match(await page.innerText('#desk-object'),/остановка|stop/i);
       await use('#desk-close');
+      await page.waitForSelector('#desk-close', { state: 'hidden' });
+      const epBtn = page.locator('#end-epilogue-comic-btn');
+      await epBtn.waitFor({ state: 'visible' });
+      await epBtn.scrollIntoViewIfNeeded();
       await use('#end-epilogue-comic-btn');
+      await page.waitForSelector('#comic-overlay:not([hidden])');
       assert.match(await page.textContent('#comic-panels'),/текст|notice/);
       await use('#comic-skip');
       assert.deepEqual(errors,[]);

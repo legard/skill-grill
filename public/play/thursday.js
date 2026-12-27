@@ -31,7 +31,7 @@ export function enterThursday(S) {
     m.intro.emotion = 'happy';
     m.intro.barkKey = 'authBrief';
     m.titleKey = 'authTitle';
-    m.focusPhases.planning = ['grill','implement','clear'];
+    m.focusPhases.planning = ['grill','implement','clear','compact'];
     for (const b of S.stack) if (b.materialId === m.briefId) b.materialId = task.id;
   }
 }
@@ -166,10 +166,15 @@ export function stableSlots(previous=[],choices) {
 
 export function billingHand(m,previous) {
   const b = m.billing;
-  const actions = !b.map ? ['wayfinder'] : m.wayfound ? ['to-spec'] :
+  const actions = !b.map ? ['wayfinder', 'to-spec'] : m.wayfound ? ['to-spec'] :
     questions(b).filter(x => x.action).map(x => x.action);
-  return {phaseKey:'billing',basePhaseKey:'planning',cap:4,focusIds:stableSlots(previous,[...actions,'clear'].slice(0,4)),
-    moreSkills:[],moreBoundaries:actions.length >= 4 ? ['clear','compact'] : ['compact'],directWayfinderBranches:Boolean(b.map && !m.wayfound)};
+  const pool = [...actions, 'clear'];
+  if (pool.length < 4) pool.push('compact');
+  const cap = Math.max(4, Math.min(5, pool.length));
+  const focusIds = stableSlots(previous, pool.slice(0, cap));
+  const moreBoundaries = ['clear', 'compact'].filter(id => !focusIds.includes(id));
+  return {phaseKey:'billing',basePhaseKey:'planning',cap,focusIds,
+    moreSkills:[],moreBoundaries,directWayfinderBranches:Boolean(b.map && !m.wayfound)};
 }
 
 export function billingInputs(S,id) {
@@ -276,8 +281,12 @@ export function analyticsHand(m,previous) {
   if (m.questionnaireDone && !m.definition) actions.push('grill','grill-me');
   if (m.wizardDone && m.definition) actions.push(m.handoffExternalDone ? 'implement' : 'handoff');
   actions.push('clear');
-  return {phaseKey:'report',basePhaseKey:'planning',cap:4,focusIds:stableSlots(previous,actions),moreSkills:[],
-    moreBoundaries:['compact'],directWayfinderBranches:false};
+  if (actions.length < 4) actions.push('compact');
+  const cap = Math.max(4, Math.min(5, actions.length));
+  const focusIds = stableSlots(previous, actions.slice(0, cap));
+  const moreBoundaries = ['clear', 'compact'].filter(id => !focusIds.includes(id));
+  return {phaseKey:'report',basePhaseKey:'planning',cap,focusIds,moreSkills:[],
+    moreBoundaries,directWayfinderBranches:false};
 }
 
 export function reportInputs(S,id) {

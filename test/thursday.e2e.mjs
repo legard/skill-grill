@@ -64,8 +64,8 @@ export async function thursday(browser) {
       assert.equal(await page.locator('#project-body summary').filter({hasText:/\.js$/}).count(),6);
       await activate('#project-close');
       await open('grill');
+      assert.ok(await page.isEnabled('#workshop-submit'), 'AUTH-42 grill must not submit-lock on single-target decision');
       await activate('#authAllowB');
-      assert.ok(await page.isDisabled('#workshop-submit'));
       await activate('#authDenyB');
       await activate('#workshop-submit');
       await checkAgreed();
@@ -132,8 +132,8 @@ export async function thursday(browser) {
       const board = await page.locator('#workshop').elementHandle();
       const beforeRoute = await page.evaluate(()=>__GA__.snapshot());
       await activate('#route-lag');
+      assert.ok(await page.isEnabled('#workshop-submit'), 'BILLING-70 lag must not submit-lock on single-target decision');
       await activate('#billDaily');
-      assert.ok(await page.isDisabled('#workshop-submit'));
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),beforeRoute);
       await activate('#billQuarter');
       await activate('#workshop-submit');
@@ -166,10 +166,10 @@ export async function thursday(browser) {
       });
       const beforeChurn = await page.evaluate(()=>__GA__.snapshot());
       await open('grill');
-      assert.match(await page.innerText('#workshop dl'),/1 000.*90.*50.*200/s);
+      assert.match(await page.innerText('#workshop dl'),/1[,\s\u00A0]000.*90.*50.*200/s);
+      assert.ok(await page.isEnabled('#workshop-submit'), 'ANALYTICS-108 churn must not submit-lock on single-target decision');
       for (const key of ['gross','new','cohort']) {
         await activate('#churn-'+key);
-        assert.equal(await page.isDisabled('#workshop-submit'),key !== 'cohort');
         assert.match(await page.innerText('#workshop output'),{gross:/50/,new:/200/,cohort:/4%/}[key]);
       }
       assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),beforeChurn);
@@ -201,7 +201,7 @@ export async function thursday(browser) {
       await activate(consoleRoot+' > summary');
       await pick('B','report');
       await activate(consoleRoot+' output summary');
-      assert.match(await result(),/40.*1 000.*4%/s);
+      assert.match(await result(),/40.*1[,\s\u00A0]000.*4%/s);
       await pick('C','report');
       assert.doesNotMatch(await result(),/4%/);
       await page.goto(BASE_URL+'/?level=6&seed=1000&fast=1&lang='+lang,{waitUntil:'networkidle'});

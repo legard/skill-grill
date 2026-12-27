@@ -60,16 +60,17 @@ function readStorageLang(storage) {
 }
 
 function defaultBrowserSources() {
-  const search = typeof location !== 'undefined' ? location.search : '';
-  let storage = null;
+  const g = typeof globalThis !== 'undefined' ? globalThis : {};
+  const search = g.location && typeof g.location.search === 'string' ? g.location.search : '';
+  let storage;
   try {
-    storage = typeof localStorage !== 'undefined' ? localStorage : null;
+    storage = g.localStorage ?? null;
   } catch {
     storage = null;
   }
-  const hasNav = typeof navigator !== 'undefined';
-  const navigatorLanguages = hasNav && Array.isArray(navigator.languages) ? navigator.languages : [];
-  const navigatorLanguage = hasNav && typeof navigator.language === 'string' ? navigator.language : '';
+  const nav = g.navigator;
+  const navigatorLanguages = nav && Array.isArray(nav.languages) ? nav.languages : [];
+  const navigatorLanguage = nav && typeof nav.language === 'string' ? nav.language : '';
   return { search, storage, navigatorLanguages, navigatorLanguage };
 }
 
@@ -111,7 +112,7 @@ export function saveLocalePreference(locale, storage) {
   let target = storage;
   if (target === undefined) {
     try {
-      target = typeof localStorage !== 'undefined' ? localStorage : null;
+      target = typeof globalThis !== 'undefined' ? (globalThis.localStorage ?? null) : null;
     } catch {
       target = null;
     }
@@ -211,12 +212,37 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
   if (!force && PACKS.has(norm)) return PACKS.get(norm);
   if (!force && IN_FLIGHT.has(norm)) return IN_FLIGHT.get(norm);
 
+  const normBaseUrl = String(baseUrl).replace(/\/+$/, '');
+  const preloaded = (!force && !fetcher && normBaseUrl === 'i18n'
+    && typeof globalThis !== 'undefined'
+    && globalThis.__GA_LOCALE_PRELOAD__
+    && globalThis.__GA_LOCALE_PRELOAD__.locale === norm)
+    ? globalThis.__GA_LOCALE_PRELOAD__
+    : null;
+  if (preloaded) {
+    delete globalThis.__GA_LOCALE_PRELOAD__;
+    const promise = (async () => {
+      const pack = await preloaded.promise;
+      if (!pack || typeof pack !== 'object' || Array.isArray(pack)) {
+        throw new Error(`Invalid locale pack payload for "${norm}" from ${preloaded.url || 'i18n'}`);
+      }
+      registerLocale(norm, pack);
+      return pack;
+    })();
+    IN_FLIGHT.set(norm, promise);
+    try {
+      return await promise;
+    } finally {
+      IN_FLIGHT.delete(norm);
+    }
+  }
+
   const fn = fetcher || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
   if (!fn) {
     throw new Error(`No fetch available to load locale "${norm}"`);
   }
 
-  const url = `${String(baseUrl).replace(/\/+$/, '')}/${norm}.json`;
+  const url = `${normBaseUrl}/${norm}.json`;
   const promise = (async () => {
     const res = await fn(url);
     if (!res || res.ok === false) {
@@ -239,7 +265,8 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
 }
 
 // Synchronous Node preload so rules.js, codex.js, scenarios.js, and tests work with zero DOM.
-if (typeof process !== 'undefined' && process.versions && process.versions.node) {
+const nodeProcess = typeof globalThis !== 'undefined' ? globalThis.process : undefined;
+if (nodeProcess && nodeProcess.versions && nodeProcess.versions.node) {
   const { readFileSync } = await import('node:fs');
   for (const loc of SUPPORTED_LOCALES) {
     try {

@@ -1,24 +1,26 @@
 # Skill Grill
 
-Zero-build static HTML5 card strategy game deployed directly from `public/` to GitHub Pages (Node.js 22.x required for tooling and tests).
+Zero-build static HTML5 card strategy game deployed directly from `public/` to GitHub Pages (Node.js `>=22.13.0 <23.0.0` required for tooling and tests).
 
 ## Reference docs
 
-- Architecture, module layout, and `window.__GA__` test harness: read `docs/ARCHITECTURE.md` before modifying runtime modules under `public/play/` or `agents/`.
-- Trilingual localization (`en` / `zh` / `ru`) and terminology contract: read `docs/LOCALIZATION.md` and `test/fixtures/glossary.json` before editing player-facing strings or `public/play/i18n/`.
+- Architecture, module layout, and `window.__GA__` / `window.__GA_PERF__` harness: read `docs/ARCHITECTURE.md` before modifying runtime modules under `public/play/` or `agents/`.
+- Trilingual localization (`en` / `zh` / `ru`) and terminology contract: read `docs/LOCALIZATION.md` and `test/fixtures/glossary.json` before editing player-facing strings, `public/i18n/`, or `public/play/i18n/`.
 
 ## Project invariants
 
 - **Zero-build native ES modules**: edit `public/` directly; keep `public/play/ga-kernel.js` as a classic script (`sourceType: 'script'`, global `GAKernel`).
-- **Deterministic zero-DOM core**: keep `rules.js`, `scenarios.js`, `solver.js`, `codex.js`, `i18n/index.js`, and `i18n/plural.js` DOM-independent and route all gameplay randomness through `GAKernel` (`state._rng`).
-- **Asset and file integrity**: update SHA-256 entries in `public/play/assets/manifest.json` when changing files under `public/play/assets/`, and keep `REQUIRED_RUNTIME_FILES` in `scripts/preflight.mjs` aligned when adding or renaming runtime files.
-- **i18n parity**: keep `public/play/i18n/{en,zh,ru}.json` in 100% key, shape, and `{placeholder}` parity (`en.json` is primary).
+- **Deterministic zero-DOM core**: keep `domain-core.js`, `rules.js`, `boss.js`, `hints.js`, `view-model.js`, `forecast.js`, `scenarios.js`, `run.js`, `daily.js`, `duels.js`, `solver.js`, `codex.js`, `sound-themes.js`, `act-one.js`, `project.js`, `sources.js`, `receipts.js`, `release.js`, `demo.js`, `build-graph.js`, `workshops.js`, `thursday.js`, `i18n/index.js`, and `i18n/plural.js` free of DOM and Node-only globals (enforced by `eslint.config.mjs`) and route gameplay randomness through `GAKernel` (`state._rng`).
+- **Asset, runtime, and version integrity**: update `source.sha256` entries in `public/play/assets/manifest.json` when changing files under `public/play/assets/`, keep `REQUIRED_LANDING_FILES` and `REQUIRED_RUNTIME_FILES` in `scripts/preflight.mjs` aligned when adding/renaming files under `public/`, and keep `BUILD_ID` in `public/play/ui-shared.js` synchronized with `package.json` `"version"`.
+- **i18n parity & HTML whitelist**: keep `public/play/i18n/{en,zh,ru}.json` and `public/i18n/landing-{en,zh,ru}.json` in 100% key, shape, and `{placeholder}` parity (`en` is primary), and restrict `data-i18n-html` values to attribute-free `<b>`, `<code>`, and `<br>` tags.
 
 ## Verification
 
-- Full local gate: `npm run check` (`lint`, `preflight`, unit tests, desktop Playwright smoke).
-- Headless check without Chromium (rules or i18n changes): `node scripts/preflight.mjs --no-browser && npm test`.
-- Targeted E2E: `node test/browser.e2e.mjs --filter="<pattern>"`; full E2E suite: `npm run test:e2e`.
+- Full local gate: `npm run check` (`lint --max-warnings=0`, `preflight`, unit tests, desktop/mobile Playwright smoke).
+- Headless check without Chromium (rules or i18n changes): `npm run lint && node scripts/preflight.mjs --no-browser && npm test`.
+- Balance gate: `npm run test:balance`.
+- Full E2E suite: `npm run test:e2e`; targeted E2E: `node test/browser.e2e.mjs --filter="<pattern>"`.
+- Visual audit gate (36 EN/ZH/RU desktop+mobile frames): `node scripts/capture-roguelite-screenshots.mjs --check`.
 
 ## Agent skills
 
@@ -32,4 +34,4 @@ Default five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-ag
 
 ### Domain docs
 
-Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+Single-context layout (`test/fixtures/glossary.json`, `GLOSSARY.md`, and `docs/adr/` at the repo root). See `docs/agents/domain.md`.

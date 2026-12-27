@@ -2,128 +2,18 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { BASE_URL, createGamePage } from './e2e-helper.mjs';
+import {
+  BASE_URL,
+  CYRILLIC_RE,
+  HAN_RE,
+  assertLayoutHygiene,
+  openModePage as openRunPage,
+  parseE2eArgs as parseArgs,
+  switchLocale,
+  withSuiteArtifacts,
+} from './e2e-helper.mjs';
 import { observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
-
-const CYRILLIC_RE = /[А-Яа-яЁё]/;
-const HAN_RE = /\p{Script=Han}/u;
-
-function parseArgs(argv = process.argv.slice(2)) {
-  let filter = '';
-  let smokeOnly = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--smoke') {
-      smokeOnly = true;
-    } else if (arg.startsWith('--filter=')) {
-      filter = arg.slice('--filter='.length).trim();
-    } else if (arg === '--filter' && argv[i + 1]) {
-      filter = String(argv[++i]).trim();
-    }
-  }
-  return { filter, smokeOnly };
-}
-
-async function openRunPage(browser, {
-  url,
-  viewport = { width: 1280, height: 800 },
-  mobile = false,
-  meta = null,
-} = {}) {
-  const ctxOpts = mobile
-    ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-    : {};
-  const { ctx, page } = await createGamePage(browser, viewport, ctxOpts);
-  const consoleErrors = [];
-  const pageErrors = [];
-  const failedResources = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-  page.on('pageerror', (err) => {
-    pageErrors.push(err?.message || String(err));
-  });
-  page.on('response', (res) => {
-    if (res.url().startsWith(BASE_URL) && res.status() >= 400) {
-      failedResources.push(`${res.status()} ${res.url()}`);
-    }
-  });
-
-  await page.addInitScript((seedMeta) => {
-    localStorage.setItem('skill_grill_tour_seen_v1', '1');
-    if (!localStorage.getItem('skill-grill-meta-v1')) {
-      const baseMeta = {
-        seenSideModeBridge: ['run', 'daily', 'boss'],
-        ...(seedMeta || {}),
-      };
-      localStorage.setItem('skill-grill-meta-v1', JSON.stringify(baseMeta));
-    }
-  }, meta);
-
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__GA_READY__ === true);
-  await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
-    const comic = document.getElementById('comic-overlay');
-    if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
-  });
-  await page.evaluate(() => document.fonts?.ready);
-  return { ctx, page, consoleErrors, pageErrors, failedResources };
-}
-
-async function assertLayoutHygiene(page, label, {
-  consoleErrors,
-  pageErrors,
-  failedResources,
-  expectedLang = null,
-  checkLangPurity = false,
-} = {}) {
-  const metrics = await page.evaluate(async () => {
-    const imgs = [...document.querySelectorAll('img')].filter((img) => {
-      const style = window.getComputedStyle(img);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-      const rect = img.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    });
-    await Promise.all(imgs.map((img) => (
-      img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })
-    )));
-    const brokenImages = imgs
-      .filter((img) => !img.complete || img.naturalWidth === 0)
-      .map((img) => img.getAttribute('src') || '(no-src)');
-    return {
-      lang: document.documentElement.lang,
-      innerWidth: window.innerWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-      brokenImages,
-      bodyText: document.body.innerText || '',
-    };
-  });
-
-  if (expectedLang) {
-    assert.equal(metrics.lang, expectedLang, `${label}: expected lang=${expectedLang}, got ${metrics.lang}`);
-  }
-  assert.deepEqual(consoleErrors, [], `${label}: console errors: ${consoleErrors.join('; ')}`);
-  assert.deepEqual(pageErrors, [], `${label}: page errors: ${pageErrors.join('; ')}`);
-  assert.deepEqual(failedResources, [], `${label}: failed resources: ${failedResources.join('; ')}`);
-  assert.deepEqual(metrics.brokenImages, [], `${label}: broken visible images: ${metrics.brokenImages.join(', ')}`);
-  assert.equal(metrics.overflowPx, 0, `${label}: horizontal overflow ${metrics.overflowPx}px (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`);
-  if (checkLangPurity && expectedLang === 'zh') {
-    assert.match(metrics.bodyText, HAN_RE, `${label}: zh UI must render Simplified Chinese`);
-  }
-  if (checkLangPurity && expectedLang === 'en') {
-    assert.equal(CYRILLIC_RE.test(metrics.bodyText), false, `${label}: en UI leaked Cyrillic`);
-  }
-}
-
-async function switchLocale(page, targetLang, switcherSelector = '[data-ga-locale-switch]') {
-  const btn = page.locator(`${switcherSelector} [data-lang-opt="${targetLang}"]`).first();
-  await btn.click();
-  await page.waitForFunction((l) => document.documentElement.lang === l, targetLang);
-}
 
 async function autoplayRunUntil(page, stopPredicate, { maxSteps = 220 } = {}) {
   for (let i = 0; i < maxSteps; i += 1) {
@@ -1629,7 +1519,7 @@ export async function runE2eSuite(browser, options = {}) {
 
   assert.ok(targets.length > 0, `No run.e2e suites matched filter "${filter}"`);
   for (const suite of targets) {
-    await suite.fn(browser);
+    await withSuiteArtifacts(suite.name, () => suite.fn(browser));
   }
   return targets.length;
 }

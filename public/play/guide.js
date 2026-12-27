@@ -1,11 +1,30 @@
 // Read-only projections. No solver, simulation, or writes to the run snapshot.
 import { getCodexCardArtPath, toBareAgentPrompt } from './codex.js';
+import { formatRub } from './i18n/plural.js';
 
 export const groups = {
   memory: ['clear', 'compact', 'handoff'],
   build: ['implement', 'implement-spec'],
 };
-export const pilot = ['clear', 'grill', 'handoff'];
+export const pilot = [
+  'clear',
+  'compact',
+  'handoff',
+  'subagent',
+  'grill',
+  'grill-me',
+  'to-spec',
+  'to-tickets',
+  'implement',
+  'implement-spec',
+  'diagnose',
+  'wayfinder',
+];
+
+function safeRouteCount(val, fallback = 0) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.min(999, Math.floor(n)) : fallback;
+}
 
 export function currentRoute(view, S) {
   const m = view.mission;
@@ -27,7 +46,6 @@ export function currentRoute(view, S) {
     add('Branches', S.mission.wayfound);
     add('Spec', files.spec);
   } else if (m.bugOnly) {
-    if (view.policy.twoStepDiagnose && S.mission.twoStepDiagnose) add('Reproduce', S.mission.diagnoseRedTestReady || S.mission.bugFixed);
     add('Fix', S.mission.bugFixed);
     add('Test', S.mission.bugFixed);
   } else if (m.offRepo) {
@@ -37,15 +55,16 @@ export function currentRoute(view, S) {
     if (m.epicScale) {
       const map = files.wayfinderMap;
       add('Map', map);
-      add('Branches', S.mission.wayfound, map ? `${map.resolved}/${map.total}` : '');
+      add('Branches', S.mission.wayfound, map ? `${safeRouteCount(map.resolved)}/${safeRouteCount(map.total)}` : '');
       if (map?.destination === 'spec') add('Plan', files.spec && files.tickets);
       else if (map) add('Direct', S.mission.wayfound);
     } else if (m.multiTicket) {
       if (!S.mission.preloadedOwnTicket) add('Spec', files.spec);
       add('Tickets', files.tickets);
     } else if (S.mission.needsGrill) add('Scope', S.mission.grilled);
-    const total = m.ticketsTotal || 1;
-    add('Build', files.ticketsDoneCount >= total, view.project && !m.ticketsTotal ? '' : `${files.ticketsDoneCount}/${total}`);
+    const total = safeRouteCount(m.ticketsTotal, 1) || 1;
+    const doneCount = safeRouteCount(files.ticketsDoneCount, 0);
+    add('Build', doneCount >= total, view.project && !m.ticketsTotal ? '' : `${doneCount}/${total}`);
     add('Result', false);
   }
   // Fold a completed group, or defer the final result until preparation is complete.
@@ -82,6 +101,7 @@ const STAGE_END_NOTICES = new Set([
 const completed = new Set([
   'ticketDoneMoreLeft', 'stageTransitionClean', 'prMergedSingle', 'prMergedParallel',
   'sprintWon', 'dailyWon', 'runBossCleared', 'runOvertimeCleared', 'retroDebtLocked',
+  'releaseBuilt',
 ]);
 
 const RUN_MASTERY_RE = /^run:d([1-9]\d*)$/;
@@ -166,13 +186,41 @@ export function confirmations(log, { stageId, lastLogSeq } = {}) {
   if (!isValidMasteryStage(stage)) return [];
   const events = currentStageEvents(log);
   const credits = [];
+  const creditedIds = new Set();
   function credit(id, ...decisions) {
+    if (creditedIds.has(id)) return;
+    creditedIds.add(id);
     credits.push({ id, stage, solo: decisions.every(e => e.usedDirectHint === false) });
   }
   if (last.notice === 'handoffBack' && last.action === 'handoff') {
     const start = events.findLastIndex(e => e.notice === 'handoffReady');
     const prototype = events.findLastIndex(e => e.notice === 'prototypeDone');
     if (start >= 0 && prototype > start) credit('handoff', events[start], events[prototype], last);
+  }
+  if (last.action === 'handoff' && last.notice === 'handoffExternalDone') {
+    credit('handoff', last);
+  }
+  if (last.action === 'compact' && ['compactSaved', 'compactClean'].includes(last.notice)) {
+    credit('compact', last);
+  }
+  if (last.action === 'subagent' && last.notice === 'subagentDone') {
+    credit('subagent', last);
+  }
+  if (last.action === 'grill-me' && ['grillMeOffRepo', 'grillMeDone', 'grillMePitch'].includes(last.notice)) {
+    credit('grill-me', last);
+  }
+  if (last.action === 'to-spec' && last.notice === 'specDone') {
+    credit('to-spec', last);
+  }
+  if (last.action === 'to-tickets' && last.notice === 'ticketsDone') {
+    credit('to-tickets', last);
+  }
+  if (last.action === 'diagnose' && ['bugFixedRetro', 'stageTransitionClean', 'bugFixed'].includes(last.notice)) {
+    credit('diagnose', last);
+  }
+  if ((last.action === 'wayfinder' && ['wayfinderCharted', 'wayfinder'].includes(last.notice))
+    || (String(last.action || '').startsWith('wayfinder_pick_') && last.notice === 'wayfinderCleared')) {
+    credit('wayfinder', last);
   }
   if (!completed.has(last.notice) || !['implement', 'implement-spec', 'review_fix'].includes(last.action)) return credits;
   const clear = events.findLastIndex(e => e.action === 'clear' && (e.notice === 'clearClean' || e.notice === 'clearWayfinder'));
@@ -183,6 +231,11 @@ export function confirmations(log, { stageId, lastLogSeq } = {}) {
   const wording = events.findLast(e => e.notice === 'glossaryWordingChosen');
   if (grill && !events.some(mismatch) && (!wording || wording.action === 'glossary_precise')) {
     credit('grill', grill, ...(wording ? [wording] : []));
+  }
+  if (last.action === 'implement') {
+    credit('implement', last);
+  } else if (last.action === 'implement-spec') {
+    credit('implement-spec', last);
   }
   return credits;
 }
@@ -318,7 +371,10 @@ export function lessonReview(log, stage) {
   return latest;
 }
 
-export function createGuideCopy(t, escape) {
+export function createGuideCopy(t, escape, getLocale = null) {
+  const resolveLocale = () => (typeof getLocale === 'function' ? getLocale() : getLocale)
+    || (typeof document !== 'undefined' && document.documentElement?.lang)
+    || 'en';
   const text = (key, vars) => escape(t(key, vars));
   const link = (page, label, aria = label) =>
     `<button type="button" class="book-link" data-book="${page}" aria-label="${escape(aria)}">${escape(label)} <span aria-hidden="true">↗</span></button>`;
@@ -333,9 +389,9 @@ export function createGuideCopy(t, escape) {
       <div class="book-stats"><b>${escape(r.hoursLabel)}</b><b>${escape(r.tokensLabel)} · ${escape(r.zone.label)}</b></div>
       <h3>${escape(mission.title)}</h3>
       <ol>${nodes.map(({name,done,count},i) => `<li ${done ? 'class="done"' : i === index ? 'aria-current="step"' : ''}>
-        <span>${done ? '✓' : i+1}</span><b>${text('book'+name+(done ? 'Done' : ''))} ${count}</b>
+        <span>${done ? '✓' : i+1}</span><b>${text('book'+name+(done ? 'Done' : ''))} ${escape(String(count ?? ''))}</b>
         ${i===index ? `<strong>${text('guideRouteNow')}</strong>` : ''}</li>`).join('')}</ol>
-      ${files.length ? `<p>${text('bookSaved')} <b>${files.join(' · ')}</b></p>` : ''}
+      ${files.length ? `<p>${text('bookSaved')} <b>${files.map((f) => escape(String(f))).join(' · ')}</b></p>` : ''}
       <div class="book-actions">${link('memory',t('bookMemoryQuestion'))}
         ${mission.multiTicket ? link('build',t('bookBuildQuestion')) : ''}</div>
     </div>`;
@@ -434,7 +490,14 @@ export function createGuideCopy(t, escape) {
   function comic(id, cards) {
     const copy = field => text('lessons.' + id + '.' + field);
     const { example, template } = prompts(id, cards.find(card => card.id === id));
-    const math = id === 'coupon' ? ['', '1 000 − 100 − 200 = 700', '1 000 − 200 = 800'] : [];
+    const loc = resolveLocale();
+    const math = id === 'coupon'
+      ? [
+        '',
+        `${formatRub(loc, 1000)} − ${formatRub(loc, 100)} − ${formatRub(loc, 200)} = ${formatRub(loc, 700)}`,
+        `${formatRub(loc, 1000)} − ${formatRub(loc, 200)} = ${formatRub(loc, 800)}`,
+      ]
+      : [];
     const panels = lessons[id].map((who,i) =>
       `<article><header><img src="assets/characters/${who}.webp" alt=""><b>${copy('tag'+i)}</b></header>
         <strong>0${i+1} · ${text('speaker_' + who.split('-')[0])}</strong><p>${copy('line'+i)}</p>

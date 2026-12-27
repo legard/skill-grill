@@ -2,7 +2,9 @@
 // Renders the 1280x640 (2:1) Social Preview / README cover art from real game assets
 // using Playwright Chromium, guaranteeing razor-sharp typography and zero clipped card labels.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -10,7 +12,6 @@ import { chromium } from 'playwright';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PLAY_DIR = path.join(ROOT, 'public', 'play');
-const OUT_DOCS = path.join(ROOT, 'docs', 'media', 'cover.png');
 const OUT_PUBLIC = path.join(ROOT, 'public', 'social-preview.png');
 
 function toDataUri(filePath, mime) {
@@ -284,15 +285,32 @@ h1 .bottom {
 </html>`;
 
 const browser = await chromium.launch({ headless: true });
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-grill-cover-'));
 try {
+  const rawPng = path.join(tmpDir, 'cover-raw.png');
+  const palettePng = path.join(tmpDir, 'palette.png');
   const page = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 });
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(100);
-  fs.mkdirSync(path.dirname(OUT_DOCS), { recursive: true });
-  await page.screenshot({ path: OUT_DOCS, type: 'png' });
-  fs.copyFileSync(OUT_DOCS, OUT_PUBLIC);
-  console.log(`Rendered 1280x640 cover -> ${path.relative(ROOT, OUT_DOCS)} & ${path.relative(ROOT, OUT_PUBLIC)}`);
+  await page.screenshot({ path: rawPng, type: 'png' });
+
+  // Quantize to an optimal 256-color palette PNG (<= 300 KB) while preserving exact 1280x640 OG dimensions.
+  execFileSync('ffmpeg', [
+    '-y', '-i', rawPng,
+    '-vf', 'palettegen=max_colors=256:stats_mode=single',
+    palettePng,
+  ], { stdio: 'pipe' });
+  execFileSync('ffmpeg', [
+    '-y', '-i', rawPng, '-i', palettePng,
+    '-lavfi', 'paletteuse=dither=sierra2_4a',
+    '-compression_level', '9',
+    OUT_PUBLIC,
+  ], { stdio: 'pipe' });
+
+  const kb = (fs.statSync(OUT_PUBLIC).size / 1024).toFixed(1);
+  console.log(`Rendered optimized 1280x640 cover -> ${path.relative(ROOT, OUT_PUBLIC)} (${kb} KB)`);
 } finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
   await browser.close();
 }

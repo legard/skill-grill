@@ -15,7 +15,7 @@
 [![Deploy Pages](https://github.com/legard/skill-grill/actions/workflows/deploy.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ffe174.svg)](LICENSE)
 
-<img src="docs/media/cover.png" alt="Skill Grill 封面图" width="820">
+<img src="public/social-preview.png" alt="Skill Grill 封面图" width="820">
 
 </div>
 
@@ -26,7 +26,7 @@
 **[直接打开 Skill Grill →](https://legard.github.io/skill-grill/?lang=zh)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Skill Grill 实机演示" width="820">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill 实机演示：上线周、自由局、每日拷问与实时 EN/ZH 切换" width="820">
 </p>
 
 ## 核心玩法
@@ -58,28 +58,32 @@
 
 | 模式 | 玩法亮点 | 直达链接 |
 |---|---|---|
-| **上线周** | 3 幕 10 关主线战役，包含项目简报与本周路线图、办公室剧情对话与交互式工程工作坊。 | [开始上线周 →](https://legard.github.io/skill-grill/play/?mode=campaign&lang=zh) |
-| **自由局 + 无尽加班** | 5 天分支路线肉鸽模式，包含随机突发事件、持久工程护栏（含高收益高代价选项）、产品经理加码需求、同事捷径与无尽加班。 | [开始自由局 →](https://legard.github.io/skill-grill/play/?mode=run&lang=zh) |
-| **每日拷问** | 按 `YYYY-MM-DD` 确定性生成的双关每日挑战，附带轮换词条、连胜统计与无剧透战绩分享卡。 | [挑战每日拷问 →](https://legard.github.io/skill-grill/play/?mode=daily&lang=zh) |
-| **技能图鉴** | 交互式速查手册，覆盖全部 20 个工程技能与 5 项上下文边界操作。 | [打开技能图鉴 →](https://legard.github.io/skill-grill/play/?codex=1&lang=zh) |
+| **上线周** | 3 幕 10 关主线战役，包含项目简报与本周路线图、办公室剧情对话、交互式工程工作坊与周五上线演示。 | [开始上线周 →](https://legard.github.io/skill-grill/play/?mode=campaign&lang=zh) |
+| **自由局 + 无尽加班** | 5 天分支路线肉鸽模式，包含 4 名角色、随机突发事件、19 项持久 `/retro` 工程护栏（含高收益高代价选项）、产品经理加码需求、同事捷径与无尽加班。 | [开始自由局 →](https://legard.github.io/skill-grill/play/?mode=run&lang=zh) |
+| **每日拷问 + 对决** | 按 `YYYY-MM-DD` 确定性生成的双关每日挑战，附带 11 项轮换词条、开放式 7 日归档、跨语言 `?challenge=` 对决与无剧透战绩分享卡。 | [挑战每日拷问 →](https://legard.github.io/skill-grill/play/?mode=daily&lang=zh) |
+| **技能图鉴** | 交互式速查手册，覆盖全部 20 个工程技能与 5 项上下文边界操作，并追踪熟练度与可复制实战提示词。 | [打开技能图鉴 →](https://legard.github.io/skill-grill/play/?codex=1&lang=zh) |
 | **暗黑 Matt · 规则制定者** | 可解锁双阶段 Boss 战，用干净的阶段边界操作反制破坏规则的攻击。 | 游戏内解锁 |
 
 ## 游戏截图
 
 <table>
   <tr>
-    <td><img src="docs/media/04-table-zh.png" alt="Skill Grill 简体中文主界面"><br><sub>上线周主牌桌（简体中文）：上下文栈、仓库文件与技能手牌</sub></td>
-    <td><img src="docs/media/02-dossier-en.png" alt="阶段简报档案"><br><sub>阶段简报：团队成员、当前阻塞点与过关目标</sub></td>
+    <td><img src="docs/media/05-table-zh.png" alt="Skill Grill 简体中文主界面"><br><sub>上线周主牌桌（简体中文）：上下文栈、仓库文件与技能手牌</sub></td>
+    <td><img src="docs/media/02-run-map-en.png" alt="自由局五天分支路线图"><br><sub>自由局：5 天分支路线图与风险/收益预告</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/03-codex-en.png" alt="25 卡技能图鉴"><br><sub>技能图鉴：全部 20 个工程技能与 5 项上下文边界操作</sub></td>
-    <td><img src="docs/media/01-table-en.png" alt="Skill Grill 英文主界面"><br><sub>支持 EN / 简体中文 / RU 无损实时切换</sub></td>
+    <td><img src="docs/media/03-daily-en.png" alt="每日拷问词条牌桌"><br><sub>每日拷问：确定性每日词条、风险区管理与跨语言对决</sub></td>
+    <td><img src="docs/media/04-codex-en.png" alt="25 卡技能图鉴"><br><sub>技能图鉴：全部 20 个工程技能与 5 项上下文边界操作</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/01-table-en.png" alt="Skill Grill 英文主界面"><br><sub>无损实时切换至 English (EN)</sub></td>
+    <td><img src="docs/media/06-table-ru.png" alt="Skill Grill 俄文主界面"><br><sub>无损实时切换至 Русский (RU)</sub></td>
   </tr>
 </table>
 
 ## 本地开发与测试
 
-需要 **Node.js 22.x**（`>=22.0.0 <23.0.0`）。
+需要 **Node.js 22.x**（`>=22.13.0 <23.0.0`）。
 
 ```bash
 git clone https://github.com/legard/skill-grill.git
@@ -94,17 +98,19 @@ npm run dev
 # 首次运行浏览器 E2E 检查前安装 Playwright Chromium
 npx playwright install chromium
 
-npm run check          # 一键运行 lint、preflight、单元测试与 E2E 冒烟
+npm run check          # 一键运行 lint (--max-warnings=0)、preflight、单元测试与 E2E 冒烟
 ```
 
 也可以按需单独运行：
 
 ```bash
-npm run lint           # ESLint 检查
-npm run preflight      # Node 22、语法、资源 SHA-256 与 EN/ZH/RU 翻译一致性校验
-npm test               # 412 项确定性规则、平衡、音频、特效与本地化单元测试
+npm run lint           # 严格 ESLint 检查（--max-warnings=0，隔离零 DOM 核心 / 浏览器 / Node）
+npm run preflight      # Node >=22.13、语法、122/122 资源 SHA-256、本地链接与 EN/ZH/RU 翻译及 HTML 白名单校验
+npm test               # 并行确定性规则、平衡、安全、性能与本地化单元测试套件
+npm run test:balance   # 主线战役与发布策略平衡门禁
 npm run test:smoke     # EN / ZH / RU 桌面端与移动端 CJK 冒烟测试
-npm run test:e2e       # 完整 Playwright E2E 回归套件
+npm run test:e2e       # 完整 Playwright E2E 回归套件（Campaign、Run、Daily、Dark Matt）
+node scripts/capture-roguelite-screenshots.mjs --check  # 36 帧 EN/ZH/RU 视觉与零溢出门禁
 ```
 
 ## 文档

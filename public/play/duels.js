@@ -1,24 +1,52 @@
-// Zero-DOM Cross-Language Duels domain module for Skill Grill (?challenge=<b64> & ?duel=<b64>).
+// Zero-DOM Cross-Language Duels domain module for Skill Grill (?challenge=<b64>).
 // Handles v2 payload encoding/decoding, URL parsing, banner data, share text, and tie-breaker verdicts.
 
 import { DEFAULT_LOCALE, ensureLocale, t as i18nT } from './i18n/index.js';
 import { formatUnit } from './i18n/plural.js';
+import { computeRank } from './domain-core.js';
 import { EPILOGUE_ARCHETYPES, PERSONAS } from './scenarios.js';
 import { DAILY_MODIFIERS, getDailyInfo, localizeDailyModifier, parseStrictDailyDate } from './daily.js';
+import { isFreeRunVictoryLocked } from './run.js';
 
-let registeredResolveView = null;
-let registeredComputeRank = null;
-
-export function registerDuelViewResolver({ resolveView, computeRank } = {}) {
-  if (typeof resolveView === 'function') registeredResolveView = resolveView;
-  if (typeof computeRank === 'function') registeredComputeRank = computeRank;
+function inferDuelStatus(S) {
+  if (!S || typeof S !== 'object') return 'playing';
+  if (S.run && S.run.active) {
+    if (S.run.phase === 'finished') return 'won';
+    if (S.repoHealth <= 0) return 'lost';
+    if (
+      S.run.phase === 'stage'
+      && S.hoursLeft <= 0
+      && !(S.mission && (
+        S.mission.retroWindow
+        || S.mission.pendingReviewChoice
+        || S.mission.pendingGlossaryChoice
+        || S.mission.pendingWayfinderChoice
+      ))
+    ) {
+      return 'lost';
+    }
+    return 'playing';
+  }
+  if ((S.stagesCleared || 0) >= (S.totalStages || 2)) return 'won';
+  if ((S.repoHealth ?? 100) <= 0) return 'lost';
+  if (
+    S.hoursLeft <= 0
+    && !(S.mission && (
+      S.mission.retroWindow
+      || S.mission.pendingReviewChoice
+      || S.mission.pendingGlossaryChoice
+      || S.mission.pendingWayfinderChoice
+    ))
+  ) {
+    return 'lost';
+  }
+  return 'playing';
 }
 
 function resolveDuelView(stateOrView, loc, opts = {}) {
   if (!stateOrView || typeof stateOrView !== 'object') return null;
-  const customResolver = typeof opts.resolveView === 'function' ? opts.resolveView : registeredResolveView;
-  if (typeof customResolver === 'function') {
-    return customResolver(stateOrView, loc);
+  if (typeof opts.resolveView === 'function') {
+    return opts.resolveView(stateOrView, loc);
   }
   if (stateOrView.resources && stateOrView.campaign) {
     return {
@@ -32,17 +60,66 @@ function resolveDuelView(stateOrView, loc, opts = {}) {
         : stateOrView.daily,
     };
   }
-  return stateOrView;
+  const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : computeRank;
+  const runVictoryLocked = isFreeRunVictoryLocked(stateOrView);
+  const runOvertimeStopped = Boolean(stateOrView.run && stateOrView.run.active && stateOrView.run.overtimeStopped);
+  return {
+    locale: loc,
+    status: typeof stateOrView.status === 'string' ? stateOrView.status : inferDuelStatus(stateOrView),
+    seed: stateOrView.seed,
+    turn: stateOrView.turn,
+    persona: stateOrView.persona || null,
+    rank: rankFn(stateOrView, loc),
+    resources: {
+      repoHealth: stateOrView.repoHealth ?? 100,
+    },
+    campaign: {
+      score: stateOrView.score ?? 0,
+      epilogue: stateOrView.epilogue || null,
+    },
+    run: stateOrView.run
+      ? {
+          ...stateOrView.run,
+          seed: stateOrView.run.seed ?? stateOrView.seed,
+          bossDefeated: runVictoryLocked,
+          victoryLocked: runVictoryLocked,
+          overtimeStopped: runOvertimeStopped,
+        }
+      : stateOrView.run,
+    daily: stateOrView.daily
+      ? {
+          ...stateOrView.daily,
+          stagesCleared: stateOrView.stagesCleared ?? stateOrView.daily.stagesCleared ?? 0,
+          moves: Number(stateOrView.turn ?? stateOrView.daily.moves ?? (Array.isArray(stateOrView.moveHistory) ? stateOrView.moveHistory.length : 0)),
+          modifier: stateOrView.daily.modifier ? localizeDailyModifier(stateOrView.daily.modifier, loc) : null,
+        }
+      : stateOrView.daily,
+  };
 }
 
 export const DUEL_PAYLOAD_VERSION = 2;
 export const DUEL_RULESET_VERSION = 2;
+export const MAX_DUEL_PAYLOAD_CHARS = 1024;
+
+const MAX_DUEL_DAY_NUMBER = 100000;
+const MAX_DUEL_SCORE = 100000;
+const MAX_DUEL_HP = 100;
+const MAX_DUEL_MOVES = 1000;
+const MAX_DUEL_DAYS = 365;
+const MAX_DUEL_SEED = 0xffffffff;
+
+const VALID_DUEL_RANKS = new Set(['S', 'A', 'B', 'C']);
+const VALID_DAILY_MODIFIER_IDS = new Set(DAILY_MODIFIERS.map((m) => m.id));
+
+function parseBoundedInt(val, min, max, { optional = false, fallback = 0 } = {}) {
+  if (val === undefined) return optional ? fallback : null;
+  if (typeof val !== 'number' || !Number.isSafeInteger(val)) return null;
+  if (val < min || val > max) return null;
+  return val === 0 ? 0 : val;
+}
 
 function toBase64Url(str) {
   try {
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(str, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
     const bytes = new TextEncoder().encode(str);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 1) {
@@ -57,14 +134,22 @@ function toBase64Url(str) {
 function fromBase64Url(raw) {
   if (!raw || typeof raw !== 'string') return '';
   try {
-    const cleaned = raw.trim().replace(/-/g, '+').replace(/_/g, '/');
-    if (!cleaned || /[^A-Za-z0-9+/=]/.test(cleaned)) return '';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > MAX_DUEL_PAYLOAD_CHARS) return '';
+    const cleaned = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+    if (
+      !cleaned
+      || /[^A-Za-z0-9+/=]/.test(cleaned)
+      || cleaned.length % 4 === 1
+      || /=[^=]/.test(cleaned)
+      || /={3}/.test(cleaned)
+    ) {
+      return '';
+    }
     const padLen = (4 - (cleaned.length % 4)) % 4;
     const padded = cleaned + '='.repeat(padLen);
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(padded, 'base64').toString('utf8');
-    }
     const bin = atob(padded);
+    if (bin.length > MAX_DUEL_PAYLOAD_CHARS) return '';
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) {
       bytes[i] = bin.charCodeAt(i);
@@ -77,13 +162,18 @@ function fromBase64Url(raw) {
 
 function sanitizeDuelNickname(val) {
   if (typeof val !== 'string') return '';
-  return val.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 24);
+  return val
+    .replace(/[\r\n\t<>]/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
 }
 
 function sanitizeDuelRank(val) {
-  if (typeof val !== 'string') return 'A';
+  if (typeof val !== 'string') return '';
   const norm = val.trim().toUpperCase();
-  return /^[A-Z][+-]?$/.test(norm) && norm.length <= 2 ? norm : 'A';
+  return VALID_DUEL_RANKS.has(norm) ? norm : '';
 }
 
 function sanitizeDuelArchetypeId(val) {
@@ -95,69 +185,77 @@ function sanitizeDuelArchetypeId(val) {
 }
 
 function sanitizeDuelModifierId(val, normDate) {
-  if (typeof val === 'string' && val.trim()) {
-    const trimmed = val.trim();
-    if (DAILY_MODIFIERS.some((m) => m.id === trimmed)) {
-      return trimmed;
-    }
-    return trimmed;
+  if (val === undefined) {
+    const info = normDate ? getDailyInfo(normDate) : null;
+    return (info && info.modifier && info.modifier.id) || DAILY_MODIFIERS[0].id;
   }
-  const info = normDate ? getDailyInfo(normDate) : null;
-  return (info && info.modifier && info.modifier.id) || DAILY_MODIFIERS[0].id;
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return VALID_DAILY_MODIFIER_IDS.has(trimmed) ? trimmed : null;
 }
 
-function normalizeDuelObject(obj, { defaultVersion = 1 } = {}) {
-  if (!obj || typeof obj !== 'object') return null;
-  const verNum = Number(obj.v);
-  const v = Number.isInteger(verNum) && verNum >= 1 ? verNum : defaultVersion;
-  let ruleset;
-  if (Object.prototype.hasOwnProperty.call(obj, 'ruleset') && obj.ruleset !== undefined) {
-    if (typeof obj.ruleset !== 'number' || !Number.isInteger(obj.ruleset) || obj.ruleset < 1) {
-      return null;
-    }
-    ruleset = obj.ruleset;
-  }
+function normalizeDuelObject(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  if (obj.v !== DUEL_PAYLOAD_VERSION) return null;
+  if (obj.ruleset !== DUEL_RULESET_VERSION) return null;
+  if (obj.nickname !== undefined && typeof obj.nickname !== 'string') return null;
   const nickname = sanitizeDuelNickname(obj.nickname);
   const archetypeId = sanitizeDuelArchetypeId(obj.archetypeId);
+  const rank = sanitizeDuelRank(obj.rank);
+  if (!rank) return null;
 
   if (obj.mode === 'daily') {
     const normDate = parseStrictDailyDate(obj.date);
     if (!normDate) return null;
     const info = getDailyInfo(normDate);
-    const rawMod = obj.modifierId ?? obj.modId ?? obj.mod;
+    const dayNumber = parseBoundedInt(obj.dayNumber, 1, MAX_DUEL_DAY_NUMBER, {
+      optional: true,
+      fallback: info.dayNumber,
+    });
+    const modifierId = sanitizeDuelModifierId(obj.modifierId, normDate);
+    const score = parseBoundedInt(obj.score, 0, MAX_DUEL_SCORE);
+    const hp = parseBoundedInt(obj.hp, 0, MAX_DUEL_HP);
+    const moves = parseBoundedInt(obj.moves, 0, MAX_DUEL_MOVES, { optional: true, fallback: 0 });
+    if (dayNumber === null || !modifierId || score === null || hp === null || moves === null) {
+      return null;
+    }
     const out = {
-      v,
+      v: DUEL_PAYLOAD_VERSION,
+      ruleset: DUEL_RULESET_VERSION,
       mode: 'daily',
       date: normDate,
-      dayNumber: Math.max(1, Math.round(Number(obj.dayNumber) || info.dayNumber)),
-      modifierId: sanitizeDuelModifierId(rawMod, normDate),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
-      moves: Math.max(0, Math.round(Number(obj.moves) || 0)),
+      dayNumber,
+      modifierId,
+      score,
+      rank,
+      hp,
+      moves,
     };
-    if (ruleset !== undefined) out.ruleset = ruleset;
     if (nickname) out.nickname = nickname;
     if (archetypeId) out.archetypeId = archetypeId;
     return out;
   }
 
   if (obj.mode === 'run') {
-    const seedNum = (Number(obj.seed) >>> 0);
-    if (!Number.isFinite(Number(obj.seed)) || seedNum <= 0) return null;
-    const pid = typeof obj.personaId === 'string' ? obj.personaId : 'default';
-    if (!PERSONAS.some((p) => p.id === pid)) return null;
+    const seedNum = parseBoundedInt(obj.seed, 1, MAX_DUEL_SEED);
+    if (seedNum === null) return null;
+    const pid = obj.personaId === undefined ? 'default' : obj.personaId;
+    if (typeof pid !== 'string' || !PERSONAS.some((p) => p.id === pid)) return null;
+    const days = parseBoundedInt(obj.days, 0, MAX_DUEL_DAYS);
+    const score = parseBoundedInt(obj.score, 0, MAX_DUEL_SCORE);
+    const hp = parseBoundedInt(obj.hp, 0, MAX_DUEL_HP);
+    if (days === null || score === null || hp === null) return null;
     const out = {
-      v,
+      v: DUEL_PAYLOAD_VERSION,
+      ruleset: DUEL_RULESET_VERSION,
       mode: 'run',
       seed: seedNum,
       personaId: pid,
-      days: Math.max(0, Math.round(Number(obj.days) || 0)),
-      score: Math.max(0, Math.round(Number(obj.score) || 0)),
-      rank: sanitizeDuelRank(obj.rank),
-      hp: Math.max(0, Math.min(100, Math.round(Number(obj.hp) || 0))),
+      days,
+      score,
+      rank,
+      hp,
     };
-    if (ruleset !== undefined) out.ruleset = ruleset;
     if (nickname) out.nickname = nickname;
     if (archetypeId) out.archetypeId = archetypeId;
     return out;
@@ -169,6 +267,22 @@ function normalizeDuelObject(obj, { defaultVersion = 1 } = {}) {
 /**
  * Create a language-agnostic v2 duel payload from game state S or ViewModel.
  */
+function getRunClosedSnapshot(stateOrView) {
+  const run = stateOrView && stateOrView.run;
+  if (!run || !run.active || !run.lastClosedSnapshot) return null;
+  const snap = run.lastClosedSnapshot;
+  const completedCount = Array.isArray(run.completedNodes) ? run.completedNodes.length : 0;
+  if (snap.days !== completedCount) return null;
+  const st = typeof stateOrView.status === 'string' ? stateOrView.status : inferDuelStatus(stateOrView);
+  const stoppedOrClosed = st === 'won'
+    || st === 'lost'
+    || run.phase === 'finished'
+    || run.phase === 'overtime_choice'
+    || Boolean(run.overtimeStopped);
+  if (!stoppedOrClosed) return null;
+  return snap;
+}
+
 export function createDuelPayload(stateOrView, opts = {}) {
   if (!stateOrView || typeof stateOrView !== 'object') return null;
   const isDaily = Boolean(stateOrView.daily && stateOrView.daily.active);
@@ -176,20 +290,25 @@ export function createDuelPayload(stateOrView, opts = {}) {
   if (!isDaily && !isRun) return null;
 
   const isRawState = Boolean(stateOrView.mission && !stateOrView.resources);
-  const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : registeredComputeRank;
-  const rankObj = isRawState && typeof rankFn === 'function' ? rankFn(stateOrView, 'en') : stateOrView.rank;
-  const score = Math.round(
-    (rankObj && rankObj.score)
+  const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : computeRank;
+  const closedSnap = isRun ? getRunClosedSnapshot(stateOrView) : null;
+  const rankObj = isRawState ? rankFn(stateOrView, 'en') : stateOrView.rank;
+  const rawScore = Number(
+    (closedSnap && closedSnap.score)
+    ?? (rankObj && rankObj.score)
     ?? (stateOrView.campaign && stateOrView.campaign.score)
     ?? stateOrView.score
     ?? 0,
   );
-  const rank = sanitizeDuelRank((rankObj && rankObj.rank) || 'A');
-  const hp = Math.round(
-    (stateOrView.resources && stateOrView.resources.repoHealth)
+  const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(MAX_DUEL_SCORE, Math.round(rawScore))) : 0;
+  const rank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (rankObj && rankObj.rank) || 'A') || 'A';
+  const rawHp = Number(
+    (closedSnap && closedSnap.repoHealth)
+    ?? (stateOrView.resources && stateOrView.resources.repoHealth)
     ?? stateOrView.repoHealth
     ?? 100,
   );
+  const hp = Number.isFinite(rawHp) ? Math.max(0, Math.min(MAX_DUEL_HP, Math.round(rawHp))) : 0;
   const epilogueId = (stateOrView.campaign && stateOrView.campaign.epilogue && stateOrView.campaign.epilogue.id)
     || (stateOrView.epilogue && stateOrView.epilogue.id)
     || '';
@@ -198,9 +317,10 @@ export function createDuelPayload(stateOrView, opts = {}) {
 
   if (isDaily) {
     const rawModId = stateOrView.daily.modifier && stateOrView.daily.modifier.id;
-    const moves = opts.moves !== undefined
+    const rawMoves = Number(opts.moves !== undefined
       ? opts.moves
-      : (stateOrView.turn ?? (stateOrView.daily && stateOrView.daily.moves) ?? 0);
+      : (stateOrView.turn ?? (stateOrView.daily && stateOrView.daily.moves) ?? 0));
+    const moves = Number.isFinite(rawMoves) ? Math.max(0, Math.min(MAX_DUEL_MOVES, Math.round(rawMoves))) : 0;
     return normalizeDuelObject({
       v: DUEL_PAYLOAD_VERSION,
       ruleset: DUEL_RULESET_VERSION,
@@ -214,7 +334,7 @@ export function createDuelPayload(stateOrView, opts = {}) {
       moves,
       nickname,
       archetypeId,
-    }, { defaultVersion: DUEL_PAYLOAD_VERSION });
+    });
   }
 
   return normalizeDuelObject({
@@ -223,13 +343,13 @@ export function createDuelPayload(stateOrView, opts = {}) {
     mode: 'run',
     seed: stateOrView.run.seed ?? stateOrView.seed,
     personaId: (stateOrView.persona && stateOrView.persona.id) || 'default',
-    days: Array.isArray(stateOrView.run.completedNodes) ? stateOrView.run.completedNodes.length : 0,
+    days: closedSnap ? closedSnap.days : (Array.isArray(stateOrView.run.completedNodes) ? stateOrView.run.completedNodes.length : 0),
     score,
     rank,
     hp,
     nickname,
     archetypeId,
-  }, { defaultVersion: DUEL_PAYLOAD_VERSION });
+  });
 }
 
 export function encodeDuelPayload(payloadOrState, opts = {}) {
@@ -242,7 +362,7 @@ export function encodeDuelPayload(payloadOrState, opts = {}) {
   );
   const isPayloadShape = !isStateOrView && (payloadOrState.mode === 'daily' || payloadOrState.mode === 'run');
   const normalized = isPayloadShape
-    ? normalizeDuelObject(payloadOrState, { defaultVersion: DUEL_PAYLOAD_VERSION })
+    ? normalizeDuelObject({ v: DUEL_PAYLOAD_VERSION, ruleset: DUEL_RULESET_VERSION, ...payloadOrState })
     : createDuelPayload(payloadOrState, opts);
   if (!normalized) return '';
   return toBase64Url(JSON.stringify(normalized));
@@ -253,15 +373,14 @@ export function decodeDuelPayload(raw) {
   if (!json) return null;
   try {
     const obj = JSON.parse(json);
-    return normalizeDuelObject(obj, { defaultVersion: 1 });
+    return normalizeDuelObject(obj);
   } catch {
     return null;
   }
 }
 
 /**
- * Parse duel payload from a URL or query string.
- * Supports canonical ?challenge=<b64> and ?duel=<b64> alias.
+ * Parse canonical v2 duel payload from a URL or query string (?challenge=<b64>).
  */
 export function parseDuelFromSearch(searchOrUrl) {
   if (!searchOrUrl || typeof searchOrUrl !== 'string') return null;
@@ -276,7 +395,7 @@ export function parseDuelFromSearch(searchOrUrl) {
       if (qIdx >= 0) queryStr = queryStr.slice(qIdx + 1);
     }
     const params = new URLSearchParams(queryStr);
-    const raw = params.get('challenge') || params.get('duel');
+    const raw = params.get('challenge');
     return decodeDuelPayload(raw);
   } catch {
     return null;
@@ -288,8 +407,7 @@ export function buildDuelUrl(stateOrView, baseUrl = '', opts = {}) {
   const payload = createDuelPayload(stateOrView, opts);
   if (!payload) return `${base}?mode=boss`;
   const b64 = encodeDuelPayload(payload);
-  const paramName = opts.paramName === 'duel' ? 'duel' : 'challenge';
-  return b64 ? `${base}?${paramName}=${b64}` : base;
+  return b64 ? `${base}?challenge=${b64}` : base;
 }
 
 export function isDuelMatchingView(duel, stateOrView) {
@@ -300,7 +418,7 @@ export function isDuelMatchingView(duel, stateOrView) {
     const normDate = parseStrictDailyDate(duel.date);
     if (!normDate || stateOrView.daily.dateStr !== normDate) return false;
     const viewModId = stateOrView.daily.modifier && stateOrView.daily.modifier.id;
-    const duelModId = duel.modifierId || duel.modId || duel.mod || '';
+    const duelModId = duel.modifierId || '';
     if (duelModId && viewModId && duelModId !== viewModId) return false;
     return true;
   }
@@ -336,7 +454,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     };
   }
 
-  const nickname = duel.nickname || '';
+  const nickname = sanitizeDuelNickname(duel.nickname);
   const title = nickname
     ? i18nT(loc, 'duelBannerTitleFrom', { name: nickname })
     : i18nT(loc, 'duelBannerTitle');
@@ -345,7 +463,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     : '';
 
   if (duel.mode === 'daily') {
-    const modId = sanitizeDuelModifierId(duel.modifierId, duel.date);
+    const modId = sanitizeDuelModifierId(duel.modifierId, duel.date) || DAILY_MODIFIERS[0].id;
     const modObj = DAILY_MODIFIERS.find((m) => m.id === modId) || DAILY_MODIFIERS[0];
     const localizedMod = localizeDailyModifier(modObj, loc);
     const modifierTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
@@ -356,6 +474,10 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       rank: duel.rank || 'A',
       hp: duel.hp,
     });
+    const sThreshold = Number(view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold) || 520;
+    const currentScore = Math.round(Number((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0));
+    const sGoalText = i18nT(loc, 'duelGoalSRank', { current: currentScore, threshold: sThreshold });
+    const duelGoalText = i18nT(loc, 'duelGoalBeatDaily', { score: duel.score, rank: duel.rank || 'A', hp: duel.hp });
     return {
       visible: true,
       locale: loc,
@@ -363,6 +485,14 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       title,
       targetText,
       fullText: `${title} ${targetText}`,
+      goals: {
+        sThreshold,
+        currentScore,
+        targetScore: duel.score,
+        targetRank: duel.rank || 'A',
+        sGoalText,
+        duelGoalText,
+      },
       personaName: '',
       modifierTitle,
       archetypeTitle,
@@ -382,6 +512,10 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     days: formatUnit(loc, 'day', duel.days),
     score: duel.score,
   });
+  const sThreshold = Number(view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold) || 1060;
+  const currentScore = Math.round(Number((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0));
+  const sGoalText = i18nT(loc, 'duelGoalSRank', { current: currentScore, threshold: sThreshold });
+  const duelGoalText = i18nT(loc, 'duelGoalBeatRun', { days: formatUnit(loc, 'day', duel.days), score: duel.score });
 
   return {
     visible: true,
@@ -390,6 +524,15 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     title,
     targetText,
     fullText: `${title} ${targetText}`,
+    goals: {
+      sThreshold,
+      currentScore,
+      targetScore: duel.score,
+      targetDays: duel.days,
+      targetRank: duel.rank || 'A',
+      sGoalText,
+      duelGoalText,
+    },
     personaName,
     modifierTitle: '',
     archetypeTitle,
@@ -401,9 +544,10 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
   const loc = ensureLocale(locale);
   const view = resolveDuelView(stateOrView, loc, opts) || {};
   const isRun = Boolean(view.run && view.run.active);
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const closedSnap = isRun ? getRunClosedSnapshot(view) : null;
+  const myScore = Math.round((closedSnap && closedSnap.score) ?? (view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
   if (isRun) {
-    const myDays = Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0;
+    const myDays = closedSnap ? closedSnap.days : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0);
     return i18nT(loc, 'duelShareRun', {
       seed: view.run.seed,
       days: formatUnit(loc, 'day', myDays),
@@ -413,12 +557,14 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
   }
   const modTitle = (view.daily && view.daily.modifier && view.daily.modifier.title)
     || i18nT(loc, 'daily_share_fallback_mod');
+  const strip = (view.daily && view.daily.moveStrip) || '';
   return i18nT(loc, 'duelShareDaily', {
     n: (view.daily && view.daily.dayNumber) || (opts && opts.dayNumber) || 1,
     mod: modTitle,
     score: myScore,
     rank: (view.rank && view.rank.rank) || 'A',
     hp: Math.round((view.resources && view.resources.repoHealth) ?? 100),
+    strip: strip ? `${strip} · ` : '',
     url: shareUrl || '',
   }).trim();
 }
@@ -452,15 +598,16 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
   const DUEL_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
   const won = view.status === 'won';
   const isRun = Boolean(view.run && view.run.active);
+  const closedSnap = isRun ? getRunClosedSnapshot(view) : null;
   const validFinish = won || Boolean(
     isRun && (view.run.victoryLocked || view.run.overtimeStopped || view.run.bossDefeated),
   );
-  const myScore = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const myScore = Math.round((closedSnap && closedSnap.score) ?? (view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
   const myDays = isRun
-    ? (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0)
+    ? (closedSnap ? closedSnap.days : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0))
     : ((view.daily && view.daily.stagesCleared) || 0);
-  const myRank = sanitizeDuelRank((view.rank && view.rank.rank) || 'C');
-  const myHp = Math.round((view.resources && view.resources.repoHealth) ?? 0);
+  const myRank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (view.rank && view.rank.rank) || 'C') || 'C';
+  const myHp = Math.round((closedSnap && closedSnap.repoHealth) ?? (view.resources && view.resources.repoHealth) ?? 0);
   const myMoves = Math.max(0, Math.round(Number(
     (stateOrView && typeof stateOrView.turn === 'number' ? stateOrView.turn : undefined)
     ?? (view.daily && view.daily.moves)
@@ -469,7 +616,7 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
 
   const targetScore = Number(duel.score) || 0;
   const targetDays = Number(duel.days) || 0;
-  const targetRank = sanitizeDuelRank(duel.rank || 'A');
+  const targetRank = sanitizeDuelRank(duel.rank || 'A') || 'A';
   const targetHp = Math.max(0, Math.min(100, Math.round(Number(duel.hp) || 0)));
   const targetMoves = Math.max(0, Math.round(Number(duel.moves) || 0));
 
@@ -557,6 +704,10 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
       { my: myScore, target: targetScore, reason: tieReason },
     );
 
+  const sThreshold = Number((closedSnap && closedSnap.breakdown && closedSnap.breakdown.sThreshold)
+    ?? (view.rank && view.rank.breakdown && view.rank.breakdown.sThreshold)
+    ?? (isRun ? 1060 : 520));
+  const sGoalMet = Boolean(validFinish && myRank === 'S');
   const shareUrl = opts.url || '';
   const shareMessage = buildDuelShareText(view, shareUrl, loc, { dayNumber: duel.dayNumber });
 
@@ -577,6 +728,8 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
     targetHp,
     myMoves,
     targetMoves,
+    sThreshold,
+    sGoalMet,
     text,
     shareMessage,
   };
@@ -586,7 +739,7 @@ export function buildDuelVerdictData(duel, stateOrView, locale = DEFAULT_LOCALE,
 export default {
   DUEL_PAYLOAD_VERSION,
   DUEL_RULESET_VERSION,
-  registerDuelViewResolver,
+  MAX_DUEL_PAYLOAD_CHARS,
   createDuelPayload,
   encodeDuelPayload,
   decodeDuelPayload,

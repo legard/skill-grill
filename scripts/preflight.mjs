@@ -25,13 +25,28 @@ const REQUIRED_LANDING_FILES = [
   'landing.js',
   'favicon.svg',
   'social-preview.png',
+  path.join('i18n', 'landing-en.json'),
+  path.join('i18n', 'landing-zh.json'),
+  path.join('i18n', 'landing-ru.json'),
 ];
+
+const LANDING_JSON_MAX_BYTES = 5 * 1024;
 
 const REQUIRED_RUNTIME_FILES = [
   'index.html',
-  'scene.css',
+  'layout.css',
+  'cards-board.css',
+  'modals.css',
+  'boss.css',
+  'workshops.css',
   'roguelite.css',
   'main.js',
+  'ui-shared.js',
+  'storage.js',
+  'disclosures.js',
+  'fx-bridge.js',
+  'board-ui.js',
+  'modals-ui.js',
   'run-map-ui.js',
   'modes-modal-ui.js',
   'end-modal-ui.js',
@@ -39,6 +54,9 @@ const REQUIRED_RUNTIME_FILES = [
   'run.js',
   'daily.js',
   'duels.js',
+  'boss.js',
+  'hints.js',
+  'view-model.js',
   'rules.js',
   'act-one.js',
   'project.js',
@@ -52,31 +70,31 @@ const REQUIRED_RUNTIME_FILES = [
   'workshop-ui.js',
   'scenarios.js',
   'codex.js',
+  'forecast.js',
   'guide.js',
   'solver.js',
   'ga-kernel.js',
+  'sound-themes.js',
   'sound.js',
   'motion-vfx.js',
   'portrait-motion.js',
   'game-feel.js',
   'desk.js',
-  path.join('style-pack', 'entry.css'),
   path.join('style-pack', 'tokens.css'),
   path.join('style-pack', 'kit.css'),
   path.join('style-pack', 'theme.css'),
-  path.join('style-pack', 'engines.mjs'),
-  path.join('style-pack', 'recipes.mjs'),
-  path.join('style-pack', 'tokens.mjs'),
-  path.join('style-pack', 'pack.json'),
   path.join('i18n', 'en.json'),
   path.join('i18n', 'zh.json'),
   path.join('i18n', 'ru.json'),
   path.join('i18n', 'index.js'),
   path.join('i18n', 'plural.js'),
+  path.join('i18n', 'preload.js'),
   path.join('assets', 'manifest.json'),
 ];
 
 const PLACEHOLDER_RE = /\{\{[\w.-]+\}\}|\{[\w.-]+\}/gu;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+const EXTERNAL_OR_NON_FILE_REF_RE = /^(?:https?:|mailto:|tel:|data:|javascript:|blob:|about:|#|\/\/)/i;
 const HTML_TAG_RE = /<\/?[a-z][a-z0-9-]*(?:\s+[^<>]*)?\/?>/giu;
 const SLASH_CMD_RE = /(?<![\w/])\/[a-z][a-z0-9-]*/gu;
 const VERBATIM_REF_RE = /\b(?:mattpocock\/skills|[A-Z][A-Z0-9_-]*\.md)\b/gu;
@@ -137,30 +155,34 @@ function sortedMatches(text, regex) {
   return [...String(text).matchAll(regex)].map((m) => m[0]).sort().join('|');
 }
 
-export function loadUnifiedLandingCopy(i18nDir) {
+export function loadUnifiedLandingCopy(landingI18nDir) {
   const copy = {};
   const errors = [];
   for (const loc of SUPPORTED_LOCALES) {
-    const file = path.join(i18nDir, `${loc}.json`);
+    const file = path.join(landingI18nDir, `landing-${loc}.json`);
     if (!fs.existsSync(file)) {
-      errors.push(`landing i18n: missing locale catalog ${file}`);
+      errors.push(`landing i18n: missing lightweight catalog ${file}`);
       continue;
     }
     try {
-      const pack = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (!isPlainObject(pack?.landing)) {
-        errors.push(`landing i18n: missing "landing" namespace in ${loc}.json`);
+      const raw = fs.readFileSync(file);
+      if (raw.length > LANDING_JSON_MAX_BYTES) {
+        errors.push(`landing i18n: landing-${loc}.json exceeds 5 KB budget (${raw.length} bytes > ${LANDING_JSON_MAX_BYTES})`);
+      }
+      const pack = JSON.parse(raw.toString('utf8'));
+      if (!isPlainObject(pack)) {
+        errors.push(`landing i18n: landing-${loc}.json must be a JSON object`);
       } else {
-        copy[loc] = pack.landing;
+        copy[loc] = pack;
       }
     } catch (err) {
-      errors.push(`landing i18n: invalid JSON in ${loc}.json: ${err?.message || err}`);
+      errors.push(`landing i18n: invalid JSON in landing-${loc}.json: ${err?.message || err}`);
     }
   }
   return { copy, errors };
 }
 
-export function validateLandingCopy({ landingPath, i18nDir, glossaryPath }) {
+export function validateLandingCopy({ landingPath, landingI18nDir, glossaryPath }) {
   const errors = [];
   if (!fs.existsSync(landingPath)) {
     return { errors: [`Missing landing script: ${landingPath}`], stringCount: 0 };
@@ -168,14 +190,17 @@ export function validateLandingCopy({ landingPath, i18nDir, glossaryPath }) {
 
   const source = fs.readFileSync(landingPath, 'utf8');
   if (/\bconst\s+COPY\s*=\s*\{/u.test(source)) {
-    errors.push('landing i18n: public/landing.js must use unified i18n JSON catalogs instead of a hardcoded `const COPY = { ... }` table');
+    errors.push('landing i18n: public/landing.js must use lightweight landing JSON catalogs instead of a hardcoded `const COPY = { ... }` table');
   }
-  if (!source.includes('loadLocale') || !source.includes('getLocaleEntry') || !/['"]landing['"]/.test(source)) {
-    errors.push('landing i18n: public/landing.js must load the unified `landing` namespace via loadLocale/getLocaleEntry');
+  if (/play\/i18n\/(?:en|zh|ru)\.json|['"]\.\/play\/i18n['"]/.test(source)) {
+    errors.push('landing i18n: public/landing.js must NOT fetch full play/i18n/{en,zh,ru}.json catalogs');
+  }
+  if (!source.includes('./i18n') || !source.includes('landing-')) {
+    errors.push('landing i18n: public/landing.js must fetch lightweight ./i18n/landing-{locale}.json catalogs');
   }
 
-  const resolvedI18nDir = i18nDir || path.join(path.dirname(landingPath), 'play', 'i18n');
-  const { copy, errors: loadErrors } = loadUnifiedLandingCopy(resolvedI18nDir);
+  const resolvedLandingI18nDir = landingI18nDir || path.join(path.dirname(landingPath), 'i18n');
+  const { copy, errors: loadErrors } = loadUnifiedLandingCopy(resolvedLandingI18nDir);
   errors.push(...loadErrors);
   if (loadErrors.length) {
     return { errors, stringCount: 0 };
@@ -385,13 +410,372 @@ function collectPlaceholders(obj, prefix = '', out = new Map()) {
   return out;
 }
 
+export function verifyAssetManifest(assetsDir) {
+  const errors = [];
+  const manifestPath = path.join(assetsDir, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    return {
+      errors: ['Missing asset manifest: public/play/assets/manifest.json'],
+      totalAssets: 0,
+      verifiedAssets: 0,
+      untrackedFiles: [],
+    };
+  }
+
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    return {
+      errors: [`Invalid JSON in public/play/assets/manifest.json: ${err?.message || err}`],
+      totalAssets: 0,
+      verifiedAssets: 0,
+      untrackedFiles: [],
+    };
+  }
+
+  const assets = Array.isArray(manifest?.assets) ? manifest.assets : null;
+  if (!assets || assets.length === 0) {
+    return {
+      errors: ['Invalid or empty assets array in public/play/assets/manifest.json'],
+      totalAssets: 0,
+      verifiedAssets: 0,
+      untrackedFiles: [],
+    };
+  }
+
+  const resolvedAssetsDir = path.resolve(assetsDir);
+  const seenPaths = new Set();
+  let verifiedAssets = 0;
+
+  for (const entry of assets) {
+    const rawPath = typeof entry?.path === 'string' ? entry.path.trim() : '';
+    if (!rawPath) {
+      errors.push('Invalid empty path in public/play/assets/manifest.json');
+      continue;
+    }
+    if (rawPath.startsWith('/') || rawPath.includes('\\') || path.isAbsolute(rawPath)) {
+      errors.push(`Invalid non-relative asset path in public/play/assets/manifest.json: ${rawPath}`);
+      continue;
+    }
+
+    const normPath = path.posix.normalize(rawPath);
+    if (!normPath || normPath === '.' || normPath === 'manifest.json' || normPath.startsWith('../') || normPath === '..') {
+      errors.push(`Unsafe asset path in public/play/assets/manifest.json: ${rawPath}`);
+      continue;
+    }
+
+    if (seenPaths.has(normPath)) {
+      errors.push(`Duplicate asset path in public/play/assets/manifest.json: ${normPath}`);
+      continue;
+    }
+    seenPaths.add(normPath);
+
+    const abs = path.resolve(resolvedAssetsDir, normPath);
+    const relCheck = path.relative(resolvedAssetsDir, abs);
+    if (!relCheck || relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+      errors.push(`Asset path escapes assets/ in public/play/assets/manifest.json: ${rawPath}`);
+      continue;
+    }
+
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      errors.push(`Missing asset from manifest: assets/${normPath}`);
+      continue;
+    }
+
+    const buf = fs.readFileSync(abs);
+    if (buf.length === 0) {
+      errors.push(`Empty asset file: assets/${normPath}`);
+      continue;
+    }
+
+    const expectedSha = typeof entry?.source?.sha256 === 'string' ? entry.source.sha256.trim() : '';
+    if (!expectedSha) {
+      errors.push(`Missing source.sha256 for assets/${normPath} in manifest.json`);
+      continue;
+    }
+    if (!SHA256_HEX_RE.test(expectedSha)) {
+      errors.push(`Invalid source.sha256 (expected 64 hex chars) for assets/${normPath}`);
+      continue;
+    }
+
+    const actualSha = crypto.createHash('sha256').update(buf).digest('hex');
+    if (actualSha !== expectedSha.toLowerCase()) {
+      errors.push(`SHA-256 mismatch for assets/${normPath} (expected ${expectedSha.toLowerCase()}, got ${actualSha})`);
+      continue;
+    }
+
+    verifiedAssets += 1;
+  }
+
+  const untrackedFiles = [];
+  for (const abs of walkFiles(resolvedAssetsDir)) {
+    const rel = path.relative(resolvedAssetsDir, abs).split(path.sep).join('/');
+    if (rel === 'manifest.json') continue;
+    if (!seenPaths.has(rel)) {
+      untrackedFiles.push(rel);
+      errors.push(`Untracked asset file not listed in manifest.json: assets/${rel}`);
+    }
+  }
+
+  return { errors, totalAssets: assets.length, verifiedAssets, untrackedFiles };
+}
+
+function extractCssRefs(cssText) {
+  const refs = [];
+  const stripped = String(cssText).replace(/\/\*[\s\S]*?\*\//g, '');
+  const importRe = /@import\s+(?:"([^"]+)"|'([^']+)')/gi;
+  let m;
+  while ((m = importRe.exec(stripped)) !== null) {
+    refs.push((m[1] ?? m[2] ?? '').trim());
+  }
+  const urlRe = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')]+?))\s*\)/gi;
+  while ((m = urlRe.exec(stripped)) !== null) {
+    refs.push((m[1] ?? m[2] ?? m[3] ?? '').trim());
+  }
+  return refs;
+}
+
+function extractHtmlRefs(htmlText) {
+  const refs = [];
+  const cssRefs = [];
+  const withoutComments = String(htmlText).replace(/<!--[\s\S]*?-->/g, '');
+  const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let m;
+  while ((m = styleRe.exec(withoutComments)) !== null) {
+    cssRefs.push(...extractCssRefs(m[1]));
+  }
+  const withoutBodies = withoutComments
+    .replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, '$1$2')
+    .replace(/(<style\b[^>]*>)[\s\S]*?(<\/style>)/gi, '$1$2');
+
+  const tagRe = /<[a-z][a-z0-9-]*(?:\s[^<>]*)?>/gi;
+  const attrRe = /\b(?:href|src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+  const srcsetRe = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+  while ((m = tagRe.exec(withoutBodies)) !== null) {
+    const tag = m[0];
+    let am;
+    attrRe.lastIndex = 0;
+    while ((am = attrRe.exec(tag)) !== null) {
+      refs.push((am[1] ?? am[2] ?? am[3] ?? '').trim());
+    }
+    srcsetRe.lastIndex = 0;
+    while ((am = srcsetRe.exec(tag)) !== null) {
+      const value = am[1] ?? am[2] ?? '';
+      for (const candidate of value.split(',')) {
+        const url = candidate.trim().split(/\s+/)[0];
+        if (url) refs.push(url);
+      }
+    }
+  }
+  return { refs, cssRefs };
+}
+
+function validateLocalRef({ sourceFile, rawRef, publicDir, allowDirectoryIndex, errors }) {
+  if (!rawRef) return false;
+  if (EXTERNAL_OR_NON_FILE_REF_RE.test(rawRef) || /^var\(/i.test(rawRef)) return false;
+
+  const relSource = path.relative(publicDir, sourceFile).split(path.sep).join('/');
+  const clean = rawRef.split(/[?#]/, 1)[0].trim();
+  if (!clean) return false;
+
+  if (clean.startsWith('/')) {
+    errors.push(`Root-absolute link breaks subpath hosting in public/${relSource}: ${rawRef}`);
+    return true;
+  }
+
+  let decoded;
+  try {
+    decoded = decodeURIComponent(clean);
+  } catch {
+    decoded = clean;
+  }
+
+  const resolvedPublicDir = path.resolve(publicDir);
+  const resolved = path.resolve(path.dirname(sourceFile), decoded);
+  const relToPublic = path.relative(resolvedPublicDir, resolved);
+  if (relToPublic.startsWith('..') || path.isAbsolute(relToPublic)) {
+    errors.push(`Local link escapes public/ in public/${relSource}: ${rawRef}`);
+    return true;
+  }
+
+  if (!fs.existsSync(resolved)) {
+    errors.push(`Broken local link in public/${relSource}: ${rawRef}`);
+    return true;
+  }
+
+  const stat = fs.statSync(resolved);
+  if (stat.isDirectory()) {
+    if (!allowDirectoryIndex || !fs.existsSync(path.join(resolved, 'index.html'))) {
+      errors.push(`Broken local link (directory without index.html) in public/${relSource}: ${rawRef}`);
+    }
+  } else if (!stat.isFile()) {
+    errors.push(`Broken local link (not a file) in public/${relSource}: ${rawRef}`);
+  }
+  return true;
+}
+
+export function verifyLocalLinks(publicDir) {
+  const errors = [];
+  let checkedLinks = 0;
+
+  if (!fs.existsSync(publicDir)) {
+    return { errors, checkedLinks };
+  }
+
+  const allFiles = walkFiles(publicDir);
+  const htmlFiles = allFiles.filter((f) => path.extname(f).toLowerCase() === '.html');
+  const cssFiles = allFiles.filter((f) => path.extname(f).toLowerCase() === '.css');
+
+  for (const htmlFile of htmlFiles) {
+    const content = fs.readFileSync(htmlFile, 'utf8');
+    const { refs, cssRefs } = extractHtmlRefs(content);
+    for (const rawRef of refs) {
+      if (validateLocalRef({ sourceFile: htmlFile, rawRef, publicDir, allowDirectoryIndex: true, errors })) {
+        checkedLinks += 1;
+      }
+    }
+    for (const rawRef of cssRefs) {
+      if (validateLocalRef({ sourceFile: htmlFile, rawRef, publicDir, allowDirectoryIndex: false, errors })) {
+        checkedLinks += 1;
+      }
+    }
+  }
+
+  for (const cssFile of cssFiles) {
+    const content = fs.readFileSync(cssFile, 'utf8');
+    for (const rawRef of extractCssRefs(content)) {
+      if (validateLocalRef({ sourceFile: cssFile, rawRef, publicDir, allowDirectoryIndex: false, errors })) {
+        checkedLinks += 1;
+      }
+    }
+  }
+
+  return { errors, checkedLinks, htmlCount: htmlFiles.length, cssCount: cssFiles.length };
+}
+
+const ALLOWED_I18N_HTML_TAG_RE = /^(?:<\/?(?:b|code)>|<br>)$/;
+
+export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
+  const errors = [];
+  const htmlKeys = new Set();
+
+  if (publicDir && fs.existsSync(publicDir)) {
+    for (const file of walkFiles(publicDir)) {
+      if (path.extname(file).toLowerCase() !== '.html') continue;
+      const html = fs.readFileSync(file, 'utf8');
+      for (const m of html.matchAll(/\bdata-i18n-html\s*=\s*(?:"([^"]+)"|'([^']+)')/giu)) {
+        const key = (m[1] ?? m[2] ?? '').trim();
+        if (key) htmlKeys.add(key);
+      }
+    }
+
+    for (const relName of ['ui-shared.js', 'main.js']) {
+      const candidatePath = path.join(publicDir, 'play', relName);
+      if (!fs.existsSync(candidatePath)) continue;
+      const candidateSrc = fs.readFileSync(candidatePath, 'utf8');
+      const mapMatch = candidateSrc.match(/\bGUIDE_V2_HTML_MAP\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/u);
+      if (mapMatch) {
+        for (const m of mapMatch[1].matchAll(/:\s*(?:"([^"]+)"|'([^']+)')/gu)) {
+          const key = (m[1] ?? m[2] ?? '').trim();
+          if (key) htmlKeys.add(key);
+        }
+      }
+    }
+  }
+
+  const resolvedI18nDir = i18nDir || (publicDir ? path.join(publicDir, 'play', 'i18n') : '');
+  if (!htmlKeys.size || !resolvedI18nDir || !fs.existsSync(resolvedI18nDir)) {
+    return { errors, checkedKeys: htmlKeys.size };
+  }
+
+  for (const loc of SUPPORTED_LOCALES) {
+    const file = path.join(resolvedI18nDir, `${loc}.json`);
+    if (!fs.existsSync(file)) continue;
+    let pack;
+    try {
+      pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+
+    for (const key of htmlKeys) {
+      const val = pack?.[key];
+      if (typeof val !== 'string') {
+        errors.push(`i18n html whitelist (${loc} ${key}): missing or non-string value`);
+        continue;
+      }
+
+      const tags = [...val.matchAll(/<[^>]*>/gu)].map((m) => m[0]);
+      for (const tag of tags) {
+        if (!ALLOWED_I18N_HTML_TAG_RE.test(tag)) {
+          errors.push(`i18n html whitelist (${loc} ${key}): disallowed tag or attribute "${tag}" (only <b>, <code>, <br> without attributes allowed)`);
+        }
+      }
+
+      const stripped = val.replace(/<(?:\/?(?:b|code)|br)>/gu, '');
+      if (/[<>]/.test(stripped)) {
+        errors.push(`i18n html whitelist (${loc} ${key}): stray unescaped angle bracket outside allowed tags`);
+      }
+
+      const stack = [];
+      let balanced = true;
+      for (const tag of tags) {
+        if (!ALLOWED_I18N_HTML_TAG_RE.test(tag) || tag === '<br>') continue;
+        if (!tag.startsWith('</')) {
+          stack.push(tag.slice(1, -1));
+        } else {
+          const name = tag.slice(2, -1);
+          if (stack.pop() !== name) {
+            balanced = false;
+            errors.push(`i18n html whitelist (${loc} ${key}): unbalanced closing tag "${tag}"`);
+          }
+        }
+      }
+      if (balanced && stack.length > 0) {
+        errors.push(`i18n html whitelist (${loc} ${key}): unclosed tag(s) ${stack.map((n) => `<${n}>`).join(', ')}`);
+      }
+    }
+  }
+
+  return { errors, checkedKeys: htmlKeys.size };
+}
+
 export function checkNodeVersion(versionStr = process.versions.node) {
   const raw = String(versionStr || '0').replace(/^v/i, '');
-  const major = Number(raw.split('.')[0]);
-  if (!Number.isInteger(major) || major !== 22) {
-    return { ok: false, major, error: `Node.js 22.x (>=22.0.0 <23.0.0) required, found v${raw}` };
+  const parts = raw.split('.');
+  const major = Number(parts[0]);
+  const minor = Number(parts[1] ?? 0);
+  if (!Number.isInteger(major) || !Number.isInteger(minor) || major !== 22 || minor < 13) {
+    return { ok: false, major, minor, error: `Node.js 22.x (>=22.13.0 <23.0.0) required, found v${raw}` };
   }
-  return { ok: true, major, error: null };
+  return { ok: true, major, minor, error: null };
+}
+
+export function verifyBuildVersion(rootDir) {
+  const pkgPath = path.join(rootDir, 'package.json');
+  const sharedPath = path.join(rootDir, 'public', 'play', 'ui-shared.js');
+  if (!fs.existsSync(pkgPath) || !fs.existsSync(sharedPath)) {
+    return { ok: true, skipped: true, errors: [], pkgVersion: null, buildId: null };
+  }
+  const errors = [];
+  let pkgVersion;
+  try {
+    pkgVersion = String(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version || '').trim();
+  } catch (err) {
+    errors.push(`version sync: failed to parse package.json: ${err?.message || err}`);
+    return { ok: false, skipped: false, errors, pkgVersion: null, buildId: null };
+  }
+  const sharedSrc = fs.readFileSync(sharedPath, 'utf8');
+  const match = sharedSrc.match(/\bexport\s+const\s+BUILD_ID\s*=\s*['"]([^'"]+)['"]/u);
+  const buildId = match ? match[1] : null;
+  if (!buildId) {
+    errors.push('version sync: missing exported BUILD_ID in public/play/ui-shared.js');
+  } else if (buildId !== pkgVersion) {
+    errors.push(`version sync: BUILD_ID (${buildId}) does not match package.json version (${pkgVersion})`);
+  }
+  return { ok: errors.length === 0, skipped: false, errors, pkgVersion, buildId };
 }
 
 export async function runPreflight({
@@ -426,7 +810,7 @@ export async function runPreflight({
     }
   }
 
-  // 3. Required landing & game runtime files + style-pack @import chain
+  // 3. Required landing & game runtime files
   const missingLanding = REQUIRED_LANDING_FILES.filter((rel) => !fs.existsSync(path.join(publicDir, rel)));
   const missingGame = REQUIRED_RUNTIME_FILES.filter((rel) => !fs.existsSync(path.join(gameDir, rel)));
   const missingFiles = [...missingLanding, ...missingGame.map((f) => path.join('play', f))];
@@ -436,52 +820,22 @@ export async function runPreflight({
     log(`[preflight] landing + runtime files (${REQUIRED_LANDING_FILES.length + REQUIRED_RUNTIME_FILES.length}) OK`);
   }
 
-  const entryCssPath = path.join(gameDir, 'style-pack', 'entry.css');
-  if (fs.existsSync(entryCssPath)) {
-    const entryCss = fs.readFileSync(entryCssPath, 'utf8');
-    const importRe = /@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?/g;
-    let m;
-    while ((m = importRe.exec(entryCss)) !== null) {
-      const target = m[1].trim();
-      if (!target || /^https?:\/\//i.test(target)) continue;
-      const resolved = path.join(gameDir, 'style-pack', target);
-      if (!fs.existsSync(resolved)) {
-        errors.push(`Broken CSS @import in style-pack/entry.css: ${target}`);
-      }
-    }
+  // 3b. Local relative links in public/index.html, public/play/index.html, and public/**/*.css
+  const linkCheck = verifyLocalLinks(publicDir);
+  for (const problem of linkCheck.errors) {
+    errors.push(problem);
+  }
+  if (!linkCheck.errors.length) {
+    log(`[preflight] local HTML/CSS links verified (${linkCheck.checkedLinks} refs across ${linkCheck.htmlCount} HTML, ${linkCheck.cssCount} CSS)`);
   }
 
-  // 4. Asset manifest SHA-256 verification
-  const manifestPath = path.join(gameDir, 'assets', 'manifest.json');
-  if (fs.existsSync(manifestPath)) {
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const assets = Array.isArray(manifest.assets) ? manifest.assets : [];
-    let verifiedAssets = 0;
-    for (const entry of assets) {
-      if (!entry?.path) {
-        errors.push('Invalid empty path in public/play/assets/manifest.json');
-        continue;
-      }
-      const abs = path.join(gameDir, 'assets', entry.path.replace(/^\/+/, ''));
-      if (!fs.existsSync(abs)) {
-        errors.push(`Missing asset from manifest: assets/${entry.path}`);
-        continue;
-      }
-      const buf = fs.readFileSync(abs);
-      if (buf.length === 0) {
-        errors.push(`Empty asset file: assets/${entry.path}`);
-        continue;
-      }
-      if (entry.sha256) {
-        const digest = crypto.createHash('sha256').update(buf).digest('hex');
-        if (digest !== entry.sha256) {
-          errors.push(`SHA-256 mismatch for assets/${entry.path}`);
-          continue;
-        }
-      }
-      verifiedAssets += 1;
-    }
-    log(`[preflight] asset manifest verified (${verifiedAssets}/${assets.length} files, SHA-256 OK)`);
+  // 4. Asset manifest SHA-256 & disk parity verification
+  const manifestCheck = verifyAssetManifest(path.join(gameDir, 'assets'));
+  for (const problem of manifestCheck.errors) {
+    errors.push(problem);
+  }
+  if (!manifestCheck.errors.length) {
+    log(`[preflight] asset manifest verified (${manifestCheck.verifiedAssets}/${manifestCheck.totalAssets} files, SHA-256 OK)`);
   }
 
   // 5. JS/MJS syntax & JSON parse across project directories
@@ -586,10 +940,22 @@ export async function runPreflight({
     log(`[preflight] i18n parity, placeholders & glossary OK (en / zh / ru, ${enStringCount} strings)`);
   }
 
-  // 7. Landing page (public/landing.js + unified i18n `landing` namespace) i18n, verbatim token & glossary validation
+  // 6b. data-i18n-html tag whitelist validation across en / zh / ru (only <b>, <code>, <br> without attributes)
+  const i18nHtmlCheck = verifyI18nHtmlTags({
+    publicDir,
+    i18nDir: path.join(gameDir, 'i18n'),
+  });
+  for (const problem of i18nHtmlCheck.errors) {
+    errors.push(problem);
+  }
+  if (!i18nHtmlCheck.errors.length) {
+    log(`[preflight] data-i18n-html whitelist OK (${i18nHtmlCheck.checkedKeys} keys × ${SUPPORTED_LOCALES.length} locales)`);
+  }
+
+  // 7. Landing page (public/landing.js + lightweight public/i18n/landing-{en,zh,ru}.json) i18n, byte budget & glossary validation
   const landingCheck = validateLandingCopy({
     landingPath: path.join(publicDir, 'landing.js'),
-    i18nDir: path.join(gameDir, 'i18n'),
+    landingI18nDir: path.join(publicDir, 'i18n'),
     glossaryPath: path.join(rootDir, GLOSSARY_REL_PATH),
   });
   for (const problem of landingCheck.errors) {
@@ -599,21 +965,51 @@ export async function runPreflight({
     log(`[preflight] landing i18n & glossary OK (en / zh / ru, ${landingCheck.stringCount} strings)`);
   }
 
+  // 8. BUILD_ID <-> package.json version sync
+  const versionCheck = verifyBuildVersion(rootDir);
+  for (const problem of versionCheck.errors) {
+    errors.push(problem);
+  }
+  if (!versionCheck.skipped && !versionCheck.errors.length) {
+    log(`[preflight] version sync OK (BUILD_ID === package.json ${versionCheck.pkgVersion})`);
+  }
+
   for (const w of warnings) {
     if (!quiet) console.warn(`[preflight] WARN: ${w}`);
   }
   if (errors.length > 0) {
-    for (const e of errors) console.error(`[preflight] FAIL: ${e}`);
-    process.exitCode = 1;
-    return { ok: false, errors, warnings, jsCount, jsonCount };
+    if (!quiet) {
+      for (const e of errors) console.error(`[preflight] FAIL: ${e}`);
+    }
+    return {
+      ok: false,
+      errors,
+      warnings,
+      jsCount,
+      jsonCount,
+      verifiedAssets: manifestCheck.verifiedAssets,
+      checkedLinks: linkCheck.checkedLinks,
+      checkedHtmlKeys: i18nHtmlCheck.checkedKeys,
+    };
   }
   log('[preflight] ALL CHECKS PASSED');
-  return { ok: true, errors, warnings, jsCount, jsonCount };
+  return {
+    ok: true,
+    errors,
+    warnings,
+    jsCount,
+    jsonCount,
+    verifiedAssets: manifestCheck.verifiedAssets,
+    checkedLinks: linkCheck.checkedLinks,
+    checkedHtmlKeys: i18nHtmlCheck.checkedKeys,
+  };
 }
 
 if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
   const skipBrowser = process.argv.includes('--no-browser');
-  runPreflight({ skipBrowser }).catch((err) => {
+  runPreflight({ skipBrowser }).then((res) => {
+    if (!res.ok) process.exitCode = 1;
+  }).catch((err) => {
     console.error(err);
     process.exit(1);
   });

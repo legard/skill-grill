@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Records a ~20s 1280x800 gameplay walkthrough via Playwright and encodes:
-// - docs/media/gameplay.gif (optimized 720px GIF for README)
+// Records a concise ~16s 1280x800 gameplay walkthrough showcasing all 3 modes
+// (Ship Week, Open Run, Daily Grill) + live EN/ZH switching via Playwright and encodes:
+// - docs/media/gameplay.gif (optimized 640px GIF for README, <= ~1.2 MB)
 // - optional MP4 path via --mp4=<path> (1280x800 H.264 ready for X / Bluesky)
 
 import { execFileSync } from 'node:child_process';
@@ -58,17 +59,17 @@ function startServer() {
   });
 }
 
-async function smoothClick(page, selector, pauseBefore = 420, pauseAfter = 850, parkMouse = false) {
+async function smoothClick(page, selector, pauseBefore = 280, pauseAfter = 620, parkMouse = false) {
   const loc = page.locator(selector).first();
   await loc.waitFor({ state: 'visible', timeout: 5000 });
   const box = await loc.boundingBox();
   if (box) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
   }
   await page.waitForTimeout(pauseBefore);
   await loc.click();
   if (parkMouse) {
-    await page.mouse.move(16, 16, { steps: 4 });
+    await page.mouse.move(16, 16, { steps: 3 });
   }
   await page.waitForTimeout(pauseAfter);
 }
@@ -88,67 +89,66 @@ try {
     await ctx.addInitScript(() => {
       localStorage.setItem('skill-grill-seen-strips-v1', JSON.stringify(['strip_act1_open']));
       localStorage.setItem('skill_grill_tour_seen_v1', '1');
+      localStorage.setItem('skill-grill-meta-v1', JSON.stringify({
+        seenSideModeBridge: ['run', 'daily', 'boss'],
+        trophies: [],
+      }));
     });
     const page = await ctx.newPage();
 
-    // 1. Title Page (~2.2s)
+    // 1. Title Page -> Ship Week
     await page.goto(`${base}/?lang=en`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1400);
-    await smoothClick(page, '#link-campaign', 450, 600);
+    await page.waitForTimeout(1000);
+    await smoothClick(page, '#link-campaign', 300, 450);
 
-    // 2. Live Stage 1 Table — play signature mattpocock/skills flow
+    // 2. Ship Week Stage 1 — signature mattpocock/skills flow (/setup -> /grill -> /to-spec -> /clear)
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(650);
 
-    // Play /setup-matt-pocock-skills -> park mouse so fly-in stamp finishes cleanly without overlapping #card-info
     if (await page.locator('#hand-cards .playing-card[data-ga-action="setup"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 480, 1050, true);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 320, 720, true);
     }
-
-    // Play /grill-with-docs -> answer interview
     if (await page.locator('#hand-cards .playing-card[data-ga-action="grill"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 480, 850);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 300, 520);
       const interviewBtn = page.locator('[data-interview]:visible').first();
       if (await interviewBtn.count()) {
-        await smoothClick(page, '[data-interview]:visible', 500, 900, true);
+        await smoothClick(page, '[data-interview]:visible', 320, 580, true);
       }
       const wsSubmit = page.locator('#workshop-submit:visible').first();
       if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 380, 900, true);
+        await smoothClick(page, '#workshop-submit:visible', 260, 580, true);
       }
     }
-
-    // Play /to-spec
     if (await page.locator('#hand-cards .playing-card[data-ga-action="to-spec"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="to-spec"]', 480, 850);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="to-spec"]', 300, 520);
       const wsChoice = page.locator('#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible').first();
       if (await wsChoice.count()) {
-        await smoothClick(page, '#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible', 420, 650);
+        await smoothClick(page, '#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible', 260, 400);
       }
       const wsSubmit = page.locator('#workshop-submit:visible').first();
       if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 380, 900, true);
+        await smoothClick(page, '#workshop-submit:visible', 260, 580, true);
       }
     }
-
-    // Trigger /clear to demonstrate Context Stack reset while Repo Files persist
     const clearSel = '[data-ga-action="clear"]:visible';
     if (await page.locator(clearSel).count()) {
-      await smoothClick(page, clearSel, 520, 1250, true);
+      await smoothClick(page, clearSel, 340, 820, true);
     }
 
-    // 3. Open 25-card Skill Codex and enable "Show all 25"
-    await smoothClick(page, '#codex-btn', 420, 600);
-    await page.check('#codex-show-all');
-    await page.waitForTimeout(1600);
-    const codexClose = page.locator('#codex-done-btn:visible, #codex-modal .modal-close:visible').first();
-    if (await codexClose.count()) {
-      await smoothClick(page, '#codex-done-btn:visible, #codex-modal .modal-close:visible', 300, 600, true);
-    }
+    // 3. Open Run (5-day branching roguelite map)
+    await page.goto(`${base}/play/?mode=run&seed=42&lang=en&fast=1`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
+    await page.waitForSelector('#run-map-panel:not([hidden])');
+    await page.waitForTimeout(1050);
+    await smoothClick(page, '[data-ga-action="choose_node_0"]', 300, 850, true);
 
-    // 4. Live EN -> ZH -> EN language switch mid-game
-    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 380, 1450, true);
-    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 350, 850, true);
+    // 4. Daily Grill (deterministic daily modifier challenge) + live EN -> ZH switch
+    await page.goto(`${base}/play/?mode=daily&date=2026-06-15&lang=en&fast=1`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
+    await page.waitForSelector('#daily-mod-banner:not([hidden])');
+    await page.waitForTimeout(950);
+    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 260, 1050, true);
+    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 260, 650, true);
 
     const video = page.video();
     await ctx.close();
@@ -162,13 +162,13 @@ try {
 
   execFileSync('ffmpeg', [
     '-y', '-ss', '0.25', '-i', videoPath,
-    '-vf', 'fps=7,scale=720:-1:flags=lanczos,palettegen=max_colors=96:stats_mode=diff',
+    '-vf', 'fps=3,scale=540:-1:flags=lanczos,palettegen=max_colors=48:stats_mode=diff',
     palettePath,
   ], { stdio: 'pipe' });
 
   execFileSync('ffmpeg', [
     '-y', '-ss', '0.25', '-i', videoPath, '-i', palettePath,
-    '-lavfi', 'fps=7,scale=720:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=2:diff_mode=rectangle',
+    '-lavfi', 'fps=3,scale=540:-1:flags=lanczos [x]; [x][1:v] paletteuse=dither=none:diff_mode=rectangle',
     '-loop', '0',
     OUT_GIF,
   ], { stdio: 'pipe' });

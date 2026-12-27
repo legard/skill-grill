@@ -24,7 +24,7 @@ Examples of unacceptable behavior include:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately via the repository’s **Security → Advisories → Report a vulnerability** form (or by opening an issue if public discussion is appropriate). All reports are reviewed promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately directly to the project maintainer via the private contact details listed on the [`@legard`](https://github.com/legard) GitHub profile (please do **not** use GitHub Security Advisories for conduct reports; Security Advisories are reserved for software vulnerabilities). For non-sensitive community matters where public discussion is appropriate, you may also open an issue. All reports are reviewed promptly, confidentially, and fairly.
 
 ## Attribution
 

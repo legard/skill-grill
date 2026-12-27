@@ -1,7 +1,7 @@
 import {appendMaterial,archiveScene} from './project.js';
 
-// The first option in each scene is the solver's reproducible route. The
-// workshop lists the same legal targets and commits each interaction once.
+// The first option in each scene is the solver's minimal pilot route (<= 8 actions total).
+// Optional checks remain available in the workshop and are tracked separately.
 export function demoTargets(r,hours) {
   const d=r.demo;
   if (!d) return [{target:'begin-demo'}];
@@ -12,24 +12,30 @@ export function demoTargets(r,hours) {
     if (o.charges) return [{target:'receipt'}];
     if (o.status==='requires_action') return (o.doubleClick ? ['confirm','wait','cancel'] :
       ['pay','confirm','wait','cancel']).map(target=>({target}));
-    const options=['pay','short','welcome','save','invalid'];
+    const options=['pilot-pay','welcome','save','invalid','short','pay'];
     if (o.example) options.push('example');
-    const first=!o.coupon?'welcome':o.coupon==='WELCOME100'?'save':'pay';
-    return [first,...options.filter(x=>x!==first)].map(target=>({target}));
+    return options.map(target=>({target,optional:target!=='pilot-pay'}));
   }
   if (d.scene==='events') {
-    const targets=['repeat','parallel'];
-    if (d.serial && d.concurrent) targets.unshift(r.candidate.safeScenes.includes('partner')?'partner':'staff');
-    else if (d.serial) targets.reverse();
-    return targets.map(target=>({target}));
+    const nextScene=r.candidate.safeScenes.includes('partner')?'partner':'staff';
+    if (d.serial && d.concurrent) return [{target:nextScene},{target:'repeat',optional:true},{target:'parallel',optional:true}];
+    if (d.concurrent) return [{target:nextScene},{target:'repeat',optional:true},{target:'parallel',optional:true}];
+    return [{target:'pilot-events'},{target:'repeat',optional:true},{target:'parallel',optional:true}];
   }
   if (d.scene==='partner') {
-    const options=['settings','discount','launch','customers','foreign','report'];
-    const first=!d.settings?'settings':!d.denial?'discount':'report';
-    return [first,...options.filter(x=>x!==first)].map(target=>({target}));
+    const options=['report','settings','discount','launch','customers','foreign'];
+    return options.map(target=>({target,optional:target!=='report'}));
   }
-  if (d.scene==='analytics') return d.metric?[{target:'exit'}]:[{target:'formula'},{target:'exit'}];
-  if (d.scene==='refund' && d.role==='staff') return o.refundKopecks?[{target:'buyer'}]:[{target:'refund'},{target:'refund-check'}];
+  if (d.scene==='analytics') {
+    return d.metric
+      ? [{target:'exit'}]
+      : [{target:'exit'},{target:'formula',optional:true}];
+  }
+  if (d.scene==='refund' && d.role==='staff') {
+    return o.refundKopecks
+      ? [{target:'buyer'}]
+      : [{target:'refund-check'},{target:'refund',optional:true}];
+  }
   return [{target:'decision'}];
 }
 
@@ -48,7 +54,7 @@ export function demoMove(S,target) {
     return;
   }
   if (!r.demo) {
-    r.demo={version:r.candidate.version,scene:r.candidate.safeScenes[0] || 'decision',completed:[]};
+    r.demo={version:r.candidate.version,scene:r.candidate.safeScenes[0] || 'decision',completed:[],optionalChecks:[]};
     r.demo.role=({partner:'guest',buyer:'buyer'})[r.demo.scene] || 'team';
     if (r.demo.scene==='buyer') r.demo.order={
       id:'TEST-42',amount:1000,status:'cart',attempts:0,charges:0,activations:0,emails:0,
@@ -61,9 +67,42 @@ export function demoMove(S,target) {
     return;
   }
   const d=r.demo,o=d.order;
+  if (!Array.isArray(d.optionalChecks)) d.optionalChecks=[];
+  const markOptional=(tag)=>{ if (!d.optionalChecks.includes(tag)) d.optionalChecks.push(tag); };
   d.last=target;
   delete d.reaction;
   if (d.scene==='decision') return decide(S,target);
+  if (target==='pilot-pay') {
+    if (!o.coupon) {
+      o.coupon='SAVE200';
+      o.amount=800;
+    }
+    o.attempts=Math.max(1,(o.attempts || 0)+1);
+    o.status='succeeded';
+    o.eventId='E42';
+    o.deliveries=1;
+    o.challenge=true;
+    o.charges=o.activations=o.emails=1;
+    d.completed.push('buyer');
+    d.scene='events';
+    return;
+  }
+  if (target==='pilot-events') {
+    o.deliveries=(o.deliveries || 1)+2;
+    d.concurrent=true;
+    if (S.project.materials.some(x=>x.task==='wh-flaky-bug' && x.checks.includes('E42 ∥ E42'))) {
+      react('demo-parallel',[{author:'lena',key:'demoPlanned'},{author:'denis',key:'demoYes'},{author:'bot',key:'demoTuesday'}]);
+    }
+    d.completed.push('events');
+    if (r.candidate.safeScenes.includes('partner')) {
+      d.scene='partner';
+      d.role='guest';
+    } else {
+      d.scene='refund';
+      d.role='staff';
+    }
+    return;
+  }
   if (target==='staff') {
     d.completed.push('events');
     d.scene='refund';
@@ -79,6 +118,7 @@ export function demoMove(S,target) {
   if (d.scene==='partner') {
     const rights=S.project.access?.rights || S.project.reportAccess?.rights;
     d.allowed=Boolean(target==='foreign'?rights?.outsider.report:rights?.guest[target]);
+    if (target!=='report') markOptional('partner:'+target);
     if (!d.allowed) {
       d.denial=target;
       if (target==='discount') react('demo-98',[{author:'denis',key:'demo98'},{author:'lena',key:'demo98Lena'}],'guest-99');
@@ -90,6 +130,7 @@ export function demoMove(S,target) {
     return;
   }
   if (target==='formula') {
+    markOptional('analytics:formula');
     const {lost,base,percent}=S.project.churn;
     d.metric={lost,base,percent};
     if (!S.project.seen.includes('demo-98')) react('demo-praise',[
@@ -97,12 +138,17 @@ export function demoMove(S,target) {
     ]);
   }
   if (target==='exit') {
+    if (!d.metric && S.project.churn) {
+      const {lost,base,percent}=S.project.churn;
+      d.metric={lost,base,percent};
+    }
     d.completed.push('analytics');
     const refund=r.candidate.safeScenes.includes('refund') && o?.charges===1;
     d.role=refund?'staff':'team';
     d.scene=refund?'refund':'decision';
   }
   if (target==='refund' || target==='refund-check') {
+    if (target==='refund') markOptional('refund:inspect');
     o.refundKopecks=20000;
     o.balance=o.amount-o.refundKopecks/100;
   }
@@ -115,9 +161,10 @@ export function demoMove(S,target) {
   if (d.scene==='decision') {
     r.report=appendMaterial(S,S.mission,{name:'DEMO',status:'verified',author:'team',
       source:r.candidate.pr || r.candidate.failure,detailKey:'demoDecision',
-      checks:d.completed.slice(),versionShown:d.version}).id;
+      checks:d.completed.slice(),optionalChecks:d.optionalChecks.slice(),versionShown:d.version}).id;
   }
   if (target==='example') {
+    markOptional('buyer:example');
     o.status='cart';
     if (o.example==='remove') delete o.coupon;
     else o.coupon='SAVE200';
@@ -126,13 +173,16 @@ export function demoMove(S,target) {
     delete o.example;
   }
   if (target==='welcome' || target==='save') {
+    markOptional('buyer:'+target);
     react('demo-thumb',[{author:'denis',key:'demoThumb'}],'demo-chair');
     o.coupon=target==='welcome'?'WELCOME100':'SAVE200';
     o.amount=target==='welcome'?900:800;
   }
-  if (target==='cancel') o.status='cancelled';
-  if (target==='short') o.status='card';
+  if (target==='invalid') markOptional('buyer:invalid');
+  if (target==='cancel') { markOptional('buyer:cancel'); o.status='cancelled'; }
+  if (target==='short') { markOptional('buyer:short'); o.status='card'; }
   if (target==='pay' && o.status!=='card') {
+    markOptional('buyer:pay');
     if (o.status==='requires_action') o.doubleClick=true;
     else {
       o.status='requires_action';
@@ -149,6 +199,7 @@ export function demoMove(S,target) {
     o.charges=o.activations=o.emails=1;
   }
   if (target==='repeat' || target==='parallel') {
+    markOptional('events:'+target);
     const parallel=target==='parallel';
     o.deliveries+=parallel?2:1;
     d[parallel?'concurrent':'serial']=true;

@@ -1,62 +1,8 @@
 // 4-layer scenario deck & campaign generator for «Скилл-Гриль» (Skill Grill).
-// Synchronized with design/levels.json, design/narrative.md, and design/art.md.
 // Pure deterministic ES module (no DOM). Works in both browser and Node.
 
 
 import { clamp, cloneData as clone } from './domain-core.js';
-import {
-  DENIS_HACKS,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
-  RUN_NODE_TYPES,
-  buildRunBossNode,
-  buildRunDayFork,
-  buildRunNodeMission,
-  getOvertimeDayLabel,
-  getOvertimeEscalation,
-  getOvertimeModifiers,
-  getOvertimeSmartMax,
-  getRunDayDescriptor,
-} from './run.js';
-import {
-  DAILY_MODIFIERS,
-  DAILY_ROTATION,
-  applyDailyOutcome,
-  buildDailyArchiveEntries,
-  buildDailyQueue,
-  dateToDailySeed,
-  getDailyDayNumber,
-  getDailyInfo,
-  normalizeDailyDate,
-  parseStrictDailyDate,
-  recomputeDailyStats,
-} from './daily.js';
-
-export {
-  DAILY_MODIFIERS,
-  DAILY_ROTATION,
-  DENIS_HACKS,
-  LENA_CAPRICES,
-  MID_STAGE_EVENTS,
-  RUN_NODE_TYPES,
-  applyDailyOutcome,
-  buildDailyArchiveEntries,
-  buildDailyQueue,
-  buildRunBossNode,
-  buildRunDayFork,
-  buildRunNodeMission,
-  dateToDailySeed,
-  getDailyDayNumber,
-  getDailyInfo,
-  getOvertimeDayLabel,
-  getOvertimeEscalation,
-  getOvertimeModifiers,
-  getOvertimeSmartMax,
-  getRunDayDescriptor,
-  normalizeDailyDate,
-  parseStrictDailyDate,
-  recomputeDailyStats,
-};
 
 export const DOMAINS = {
   payments: { id: 'payments', label: 'Платежи' },
@@ -67,7 +13,7 @@ export const DOMAINS = {
   cart: { id: 'cart', label: 'Корзина' },
 };
 
-// Unified cast emotions (matching design/art.md and design/narrative.md).
+// Unified cast emotions across character portrait assets.
 export const CAST_EMOTIONS = {
   matt: ['calm', 'explain', 'skeptic', 'approve', 'boss'],
   bot: ['smart', 'focus', 'strained', 'tornado'],
@@ -281,7 +227,7 @@ export const PERSONAS = [
     unlockedByDefault: true,
     unlockHint: 'Открыт со старта',
     bonus: '+1 ч каждый день и стартовая защита «Веер /implement-spec».',
-    tradeoff: 'Старт на 85% Здоровья репо и постоянные +10% к риску /code-review [Стандарты].',
+    tradeoff: 'Старт на 85% Здоровья репо, постоянные +10% к риску /code-review [Стандарты] и лечение репо ×0.25.',
     retroSlots: 4,
     retroOptions: 2,
     hoursDelta: 1,
@@ -290,6 +236,7 @@ export const PERSONAS = [
     startDebt: false,
     startChips: ['spec_fanout'],
     standardsRiskPenalty: 10,
+    healMult: 0.25,
     curseMult: 1,
   },
   {
@@ -300,7 +247,7 @@ export const PERSONAS = [
     emotion: 'explain',
     unlockedByDefault: false,
     unlockHint: 'Открой за любое прохождение «Недели до прода»',
-    bonus: 'Старт с GLOSSARY.md + ADR + «Двойной /code-review», а /grill-with-docs стоит 1 ч.',
+    bonus: 'Старт с GLOSSARY.md + ADR + «Двойной /code-review», /grill-with-docs за 1 ч и +15k к сжатой Умной зоне в Овертайме (до 100k).',
     tradeoff: '−1 ч бюджета каждый день и Хаки Дениса отключены.',
     retroSlots: 4,
     retroOptions: 2,
@@ -311,6 +258,7 @@ export const PERSONAS = [
     startChips: ['double_review'],
     fastGrill: true,
     noDenisHacks: true,
+    smartZoneBonusK: 15,
     curseMult: 1,
   },
   {
@@ -322,7 +270,7 @@ export const PERSONAS = [
     unlockedByDefault: false,
     unlockTrophy: 'run_winner',
     unlockHint: 'Открой за закрытие 5\u00a0дней Свободного забега',
-    bonus: '5 слотов защит /retro в Файлах репо и выбор из 3 защит в /retro.',
+    bonus: '5 слотов защит /retro в Файлах репо, старт с 2 защитами («Кэш промпта» + «Свежий словарь») и выбор из 3 защит в /retro.',
     tradeoff: 'Раздутый скоуп: +12k рабочего блока (не снимается Subagent) на старте каждого дня.',
     retroSlots: 5,
     retroOptions: 3,
@@ -330,7 +278,7 @@ export const PERSONAS = [
     startHealth: 100,
     startGlossary: false,
     startDebt: false,
-    startChips: [],
+    startChips: ['prompt_cache', 'fresh_glossary'],
     startScopeBloatedK: 12,
     curseMult: 1,
   },
@@ -423,7 +371,7 @@ export const TROPHIES = [
   },
 ];
 
-// 10 campaign stage slots synchronized 1:1 with design/levels.json.
+// 10 campaign stage slots across Acts 1–3.
 export const STAGE_SLOTS = [
   {
     num: 1,
@@ -645,13 +593,10 @@ export const SCENARIO_POOL = [
     id: 'pay-checkout-setup',
     archetype: 'core_feature_opening',
     domain: 'payments',
-    title: 'Оплата подписки в два клика',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'За смену подготовь оплату к проверке. В пятницу покажем её клиенту.',
-    bark: 'Запустим оплату без хаоса!',
     stackBlocks: [
-      { kind: 'task', label: 'Бриф оплаты от Лены', tokensK: 12, noise: false, jargon: false },
+      { kind: 'task', tokensK: 12, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -659,13 +604,10 @@ export const SCENARIO_POOL = [
     id: 'auth-passkey-setup',
     archetype: 'core_feature_opening',
     domain: 'auth',
-    title: 'Вход по passkey без паролей',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'Под вход по passkey открыли пустое репо — правил и границ задачи пока нет. К демо нужен готовый PR.',
-    bark: 'Чистое репо — чистый старт!',
     stackBlocks: [
-      { kind: 'task', label: 'ТЗ на вход по passkey', tokensK: 12, noise: false, jargon: false },
+      { kind: 'task', tokensK: 12, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -673,13 +615,10 @@ export const SCENARIO_POOL = [
     id: 'cart-promo-setup',
     archetype: 'core_feature_opening',
     domain: 'cart',
-    title: 'Промокоды и пересчёт корзины',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'Свежий сервис корзины ещё без правил, а условия промокодов плавают. Маркетинг ждёт PR к пятничному демо.',
-    bark: 'Промокоды ждёт маркетинг!',
     stackBlocks: [
-      { kind: 'task', label: 'Заявка на промокоды', tokensK: 12, noise: false, jargon: false },
+      { kind: 'task', tokensK: 12, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -689,14 +628,11 @@ export const SCENARIO_POOL = [
     id: 'wh-storm-triage',
     archetype: 'triage_onramp',
     domain: 'webhooks',
-    title: 'Завал тикетов по вебхукам',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'В трекере 14 заявок о сбоях вебхуков. Разберись, какие из них Бот уже может взять в работу.',
-    bark: 'Да бери верхний тикет, чего ждать!',
     stackBlocks: [
-      { kind: 'logs', label: 'Сырой дамп 14 чужих задач', tokensK: 16, noise: true, jargon: false },
-      { kind: 'task', label: 'Сбой доставки вебхуков', tokensK: 10, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 16, noise: true, jargon: false },
+      { kind: 'task', tokensK: 10, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -704,14 +640,11 @@ export const SCENARIO_POOL = [
     id: 'ana-events-triage',
     archetype: 'triage_onramp',
     domain: 'analytics',
-    title: 'Хвост заявок по метрикам',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Аналитики закидали трекер дублями и жалобами на воронки. Непонятно, что вообще готово к сборке.',
-    bark: 'В трекере полная каша из дублей!',
     stackBlocks: [
-      { kind: 'logs', label: 'Переписка по воронкам', tokensK: 16, noise: true, jargon: false },
-      { kind: 'task', label: 'Сырой список событий', tokensK: 10, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 16, noise: true, jargon: false },
+      { kind: 'task', tokensK: 10, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -719,14 +652,11 @@ export const SCENARIO_POOL = [
     id: 'pay-refunds-triage',
     archetype: 'triage_onramp',
     domain: 'payments',
-    title: 'Очередь тикетов на возвраты',
     speaker: 'denis',
     emotion: 'cocky',
-    missionText: 'Поддержка накидала тикетов про возвраты без логов и шагов. Может, просто нажмём /implement наугад?',
-    bark: 'Разберёмся по ходу в проде!',
     stackBlocks: [
-      { kind: 'logs', label: 'Тикеты поддержки без шагов', tokensK: 16, noise: true, jargon: false },
-      { kind: 'task', label: 'Возвраты по картам', tokensK: 10, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 16, noise: true, jargon: false },
+      { kind: 'task', tokensK: 10, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -736,14 +666,11 @@ export const SCENARIO_POOL = [
     id: 'wh-flaky-bug',
     archetype: 'bug_full_cycle',
     domain: 'webhooks',
-    title: 'Плавающий сбой вебхуков',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Примерно раз в пять отправок вебхук даёт сбой. Воспроизведи ошибку и исправь её в одном чате.',
-    bark: 'У меня работало, а в проде пожар!',
     stackBlocks: [
-      { kind: 'logs', label: 'Обрывки логов вебхуков', tokensK: 56, noise: true, jargon: false },
-      { kind: 'task', label: 'Баг-репорт: тихий сбой', tokensK: 30, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 56, noise: true, jargon: false },
+      { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -751,14 +678,11 @@ export const SCENARIO_POOL = [
     id: 'auth-flaky-session',
     archetype: 'bug_full_cycle',
     domain: 'auth',
-    title: 'Плавающий вылет сессии',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Сессия вылетает раз в пять входов, а у меня тихо! Поймай воспроизводимый тест и закрой фикс в одном окне.',
-    bark: 'Меня самого выкинуло из сессии!',
     stackBlocks: [
-      { kind: 'logs', label: 'Трейсы авторизации', tokensK: 56, noise: true, jargon: false },
-      { kind: 'task', label: 'Баг-репорт: вылет токена', tokensK: 30, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 56, noise: true, jargon: false },
+      { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -766,14 +690,11 @@ export const SCENARIO_POOL = [
     id: 'db-deadlock-bug',
     archetype: 'bug_full_cycle',
     domain: 'db_migration',
-    title: 'Случайный дедлок при записи',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Транзакция встаёт колом под нагрузкой, но локально не ловится. Не чини вслепую — поймай падающий тест!',
-    bark: 'Дедлок прячется под нагрузкой!',
     stackBlocks: [
-      { kind: 'logs', label: 'Снимки блокировок БД', tokensK: 56, noise: true, jargon: false },
-      { kind: 'task', label: 'Падение ночного импорта', tokensK: 30, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 56, noise: true, jargon: false },
+      { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -784,15 +705,12 @@ export const SCENARIO_POOL = [
     archetype: 'prototype_and_risk_zone',
     domain: 'cart',
     glossaryChoiceId: 'cart_coupon_replace',
-    title: 'Выдвижная корзина и логика скидок',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Основная ветка занята. Проверь смену купона в отдельной ветке и верни правило в проект.',
-    bark: 'Надо пощупать живой макет!',
     stackBlocks: [
-      { kind: 'logs', label: 'Заметки созвона по UI', tokensK: 48, noise: true, jargon: false },
-      { kind: 'logs', label: 'Старые правки корзины', tokensK: 24, noise: true, jargon: false },
-      { kind: 'task', label: 'Сценарий выдвижной корзины', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 48, noise: true, jargon: false },
+      { kind: 'logs', tokensK: 24, noise: true, jargon: false },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -800,15 +718,12 @@ export const SCENARIO_POOL = [
     id: 'ana-filters-proto',
     archetype: 'prototype_and_risk_zone',
     domain: 'analytics',
-    title: 'Конструктор фильтров дашборда',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'Логика вложенных фильтров путает команду, а окно набито хвостами. Уведи проверку на черновую ветку.',
-    bark: 'Проверь логику на черновой ветке!',
     stackBlocks: [
-      { kind: 'logs', label: 'Скриншоты старого дашборда', tokensK: 54, noise: true, jargon: false },
-      { kind: 'logs', label: 'История споров в треде', tokensK: 18, noise: true, jargon: false },
-      { kind: 'task', label: 'Состояния фильтров', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 54, noise: true, jargon: false },
+      { kind: 'logs', tokensK: 18, noise: true, jargon: false },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -816,15 +731,12 @@ export const SCENARIO_POOL = [
     id: 'pay-split-proto',
     archetype: 'prototype_and_risk_zone',
     domain: 'payments',
-    title: 'Разделение чека между картами',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Экран сплит-оплаты и статусы возврата пока в тумане, а в Стеке тесно. Сначала проверь идею в песочнице.',
-    bark: 'Сначала макет, потом спека!',
     stackBlocks: [
-      { kind: 'logs', label: 'Черновик сценария сплита', tokensK: 14, noise: true, jargon: false },
-      { kind: 'task', label: 'Логи тестовых чеков', tokensK: 42, noise: false, jargon: false },
-      { kind: 'task', label: 'Логика частичной оплаты', tokensK: 40, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'task', tokensK: 42, noise: false, jargon: false },
+      { kind: 'task', tokensK: 40, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -834,15 +746,12 @@ export const SCENARIO_POOL = [
     id: 'pay-3ds-research',
     archetype: 'research_and_jargon',
     domain: 'payments',
-    title: 'API 3-D Secure v3 и жаргон Бота',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Бот выдал «асинхронный оркестратор 3DS» и не знает новый API шлюза. Расшифруй заумь и разведай доку в фоне!',
-    bark: 'Ни слова не понятно — и API чужой!',
     stackBlocks: [
-      { kind: 'logs', label: 'История прошлого спринта', tokensK: 48, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргонный отчёт Бота', tokensK: 32, noise: true, jargon: true },
-      { kind: 'task', label: 'Интеграция 3DS v3', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 48, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 32, noise: true, jargon: true },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -850,15 +759,12 @@ export const SCENARIO_POOL = [
     id: 'wh-signing-research',
     archetype: 'research_and_jargon',
     domain: 'webhooks',
-    title: 'Подписи Ed25519 и заумь про DLQ',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Бот несёт про «транзакционный дренаж DLQ поверх Ed25519»! Переведи по-человечески и разведай доку в фоне!',
-    bark: 'Бот сыплет заумью — без доки завалит!',
     stackBlocks: [
-      { kind: 'logs', label: 'Логи отклонённых вебхуков', tokensK: 52, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Заумь про дренаж DLQ', tokensK: 32, noise: true, jargon: true },
-      { kind: 'task', label: 'Переход на подпись Ed25519', tokensK: 18, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 52, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 32, noise: true, jargon: true },
+      { kind: 'task', tokensK: 18, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -866,15 +772,12 @@ export const SCENARIO_POOL = [
     id: 'ana-warehouse-research',
     archetype: 'research_and_jargon',
     domain: 'analytics',
-    title: 'Стриминг в ClickHouse и жаргон',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Бот сыплет птичьим языком про витрины и не знает новый протокол стриминга. Расчисти туман без перегрева.',
-    bark: 'Выгрузка нужна к завтрашнему демо!',
     stackBlocks: [
-      { kind: 'logs', label: 'Сырые батчи событий', tokensK: 14, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Птичий язык про регидрацию', tokensK: 32, noise: true, jargon: true },
-      { kind: 'task', label: 'Коннектор стриминга', tokensK: 56, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 32, noise: true, jargon: true },
+      { kind: 'task', tokensK: 56, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -884,15 +787,12 @@ export const SCENARIO_POOL = [
     domain: 'analytics',
     offRepo: true,
     hoursBudget: 5,
-    title: 'Питч плана для совета (вне репо)',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'Кода нет — это питч для совета. Переведи жаргон про EBITDA, разведай рынок и прожарь план без репо.',
-    bark: 'Кода нет — убери жаргон, изучи рынок и питч!',
     stackBlocks: [
-      { kind: 'logs', label: 'Черновик слайдов и тезисов', tokensK: 30, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргон про EBITDA и синергию', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Питч плана для совета (вне репо)', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 30, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -902,48 +802,39 @@ export const SCENARIO_POOL = [
     id: 'auth-middleware-debt',
     archetype: 'arch_debt_dilemma',
     domain: 'auth',
-    title: 'Ком грязи в проверках доступа',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'Права доступа проверяются в шести файлах. Добавим ещё одну проверку или соберём их в одном месте?',
-    bark: 'Влепим enum ролей — никто не заметит!',
     stackBlocks: [
-      { kind: 'logs', label: 'Клубок дублей проверок ролей', tokensK: 40, noise: true, jargon: false },
-      { kind: 'task', label: 'Права гостевого доступа', tokensK: 26, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 40, noise: true, jargon: false },
+      { kind: 'task', tokensK: 26, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Единый шлюз политик доступа',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
   {
     id: 'db-legacy-monolith',
     archetype: 'arch_debt_dilemma',
     domain: 'db_migration',
-    title: 'Клубок обёрток в слое миграций',
     speaker: 'denis',
     emotion: 'cocky',
-    missionText: 'Слой БД — ком грязи из 12 обёрток. Можно пробить фичу прямо сверху… или сперва сделать обзор границ модулей?',
-    bark: 'Прикрутим костыль — и домой!',
     stackBlocks: [
-      { kind: 'logs', label: 'Клубок мелких обёрток БД', tokensK: 46, noise: true, jargon: false },
-      { kind: 'task', label: 'Новая колонка биллинга', tokensK: 20, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 46, noise: true, jargon: false },
+      { kind: 'task', tokensK: 20, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Глубокий модуль репозитория БД',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
   {
     id: 'cart-spaghetti-debt',
     archetype: 'arch_debt_dilemma',
     domain: 'cart',
-    title: 'Лапша расчёта скидок',
     speaker: 'denis',
     emotion: 'cocky',
-    missionText: 'Скидки размазаны по шести файлам. Влепим новый if поверх — или реально пойдём в обзор и рефактор стыка?',
-    bark: 'Шесть файлов, один if — и к обеду!',
     stackBlocks: [
-      { kind: 'logs', label: 'Шесть пересекающихся утилит', tokensK: 14, noise: true, jargon: false },
-      { kind: 'task', label: 'Комбо-скидка на набор', tokensK: 52, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'task', tokensK: 52, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Единый движок прайсинга',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
 
@@ -952,17 +843,14 @@ export const SCENARIO_POOL = [
     id: 'db-zero-downtime-map',
     archetype: 'wayfinder_epic',
     domain: 'db_migration',
-    title: 'Переезд биллинга без простоя',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Перенеси платежи в новую базу без остановки магазина. Составь карту вопросов. На каждый нужен свой чат.',
-    bark: 'Простой биллинга нам не простят!',
     wayfinder: {
       destination: 'inplace',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'sc_db-zero-downtime-map_wf_res', title: 'Аудит индексов и блокировок ledger_v1' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Двойная запись vs теневая таблица' },
-        { id: 'wf-2', type: 'task', title: 'Откат схемы без потери чеков' },
+        { id: 'wf-res', type: 'research', titleKey: 'sc_db-zero-downtime-map_wf_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'sc_db-zero-downtime-map_wf_fog', hoursSaved: 1 },
@@ -972,8 +860,8 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Аудит таблиц биллинга', tokensK: 42, noise: true, jargon: false },
-      { kind: 'task', label: 'Эпик переезда БД без простоя', tokensK: 34, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 42, noise: true, jargon: false },
+      { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -981,17 +869,14 @@ export const SCENARIO_POOL = [
     id: 'pay-multicurrency-map',
     archetype: 'wayfinder_epic',
     domain: 'payments',
-    title: 'Мультивалютный биллинг',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Выходим в три страны: курсы, налоги и возвраты сцеплены узлом. В одну спеку не влезет — сначала карта!',
-    bark: 'Три валюты — это не один тикет!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_payments_res', title: 'Аудит ставок и округлений провайдера' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Фиксация курса на момент чека' },
-        { id: 'wf-2', type: 'task', title: 'Возвраты при скачке валюты' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_payments_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_payments_fog', hoursSaved: 1 },
@@ -1001,8 +886,8 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Требования по трём странам', tokensK: 48, noise: true, jargon: false },
-      { kind: 'task', label: 'Мультивалютный контур оплат', tokensK: 28, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 48, noise: true, jargon: false },
+      { kind: 'task', tokensK: 28, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1010,17 +895,14 @@ export const SCENARIO_POOL = [
     id: 'auth-multitenant-map',
     archetype: 'wayfinder_epic',
     domain: 'auth',
-    title: 'Разделение тенантов и SSO',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Корпоративные клиенты ждут изоляцию и SSO — после карты сразу в код! Закрой обе развилки по одной за сессию.',
-    bark: 'Без спеки быстрее — но держи карту!',
     wayfinder: {
       destination: 'inplace',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_auth_res', title: 'Аудит cookie-доменов и JWKS' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Изоляция ключей по тенантам' },
-        { id: 'wf-2', type: 'task', title: 'Единый выход из всех сессий' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_auth_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_auth_fog', hoursSaved: 1 },
@@ -1030,8 +912,8 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Схема доменов и кук', tokensK: 12, noise: true, jargon: false },
-      { kind: 'task', label: 'Изоляция тенантов SSO', tokensK: 64, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 12, noise: true, jargon: false },
+      { kind: 'task', tokensK: 64, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1041,15 +923,12 @@ export const SCENARIO_POOL = [
     id: 'ana-oauth-wall',
     archetype: 'human_blockers',
     domain: 'analytics',
-    title: 'Спор по метрикам и ключи OAuth',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Согласуй формулу оттока клиентов, запиши её в репо и передай коллеге. Получи ключи OAuth.',
-    bark: 'Без ответов коллег и ключей встанем!',
     flags: { handoffExternal: true },
     stackBlocks: [
-      { kind: 'logs', label: 'Ошибки 401 без client_secret', tokensK: 48, noise: true, jargon: false },
-      { kind: 'task', label: 'Коннектор метрик + OAuth', tokensK: 30, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 48, noise: true, jargon: false },
+      { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1057,14 +936,11 @@ export const SCENARIO_POOL = [
     id: 'wh-prod-secrets-wall',
     archetype: 'human_blockers',
     domain: 'webhooks',
-    title: 'Лимиты партнёра и секреты CI',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Партнёр не подтвердил лимит ретраев, а ключ вебхука лежит в закрытом хранилище. Собери оба ответа чисто.',
-    bark: 'Без ключей и лимитов деплой встанет!',
     stackBlocks: [
-      { kind: 'logs', label: 'Лог ручной настройки CI', tokensK: 52, noise: true, jargon: false },
-      { kind: 'task', label: 'Прод-подписка на вебхуки', tokensK: 26, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 52, noise: true, jargon: false },
+      { kind: 'task', tokensK: 26, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1072,14 +948,11 @@ export const SCENARIO_POOL = [
     id: 'pay-kyc-wall',
     archetype: 'human_blockers',
     domain: 'payments',
-    title: 'Лимиты проверки и сертификат мерчанта',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Бизнес молчит по лимитам, а сертификат мерчанта выдают только вручную. Закрой стены и закрепи правила в репо!',
-    bark: 'Без лимитов и сертификата не выйдем!',
     stackBlocks: [
-      { kind: 'logs', label: 'Тред с финмониторингом', tokensK: 14, noise: true, jargon: false },
-      { kind: 'task', label: 'Боевой ключ мерчанта', tokensK: 64, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'task', tokensK: 64, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1089,15 +962,12 @@ export const SCENARIO_POOL = [
     id: 'pay-nightshift-pack',
     archetype: 'night_shift_choice',
     domain: 'payments',
-    title: 'Пакет тикетов в ночную смену',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'Бот сыплет терминами, а чат забит черновиками. Успеешь за дневную смену подготовить план чеков к ночной?',
-    bark: 'Запускай веер на ночь — утром в прод!',
     stackBlocks: [
-      { kind: 'task', label: 'Черновик разбора чеков', tokensK: 52, noise: false, jargon: false },
-      { kind: 'jargon', label: 'Заумный отчёт Бота (жаргон)', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Пакет чеков и возвратов', tokensK: 44, noise: false, jargon: false },
+      { kind: 'task', tokensK: 52, noise: false, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 44, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1105,15 +975,12 @@ export const SCENARIO_POOL = [
     id: 'cart-nightshift-pack',
     archetype: 'night_shift_choice',
     domain: 'cart',
-    title: 'Ночная сборка скидок и доставки',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Два тикета корзины к утру: разбери жаргон, собери дневной план в Файлы репо и выбери темп Ночной смены.',
-    bark: 'До релиза осталась одна смена!',
     stackBlocks: [
-      { kind: 'logs', label: 'Логи расчёта доставки', tokensK: 54, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргон про агрегацию корзины', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Срезы доставки и скидок', tokensK: 16, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 54, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 16, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1121,15 +988,12 @@ export const SCENARIO_POOL = [
     id: 'db-nightshift-pack',
     archetype: 'night_shift_choice',
     domain: 'db_migration',
-    title: 'Пакет индексов и архивации',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Бот выдал «детерминированная консистентность партиций» прямо перед ночью! Переведи блок и выкати оба тикета!',
-    bark: 'Бот оркестрирует сагу, а ночь уже тут!',
     stackBlocks: [
-      { kind: 'logs', label: 'Трейсы репликации БД', tokensK: 14, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Туманный жаргон про саги', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Пакет архивации таблиц', tokensK: 56, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 56, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1139,17 +1003,14 @@ export const SCENARIO_POOL = [
     id: 'pay-friday-boss',
     archetype: 'friday_boss_climax',
     domain: 'payments',
-    title: 'Пятничный релиз платёжного ядра',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Сегодня запускаем оплату. Уточни требования юристов, проверь макет и подключи платёжный сервис.',
-    bark: 'Пятница, 17:00 — держи Умную зону!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'sc_pay-friday-boss_wf_res', title: 'Сверка таймаутов резервного шлюза' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Переключение шлюза без простоя' },
-        { id: 'wf-2', type: 'task', title: 'Фолбэк при падении провайдера' },
+        { id: 'wf-res', type: 'research', titleKey: 'sc_pay-friday-boss_wf_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'sc_pay-friday-boss_wf_fog', hoursSaved: 1 },
@@ -1159,9 +1020,9 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Логи предрелизного прогона', tokensK: 44, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргонный отчёт Бота', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Финальный релиз платёжки', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 44, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1169,17 +1030,14 @@ export const SCENARIO_POOL = [
     id: 'cart-friday-boss',
     archetype: 'friday_boss_climax',
     domain: 'cart',
-    title: 'Чёрная пятница: новый чекаут',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'В полночь распродажа! Жаргон, чужой API доставки, ответы коллег, макет, ключи и карта развилок. Собери PR!',
-    bark: 'До распродажи считаные часы!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_cart_res', title: 'Замер блокировок остатков на пике' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Резерв товара на 10 минут' },
-        { id: 'wf-2', type: 'task', title: 'Деградация при пике нагрузки' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_cart_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_cart_fog', hoursSaved: 1 },
@@ -1189,9 +1047,9 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Нагрузочные логи чекаута', tokensK: 50, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Заумь про кэш-контур', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Релиз чекаута распродажи', tokensK: 18, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 50, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 18, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1199,17 +1057,14 @@ export const SCENARIO_POOL = [
     id: 'wh-friday-boss',
     archetype: 'friday_boss_climax',
     domain: 'webhooks',
-    title: 'Публичная платформа вебхуков 2.0',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Вебхуки 2.0 к вечеру! Жаргон, чужой API, ответы партнёров, макет, ключи и карта развилок — доведи до PR!',
-    bark: 'Весь релиз недели на кону!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_webhooks_res', title: 'Профиль ретраев и дедлеттер-очереди' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Гарантия порядка доставки' },
-        { id: 'wf-2', type: 'task', title: 'Автопауза сломанных URL' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_webhooks_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_webhooks_fog', hoursSaved: 1 },
@@ -1219,9 +1074,9 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Трейсы партнёрских хуков', tokensK: 14, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргонный дамп брокера', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Релиз платформы вебхуков', tokensK: 54, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 14, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 54, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1232,14 +1087,11 @@ export const SCENARIO_POOL = [
     archetype: 'bug_full_cycle',
     domain: 'payments',
     rare: true,
-    title: 'Двойное списание на ретрае шлюза',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'При таймауте чек списывается дважды, но локально тихо. Поймай падающий тест и закрой баг в одном окне!',
-    bark: 'Клиенты ловят двойное списание!',
     stackBlocks: [
-      { kind: 'logs', label: 'Трейсы повторных платежей', tokensK: 36, noise: true, jargon: false },
-      { kind: 'task', label: 'Инцидент ключа идемпотентности', tokensK: 28, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 36, noise: true, jargon: false },
+      { kind: 'task', tokensK: 28, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1248,14 +1100,11 @@ export const SCENARIO_POOL = [
     archetype: 'bug_full_cycle',
     domain: 'cart',
     rare: true,
-    title: 'Гонка резерва последнего товара',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Спасай: двое берут последний товар разом, а локально чисто! Нужен воспроизводимый тест и фикс в одном окне.',
-    bark: 'Склад в минусе, сейчас влетит!',
     stackBlocks: [
-      { kind: 'logs', label: 'Дамп конкурентных заказов', tokensK: 38, noise: true, jargon: false },
-      { kind: 'task', label: 'Баг гонки резерва корзины', tokensK: 26, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 38, noise: true, jargon: false },
+      { kind: 'task', tokensK: 26, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1264,14 +1113,11 @@ export const SCENARIO_POOL = [
     archetype: 'bug_full_cycle',
     domain: 'analytics',
     rare: true,
-    title: 'Пропавшие события в полночь UTC',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Ровно в полночь витрина теряет 12% покупок. Поймай сбой часового пояса и закрой тестом без /clear!',
-    bark: 'Полночь съедает выручку в отчёте!',
     stackBlocks: [
-      { kind: 'logs', label: 'Логи ночной выгрузки данных', tokensK: 34, noise: true, jargon: false },
-      { kind: 'task', label: 'Сбой окна дат в аналитике', tokensK: 28, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 34, noise: true, jargon: false },
+      { kind: 'task', tokensK: 28, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1280,16 +1126,13 @@ export const SCENARIO_POOL = [
     archetype: 'arch_debt_dilemma',
     domain: 'payments',
     rare: true,
-    title: 'Ком грязи в биллинге подписок',
     speaker: 'denis',
     emotion: 'cocky',
-    missionText: 'Подписки размазаны по девяти хелперам. Вставим костыль за час — или прогоним обзор и углубим модуль?',
-    bark: 'Девять файлов — один маленький if!',
     stackBlocks: [
-      { kind: 'logs', label: 'Клубок хелперов биллинга', tokensK: 28, noise: true, jargon: false },
-      { kind: 'task', label: 'Пауза годовой подписки', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 28, noise: true, jargon: false },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Глубокий модуль подписок',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
   {
@@ -1297,16 +1140,13 @@ export const SCENARIO_POOL = [
     archetype: 'arch_debt_dilemma',
     domain: 'webhooks',
     rare: true,
-    title: 'Лапша ретраев и таймаутов',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'В очереди вебхуков пять копипаст. Скопируем шестую за час — или прогоним обзор границ и снимем налог долга?',
-    bark: 'Пять копипаст работают — шестая тоже!',
     stackBlocks: [
-      { kind: 'logs', label: 'Пять копий логики ретраев', tokensK: 26, noise: true, jargon: false },
-      { kind: 'task', label: 'Нарастающие паузы повторов', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 26, noise: true, jargon: false },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Единый планировщик ретраев',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
   {
@@ -1314,16 +1154,13 @@ export const SCENARIO_POOL = [
     archetype: 'arch_debt_dilemma',
     domain: 'analytics',
     rare: true,
-    title: 'Разбросанные трекеры событий',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'События шлются напрямую из каждого компонента. Можно дописать ещё один вызов или навести порядок через обзор.',
-    bark: 'Докинем событие и полетели!',
     stackBlocks: [
-      { kind: 'logs', label: 'Прямые вызовы трекера в UI', tokensK: 24, noise: true, jargon: false },
-      { kind: 'task', label: 'События шагов чекаута', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 24, noise: true, jargon: false },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
-    archCandidateTitle: 'Типизированная шина событий',
+    hasArchCandidate: true,
     denisDecoy: null,
   },
   {
@@ -1331,17 +1168,14 @@ export const SCENARIO_POOL = [
     archetype: 'wayfinder_epic',
     domain: 'cart',
     rare: true,
-    title: 'Мультикорзина для нескольких продавцов',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Доставки, купоны и возвраты разных продавцов сцеплены узлом. Собери карту развилок — по одной за сессию!',
-    bark: 'Слишком много узлов для одной спеки!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_cart_res', title: 'Замер блокировок остатков на пике' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Разделение чека по продавцам' },
-        { id: 'wf-2', type: 'prototype', title: 'Частичная отмена одной посылки' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_cart_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'prototype' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_cart_fog', hoursSaved: 1 },
@@ -1351,8 +1185,8 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Схема заказов маркетплейса', tokensK: 40, noise: true, jargon: false },
-      { kind: 'task', label: 'Эпик мультикорзины', tokensK: 32, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 40, noise: true, jargon: false },
+      { kind: 'task', tokensK: 32, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1361,17 +1195,14 @@ export const SCENARIO_POOL = [
     archetype: 'wayfinder_epic',
     domain: 'webhooks',
     rare: true,
-    title: 'Федерация очередей по регионам',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Запуск по регионам упёрся в две развилки маршрута. Спека не нужна — разложи карту и бери по одной развилке!',
-    bark: 'Региональные партнёры ждут маршрут!',
     wayfinder: {
       destination: 'inplace',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_webhooks_res', title: 'Профиль ретраев и дедлеттер-очереди' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Маршрут по региону клиента' },
-        { id: 'wf-2', type: 'task', title: 'Изоляция ключей подписи' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_webhooks_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_webhooks_fog', hoursSaved: 1 },
@@ -1381,8 +1212,8 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Топология региональных очередей', tokensK: 38, noise: true, jargon: false },
-      { kind: 'task', label: 'Федерация доставки хуков', tokensK: 34, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 38, noise: true, jargon: false },
+      { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1391,15 +1222,12 @@ export const SCENARIO_POOL = [
     archetype: 'prototype_and_risk_zone',
     domain: 'auth',
     rare: true,
-    title: 'Экран восстановления passkey',
     speaker: 'lena',
     emotion: 'skeptic',
-    missionText: 'Непонятно, как провести пользователя при потере телефона, а Стек уже тесный. Уведи макет в отдельную папку!',
-    bark: 'Сценарий потери ключа надо пощупать!',
     stackBlocks: [
-      { kind: 'logs', label: 'Заметки поддержки по входу', tokensK: 46, noise: true, jargon: false },
-      { kind: 'logs', label: 'Черновик экранов восстановления', tokensK: 24, noise: true, jargon: false },
-      { kind: 'task', label: 'Сценарий резервных кодов passkey', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 46, noise: true, jargon: false },
+      { kind: 'logs', tokensK: 24, noise: true, jargon: false },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1408,15 +1236,12 @@ export const SCENARIO_POOL = [
     archetype: 'prototype_and_risk_zone',
     domain: 'db_migration',
     rare: true,
-    title: 'Мастер предпросмотра миграции',
     speaker: 'lena',
     emotion: 'pitch',
-    missionText: 'Логика сухого прогона миграции путает команду. Проверь модель состояний на черновой ветке до спеки.',
-    bark: 'Сначала проверь состояния на макете!',
     stackBlocks: [
-      { kind: 'logs', label: 'Логи прошлых откатов БД', tokensK: 44, noise: true, jargon: false },
-      { kind: 'logs', label: 'Схема статусов миграции', tokensK: 24, noise: true, jargon: false },
-      { kind: 'task', label: 'Экран предпросмотра миграции', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 44, noise: true, jargon: false },
+      { kind: 'logs', tokensK: 24, noise: true, jargon: false },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1425,15 +1250,12 @@ export const SCENARIO_POOL = [
     archetype: 'research_and_jargon',
     domain: 'auth',
     rare: true,
-    title: 'Корпоративный OIDC и жаргон Бота',
     speaker: 'denis',
     emotion: 'panic',
-    missionText: 'Бот выдал «федерированный шлюз интроспекции» и плывёт в OIDC-API! Расшифруй заумь и пробей доку в фоне.',
-    bark: 'Что за PKCE-контур?! И доки нет!',
     stackBlocks: [
-      { kind: 'logs', label: 'История корпоративных логинов', tokensK: 44, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргон про федерированный OIDC', tokensK: 30, noise: true, jargon: true },
-      { kind: 'task', label: 'Интеграция корпоративного SSO', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 44, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 30, noise: true, jargon: true },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1442,15 +1264,12 @@ export const SCENARIO_POOL = [
     archetype: 'research_and_jargon',
     domain: 'db_migration',
     rare: true,
-    title: 'Поток репликации Postgres и заумь',
     speaker: 'denis',
     emotion: 'rush',
-    missionText: 'Бот загнул про «идемпотентный WAL-консьюмер поверх слота»! Переведи это и вынеси разведку репликации в фон!',
-    bark: 'Опять заумь про БД — тащи доки в фоне!',
     stackBlocks: [
-      { kind: 'logs', label: 'Дамп логической репликации', tokensK: 44, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Птичий язык про WAL-консьюмер', tokensK: 30, noise: true, jargon: true },
-      { kind: 'task', label: 'Стриминг изменений таблиц', tokensK: 22, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 44, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 30, noise: true, jargon: true },
+      { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     denisDecoy: null,
   },
@@ -1459,17 +1278,14 @@ export const SCENARIO_POOL = [
     archetype: 'friday_boss_climax',
     domain: 'auth',
     rare: true,
-    title: 'Пятничный переезд на единый SSO',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Единый SSO для всех сервисов! Жаргон, чужой OIDC, ответы ИБ, макет, ключи и карта развилок — доведи до PR!',
-    bark: 'Весь вход компании висит на этом PR!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_auth_res', title: 'Аудит cookie-доменов и JWKS' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Бесшовный перенос активных сессий' },
-        { id: 'wf-2', type: 'task', title: 'Аварийный откат на старый шлюз' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_auth_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_auth_fog', hoursSaved: 1 },
@@ -1479,9 +1295,9 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Трейсы тестовой миграции SSO', tokensK: 42, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Заумный аудит безопасности', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Финальный релиз единого SSO', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 42, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1490,17 +1306,14 @@ export const SCENARIO_POOL = [
     archetype: 'friday_boss_climax',
     domain: 'db_migration',
     rare: true,
-    title: 'Пятничный сплит главной базы',
     speaker: 'lena',
     emotion: 'urgent',
-    missionText: 'Сплит главной БД! Жаргон, новый CDC-драйвер, ответы юристов, макет, секреты и карта развилок — доведи до PR!',
-    bark: 'Пятница на максимуме — без торнадо!',
     wayfinder: {
       destination: 'spec',
       tickets: [
-        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_db_migration_res', title: 'Аудит лага реплики и индексов' },
-        { id: 'wf-1', type: 'grilling', fogId: 'fog-1', title: 'Двойная запись без рассинхрона' },
-        { id: 'wf-2', type: 'task', title: 'Переключение чтения по фича-флагу' },
+        { id: 'wf-res', type: 'research', titleKey: 'wf_dom_db_migration_res' },
+        { id: 'wf-1', type: 'grilling', fogId: 'fog-1' },
+        { id: 'wf-2', type: 'task' },
       ],
       fogOfWar: [
         { id: 'fog-1', titleKey: 'wf_dom_db_migration_fog', hoursSaved: 1 },
@@ -1510,9 +1323,9 @@ export const SCENARIO_POOL = [
       ],
     },
     stackBlocks: [
-      { kind: 'logs', label: 'Профайлинг запросов главной БД', tokensK: 42, noise: true, jargon: false },
-      { kind: 'jargon', label: 'Жаргон про партиции и саги', tokensK: 28, noise: true, jargon: true },
-      { kind: 'task', label: 'Финальный релиз сплита БД', tokensK: 24, noise: false, jargon: false },
+      { kind: 'logs', tokensK: 42, noise: true, jargon: false },
+      { kind: 'jargon', tokensK: 28, noise: true, jargon: true },
+      { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     denisDecoy: 'triage-own-tickets',
   },
@@ -1678,6 +1491,192 @@ export function pickScenarioForSlot(slot, random, {
   return fresh[idx] || candidates[0];
 }
 
+function buildWayfinderConfig(slot, scenario, isOffRepo, epicScale) {
+  if (isOffRepo) return null;
+  if (scenario.wayfinder) {
+    let manualIdx = 0;
+    return {
+      destination: slot.wayfinderDestination || scenario.wayfinder.destination || 'spec',
+      tickets: (scenario.wayfinder.tickets || []).map((tk) => {
+        const tKey = tk.titleKey || (() => {
+          manualIdx += 1;
+          return `sc_${scenario.id}_wf_${manualIdx}`;
+        })();
+        return {
+          id: tk.id,
+          type: tk.type || 'task',
+          titleKey: tKey,
+          outcomeKey: tk.outcomeKey || `${tKey}_out`,
+          ...(tk.fogId ? { fogId: tk.fogId } : {}),
+        };
+      }),
+      fogOfWar: (scenario.wayfinder.fogOfWar || []).map((fg) => ({
+        id: fg.id,
+        titleKey: fg.titleKey,
+        hoursSaved: fg.hoursSaved ?? 1,
+      })),
+      outOfScope: (scenario.wayfinder.outOfScope || []).map((oo) => ({
+        id: oo.id,
+        titleKey: oo.titleKey,
+      })),
+    };
+  }
+  if (!epicScale) return null;
+  return {
+    destination: slot.wayfinderDestination || 'spec',
+    tickets: [
+      { id: 'wf-res', type: 'research', titleKey: 'shelf_wf_default_res', outcomeKey: 'shelf_wf_default_res_out' },
+      { id: 'wf-1', type: 'grilling', fogId: 'fog-1', titleKey: 'shelf_wf_default_1', outcomeKey: 'shelf_wf_default_1_out' },
+      { id: 'wf-2', type: 'task', titleKey: 'shelf_wf_default_2', outcomeKey: 'shelf_wf_default_2_out' },
+    ],
+    fogOfWar: [
+      { id: 'fog-1', titleKey: 'shelf_wf_default_fog', hoursSaved: 1 },
+    ],
+    outOfScope: [
+      { id: 'oos-0', titleKey: 'shelf_wf_default_oos' },
+    ],
+  };
+}
+
+const INPLACE_TO_SPEC_INTRO = {
+  'auth-multitenant-map': {
+    textKey: 'sc_auth-multitenant-map_mission_spec',
+    barkKey: 'sc_auth-multitenant-map_bark_spec',
+  },
+  'wh-federation-map-rare': {
+    textKey: 'sc_wh-federation-map-rare_mission_spec',
+  },
+  'db-zero-downtime-map': {
+    textKey: 'sc_db-zero-downtime-map_mission_spec',
+  },
+};
+
+function assembleMissionStage(slot, scenario, {
+  flags,
+  isOffRepo,
+  isMultiTicket,
+  needsGrill,
+  resolvedHours,
+  startStack,
+  wayfinderCfg,
+  tutorial,
+  denisDecoy,
+  textOverride = null,
+  specDone = !isMultiTicket,
+  ticketsDone = !isMultiTicket,
+  extras = null,
+}) {
+  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
+  const ticketsTotal = isMultiTicket ? 2 : 1;
+  const isKnownCampaignSlot = STAGE_SLOTS.some((s) => s.id === slot.id);
+  const resolvedDayKey = slot.dayKey || (isKnownCampaignSlot ? `slot_${slot.id}_day` : null);
+  const forcedSpecFromInplace = Boolean(
+    scenario.wayfinder
+    && scenario.wayfinder.destination === 'inplace'
+    && wayfinderCfg
+    && wayfinderCfg.destination === 'spec',
+  );
+  const inplaceToSpecIntro = forcedSpecFromInplace ? (INPLACE_TO_SPEC_INTRO[scenario.id] || null) : null;
+  const introTextKey = (textOverride && textOverride.missionKey)
+    || (inplaceToSpecIntro && inplaceToSpecIntro.textKey)
+    || `sc_${scenario.id}_mission`;
+  const introBarkKey = (textOverride && textOverride.barkKey)
+    || (inplaceToSpecIntro && inplaceToSpecIntro.barkKey)
+    || `sc_${scenario.id}_bark`;
+
+  return {
+    num: slot.num,
+    kind: slot.id,
+    legacyId: slot.legacyId,
+    archetype: slot.archetype,
+    scenarioId: scenario.id,
+    domain: scenario.domain,
+    domainLabelKey: `domain_${scenario.domain}`,
+    titleKey: `sc_${scenario.id}_title`,
+    act: slot.act,
+    ...(resolvedDayKey ? { dayKey: resolvedDayKey, ...(slot.dayParams && Object.keys(slot.dayParams).length ? { dayParams: clone(slot.dayParams) } : {}) } : { day: slot.day }),
+    beat: slot.beat,
+    difficulty: slot.difficulty,
+    tutorial,
+    checkShift: Boolean(slot.checkShift),
+    directHintsUsed: 0,
+    offRepo: isOffRepo,
+    multiTicket: isMultiTicket,
+    needsGrill,
+    bugOnly: isOffRepo ? false : Boolean(slot.bugOnly),
+    publishPr: isOffRepo ? false : Boolean(slot.publishPr),
+    stripBefore: slot.stripBefore || null,
+    glossaryChoiceId: scenario.glossaryChoiceId || null,
+    intro: {
+      speaker: scenario.speaker,
+      emotion: scenario.emotion,
+      textKey: introTextKey,
+      barkKey: introBarkKey,
+    },
+    hoursBudget: resolvedHours,
+    turnBudget: resolvedHours,
+    startTokens,
+    startStack,
+    complications: [],
+    denisDecoy,
+    archCandidateTitleKey: scenario.hasArchCandidate ? `sc_${scenario.id}_arch` : 'shelf_arch_candidate_default',
+    wayfinderConfig: wayfinderCfg ? clone(wayfinderCfg) : null,
+
+    jargonFog: Boolean(flags.jargonFog),
+    backlogChaos: Boolean(flags.backlogChaos),
+    mudDebt: Boolean(flags.mudDebt),
+    bugActive: Boolean(flags.bugActive),
+    externalUnknown: Boolean(flags.externalUnknown),
+    stakeholderBlocked: Boolean(flags.stakeholderBlocked),
+    epicScale: Boolean(flags.epicScale),
+    uiFog: Boolean(flags.uiFog),
+    humanWall: Boolean(flags.humanWall),
+    handoffExternal: Boolean(flags.handoffExternal),
+
+    jargonCleared: !flags.jargonFog,
+    triaged: !flags.backlogChaos,
+    archSurveyed: false,
+    archPlanned: false,
+    archRefactored: !flags.mudDebt,
+    archCleaned: !flags.mudDebt,
+    handoffExternalDone: !flags.handoffExternal,
+    bugFixed: !flags.bugActive,
+    redLoopBuilt: !flags.bugActive,
+    researched: !flags.externalUnknown,
+    questionnaireDone: !flags.stakeholderBlocked,
+    wayfound: !flags.epicScale,
+    wayfinderJustWorkedInWindow: false,
+    grilled: !needsGrill,
+    grillSource: !needsGrill ? 'none' : null,
+    handoffReady: false,
+    prototyped: !flags.uiFog,
+    prototypeReturned: !flags.uiFog,
+    specDone,
+    specCompacted: false,
+    ticketsDone,
+    ticketsTotal,
+    ticketsRemaining: ticketsTotal,
+    planningInWindow: false,
+    implementDirtyInWindow: false,
+    windowCompacted: false,
+    subagentReviewed: false,
+    reviewBouncedOnce: false,
+    wizardDone: !flags.humanWall,
+    prMerged: false,
+    retroWindow: false,
+    retroCleared: false,
+    retroChoices: [],
+    trailEffects: [],
+    midEventsFired: [],
+    pendingReviewChoice: null,
+    activeMidEvent: null,
+    tutorialShieldUsed: false,
+    tutorialShieldedNotices: [],
+    cascade: [],
+    ...(extras || {}),
+  };
+}
+
 /**
  * Build a complete playable Mission object from a slot + scenario + optional complications.
  */
@@ -1699,61 +1698,12 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
     f.humanWall = false;
     f.handoffExternal = false;
   }
-  const wayfinderCfg = !isOffRepo && scenario.wayfinder
-    ? (() => {
-      let manualIdx = 0;
-      return {
-        destination: slot.wayfinderDestination || scenario.wayfinder.destination || 'spec',
-        tickets: (scenario.wayfinder.tickets || []).map((tk) => {
-          const tKey = tk.titleKey || (() => {
-            manualIdx += 1;
-            return `sc_${scenario.id}_wf_${manualIdx}`;
-          })();
-          return {
-            id: tk.id,
-            type: tk.type || 'task',
-            titleKey: tKey,
-            outcomeKey: tk.outcomeKey || `${tKey}_out`,
-            ...(tk.fogId ? { fogId: tk.fogId } : {}),
-          };
-        }),
-        fogOfWar: (scenario.wayfinder.fogOfWar || []).map((fg) => ({
-          id: fg.id,
-          titleKey: fg.titleKey,
-          hoursSaved: fg.hoursSaved ?? 1,
-        })),
-        outOfScope: (scenario.wayfinder.outOfScope || []).map((oo) => ({
-          id: oo.id,
-          titleKey: oo.titleKey,
-        })),
-      };
-    })()
-    : (!isOffRepo && f.epicScale
-      ? {
-          destination: slot.wayfinderDestination || 'spec',
-          tickets: [
-            { id: 'wf-res', type: 'research', titleKey: 'shelf_wf_default_res', outcomeKey: 'shelf_wf_default_res_out' },
-            { id: 'wf-1', type: 'grilling', fogId: 'fog-1', titleKey: 'shelf_wf_default_1', outcomeKey: 'shelf_wf_default_1_out' },
-            { id: 'wf-2', type: 'task', titleKey: 'shelf_wf_default_2', outcomeKey: 'shelf_wf_default_2_out' },
-          ],
-          fogOfWar: [
-            { id: 'fog-1', titleKey: 'shelf_wf_default_fog', hoursSaved: 1 },
-          ],
-          outOfScope: [
-            { id: 'oos-0', titleKey: 'shelf_wf_default_oos' },
-          ],
-        }
-      : null);
-
+  const wayfinderCfg = buildWayfinderConfig(slot, scenario, isOffRepo, Boolean(f.epicScale));
   const isMultiTicket = isOffRepo
     ? false
     : Boolean(wayfinderCfg && wayfinderCfg.destination === 'inplace' ? false : slot.multiTicket);
   const needsGrill = isOffRepo ? true : Boolean(slot.needsGrill);
-  const ticketsTotal = isMultiTicket ? 2 : 1;
   const startStack = makeStackFromScenario(scenario, slot.num, jitter);
-  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
-  const isKnownCampaignSlot = STAGE_SLOTS.some((s) => s.id === slot.id);
-  const resolvedDayKey = slot.dayKey || (isKnownCampaignSlot ? `slot_${slot.id}_day` : null);
 
   let baseHours = (isOffRepo && Number.isFinite(scenario.hoursBudget))
     ? scenario.hoursBudget
@@ -1765,116 +1715,18 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
     baseHours = 8;
   }
   const resolvedHours = baseHours + (tierCfg.extraHours ?? tierCfg.extraTurns ?? 0);
-  const forcedSpecFromInplace = Boolean(
-    scenario.wayfinder
-    && scenario.wayfinder.destination === 'inplace'
-    && wayfinderCfg
-    && wayfinderCfg.destination === 'spec',
-  );
-  const inplaceToSpecIntro = forcedSpecFromInplace
-    ? ({
-      'auth-multitenant-map': {
-        textKey: 'sc_auth-multitenant-map_mission_spec',
-        barkKey: 'sc_auth-multitenant-map_bark_spec',
-      },
-      'wh-federation-map-rare': {
-        textKey: 'sc_wh-federation-map-rare_mission_spec',
-      },
-      'db-zero-downtime-map': {
-        textKey: 'sc_db-zero-downtime-map_mission_spec',
-      },
-    }[scenario.id] || null)
-    : null;
-  const mission = {
-    num: slot.num,
-    kind: slot.id,
-    legacyId: slot.legacyId,
-    archetype: slot.archetype,
-    scenarioId: scenario.id,
-    domain: scenario.domain,
-    domainLabelKey: `domain_${scenario.domain}`,
-    titleKey: `sc_${scenario.id}_title`,
-    act: slot.act,
-    ...(resolvedDayKey ? { dayKey: resolvedDayKey, ...(slot.dayParams && Object.keys(slot.dayParams).length ? { dayParams: clone(slot.dayParams) } : {}) } : { day: slot.day }),
-    beat: slot.beat,
-    difficulty: slot.difficulty,
-    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
-    checkShift: Boolean(slot.checkShift),
-    directHintsUsed: 0,
-    offRepo: isOffRepo,
-    multiTicket: isMultiTicket,
+
+  const mission = assembleMissionStage(slot, scenario, {
+    flags: f,
+    isOffRepo,
+    isMultiTicket,
     needsGrill,
-    bugOnly: isOffRepo ? false : Boolean(slot.bugOnly),
-    publishPr: isOffRepo ? false : Boolean(slot.publishPr),
-    stripBefore: slot.stripBefore || null,
-    glossaryChoiceId: scenario.glossaryChoiceId || null,
-    intro: {
-      speaker: scenario.speaker,
-      emotion: scenario.emotion,
-      textKey: (inplaceToSpecIntro && inplaceToSpecIntro.textKey) || `sc_${scenario.id}_mission`,
-      barkKey: (inplaceToSpecIntro && inplaceToSpecIntro.barkKey) || `sc_${scenario.id}_bark`,
-    },
-    hoursBudget: resolvedHours,
-    turnBudget: resolvedHours,
-    startTokens,
+    resolvedHours,
     startStack,
-    complications: [],
+    wayfinderCfg,
+    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
     denisDecoy: scenario.denisDecoy || null,
-    archCandidateTitleKey: scenario.archCandidateTitle ? `sc_${scenario.id}_arch` : 'shelf_arch_candidate_default',
-    wayfinderConfig: wayfinderCfg ? clone(wayfinderCfg) : null,
-
-    jargonFog: Boolean(f.jargonFog),
-    backlogChaos: Boolean(f.backlogChaos),
-    mudDebt: Boolean(f.mudDebt),
-    bugActive: Boolean(f.bugActive),
-    externalUnknown: Boolean(f.externalUnknown),
-    stakeholderBlocked: Boolean(f.stakeholderBlocked),
-    epicScale: Boolean(f.epicScale),
-    uiFog: Boolean(f.uiFog),
-    humanWall: Boolean(f.humanWall),
-    handoffExternal: Boolean(f.handoffExternal),
-
-    jargonCleared: !f.jargonFog,
-    triaged: !f.backlogChaos,
-    archSurveyed: false,
-    archPlanned: false,
-    archRefactored: !f.mudDebt,
-    archCleaned: !f.mudDebt,
-    handoffExternalDone: !f.handoffExternal,
-    bugFixed: !f.bugActive,
-    redLoopBuilt: !f.bugActive,
-    researched: !f.externalUnknown,
-    questionnaireDone: !f.stakeholderBlocked,
-    wayfound: !f.epicScale,
-    wayfinderJustWorkedInWindow: false,
-    grilled: !needsGrill,
-    grillSource: !needsGrill ? 'none' : null,
-    handoffReady: false,
-    prototyped: !f.uiFog,
-    prototypeReturned: !f.uiFog,
-    specDone: !isMultiTicket,
-    specCompacted: false,
-    ticketsDone: !isMultiTicket,
-    ticketsTotal,
-    ticketsRemaining: ticketsTotal,
-    planningInWindow: false,
-    implementDirtyInWindow: false,
-    windowCompacted: false,
-    subagentReviewed: false,
-    reviewBouncedOnce: false,
-    wizardDone: !f.humanWall,
-    prMerged: false,
-    retroWindow: false,
-    retroCleared: false,
-    retroChoices: [],
-    trailEffects: [],
-    midEventsFired: [],
-    pendingReviewChoice: null,
-    activeMidEvent: null,
-    tutorialShieldUsed: false,
-    tutorialShieldedNotices: [],
-    cascade: [],
-  };
+  });
 
   // Layer 2: Combinatorial complications on repeat runs / variedEnv (1–2 compatible complications)
   if ((campaignRunCount > 0 || variedEnv) && !mission.tutorial && slot.num >= 3) {
@@ -1904,41 +1756,53 @@ export function buildScenarioStage(slot, scenario, tierCfg, random, {
   return mission;
 }
 
-
-export function buildCampaignQueue(tierCfg, random, {
+function buildCampaignSlotQueue(tierCfg, random, {
   campaignRunCount = 0,
+  variedEnv = false,
   recentScenarios = [],
+  replaySameProject = false,
+  rotateFinale = false,
 } = {}) {
   const usedInRun = new Set();
   return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
     const scenario = pickCampaignScenarioForSlot(slot, random, {
       campaignRunCount,
-      variedEnv: false,
+      variedEnv,
       recentScenarios,
       usedInRun,
+      replaySameProject,
+      rotateFinale,
     });
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
       campaignRunCount,
-      variedEnv: false,
+      variedEnv,
     });
   });
 }
 
+export function buildCampaignQueue(tierCfg, random, {
+  campaignRunCount = 0,
+  recentScenarios = [],
+  replaySameProject = false,
+  rotateFinale = false,
+} = {}) {
+  return buildCampaignSlotQueue(tierCfg, random, {
+    campaignRunCount,
+    variedEnv: false,
+    recentScenarios,
+    replaySameProject,
+    rotateFinale,
+  });
+}
+
 export function buildVariedEnvQueue(tierCfg, random, { recentScenarios = [] } = {}) {
-  const usedInRun = new Set();
-  return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
-    const scenario = pickCampaignScenarioForSlot(slot, random, {
-      campaignRunCount: 1,
-      variedEnv: true,
-      recentScenarios,
-      usedInRun,
-    });
-    usedInRun.add(scenario.id);
-    return buildCampaignStage(slot, scenario, tierCfg, random, {
-      campaignRunCount: 1,
-      variedEnv: true,
-    });
+  return buildCampaignSlotQueue(tierCfg, random, {
+    campaignRunCount: 1,
+    variedEnv: true,
+    recentScenarios,
+    replaySameProject: false,
+    rotateFinale: true,
   });
 }
 
@@ -1967,6 +1831,14 @@ export function computeEpilogueArchetype(S) {
 
   if (isShipWeekV2) {
     const stageRetries = Number((S && S.stageRetries) || 0);
+    const releaseOutcome = S && S.mission && S.mission.release && S.mission.release.decision
+      ? S.mission.release.decision.outcome
+      : null;
+    const localAccessDebt = Boolean(
+      releaseOutcome === 'debt'
+      || (S && S.project && S.project.access && S.project.access.policy === 'local'),
+    );
+    const releaseStopped = releaseOutcome === 'stopped';
     if ((trail.tornadoHits || 0) >= 1 || (trail.reviewBounces || 0) >= 2 || stageRetries >= 2) {
       return toEpilogueDescriptor(EPILOGUE_ARCHETYPES.adrenaline_firefighter, {
         noTornado: (trail.tornadoHits || 0) === 0,
@@ -1975,6 +1847,8 @@ export function computeEpilogueArchetype(S) {
     if (
       Boolean(shelf.glossary)
       && (trail.unresolvedDebt || 0) === 0
+      && !localAccessDebt
+      && !releaseStopped
       && (trail.riskBuilds || 0) === 0
       && (trail.tornadoHits || 0) === 0
       && (trail.reviewBounces || 0) === 0
@@ -2099,7 +1973,6 @@ export const CAMPAIGN_STAGE_SLOTS = [
     multiTicket: false,
     needsGrill: false,
     bugOnly: true,
-    twoStepDiagnose: true,
     diagnoseStepTokens: 18,
     publishPr: false,
     startTokens: 86,
@@ -2133,6 +2006,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 96,
     hoursBudget: 13,
     stripBefore: 'strip_act2_shift',
+    focusCap: 4,
     newSymptom: 'uiFog',
     dilemmas: ['D2'],
     flags: { uiFog: true },
@@ -2142,9 +2016,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['handoff', 'prototype', 'grill'],
-      planning: ['grill', 'to-spec', 'to-tickets'],
-      night: ['implement', 'clear', 'to-spec'],
+      opening: ['handoff', 'prototype', 'grill', 'clear'],
+      planning: ['grill', 'to-spec', 'to-tickets', 'clear'],
+      night: ['implement', 'implement-spec', 'clear', 'to-spec'],
     },
   },
   {
@@ -2166,6 +2040,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 80,
     hoursBudget: 5,
     stripBefore: null,
+    focusCap: 4,
     newSymptom: 'jargonFog',
     dilemmas: ['D1'],
     flags: { offRepo: true, jargonFog: true },
@@ -2175,7 +2050,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 22, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wait-what', 'grill-me', 'grill'],
+      opening: ['wait-what', 'grill-me', 'grill', 'clear'],
     },
   },
   {
@@ -2184,6 +2059,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     legacyId: 'lvl-06-mud',
     archetype: 'arch_debt_dilemma',
     curatedScenarioId: 'auth-middleware-debt',
+    anchorProjectScenarioId: 'auth-middleware-debt',
     act: 2,
     day: 'Четверг, утро',
     beat: 'debt',
@@ -2193,8 +2069,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
     needsGrill: false,
     publishPr: false,
     startTokens: 76,
-    hoursBudget: 9,
+    hoursBudget: 8,
     stripBefore: null,
+    focusCap: 4,
     newSymptom: 'externalUnknown',
     dilemmas: ['D3'],
     flags: { mudDebt: true, externalUnknown: true },
@@ -2203,9 +2080,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['research', 'arch', 'implement'],
-      planning: ['grill', 'compact', 'clear'],
-      night: ['implement', 'clear', 'arch'],
+      opening: ['research', 'arch', 'implement', 'clear'],
+      planning: ['grill', 'compact', 'clear', 'implement'],
+      night: ['implement', 'clear', 'compact', 'arch'],
     },
   },
   {
@@ -2226,6 +2103,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 76,
     hoursBudget: 8,
     stripBefore: 'strip_act3_wayfinder',
+    focusCap: 5,
     dilemmas: ['D2'],
     flags: { epicScale: true },
     startBlocks: [
@@ -2233,8 +2111,8 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 34, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wayfinder', 'to-spec', 'subagent'],
-      night: ['implement', 'to-spec', 'clear'],
+      opening: ['wayfinder', 'to-spec', 'subagent', 'compact', 'clear'],
+      night: ['implement', 'to-spec', 'clear', 'compact', 'subagent'],
     },
   },
   {
@@ -2254,7 +2132,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 78,
     hoursBudget: 8,
     stripBefore: null,
-    focusCap: 4,
+    focusCap: 5,
     dilemmas: ['D1', 'D2'],
     flags: { stakeholderBlocked: true, humanWall: true, handoffExternal: true },
     startBlocks: [
@@ -2262,9 +2140,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 30, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['questionnaire', 'wizard', 'handoff', 'wayfinder'],
-      planning: ['grill', 'grill-me', 'handoff'],
-      night: ['implement', 'clear', 'wizard'],
+      opening: ['questionnaire', 'wizard', 'handoff', 'wayfinder', 'clear'],
+      planning: ['grill', 'grill-me', 'handoff', 'compact', 'clear'],
+      night: ['implement', 'clear', 'compact', 'wizard'],
     },
   },
   {
@@ -2285,6 +2163,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 98,
     hoursBudget: 12,
     stripBefore: null,
+    focusCap: 5,
     dilemmas: ['D2', 'D4'],
     flags: { jargonFog: true },
     startBlocks: [
@@ -2293,9 +2172,9 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 16, noise: false, jargon: false },
     ],
     focusPhases: {
-      opening: ['wait-what', 'subagent', 'compact'],
-      planning: ['grill', 'to-spec', 'to-tickets'],
-      night: ['implement-spec', 'implement', 'clear'],
+      opening: ['wait-what', 'subagent', 'compact', 'grill', 'clear'],
+      planning: ['grill', 'to-spec', 'to-tickets', 'subagent', 'clear'],
+      night: ['implement-spec', 'implement', 'subagent', 'clear', 'compact'],
     },
   },
   {
@@ -2304,6 +2183,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     legacyId: 'lvl-10-boss',
     archetype: 'friday_boss_climax',
     curatedScenarioId: 'pay-friday-boss',
+    anchorProjectScenarioId: 'pay-friday-boss',
     act: 3,
     day: 'Пятница, вечер · Релиз',
     beat: 'climax',
@@ -2316,7 +2196,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     startTokens: 96,
     hoursBudget: 19,
     stripBefore: 'strip_friday_boss',
-    focusCap: 4,
+    focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],
     dilemmas: ['D1', 'D2', 'D3', 'D4'],
     flags: {
@@ -2333,10 +2213,10 @@ export const CAMPAIGN_STAGE_SLOTS = [
       { kind: 'task', tokensK: 24, noise: false, jargon: false },
     ],
     focusPhases: {
-      milestone_1: ['wait-what', 'research', 'questionnaire', 'subagent'],
-      milestone_2: ['wayfinder', 'handoff', 'prototype', 'clear'],
-      milestone_3: ['to-spec', 'to-tickets', 'wizard', 'implement-spec'],
-      night: ['implement-spec', 'implement', 'clear'],
+      milestone_1: ['wait-what', 'research', 'questionnaire', 'subagent', 'clear'],
+      milestone_2: ['wayfinder', 'handoff', 'prototype', 'clear', 'compact'],
+      milestone_3: ['to-spec', 'to-tickets', 'wizard', 'implement-spec', 'clear'],
+      night: ['implement-spec', 'implement', 'clear', 'compact'],
     },
   },
 ];
@@ -2413,6 +2293,16 @@ export function pickCampaignScenarioForSlot(slot, random, opts = {}) {
   if (slot && slot.fixedScenarioId) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || SCENARIO_POOL[0];
   }
+  if (opts && opts.replaySameProject && slot && slot.curatedScenarioId) {
+    return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+  }
+  if (
+    slot
+    && slot.anchorProjectScenarioId
+    && !(opts && (opts.variedEnv || opts.rotateFinale))
+  ) {
+    return SCENARIO_POOL.find((sc) => sc.id === slot.anchorProjectScenarioId) || SCENARIO_POOL[0];
+  }
   return pickScenarioForSlot(slot, random, opts);
 }
 
@@ -2429,13 +2319,6 @@ export function buildCampaignStage(slot, scenario, tierCfg, random, {
     ? (SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || scenario)
     : scenario;
 
-  const base = buildScenarioStage(slot, effectiveScenario, tierCfg || { extraHours: 0 }, random || (() => 0.5), {
-    campaignRunCount: 0,
-    variedEnv: false,
-    jitter: 0,
-    maxComplications: 0,
-  });
-
   const isOffRepo = Boolean(slot.offRepo);
   const f = { ...(slot.flags || {}) };
   if (isOffRepo) {
@@ -2450,78 +2333,38 @@ export function buildCampaignStage(slot, scenario, tierCfg, random, {
     f.handoffExternal = false;
   }
 
+  const wayfinderCfg = buildWayfinderConfig(slot, effectiveScenario, isOffRepo, Boolean(f.epicScale));
   const startStack = buildCampaignStartStack(slot, effectiveScenario, random, { variedEnv });
-  const startTokens = startStack.reduce((sum, b) => sum + b.tokensK, 0);
   const resolvedHours = slot.hoursBudget + ((tierCfg && (tierCfg.extraHours ?? tierCfg.extraTurns)) || 0);
   const isMultiTicket = isOffRepo ? false : Boolean(slot.multiTicket);
-  const ticketsTotal = isMultiTicket ? 2 : 1;
+  const preloadedOwnTicket = Boolean(slot.preloadedOwnTicket);
 
-  base.tutorial = Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv);
-  base.offRepo = isOffRepo;
-  base.multiTicket = isMultiTicket;
-  base.needsGrill = isOffRepo ? true : Boolean(slot.needsGrill);
-  base.bugOnly = isOffRepo ? false : Boolean(slot.bugOnly);
-  base.publishPr = isOffRepo ? false : Boolean(slot.publishPr);
-  base.preloadedOwnTicket = Boolean(slot.preloadedOwnTicket);
-  base.twoStepDiagnose = Boolean(slot.twoStepDiagnose);
-  base.diagnoseStepTokens = Number.isFinite(slot.diagnoseStepTokens) ? slot.diagnoseStepTokens : null;
-  base.diagnoseRedTestReady = false;
-  base.nightSubagentChecked = false;
-  base.glossaryFixTurnShift = 0;
-  base.noisySpec = false;
-  base.newSymptom = slot.newSymptom || null;
-  base.focusCap = Number.isFinite(slot.focusCap) ? slot.focusCap : 3;
-  base.focusPhases = slot.focusPhases ? clone(slot.focusPhases) : null;
-  base.milestones = Array.isArray(slot.milestones) ? slot.milestones.slice() : null;
-  base.denisDecoy = slot.denisDecoy || effectiveScenario.denisDecoy || null;
-
-  base.hoursBudget = resolvedHours;
-  base.turnBudget = resolvedHours;
-  base.startStack = startStack;
-  base.startTokens = startTokens;
-  base.complications = [];
-
-  base.jargonFog = Boolean(f.jargonFog);
-  base.backlogChaos = Boolean(f.backlogChaos);
-  base.mudDebt = Boolean(f.mudDebt);
-  base.bugActive = Boolean(f.bugActive);
-  base.externalUnknown = Boolean(f.externalUnknown);
-  base.stakeholderBlocked = Boolean(f.stakeholderBlocked);
-  base.epicScale = Boolean(f.epicScale);
-  base.uiFog = Boolean(f.uiFog);
-  base.humanWall = Boolean(f.humanWall);
-  base.handoffExternal = Boolean(f.handoffExternal);
-
-  base.jargonCleared = !base.jargonFog;
-  base.triaged = !base.backlogChaos;
-  base.archRefactored = !base.mudDebt;
-  base.archCleaned = !base.mudDebt;
-  base.handoffExternalDone = !base.handoffExternal;
-  base.bugFixed = !base.bugActive;
-  base.redLoopBuilt = !base.bugActive;
-  base.researched = !base.externalUnknown;
-  base.questionnaireDone = !base.stakeholderBlocked;
-  base.wayfound = !base.epicScale;
-  base.grilled = !base.needsGrill;
-  base.grillSource = !base.needsGrill ? 'none' : null;
-  base.prototyped = !base.uiFog;
-  base.prototypeReturned = !base.uiFog;
-  base.specDone = base.preloadedOwnTicket ? true : !isMultiTicket;
-  base.ticketsDone = base.preloadedOwnTicket ? true : !isMultiTicket;
-  base.ticketsTotal = ticketsTotal;
-  base.ticketsRemaining = ticketsTotal;
-  base.wizardDone = !base.humanWall;
-
-  if (base.wayfinderConfig && slot.wayfinderDestination) {
-    base.wayfinderConfig.destination = slot.wayfinderDestination;
-  }
-  const textOverride = CAMPAIGN_SCENARIO_TEXT_OVERRIDES[effectiveScenario.id];
-  if (textOverride && base.intro) {
-    if (textOverride.missionKey) base.intro.textKey = textOverride.missionKey;
-    if (textOverride.barkKey) base.intro.barkKey = textOverride.barkKey;
-  }
-
-  return base;
+  return assembleMissionStage(slot, effectiveScenario, {
+    flags: f,
+    isOffRepo,
+    isMultiTicket,
+    needsGrill: isOffRepo ? true : Boolean(slot.needsGrill),
+    resolvedHours,
+    startStack,
+    wayfinderCfg,
+    tutorial: Boolean(slot.tutorial && campaignRunCount === 0 && !variedEnv),
+    denisDecoy: slot.denisDecoy || effectiveScenario.denisDecoy || null,
+    textOverride: CAMPAIGN_SCENARIO_TEXT_OVERRIDES[effectiveScenario.id] || null,
+    specDone: preloadedOwnTicket ? true : !isMultiTicket,
+    ticketsDone: preloadedOwnTicket ? true : !isMultiTicket,
+    extras: {
+      preloadedOwnTicket,
+      diagnoseStepTokens: Number.isFinite(slot.diagnoseStepTokens) ? slot.diagnoseStepTokens : null,
+      diagnoseRedTestReady: false,
+      nightSubagentChecked: false,
+      glossaryFixTurnShift: 0,
+      noisySpec: false,
+      newSymptom: slot.newSymptom || null,
+      focusCap: Number.isFinite(slot.focusCap) ? slot.focusCap : 3,
+      focusPhases: slot.focusPhases ? clone(slot.focusPhases) : null,
+      milestones: Array.isArray(slot.milestones) ? slot.milestones.slice() : null,
+    },
+  });
 }
 
 
@@ -2533,36 +2376,17 @@ export default {
   EPILOGUE_ARCHETYPES,
   EPILOGUE_TEAM_FATES,
   PERSONAS,
-  get DENIS_HACKS() { return DENIS_HACKS; },
-  get LENA_CAPRICES() { return LENA_CAPRICES; },
   TROPHIES,
   STAGE_SLOTS,
   CAMPAIGN_STAGE_SLOTS,
   CAMPAIGN_SCENARIO_TEXT_OVERRIDES,
   SCENARIO_POOL,
   COMPLICATIONS,
-  get RUN_NODE_TYPES() { return RUN_NODE_TYPES; },
-  get MID_STAGE_EVENTS() { return MID_STAGE_EVENTS; },
-  get DAILY_MODIFIERS() { return DAILY_MODIFIERS; },
-  get DAILY_ROTATION() { return DAILY_ROTATION; },
-  get getRunDayDescriptor() { return getRunDayDescriptor; },
-  get getOvertimeDayLabel() { return getOvertimeDayLabel; },
-  get getOvertimeSmartMax() { return getOvertimeSmartMax; },
-  get getOvertimeEscalation() { return getOvertimeEscalation; },
-  get getOvertimeModifiers() { return getOvertimeModifiers; },
-  get normalizeDailyDate() { return normalizeDailyDate; },
-  get getDailyDayNumber() { return getDailyDayNumber; },
-  get dateToDailySeed() { return dateToDailySeed; },
-  get getDailyInfo() { return getDailyInfo; },
-  get buildDailyQueue() { return buildDailyQueue; },
   pickScenarioForSlot,
   pickCampaignScenarioForSlot,
   buildScenarioStage,
   buildCampaignStage,
   buildCampaignQueue,
   buildVariedEnvQueue,
-  get buildRunDayFork() { return buildRunDayFork; },
-  get buildRunBossNode() { return buildRunBossNode; },
-  get buildRunNodeMission() { return buildRunNodeMission; },
   computeEpilogueArchetype,
 };

@@ -63,10 +63,14 @@ export function releaseHand(S,delegate) {
     if (m.jargonFog && !m.jargonCleared) ids.push('wait-what');
   }
   if (r.savedDemo) ids.push('begin-demo');
-  const boundaries=ids.length>=4?['clear','compact']:['compact'];
-  if (!S.shelf.docsAgents) boundaries.splice(boundaries.length-1,0,'handoff');
-  return {phaseKey:'release',basePhaseKey:'planning',cap:4,focusIds:stableSlots(S.handSlots,[...ids,'clear'].slice(0,4)),
-    moreSkills:ids.slice(4),moreBoundaries:boundaries,directWayfinderBranches:Boolean(r.map && !m.wayfound)};
+  const focusCap = ids.length >= 4 ? 5 : 4;
+  const focusPool = [...ids, 'clear'];
+  if (focusPool.length < focusCap && !focusPool.includes('compact')) focusPool.push('compact');
+  const focusIds = stableSlots(S.handSlots, focusPool.slice(0, focusCap));
+  const boundaries = ['clear', 'compact'].filter((id) => !focusIds.includes(id));
+  if (!S.shelf.docsAgents && !focusIds.includes('handoff')) boundaries.splice(Math.max(0, boundaries.length - 1), 0, 'handoff');
+  return {phaseKey:'release',basePhaseKey:'planning',cap:focusCap,focusIds,
+    moreSkills:ids.filter((id)=>!focusIds.includes(id)),moreBoundaries:boundaries,directWayfinderBranches:Boolean(r.map && !m.wayfound)};
 }
 
 export function releaseTargets(S,id) {

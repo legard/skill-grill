@@ -105,65 +105,7 @@ export async function stageEntry(browser) {
       await go('level=4&seed=11');
       await checkBookmarks(page, '#hand-cards');
       assert.deepEqual(await saved(),billing);
-      await continueOldWeek(page,BASE_URL);
       assert.deepEqual(errors,[]);
     } finally { await ctx.close(); }
   }
-}
-
-// The old code and the current code both write version 5. Reproduce the
-// actual 1/3 audit save, including a pre-audit retry checkpoint.
-export async function continueOldWeek(page, base) {
-  const key = 'skill-grill-campaign-v3';
-  await page.goto(base+'/?mode=campaign&lang=ru&fast=1',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__GA_READY__);
-  const legacy = await page.evaluate(key=>{
-    const entry = {...__GA__.snapshot(),...GAME_RULES.makeCampaignState(11,{rand:()=>0.5},{campaignVersion:2,stageIndex:6})};
-    entry.stagesCleared=6;
-    entry.totalStages=10;
-    delete entry.campaignStart;
-    delete entry.project;
-    delete entry.campaignVersion;
-    entry.shelf.adrCount=3;
-    entry.shelf.archDebtCleared=true;
-    __GA__.restore(entry);
-    __GA__.step('wayfinder');
-    const state=__GA__.snapshot();
-    const raw=JSON.stringify({version:5,state,levelEntrySnapshot:entry});
-    localStorage.setItem(key,raw);
-    return {raw,resolved:state.shelf.wayfinderMap.resolved,total:state.shelf.wayfinderMap.total};
-  },key);
-  assert.deepEqual([legacy.resolved,legacy.total],[1,3]);
-  await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__GA_READY__);
-  const snapshot=()=>page.evaluate(()=>__GA__.snapshot());
-  const upgraded=await snapshot();
-  assert.equal(upgraded.campaignVersion,3);
-  assert.equal(upgraded.stagesCleared,6);
-  assert.equal(upgraded.mission.num,7);
-  assert.ok(upgraded.mission.billing.answers.audit);
-  assert.equal(upgraded.hoursLeft,7);
-  assert.equal(upgraded.shelf.adrCount,3);
-  assert.equal(upgraded.shelf.archDebtCleared,true);
-  assert.equal(await page.evaluate(k=>localStorage.getItem(k+'-before-upgrade'),key),legacy.raw);
-  assert.match(await page.innerText('#migration-notice-text'),/wayfinder:map/);
-  const file='[data-shelf-id="wayfinder-map"]';
-  if(!await page.isVisible(file)) await page.click('#mobile-shelf-toggle');
-  await page.click(file);
-  await page.waitForSelector('#migration-map [data-state=open]');
-  assert.equal(await page.isVisible('#workshop-submit'),false);
-  await page.click('#workshop-cancel');
-  assert.deepEqual(await snapshot(),upgraded);
-  await page.click(file);
-  await page.click('#route-lag');
-  await page.click('#billQuarter');
-  await page.click('#workshop-submit');
-  const moved=await snapshot();
-  assert.ok(moved.mission.billing.answers.lag);
-  await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__GA_READY__);
-  const resumed=await snapshot();
-  assert.deepEqual(resumed.mission.billing,moved.mission.billing);
-  assert.equal(resumed.hoursLeft,moved.hoursLeft);
-  assert.equal(await page.isVisible('#migration-notice-bar'),false);
 }

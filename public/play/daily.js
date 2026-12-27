@@ -2,76 +2,21 @@
 // Daily modifiers, date/seed utilities, 7-day Archive, stats, queue builder, and share strip.
 
 import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t as i18nT } from './i18n/index.js';
-import { cloneData, fnv1a32, makeDeterministicRand } from './domain-core.js';
+import { cloneData, computeRank, fnv1a32, makeDeterministicRand } from './domain-core.js';
 import { SCENARIO_POOL, STAGE_SLOTS, buildScenarioStage } from './scenarios.js';
 
 export const DAILY_MODIFIERS = [
-  {
-    id: 'friday_95k',
-    title: 'Пятница 18:00: старт 104k',
-    desc: 'Оба этапа стартуют минимум со 104k рабочих данных в Контексте Бота — сразу в Зоне риска.',
-    culprit: 'Лена: «Скинула в чат рабочие заметки за три недели, чтобы был контекст!»',
-  },
-  {
-    id: 'denis_mud',
-    title: 'Наследие Дениса: ком грязи',
-    desc: 'Техдолг активен на оба этапа: сними налог через /improve-codebase-architecture или терпи +6k.',
-    culprit: 'Денис: «Я поправил одну строчку в пятницу ночью и выключил телефон».',
-  },
-  {
-    id: 'no_compact',
-    title: 'Без /compact',
-    desc: 'Команда /compact отключена, лёгкие старты (<85k) +12k — держи Умную зону /clear и Subagent.',
-    culprit: 'Мэтт: «Выдернул рубильник /compact ради чистоты бенчмарка — выкручивайся».',
-  },
-  {
-    id: 'single_implement',
-    title: 'Только одиночный /implement',
-    desc: 'Веер /implement-spec отключён — закрывай тикеты поштучно с /clear между тикетами.',
-    culprit: 'Бот: «Субагенты ушли на профилактику — собираем руками по одному!»',
-  },
-  {
-    id: 'jargon_storm',
-    title: 'Жаргонный шторм',
-    desc: 'Стартовый жаргон (+12k) и 90% риск срыва в Зоне риска или Дневной смене выше 85k.',
-    culprit: 'Бот: «Ночью я прочёл три книги про энтерпрайз и не могу остановиться!»',
-  },
-  {
-    id: 'tight_clock',
-    title: 'Короткий день: −1/−2 ч',
-    desc: 'На этапах от 9 ч — минус 2 ч, на коротких 6–8 ч — минус 1 ч (пол 5 ч).',
-    culprit: 'Лена: «Демо перенесли раньше — инвесторы улетают!»',
-  },
-  {
-    id: 'narrow_smart',
-    title: 'Узкая Умная зона: 80k',
-    desc: 'Умная зона сжата до 80k на оба этапа (порог /compact — 55k).',
-    culprit: 'Мэтт: «Сегодня жёсткий контекстный бюджет — 80k и точка!»',
-  },
-  {
-    id: 'strict_review',
-    title: 'Жёсткое /code-review',
-    desc: 'Ненулевой риск ревью ×1.5 (кап 90%), правка +1 ч, пуш ×1.5 урона Здоровью репо.',
-    culprit: 'Мэтт: «Сегодня ревью без поблажек — либо 0% риска, либо чини по полной!»',
-  },
-  {
-    id: 'heavy_logs',
-    title: 'Поток логов: +24k шума',
-    desc: 'Оба этапа стартуют с +24k блока шумных логов (кап 136k) — разгружай Стек через Subagent.',
-    culprit: 'Денис: «Включил debug-логи на проде и забыл выключить перед выходными!»',
-  },
-  {
-    id: 'clear_tax',
-    title: 'Дорогой /clear: 2 ч',
-    desc: 'Каждый /clear стоит 2 ч (кроме шагов /wayfinder; «Быстрый /clear» режет до 1 ч).',
-    culprit: 'Мэтт: «Холодный старт окружения сегодня 2 часа — береги сбросы!»',
-  },
-  {
-    id: 'no_subagent',
-    title: 'Subagent на профилактике',
-    desc: 'Subagent отключён, лёгкие старты (<88k) +10k — управляй Стеком через /compact и /clear.',
-    culprit: 'Бот: «Помощники-субагенты перезагружаются — вывозим в одном окне!»',
-  },
+  { id: 'friday_95k' },
+  { id: 'denis_mud' },
+  { id: 'no_compact' },
+  { id: 'single_implement' },
+  { id: 'jargon_storm' },
+  { id: 'tight_clock' },
+  { id: 'narrow_smart' },
+  { id: 'strict_review' },
+  { id: 'heavy_logs' },
+  { id: 'clear_tax' },
+  { id: 'no_subagent' },
 ];
 
 const DAILY_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -239,7 +184,8 @@ export function getDailyInfo(dateStr, locale = DEFAULT_LOCALE) {
 export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DEFAULT_LOCALE, days = 7) {
   const loc = ensureLocale(locale);
   const normToday = normalizeDailyDate(todayIso);
-  const baseMs = Date.parse(`${normToday}T00:00:00Z`) || Date.now();
+  const parsedMs = Date.parse(`${normToday}T00:00:00Z`);
+  const baseMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
   const count = Math.max(1, Math.min(30, Number(days) || 7));
   const map = playedDates && typeof playedDates === 'object' ? playedDates : {};
   const entries = [];
@@ -256,6 +202,8 @@ export function buildDailyArchiveEntries(todayIso, playedDates = {}, locale = DE
       modifierTitle: info.modifier.title,
       cleared: Boolean(rec && rec.won),
       attempted: Boolean(rec),
+      bestScore: rec && rec.won ? toSafeStatNum(rec.bestScore) : 0,
+      bestRank: rec && rec.won && typeof rec.bestRank === 'string' ? rec.bestRank : '',
     });
   }
   return entries;
@@ -283,6 +231,28 @@ function defaultTodayIso() {
  * gaps >= 2 calendar days reset streak to 0 while preserving historical bestStreak.
  * Legacy entries without liveWin default to liveWin: true.
  */
+function toSafeStatNum(val) {
+  if (typeof val !== 'number' && typeof val !== 'string') return 0;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : 0;
+}
+
+const DAILY_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
+
+function toSafeDailyRank(val) {
+  if (typeof val !== 'string') return '';
+  const norm = val.trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(DAILY_RANK_WEIGHT, norm) ? norm : '';
+}
+
+function maxDailyRank(a, b) {
+  const ra = toSafeDailyRank(a);
+  const rb = toSafeDailyRank(b);
+  if (!rb) return ra;
+  if (!ra) return rb;
+  return DAILY_RANK_WEIGHT[ra] >= DAILY_RANK_WEIGHT[rb] ? ra : rb;
+}
+
 export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
   const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
   const cleanDates = {};
@@ -294,9 +264,11 @@ export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()
         won,
         liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
         moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
-        peakContextK: Number.isFinite(Number(v.peakContextK)) ? Number(v.peakContextK) : 0,
-        tornadoCount: Number.isFinite(Number(v.tornadoCount)) ? Number(v.tornadoCount) : 0,
-        repoHealth: Number.isFinite(Number(v.repoHealth)) ? Number(v.repoHealth) : 0,
+        peakContextK: toSafeStatNum(v.peakContextK),
+        tornadoCount: toSafeStatNum(v.tornadoCount),
+        repoHealth: toSafeStatNum(v.repoHealth),
+        bestScore: Math.max(0, Math.round(toSafeStatNum(v.bestScore ?? v.score))),
+        bestRank: won ? toSafeDailyRank(v.bestRank ?? v.rank) : '',
       };
     }
   }
@@ -340,10 +312,13 @@ export function applyDailyOutcome(playedDatesRaw, {
   dateStr,
   todayIso = defaultTodayIso(),
   won = false,
+  startedAsLiveToday = false,
   moveStrip = '',
   peakContextK = 0,
   tornadoCount = 0,
   repoHealth = 0,
+  score = 0,
+  rank = '',
 } = {}) {
   const normToday = parseStrictDailyDate(todayIso) || defaultTodayIso();
   const base = recomputeDailyStats(playedDatesRaw, normToday);
@@ -353,19 +328,70 @@ export function applyDailyOutcome(playedDatesRaw, {
   const prevWon = Boolean(prev && prev.won);
   const prevLiveWin = prevWon && prev.liveWin !== false;
   const nextWon = Boolean(won || prevWon);
-  const isLiveTodayWin = Boolean(won) && canonicalDate === normToday;
+  const isLiveTodayWin = Boolean(won) && (
+    canonicalDate === normToday
+    || (Boolean(startedAsLiveToday) && canonicalDate <= normToday)
+  );
   const nextLiveWin = nextWon ? Boolean(prevLiveWin || isLiveTodayWin) : false;
+
+  const incomingScore = Math.max(0, Math.round(toSafeStatNum(score)));
+  const incomingRank = won ? toSafeDailyRank(rank) : '';
+  const incomingStrip = typeof moveStrip === 'string' ? moveStrip : '';
+  const incomingPeak = toSafeStatNum(peakContextK);
+  const incomingTornado = toSafeStatNum(tornadoCount);
+  const incomingHp = toSafeStatNum(repoHealth);
+
+  let nextEntry;
+  if (prevWon && !won) {
+    // SG-AUD-16: A later defeat on an already-won day MUST NOT overwrite winning telemetry or best score/rank.
+    nextEntry = {
+      ...prev,
+      won: true,
+      liveWin: nextLiveWin,
+    };
+  } else if (won && prevWon) {
+    const prevBestScore = Math.max(0, Math.round(toSafeStatNum(prev.bestScore)));
+    const prevBestRank = toSafeDailyRank(prev.bestRank);
+    const isStrictlyBetter = incomingScore > prevBestScore
+      || (incomingScore === prevBestScore && (DAILY_RANK_WEIGHT[incomingRank] || 0) > (DAILY_RANK_WEIGHT[prevBestRank] || 0))
+      || (!prev.moveStrip && Boolean(incomingStrip));
+    nextEntry = {
+      won: true,
+      liveWin: nextLiveWin,
+      moveStrip: isStrictlyBetter ? incomingStrip : prev.moveStrip,
+      peakContextK: isStrictlyBetter ? incomingPeak : prev.peakContextK,
+      tornadoCount: isStrictlyBetter ? incomingTornado : prev.tornadoCount,
+      repoHealth: isStrictlyBetter ? incomingHp : prev.repoHealth,
+      bestScore: Math.max(prevBestScore, incomingScore),
+      bestRank: maxDailyRank(prevBestRank, incomingRank),
+    };
+  } else if (won) {
+    nextEntry = {
+      won: true,
+      liveWin: nextLiveWin,
+      moveStrip: incomingStrip,
+      peakContextK: incomingPeak,
+      tornadoCount: incomingTornado,
+      repoHealth: incomingHp,
+      bestScore: incomingScore,
+      bestRank: incomingRank,
+    };
+  } else {
+    nextEntry = {
+      won: false,
+      liveWin: false,
+      moveStrip: incomingStrip,
+      peakContextK: incomingPeak,
+      tornadoCount: incomingTornado,
+      repoHealth: incomingHp,
+      bestScore: Math.max(prev ? Math.max(0, Math.round(toSafeStatNum(prev.bestScore))) : 0, incomingScore),
+      bestRank: '',
+    };
+  }
 
   const mergedDates = {
     ...base.playedDates,
-    [canonicalDate]: {
-      won: nextWon,
-      liveWin: nextLiveWin,
-      moveStrip: typeof moveStrip === 'string' ? moveStrip : '',
-      peakContextK: Number.isFinite(Number(peakContextK)) ? Number(peakContextK) : 0,
-      tornadoCount: Number.isFinite(Number(tornadoCount)) ? Number(tornadoCount) : 0,
-      repoHealth: Number.isFinite(Number(repoHealth)) ? Number(repoHealth) : 0,
-    },
+    [canonicalDate]: nextEntry,
   };
   return recomputeDailyStats(mergedDates, normToday);
 }
@@ -475,6 +501,9 @@ export function buildDailyQueue(dateStr, tierCfg) {
       mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
     } else if (mod.id === 'clear_tax') {
       mission.clearTax = true;
+      if (mission.hoursBudget >= 10) {
+        mission.hoursBudget = Math.max(6, mission.hoursBudget - 1);
+      }
     } else if (mod.id === 'no_subagent') {
       const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
       if (currentK < 88) {
@@ -549,18 +578,20 @@ function inferDailyStatus(S) {
 export function formatDailyMoveStrip(S, statusFn = null) {
   const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
   const toEmoji = (c) => (c === 'red' ? '🔴' : (c === 'yellow' ? '🟡' : '🟢'));
-  let items = hist;
-  if (hist.length > 16) {
-    items = [...hist.slice(0, 4), ...hist.slice(hist.length - 12)];
-  }
-  const body = items.map(toEmoji).join('');
   const st = typeof statusFn === 'function' ? statusFn(S) : inferDailyStatus(S);
   const endEmoji = st === 'won' ? '✅' : (st === 'lost' ? '❌' : '⏳');
+  if (hist.length > 16) {
+    const omitted = hist.length - 16;
+    const head = hist.slice(0, 4).map(toEmoji).join('');
+    const tail = hist.slice(hist.length - 12).map(toEmoji).join('');
+    return `${head}…(+${omitted})…${tail}${endEmoji}`;
+  }
+  const body = hist.map(toEmoji).join('');
   return `${body}${endEmoji}`;
 }
 
 /**
- * Spoiler-free 3-line share card for Daily Grill.
+ * Spoiler-free 3-line share card for Daily Grill (score + rank + Wordle strip + duel link).
  */
 export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, statusFn = null) {
   const loc = ensureLocale(locale);
@@ -571,7 +602,10 @@ export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, s
   const peak = Math.round((S && (S.peakTokens || S.contextK)) || 0);
   const tornados = (S && S.trail && S.trail.tornadoHits) || 0;
   const health = Math.round((S && S.repoHealth) ?? 100);
-  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle });
+  const rk = S ? computeRank(S, loc) : { rank: 'A', score: 0 };
+  const score = Math.round(Number(rk && rk.score) || 0);
+  const rank = (rk && rk.rank) || 'A';
+  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle, score, rank });
   const line2 = i18nT(loc, 'daily_share_line2', { strip, peak, tornados, health });
   const line3 = shareUrl
     ? i18nT(loc, 'daily_share_line3_url', { shareUrl })

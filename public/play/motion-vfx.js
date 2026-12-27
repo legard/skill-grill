@@ -26,23 +26,18 @@ export const IDLE_PREFETCH_NEAR_CARDS = [
   'assets/cards/denis-hack.webp',
 ];
 
+import { FALLBACK_CJK_STACK, readCssFontVar } from './ui-shared.js';
+
+export { FALLBACK_CJK_STACK };
+
 const MAX_PARTICLES_DESKTOP = 36;
 const MAX_PARTICLES_MOBILE = 24;
 const MAX_FLASHES_PER_SEC = 3;
 const FLASH_WINDOW_MS = 1000;
 
-export const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
 const FALLBACK_DISPLAY_FONT = `"Oswald", ${FALLBACK_CJK_STACK}, system-ui, sans-serif`;
 const FALLBACK_UI_FONT = `"Onest", ${FALLBACK_CJK_STACK}, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 const FALLBACK_MONO_FONT = `"JetBrains Mono", ${FALLBACK_CJK_STACK}, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
-
-function readCssFontVar(styles, prop, fallback, cjkFallback) {
-  if (!styles || typeof styles.getPropertyValue !== 'function') return fallback;
-  const raw = String(styles.getPropertyValue(prop) || '').trim();
-  if (!raw) return fallback;
-  if (!raw.includes('var(')) return raw;
-  return raw.replace(/var\(--ga-cjk-fallback\)/g, cjkFallback);
-}
 
 export function resolveStampFontStack(win = null, doc = null) {
   const w = win || (typeof window !== 'undefined' ? window : null);
@@ -732,11 +727,15 @@ export class MotionVfxEngine {
             ctx.fill();
             ctx.stroke();
             if (a.label) {
-              ctx.fillStyle = '#241f3a';
-              ctx.font = `700 10px ${this.getStampFontStack('mono')}`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(String(a.label).slice(0, 10), 0, 1);
+              const rawLabel = String(a.label).trim();
+              const safeLabel = /^choose_node_\d+$/.test(rawLabel) ? '' : rawLabel.slice(0, 10);
+              if (safeLabel) {
+                ctx.fillStyle = '#241f3a';
+                ctx.font = `700 10px ${this.getStampFontStack('mono')}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(safeLabel, 0, 1);
+              }
             }
           }
         }

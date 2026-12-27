@@ -15,7 +15,7 @@ An independent, unofficial browser card strategy game for practicing Matt Pocock
 [![Deploy Pages](https://github.com/legard/skill-grill/actions/workflows/deploy.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ffe174.svg)](LICENSE)
 
-<img src="docs/media/cover.png" alt="Skill Grill — Practice mattpocock/skills" width="820">
+<img src="public/social-preview.png" alt="Skill Grill — Practice mattpocock/skills" width="820">
 
 </div>
 
@@ -26,7 +26,7 @@ Runs in your browser with no install, no account, and no backend. Progress saves
 **[Open Skill Grill →](https://legard.github.io/skill-grill/)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Skill Grill gameplay: title screen, playing /setup-matt-pocock-skills, /grill-with-docs, /to-spec, /clear, the 25-card Skill Codex, and live EN/ZH switching" width="820">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill gameplay across Ship Week, Open Run, Daily Grill, and live EN/ZH switching" width="820">
 </p>
 
 ## How It Plays
@@ -58,28 +58,32 @@ The **25-card Skill Codex** covers **20 agent skills** from [`mattpocock/skills`
 
 | Mode | What You Play | Direct Link |
 |---|---|---|
-| **Ship Week** | 3-act, 10-stage campaign with a stage dossier, office scenes, and interactive engineering workshops. | [Play Ship Week →](https://legard.github.io/skill-grill/play/?mode=campaign) |
-| **Free Run + Overtime** | 5-day branching roguelite with random incidents, permanent workflow guardrails (some with risky trade-offs), PM scope creep, coworker shortcuts, and endless Overtime. | [Play Free Run →](https://legard.github.io/skill-grill/play/?mode=run) |
-| **Daily Grill** | Deterministic 2-stage daily challenge keyed by `YYYY-MM-DD`, with rotating modifiers, streak tracking, and spoiler-free share cards. | [Play Daily Grill →](https://legard.github.io/skill-grill/play/?mode=daily) |
-| **Skill Codex** | Interactive field guide for all 20 skills and 5 context-boundary moves. | [Open Codex →](https://legard.github.io/skill-grill/play/?codex=1) |
+| **Ship Week** | 3-act, 10-stage campaign with a stage dossier, office scenes, interactive engineering workshops, and a Friday live demo. | [Play Ship Week →](https://legard.github.io/skill-grill/play/?mode=campaign) |
+| **Free Run + Overtime** | 5-day branching roguelite with 4 personas, random incidents, 19 permanent `/retro` guardrails (including cursed trade-offs), PM scope creep, coworker shortcuts, and endless Overtime. | [Play Free Run →](https://legard.github.io/skill-grill/play/?mode=run) |
+| **Daily Grill + Duels** | Deterministic 2-stage daily challenge keyed by `YYYY-MM-DD`, with 11 rotating modifiers, an open 7-day archive, cross-language `?challenge=` duels, and spoiler-free share cards. | [Play Daily Grill →](https://legard.github.io/skill-grill/play/?mode=daily) |
+| **Skill Codex** | Interactive field guide for all 20 skills and 5 context-boundary moves, with mastery tracking and copyable real-world prompts. | [Open Codex →](https://legard.github.io/skill-grill/play/?codex=1) |
 | **Dark Matt · The Rulemaker** | Unlockable 2-phase boss arena where you counter rule-breaking attacks with clean phase boundaries. | Unlocked in-game |
 
 ## Screenshots
 
 <table>
   <tr>
-    <td><img src="docs/media/01-table-en.png" alt="Skill Grill main table in English"><br><sub>Ship Week main table: Context Stack, Repo Files, and action hand</sub></td>
-    <td><img src="docs/media/02-dossier-en.png" alt="Stage Dossier with cast, blockers, and goals"><br><sub>Stage Dossier: team cast, active blockers, and completion checklist</sub></td>
+    <td><img src="docs/media/01-table-en.png" alt="Ship Week main table in English"><br><sub>Ship Week: Context Stack, Repo Files, and action hand</sub></td>
+    <td><img src="docs/media/02-run-map-en.png" alt="Open Run 5-day branching roguelite map"><br><sub>Open Run: 5-day branching route map with risk/reward forecasts</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/03-codex-en.png" alt="25-card Skill Codex"><br><sub>Skill Codex: all 20 engineering skills and 5 context-boundary moves</sub></td>
-    <td><img src="docs/media/04-table-zh.png" alt="Skill Grill in Simplified Chinese"><br><sub>Full live switching between EN, 简体中文, and RU</sub></td>
+    <td><img src="docs/media/03-daily-en.png" alt="Daily Grill table with rotating modifier banner"><br><sub>Daily Grill: deterministic daily modifier, Risk Zone management &amp; duels</sub></td>
+    <td><img src="docs/media/04-codex-en.png" alt="25-card Skill Codex"><br><sub>Skill Codex: all 20 engineering skills and 5 context-boundary moves</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/05-table-zh.png" alt="Skill Grill in Simplified Chinese"><br><sub>Full live switching to 简体中文 (ZH)</sub></td>
+    <td><img src="docs/media/06-table-ru.png" alt="Skill Grill in Russian"><br><sub>Full live switching to Русский (RU)</sub></td>
   </tr>
 </table>
 
 ## Local Development
 
-Requires **Node.js 22.x** (`>=22.0.0 <23.0.0`).
+Requires **Node.js 22.x** (`>=22.13.0 <23.0.0`).
 
 ```bash
 git clone https://github.com/legard/skill-grill.git
@@ -96,17 +100,19 @@ Open `http://127.0.0.1:4173/`. The game runs on zero-build native ES modules und
 # Install Playwright Chromium once for browser E2E checks
 npx playwright install chromium
 
-npm run check          # Run lint, preflight, unit tests, and E2E smoke together
+npm run check          # Run lint (--max-warnings=0), preflight, unit tests, and E2E smoke
 ```
 
 Or run checks individually:
 
 ```bash
-npm run lint           # ESLint across public/, agents/, scripts/, test/
-npm run preflight      # Node 22, JS/JSON syntax, SHA-256 asset manifest, EN/ZH/RU i18n parity
-npm test               # 412 deterministic simulation, balance, audio, VFX, and i18n unit tests
+npm run lint           # Strict ESLint (--max-warnings=0, zero-DOM/browser/Node split)
+npm run preflight      # Node >=22.13, syntax, 122/122 SHA-256 assets, local links, EN/ZH/RU i18n & HTML whitelist
+npm test               # Parallel deterministic unit, simulation, security, perf & i18n test suites
+npm run test:balance   # Ship Week & Release policy balance gates
 npm run test:smoke     # Playwright smoke across EN, ZH, and RU (desktop + mobile CJK)
-npm run test:e2e       # Full Playwright E2E regression suite
+npm run test:e2e       # Full Playwright E2E regression suite (Campaign, Run, Daily, Dark Matt)
+node scripts/capture-roguelite-screenshots.mjs --check  # 36-frame EN/ZH/RU visual & overflow gate
 ```
 
 ## Documentation

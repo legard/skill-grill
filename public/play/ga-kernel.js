@@ -1,6 +1,16 @@
 // Game-Anything kernel: turns a pure rules definition into window.__GA__.
 // The random generator lives inside the state, so reset/snapshot/restore are exact for free.
 (function () {
+  function mulberry32Step(state) {
+    const nextState = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(nextState ^ (nextState >>> 15), nextState | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return {
+      state: nextState,
+      value: ((t ^ (t >>> 14)) >>> 0) / 4294967296,
+    };
+  }
+
   function makeKernel(def, makeReset) {
     let S = null;
     const listeners = [];
@@ -8,11 +18,9 @@
     const clone = (x) => JSON.parse(JSON.stringify(x));
 
     function rand() {
-      S._rng = (S._rng + 0x6d2b79f5) >>> 0;
-      let t = S._rng;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      const step = mulberry32Step(S._rng);
+      S._rng = step.state;
+      return step.value;
     }
     const tools = {
       rand,
@@ -85,5 +93,6 @@
       },
     };
   }
+  makeKernel.mulberry32Step = mulberry32Step;
   window.GAKernel = makeKernel;
 })();

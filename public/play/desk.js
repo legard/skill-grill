@@ -409,6 +409,7 @@ export function createDesk(dialog, t, escapeHtml, playClick) {
   }
   scene.onclick = select;
   dialog.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();

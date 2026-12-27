@@ -4,7 +4,7 @@
 // Uses Playwright page.route via test/e2e-helper.mjs (no local port binding required).
 //
 // Usage:
-//   node scripts/capture-roguelite-screenshots.mjs [--out <dir>] [--langs en,zh,ru]
+//   node scripts/capture-roguelite-screenshots.mjs [--out <dir>] [--langs en,zh,ru] [--check]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,9 +24,10 @@ const VIEWPORTS = {
   mobile: { width: 390, height: 844 },
 };
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   let outDir = path.resolve(ROOT, '.tmp', 'visual-audit', 'current');
   let langs = ['en', 'zh', 'ru'];
+  let check = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--out' && argv[i + 1]) {
@@ -37,9 +38,24 @@ function parseArgs(argv) {
       langs = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
     } else if (arg.startsWith('--langs=')) {
       langs = arg.slice('--langs='.length).split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (arg === '--check') {
+      check = true;
     }
   }
-  return { outDir, langs };
+  return { outDir, langs, check };
+}
+
+export function evaluateCaptureSummary(summary) {
+  const failures = [];
+  if (!summary || typeof summary !== 'object') {
+    return { ok: false, failures: ['Missing capture summary'] };
+  }
+  if ((summary.totalShots || 0) <= 0) failures.push('totalShots=0');
+  if ((summary.totalConsoleErrors || 0) > 0) failures.push(`consoleErrors=${summary.totalConsoleErrors}`);
+  if ((summary.totalPageErrors || 0) > 0) failures.push(`pageErrors=${summary.totalPageErrors}`);
+  if ((summary.totalBrokenImages || 0) > 0) failures.push(`brokenImages=${summary.totalBrokenImages}`);
+  if ((summary.maxHorizontalOverflowPx || 0) > 0) failures.push(`maxOverflow=${summary.maxHorizontalOverflowPx}px`);
+  return { ok: failures.length === 0, failures };
 }
 
 async function dismissBlockingOverlays(page) {
@@ -215,7 +231,7 @@ async function captureLocale(browser, lang, outDir, results) {
 
   // 7: Desktop Daily Duel Banner
   if (duelToken) {
-    const url = `${BASE_URL}/?duel=${encodeURIComponent(duelToken)}&lang=${lang}&fast=1`;
+    const url = `${BASE_URL}/?challenge=${encodeURIComponent(duelToken)}&lang=${lang}&fast=1`;
     const { ctx, page, consoleErrors, pageErrors } = await openSeededPage(browser, {
       url,
       viewportKind: 'desktop',
@@ -313,7 +329,7 @@ async function captureLocale(browser, lang, outDir, results) {
 }
 
 async function main() {
-  const { outDir, langs } = parseArgs(process.argv.slice(2));
+  const { outDir, langs, check } = parseArgs(process.argv.slice(2));
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const results = [];
@@ -349,9 +365,20 @@ async function main() {
   if (summary.overflowScreens.length > 0) {
     console.log('Overflow detected:', JSON.stringify(summary.overflowScreens));
   }
+  if (check) {
+    const verdict = evaluateCaptureSummary(summary);
+    if (!verdict.ok) {
+      console.error(`Visual audit --check FAILED: ${verdict.failures.join(', ')}`);
+      process.exitCode = 1;
+    } else {
+      console.log(`Visual audit --check PASSED (${summary.totalShots} frames, 0 errors, 0px overflow)`);
+    }
+  }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

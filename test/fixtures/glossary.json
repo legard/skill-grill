@@ -1549,38 +1549,6 @@
       ],
       "reason": "Canonical English brand name"
     },
-    "/tourSteps/0/target": {
-      "locales": [
-        "ru",
-        "en",
-        "zh"
-      ],
-      "reason": "DOM CSS selector for onboarding tour spotlight"
-    },
-    "/tourSteps/1/target": {
-      "locales": [
-        "ru",
-        "en",
-        "zh"
-      ],
-      "reason": "DOM CSS selector for onboarding tour spotlight"
-    },
-    "/tourSteps/2/target": {
-      "locales": [
-        "ru",
-        "en",
-        "zh"
-      ],
-      "reason": "DOM CSS selector for onboarding tour spotlight"
-    },
-    "/tourSteps/3/target": {
-      "locales": [
-        "ru",
-        "en",
-        "zh"
-      ],
-      "reason": "DOM CSS selector for onboarding tour spotlight"
-    },
     "/act_setup_cmd": {
       "locales": [
         "ru",
@@ -3092,27 +3060,6 @@
         "zh"
       ],
       "reason": "Numeric comparison 4% vs 9%"
-    },
-    "/landing/brand": {
-      "locales": [
-        "en",
-        "zh"
-      ],
-      "reason": "Global brand name Skill Grill"
-    },
-    "/landing/titleLead": {
-      "locales": [
-        "en",
-        "zh"
-      ],
-      "reason": "Global brand name prefix Skill "
-    },
-    "/landing/titleAccent": {
-      "locales": [
-        "en",
-        "zh"
-      ],
-      "reason": "Global brand name accent Grill"
     }
   }
 }

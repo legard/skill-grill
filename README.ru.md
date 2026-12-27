@@ -15,7 +15,7 @@
 [![Deploy Pages](https://github.com/legard/skill-grill/actions/workflows/deploy.yml/badge.svg)](https://github.com/legard/skill-grill/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ffe174.svg)](LICENSE)
 
-<img src="docs/media/cover.png" alt="Обложка Скилл-Гриля" width="820">
+<img src="public/social-preview.png" alt="Обложка Скилл-Гриля" width="820">
 
 </div>
 
@@ -26,7 +26,7 @@
 **[Открыть Скилл-Гриль →](https://legard.github.io/skill-grill/?lang=ru)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Геймплей Скилл-Гриля" width="820">
+  <img src="docs/media/gameplay.gif" alt="Геймплей Скилл-Гриля: Неделя до прода, Свободный забег, Гриль дня и живое переключение языка" width="820">
 </p>
 
 ## Как это устроено
@@ -58,28 +58,32 @@
 
 | Режим | Что внутри | Прямая ссылка |
 |---|---|---|
-| **Неделя до прода** | Сюжетная кампания из 3 актов и 10 этапов с досье недели, офисными сценами и интерактивными практикумами. | [Начать кампанию →](https://legard.github.io/skill-grill/play/?mode=campaign&lang=ru) |
-| **Свободный забег + Овертайм** | 5-дневный ветвящийся рогалик со случайными инцидентами, постоянными правилами-страховками (включая рискованные компромиссы), допзадачами от продакта, обходными путями коллег и бесконечным Овертаймом. | [Начать забег →](https://legard.github.io/skill-grill/play/?mode=run&lang=ru) |
-| **Гриль дня** | Детерминированный вызов из 2 этапов по дате `YYYY-MM-DD` со сменными модификаторами, серией побед и карточкой результата без спойлеров. | [Открыть Гриль дня →](https://legard.github.io/skill-grill/play/?mode=daily&lang=ru) |
-| **Кодекс скиллов** | Интерактивный справочник по всем 20 скиллам и 5 границам контекста. | [Открыть Кодекс →](https://legard.github.io/skill-grill/play/?codex=1&lang=ru) |
+| **Неделя до прода** | Сюжетная кампания из 3 актов и 10 этапов с досье недели, офисными сценами, интерактивными практикумами и пятничным демо. | [Начать кампанию →](https://legard.github.io/skill-grill/play/?mode=campaign&lang=ru) |
+| **Свободный забег + Овертайм** | 5-дневный ветвящийся рогалик с 4 персонами, случайными инцидентами, 19 постоянными `/retro`-страховками (включая рискованные компромиссы), капризами продакта, хаками коллег и бесконечным Овертаймом. | [Начать забег →](https://legard.github.io/skill-grill/play/?mode=run&lang=ru) |
+| **Гриль дня + Дуэли** | Детерминированный вызов из 2 этапов по дате `YYYY-MM-DD` с 11 модификаторами, открытым 7-дневным архивом, языконезависимыми `?challenge=`-дуэлями и карточкой результата без спойлеров. | [Открыть Гриль дня →](https://legard.github.io/skill-grill/play/?mode=daily&lang=ru) |
+| **Кодекс скиллов** | Интерактивный справочник по всем 20 скиллам и 5 границам контекста с прогрессом мастерства и копируемыми промптами. | [Открыть Кодекс →](https://legard.github.io/skill-grill/play/?codex=1&lang=ru) |
 | **Тёмный Мэтт · Автор Правил** | Открываемая 2-фазная босс-арена, где атаки контрятся чистыми границами фаз. | Открывается в игре |
 
 ## Скриншоты
 
 <table>
   <tr>
-    <td><img src="docs/media/05-table-ru.png" alt="Основной стол Скилл-Гриля на русском"><br><sub>Неделя до прода: Стек, Файлы репо и рука карт</sub></td>
-    <td><img src="docs/media/02-dossier-en.png" alt="Досье этапа"><br><sub>Досье этапа: команда, блокеры и чек-лист готовности</sub></td>
+    <td><img src="docs/media/06-table-ru.png" alt="Основной стол Скилл-Гриля на русском"><br><sub>Неделя до прода: Стек, Файлы репо и рука карт</sub></td>
+    <td><img src="docs/media/02-run-map-en.png" alt="Карта маршрута Свободного забега на 5 дней"><br><sub>Свободный забег: 5-дневная ветвящаяся карта с прогнозом риска и наград</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/03-codex-en.png" alt="Кодекс скиллов"><br><sub>Кодекс скиллов: все 20 скиллов и 5 границ контекста</sub></td>
-    <td><img src="docs/media/04-table-zh.png" alt="Китайская локализация Скилл-Гриля"><br><sub>Живое переключение между EN, 简体中文 и RU</sub></td>
+    <td><img src="docs/media/03-daily-en.png" alt="Гриль дня со сменным модификатором"><br><sub>Гриль дня: детерминированный модификатор дня, Зона риска и дуэли</sub></td>
+    <td><img src="docs/media/04-codex-en.png" alt="Кодекс скиллов на 25 карт"><br><sub>Кодекс скиллов: все 20 инженерных скиллов и 5 границ контекста</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/05-table-zh.png" alt="Китайская локализация Скилл-Гриля"><br><sub>Живое переключение на 简体中文 (ZH)</sub></td>
+    <td><img src="docs/media/01-table-en.png" alt="Английская локализация Скилл-Гриля"><br><sub>Живое переключение на English (EN)</sub></td>
   </tr>
 </table>
 
 ## Локальный запуск и разработка
 
-Требуется **Node.js 22.x** (`>=22.0.0 <23.0.0`).
+Требуется **Node.js 22.x** (`>=22.13.0 <23.0.0`).
 
 ```bash
 git clone https://github.com/legard/skill-grill.git
@@ -96,17 +100,19 @@ npm run dev
 # Установите Playwright Chromium один раз перед браузерными тестами
 npx playwright install chromium
 
-npm run check          # Запускает lint, preflight, unit-тесты и E2E smoke
+npm run check          # Запускает lint (--max-warnings=0), preflight, unit-тесты и E2E smoke
 ```
 
 Либо запускайте проверки по отдельности:
 
 ```bash
-npm run lint           # Проверка ESLint
-npm run preflight      # Node 22, синтаксис, SHA-256 ассетов и паритет EN/ZH/RU
-npm test               # 412 детерминированных unit-тестов правил, баланса, аудио, VFX и i18n
+npm run lint           # Строгий ESLint (--max-warnings=0, разделение zero-DOM / браузер / Node)
+npm run preflight      # Node >=22.13, синтаксис, 122/122 SHA-256 ассетов, локальные ссылки, EN/ZH/RU i18n и HTML-whitelist
+npm test               # Параллельные детерминированные unit-, балансные, security-, perf- и i18n-тесты
+npm run test:balance   # Балансные гейты кампании и релиза
 npm run test:smoke     # Playwright smoke для EN, ZH и RU (десктоп + мобильный CJK)
-npm run test:e2e       # Полный набор браузерных E2E-тестов
+npm run test:e2e       # Полный набор браузерных E2E-тестов (Campaign, Run, Daily, Dark Matt)
+node scripts/capture-roguelite-screenshots.mjs --check  # 36-кадровый визуальный гейт без ошибок и overflow
 ```
 
 ## Документация

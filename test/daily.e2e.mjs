@@ -2,29 +2,20 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { BASE_URL, createGamePage } from './e2e-helper.mjs';
+import {
+  BASE_URL,
+  CYRILLIC_RE,
+  HAN_RE,
+  assertLayoutHygiene,
+  openModePage as openDailyPage,
+  parseE2eArgs as parseArgs,
+  switchLocale,
+  withSuiteArtifacts,
+} from './e2e-helper.mjs';
 import { DAILY_MODIFIERS, getDailyInfo, observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
 
-const CYRILLIC_RE = /[А-Яа-яЁё]/;
-const HAN_RE = /\p{Script=Han}/u;
 const FIXED_DAILY_DATE = '2026-06-15';
-
-function parseArgs(argv = process.argv.slice(2)) {
-  let filter = '';
-  let smokeOnly = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--smoke') {
-      smokeOnly = true;
-    } else if (arg.startsWith('--filter=')) {
-      filter = arg.slice('--filter='.length).trim();
-    } else if (arg === '--filter' && argv[i + 1]) {
-      filter = String(argv[++i]).trim();
-    }
-  }
-  return { filter, smokeOnly };
-}
 
 function addDaysUtc(dateStr, deltaDays) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -43,116 +34,7 @@ function findDateForModifier(modId, startDate = '2026-01-01', maxScanDays = 60) 
   throw new Error(`Could not find a calendar date for daily modifier "${modId}" within ${maxScanDays} days of ${startDate}`);
 }
 
-async function openDailyPage(browser, {
-  url,
-  viewport = { width: 1280, height: 800 },
-  mobile = false,
-  meta = null,
-  dailyHistory = null,
-  extraInit = null,
-} = {}) {
-  const ctxOpts = mobile
-    ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-    : {};
-  const { ctx, page } = await createGamePage(browser, viewport, ctxOpts);
-  const consoleErrors = [];
-  const pageErrors = [];
-  const failedResources = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-  page.on('pageerror', (err) => {
-    pageErrors.push(err?.message || String(err));
-  });
-  page.on('response', (res) => {
-    if (res.url().startsWith(BASE_URL) && res.status() >= 400) {
-      failedResources.push(`${res.status()} ${res.url()}`);
-    }
-  });
-
-  await page.addInitScript(({ seedMeta, seedDaily }) => {
-    localStorage.setItem('skill_grill_tour_seen_v1', '1');
-    if (!localStorage.getItem('skill-grill-meta-v1')) {
-      const baseMeta = {
-        seenSideModeBridge: ['run', 'daily', 'boss'],
-        ...(seedMeta || {}),
-      };
-      localStorage.setItem('skill-grill-meta-v1', JSON.stringify(baseMeta));
-    }
-    if (seedDaily && !localStorage.getItem('skill-grill-daily-history-v1')) {
-      localStorage.setItem('skill-grill-daily-history-v1', JSON.stringify(seedDaily));
-    }
-  }, { seedMeta: meta, seedDaily: dailyHistory });
-
-  if (typeof extraInit === 'function') {
-    await page.addInitScript(extraInit);
-  }
-
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.__GA_READY__ === true);
-  await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
-    const comic = document.getElementById('comic-overlay');
-    if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
-  });
-  await page.evaluate(() => document.fonts?.ready);
-  return { ctx, page, consoleErrors, pageErrors, failedResources };
-}
-
-async function assertLayoutHygiene(page, label, {
-  consoleErrors,
-  pageErrors,
-  failedResources,
-  expectedLang = null,
-  checkLangPurity = false,
-} = {}) {
-  const metrics = await page.evaluate(async () => {
-    const imgs = [...document.querySelectorAll('img')].filter((img) => {
-      const style = window.getComputedStyle(img);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-      const rect = img.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    });
-    await Promise.all(imgs.map((img) => (
-      img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })
-    )));
-    const brokenImages = imgs
-      .filter((img) => !img.complete || img.naturalWidth === 0)
-      .map((img) => img.getAttribute('src') || '(no-src)');
-    return {
-      lang: document.documentElement.lang,
-      innerWidth: window.innerWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-      brokenImages,
-      bodyText: document.body.innerText || '',
-    };
-  });
-
-  if (expectedLang) {
-    assert.equal(metrics.lang, expectedLang, `${label}: expected lang=${expectedLang}, got ${metrics.lang}`);
-  }
-  assert.deepEqual(consoleErrors, [], `${label}: console errors: ${consoleErrors.join('; ')}`);
-  assert.deepEqual(pageErrors, [], `${label}: page errors: ${pageErrors.join('; ')}`);
-  assert.deepEqual(failedResources, [], `${label}: failed resources: ${failedResources.join('; ')}`);
-  assert.deepEqual(metrics.brokenImages, [], `${label}: broken visible images: ${metrics.brokenImages.join(', ')}`);
-  assert.equal(metrics.overflowPx, 0, `${label}: horizontal overflow ${metrics.overflowPx}px (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`);
-  if (checkLangPurity && expectedLang === 'zh') {
-    assert.match(metrics.bodyText, HAN_RE, `${label}: zh UI must render Simplified Chinese`);
-  }
-  if (checkLangPurity && expectedLang === 'en') {
-    assert.equal(CYRILLIC_RE.test(metrics.bodyText), false, `${label}: en UI leaked Cyrillic`);
-  }
-}
-
-async function switchLocale(page, targetLang, switcherSelector = '[data-ga-locale-switch]') {
-  const btn = page.locator(`${switcherSelector} [data-lang-opt="${targetLang}"]`).first();
-  await btn.click();
-  await page.waitForFunction((l) => document.documentElement.lang === l, targetLang);
-}
-
-async function playDailyToEnd(page, { maxSteps = 120 } = {}) {
+async function playDailyToEnd(page, { maxSteps = 120, onStep = null } = {}) {
   for (let i = 0; i < maxSteps; i += 1) {
     const snap = await page.evaluate(() => {
       const debrief = document.getElementById('debrief-modal');
@@ -165,6 +47,7 @@ async function playDailyToEnd(page, { maxSteps = 120 } = {}) {
     });
     if (snap.status !== 'playing') return snap;
     assert.ok(snap.legal && snap.legal.length > 0, `No legal actions in Daily Grill at step ${i}`);
+    if (typeof onStep === 'function') await onStep(snap, i);
     const actionId = chooseOptimalAction(observe(snap.state), snap.legal, { mode: 'optimal' });
     assert.ok(actionId, `Solver returned null action at step ${i}`);
     const ok = await page.evaluate((id) => Boolean(window.__GA__.step(id)), actionId);
@@ -203,10 +86,14 @@ export async function dailySmoke(browser) {
   console.log('✓ daily-smoke (1280x800 Daily Grill banner -> move -> EN/ZH/RU hygiene, 0 errors)');
 }
 
-// 1. Daily Grill across all 8+ DAILY_MODIFIERS (banner, live rule invariant, full completion, EN/ZH/RU hygiene)
+// 1. Daily Grill across ALL 11 DAILY_MODIFIERS (banner, positive+negative live rule invariants on a.id, full completion, EN/ZH/RU hygiene)
 export async function dailyModifiersMatrix(browser) {
-  assert.ok(DAILY_MODIFIERS.length >= 8, `Expected at least 8 DAILY_MODIFIERS, got ${DAILY_MODIFIERS.length}`);
+  assert.equal(DAILY_MODIFIERS.length, 11, `Expected all 11 DAILY_MODIFIERS, got ${DAILY_MODIFIERS.length}`);
   const langs = ['en', 'zh', 'ru'];
+  let sawCompactEnabledControl = false;
+  let sawImplementSpecEnabledControl = false;
+  let sawSubagentEnabledControl = false;
+  let sawStandardClearCostControl = false;
 
   for (let i = 0; i < DAILY_MODIFIERS.length; i += 1) {
     const mod = DAILY_MODIFIERS[i];
@@ -230,31 +117,152 @@ export async function dailyModifiersMatrix(browser) {
       assert.equal(live.state.daily.modifier.id, mod.id, `${mod.id}: active modifier id mismatch`);
       assert.ok(live.banner.includes(info.modifier.title), `${mod.id} (${lang}): banner "${live.banner}" missing localized title "${info.modifier.title}"`);
 
-      // Verify modifier-specific gameplay invariant on initial stage state
+      // Verify legal actions are action objects with string .id
+      assert.ok(live.legal.length > 0 && live.legal.every((a) => typeof a?.id === 'string'), `${mod.id}: legalActions must return action objects with string id`);
+      const hasAction = (legal, id) => legal.some((a) => a.id === id);
+      const findAction = (legal, id) => legal.find((a) => a.id === id);
+
+      if (mod.id !== 'no_compact' && hasAction(live.legal, 'compact')) sawCompactEnabledControl = true;
+      if (mod.id !== 'no_subagent' && hasAction(live.legal, 'subagent')) sawSubagentEnabledControl = true;
+      if (mod.id !== 'clear_tax' && findAction(live.legal, 'clear')?.hours === 1) sawStandardClearCostControl = true;
+
+      // Verify modifier-specific gameplay invariant (positive + negative assertions on action objects)
       if (mod.id === 'friday_95k') {
         assert.ok(live.state.contextK >= 104, `friday_95k must start >= 104k, got ${live.state.contextK}k`);
+        assert.equal(hasAction(live.legal, 'compact'), true, 'friday_95k positive control: /compact must be legal at >=104k');
       } else if (mod.id === 'denis_mud') {
         assert.equal(live.state.mission.mudDebt, true, 'denis_mud must enable mission.mudDebt');
       } else if (mod.id === 'no_compact') {
-        assert.equal(live.legal.includes('compact'), false, 'no_compact must disable /compact');
+        assert.equal(hasAction(live.legal, 'compact'), false, 'no_compact must disable /compact on initial legalActions');
+        // Verify /compact stays illegal even when contextK is in compactable Risk Zone (95k), and step('compact') is rejected
+        const compactCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const probe = structuredClone(orig);
+          probe.contextK = 95;
+          probe.tokens = 95;
+          probe.stack = [{ id: 'probe-1', kind: 'task', msgKey: 'stack_daily_friday_95k', tokensK: 95, noise: false, jargon: false, ephemeral: true, compacted: false, clarified: false }];
+          window.__GA__.restore(probe);
+          const blockedLegal = window.__GA__.legalActions().some((a) => a.id === 'compact');
+          const blockedStep = Boolean(window.__GA__.step('compact'));
+          // Positive control: removing modifier on same 95k probe re-enables /compact
+          const unblocked = structuredClone(probe);
+          unblocked.daily.modifier = { id: 'friday_95k', title: 'control' };
+          window.__GA__.restore(unblocked);
+          const allowedLegal = window.__GA__.legalActions().some((a) => a.id === 'compact');
+          window.__GA__.restore(orig);
+          return { blockedLegal, blockedStep, allowedLegal };
+        });
+        assert.equal(compactCheck.blockedLegal, false, 'no_compact must omit action with a.id === "compact" even at 95k');
+        assert.equal(compactCheck.blockedStep, false, 'no_compact must reject window.__GA__.step("compact")');
+        assert.equal(compactCheck.allowedLegal, true, 'no_compact positive control: same 95k state without no_compact must offer a.id === "compact"');
       } else if (mod.id === 'single_implement') {
-        assert.equal(live.legal.includes('implement-spec'), false, 'single_implement must disable /implement-spec');
+        assert.equal(hasAction(live.legal, 'implement-spec'), false, 'single_implement must disable /implement-spec on initial legalActions');
+        // Positive & negative control when ticketsDone is true on multiTicket stage
+        const specCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const probe = structuredClone(orig);
+          probe.mission.multiTicket = true;
+          probe.mission.grilled = true;
+          probe.mission.specDone = true;
+          probe.mission.ticketsDone = true;
+          probe.mission.humanWall = false;
+          probe.mission.jargonFog = false;
+          probe.mission.bugActive = false;
+          probe.mission.externalUnknown = false;
+          probe.mission.backlogChaos = false;
+          probe.mission.epicScale = false;
+          probe.mission.uiFog = false;
+          window.__GA__.restore(probe);
+          const blockedIds = window.__GA__.legalActions().map((a) => a.id);
+          const blockedStep = Boolean(window.__GA__.step('implement-spec'));
+          const unblocked = structuredClone(probe);
+          unblocked.daily.modifier = { id: 'friday_95k', title: 'control' };
+          window.__GA__.restore(unblocked);
+          const allowedIds = window.__GA__.legalActions().map((a) => a.id);
+          window.__GA__.restore(orig);
+          return {
+            blockedHasSpec: blockedIds.includes('implement-spec'),
+            blockedHasSingle: blockedIds.includes('implement'),
+            blockedStep,
+            allowedHasSpec: allowedIds.includes('implement-spec'),
+          };
+        });
+        assert.equal(specCheck.blockedHasSpec, false, 'single_implement must omit a.id === "implement-spec" even with ticketsDone=true');
+        assert.equal(specCheck.blockedHasSingle, true, 'single_implement must keep single a.id === "implement" legal');
+        assert.equal(specCheck.blockedStep, false, 'single_implement must reject step("implement-spec")');
+        assert.equal(specCheck.allowedHasSpec, true, 'single_implement positive control: same ticketsDone state without single_implement must offer a.id === "implement-spec"');
       } else if (mod.id === 'jargon_storm') {
         assert.equal(live.state.mission.jargonFog, true, 'jargon_storm must enable mission.jargonFog');
-      } else if (mod.id === 'narrow_smart') {
-        assert.equal(live.state.mission.smartZoneOverride, 80, 'narrow_smart must set smartZoneOverride=80');
+        assert.ok(live.state.stack.some((b) => b.jargon), 'jargon_storm must place a jargon block on the stack');
       } else if (mod.id === 'tight_clock') {
         assert.ok(live.state.hoursLimit >= 5, `tight_clock hoursLimit floor must be >= 5, got ${live.state.hoursLimit}`);
+        assert.equal(live.state.mission.hoursBudget, live.state.hoursLimit, 'tight_clock hoursLimit must match reduced mission.hoursBudget');
+      } else if (mod.id === 'narrow_smart') {
+        assert.equal(live.state.mission.smartZoneOverride, 80, 'narrow_smart must set smartZoneOverride=80');
       } else if (mod.id === 'strict_review') {
         assert.equal(live.state.mission.strictReview, true, 'strict_review must set mission.strictReview=true');
+      } else if (mod.id === 'heavy_logs') {
+        const logBlock = live.state.stack.find((b) => b.msgKey === 'stack_daily_heavy_logs');
+        assert.ok(logBlock && logBlock.kind === 'logs' && logBlock.noise === true && logBlock.tokensK >= 18,
+          `heavy_logs must inject >=18k noisy logs block, got ${JSON.stringify(logBlock)}`);
+        assert.equal(hasAction(live.legal, 'subagent'), true, 'heavy_logs positive control: /subagent must be available to offload logs');
+      } else if (mod.id === 'clear_tax') {
+        assert.equal(live.state.mission.clearTax, true, 'clear_tax must set mission.clearTax=true');
+        const clearAction = findAction(live.legal, 'clear');
+        assert.ok(clearAction, 'clear_tax must expose a.id === "clear"');
+        assert.equal(clearAction.hours, 2, `clear_tax must price /clear at 2h, got ${clearAction.hours}h`);
+      } else if (mod.id === 'no_subagent') {
+        assert.equal(hasAction(live.legal, 'subagent'), false, 'no_subagent must omit a.id === "subagent"');
+        const subagentCheck = await page.evaluate(() => {
+          const orig = window.__GA__.snapshot();
+          const blockedStep = Boolean(window.__GA__.step('subagent'));
+          const probe = structuredClone(orig);
+          probe.daily.modifier = { id: 'heavy_logs', title: 'control' };
+          window.__GA__.restore(probe);
+          const allowedLegal = window.__GA__.legalActions().some((a) => a.id === 'subagent');
+          window.__GA__.restore(orig);
+          return { blockedStep, allowedLegal };
+        });
+        assert.equal(subagentCheck.blockedStep, false, 'no_subagent must reject step("subagent")');
+        assert.equal(subagentCheck.allowedLegal, true, 'no_subagent positive control: same state without no_subagent must offer a.id === "subagent"');
+      } else {
+        assert.fail(`Unhandled DAILY_MODIFIERS id in E2E matrix: ${mod.id}`);
       }
 
       await assertLayoutHygiene(page, `daily-mod-${mod.id}-${lang}-table`, {
         consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
       });
 
-      const finalSnap = await playDailyToEnd(page);
+      let sawSingleImplementTicketsReady = false;
+      const finalSnap = await playDailyToEnd(page, {
+        onStep: (snap) => {
+          const ids = snap.legal.map((a) => a.id);
+          if (mod.id === 'no_compact') {
+            assert.equal(ids.includes('compact'), false, 'no_compact must never offer a.id === "compact" during play');
+          }
+          if (mod.id === 'no_subagent') {
+            assert.equal(ids.includes('subagent'), false, 'no_subagent must never offer a.id === "subagent" during play');
+          }
+          if (mod.id === 'single_implement') {
+            assert.equal(ids.includes('implement-spec'), false, 'single_implement must never offer a.id === "implement-spec" during play');
+            if (snap.state.mission?.multiTicket && snap.state.mission?.ticketsDone && ids.includes('implement')) {
+              sawSingleImplementTicketsReady = true;
+            }
+          } else if (ids.includes('implement-spec')) {
+            sawImplementSpecEnabledControl = true;
+          }
+          if (mod.id !== 'no_compact' && ids.includes('compact')) {
+            sawCompactEnabledControl = true;
+          }
+          if (mod.id !== 'no_subagent' && ids.includes('subagent')) {
+            sawSubagentEnabledControl = true;
+          }
+        },
+      });
       assert.equal(finalSnap.status, 'won', `${mod.id} (${dateStr}): optimal solver must win Daily Grill`);
+      if (mod.id === 'single_implement') {
+        assert.equal(sawSingleImplementTicketsReady, true, 'single_implement must reach ticketsDone multi-ticket build using single /implement');
+      }
       await page.waitForSelector('#end:not([hidden])');
       await assertLayoutHygiene(page, `daily-mod-${mod.id}-${lang}-end`, {
         consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
@@ -263,28 +271,36 @@ export async function dailyModifiersMatrix(browser) {
       await ctx.close();
     }
   }
-  console.log(`✓ daily-modifiers-matrix (all ${DAILY_MODIFIERS.length} modifiers verified & won across EN/ZH/RU)`);
+
+  assert.equal(sawCompactEnabledControl, true, 'Positive control: /compact must be offered on non-no_compact Daily dates');
+  assert.equal(sawImplementSpecEnabledControl, true, 'Positive control: /implement-spec must be offered on non-single_implement Daily dates');
+  assert.equal(sawSubagentEnabledControl, true, 'Positive control: /subagent must be offered on non-no_subagent Daily dates');
+  assert.equal(sawStandardClearCostControl, true, 'Positive control: /clear must cost 1h on non-clear_tax Daily dates');
+  console.log(`✓ daily-modifiers-matrix (all ${DAILY_MODIFIERS.length} modifiers verified with positive+negative a.id checks & won across EN/ZH/RU)`);
 }
 
-// 2. 7-Day Daily Archive browsing, distinct modifiers, locked vs unlocked states, and launching a past date
+// 2. 7-Day Daily Archive browsing (open immediately, no 3-day lock), distinct modifiers, best score/rank display, and launching a past date
 export async function dailyArchiveSevenDays(browser) {
-  // 2A. Locked profile shows 0/3 progress instead of archive buttons
+  // 2A. Fresh profile (0 trophies) IMMEDIATELY exposes all 7 archive days without 3-day lock
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`,
       meta: { trophies: [] },
-      dailyHistory: { streak: 0, wins: 0, liveWins: 0, lastWinDate: null, playedDates: [] },
+      dailyHistory: { streak: 0, wins: 0, liveWins: 0, lastWinDate: null, playedDates: {} },
     });
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      const lockedArchive = await page.evaluate(() => ({
+      await page.waitForSelector('#modes-daily-archive .archive-day-btn');
+      const freshArchive = await page.evaluate(() => ({
         stripExists: Boolean(document.getElementById('modes-daily-archive')),
-        progressText: document.querySelector('#modes-modal .daily-archive-progress')?.textContent?.trim() || '',
+        btnCount: document.querySelectorAll('#modes-daily-archive .archive-day-btn').length,
+        progressExists: Boolean(document.querySelector('#modes-modal .daily-archive-progress')),
       }));
-      assert.equal(lockedArchive.stripExists, false, 'Locked profile must not expose #modes-daily-archive');
-      assert.ok(lockedArchive.progressText.includes('0/3'), `Expected 0/3 archive unlock progress, got: ${lockedArchive.progressText}`);
-      await assertLayoutHygiene(page, 'daily-archive-locked-en', {
+      assert.equal(freshArchive.stripExists, true, 'Fresh profile with 0 trophies must immediately expose #modes-daily-archive');
+      assert.equal(freshArchive.btnCount, 7, `Fresh profile must see all 7 archive days, got ${freshArchive.btnCount}`);
+      assert.equal(freshArchive.progressExists, false, '3-day archive lock progress banner must no longer exist');
+      await assertLayoutHygiene(page, 'daily-archive-open-fresh-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
     } finally {
@@ -292,11 +308,11 @@ export async function dailyArchiveSevenDays(browser) {
     }
   }
 
-  // 2B. Unlocked profile (daily_streak_3) renders 7 archive days with 7 distinct modifiers + launches past date
+  // 2B. Profile with recorded wins displays best rank/score per archived day + launches past date + protects best win on repeat defeat
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`,
-      meta: { trophies: ['daily_streak_3'] },
+      meta: { trophies: [] },
       extraInit: () => {
         if (!localStorage.getItem('skill-grill-daily-history-v1')) {
           const now = new Date();
@@ -305,8 +321,8 @@ export async function dailyArchiveSevenDays(browser) {
           const d3 = fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3));
           localStorage.setItem('skill-grill-daily-history-v1', JSON.stringify({
             playedDates: {
-              [d1]: { won: true, liveWin: true, peakContextK: 68, tornadoCount: 0, repoHealth: 100 },
-              [d3]: { won: true, liveWin: true, peakContextK: 72, tornadoCount: 0, repoHealth: 100 },
+              [d1]: { won: true, liveWin: true, peakContextK: 68, tornadoCount: 0, repoHealth: 100, bestScore: 615, bestRank: 'S' },
+              [d3]: { won: true, liveWin: true, peakContextK: 72, tornadoCount: 0, repoHealth: 100, bestScore: 540, bestRank: 'A' },
             },
           }));
         }
@@ -321,13 +337,19 @@ export async function dailyArchiveSevenDays(browser) {
         [...document.querySelectorAll('#modes-daily-archive .archive-day-btn')].map((btn) => ({
           date: btn.dataset.dailyDate,
           cleared: btn.dataset.cleared === '1',
+          bestScore: Number(btn.dataset.bestScore || 0),
+          bestRank: btn.dataset.bestRank || '',
+          statusText: btn.querySelector('.archive-day-status')?.textContent?.trim() || '',
           modText: btn.querySelector('.archive-day-mod')?.textContent?.trim() || '',
         }))
       ));
       assert.equal(archiveEntries.length, 7, `7-day Archive must render 7 buttons, got ${archiveEntries.length}`);
       const distinctModIds = new Set(archiveEntries.map((e) => getDailyInfo(e.date).modifier.id));
       assert.equal(distinctModIds.size, 7, `7-day Archive must display 7 distinct modifiers, got ${[...distinctModIds].join(', ')}`);
-      assert.equal(archiveEntries.filter((e) => e.cleared).length, 2, 'Archive must highlight the 2 cleared past dates');
+      const clearedEntries = archiveEntries.filter((e) => e.cleared);
+      assert.equal(clearedEntries.length, 2, 'Archive must highlight the 2 cleared past dates');
+      assert.ok(clearedEntries.some((e) => e.bestScore === 615 && e.bestRank === 'S' && e.statusText.includes('615')),
+        `Cleared archive chip must display best rank & score, got ${JSON.stringify(clearedEntries)}`);
 
       // Live EN -> ZH -> RU -> EN inside Modes modal with 7-day Archive open
       for (const loc of ['zh', 'ru', 'en']) {
@@ -366,7 +388,7 @@ export async function dailyArchiveSevenDays(browser) {
   console.log('✓ daily-archive-7days (locked 0/3, unlocked 7 distinct modifiers, EN/ZH/RU, historical launch & #end-archive-btn)');
 }
 
-// 3. Cross-language Duels (?challenge= & ?duel=, EN/ZH/RU banner + verdict, honest defeat, guest persona)
+// 3. Cross-language Duels (?challenge=, EN/ZH/RU banner + verdict, honest defeat, guest persona)
 export async function dailyCrossLanguageDuels(browser) {
   let copiedChallengeUrl;
 
@@ -406,10 +428,10 @@ export async function dailyCrossLanguageDuels(browser) {
   const duelToken = new URL(copiedChallengeUrl).searchParams.get('challenge');
   assert.ok(duelToken, 'Extracted ?challenge= token must be non-empty');
 
-  // 3B. EN recipient opens via ?duel=<token>&lang=en -> live EN/ZH/RU banner + completion verdict + live toggle
+  // 3B. EN recipient opens via ?challenge=<token>&lang=en -> live EN/ZH/RU banner + completion verdict + live toggle
   {
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
-      url: `${BASE_URL}/?duel=${encodeURIComponent(duelToken)}&lang=en&fast=1`,
+      url: `${BASE_URL}/?challenge=${encodeURIComponent(duelToken)}&lang=en&fast=1`,
     });
     try {
       await page.waitForSelector('#duel-challenge-banner:not([hidden])');
@@ -496,9 +518,19 @@ export async function dailyCrossLanguageDuels(browser) {
         window.__GA__.restore(s);
       });
       await page.waitForSelector('#end:not([hidden])');
-      const lostVerdict = (await page.textContent('#end-duel-verdict'))?.trim() || '';
-      assert.ok(lostVerdict.includes('Daily Grill failed') && !lostVerdict.includes('Teammate still leads'),
-        `EN lost Daily duel verdict must be honest: ${lostVerdict}`);
+      const endDefeatCheck = await page.evaluate(() => ({
+        verdict: document.getElementById('end-duel-verdict')?.textContent?.trim() || '',
+        stampRank: document.getElementById('end-rank-stamp')?.dataset?.rank || '',
+        stampFactual: document.getElementById('end-rank-stamp')?.classList.contains('is-factual') || false,
+        breakdownText: document.getElementById('end-rank-breakdown')?.textContent?.trim() || '',
+        breakdownHidden: Boolean(document.getElementById('end-rank-breakdown')?.hidden),
+      }));
+      assert.ok(endDefeatCheck.verdict.includes('Daily Grill failed') && !endDefeatCheck.verdict.includes('Teammate still leads'),
+        `EN lost Daily duel verdict must be honest: ${endDefeatCheck.verdict}`);
+      assert.equal(endDefeatCheck.stampRank, 'DEFEAT', `Defeat must render factual DEFEAT stamp, not A/B: ${endDefeatCheck.stampRank}`);
+      assert.equal(endDefeatCheck.stampFactual, true, 'Defeat rank stamp must be factual');
+      assert.equal(endDefeatCheck.breakdownHidden, false, 'Defeat end modal must still show #end-rank-breakdown transparently');
+      assert.ok(endDefeatCheck.breakdownText.includes('520'), `Defeat breakdown must surface S-threshold: ${endDefeatCheck.breakdownText}`);
       await assertLayoutHygiene(page, 'daily-duel-honest-defeat-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
@@ -507,7 +539,71 @@ export async function dailyCrossLanguageDuels(browser) {
     }
   }
 
-  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge= & ?duel=, live EN/ZH/RU banner & verdict, honest defeat)');
+  // 3E. Dual goals side-by-side ("to S" + "to beat colleague") on 2026-01-24 (551 A beats 544 S) with EN/ZH/RU verdict parity
+  {
+    const info = getDailyInfo('2026-01-24');
+    const payload = Buffer.from(JSON.stringify({
+      v: 2,
+      ruleset: 2,
+      mode: 'daily',
+      date: '2026-01-24',
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
+      score: 544,
+      rank: 'S',
+      hp: 96,
+      moves: 18,
+    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#duel-challenge-banner:not([hidden])');
+      const goalsUi = await page.evaluate(() => ({
+        sGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-s-goal')?.textContent?.trim() || '',
+        peerGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-peer-goal')?.textContent?.trim() || '',
+      }));
+      assert.ok(goalsUi.sGoal.includes('520'), `Active duel banner must display S-rank goal: ${goalsUi.sGoal}`);
+      assert.ok(goalsUi.peerGoal.includes('544'), `Active duel banner must display colleague goal: ${goalsUi.peerGoal}`);
+
+      // Simulate winning finish with 551 A (381 base + 85*2 HP bonus, badMoves=1 -> Rank A, beats 544 S!)
+      await page.evaluate(() => {
+        const s = window.__GA__.state();
+        s.score = 381;
+        s.repoHealth = 85;
+        s.badMoves = 1;
+        s.stagesCleared = 2;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      await page.waitForSelector('#end-duel-verdict:not([hidden])');
+
+      const outcomes = {};
+      for (const loc of ['en', 'zh', 'ru']) {
+        if (loc !== 'en') await switchLocale(page, loc, '#end-locale-btn');
+        const check = await page.evaluate(() => ({
+          outcome: document.getElementById('end-duel-verdict')?.dataset?.outcome || '',
+          verdictText: document.getElementById('end-duel-verdict')?.textContent?.trim() || '',
+          stampRank: document.getElementById('end-rank-stamp')?.dataset?.rank || '',
+          failedChecks: document.getElementById('end-rank-breakdown')?.dataset?.failedChecks || '',
+        }));
+        outcomes[loc] = check;
+        assert.equal(check.outcome, 'beat', `${loc}: 551 A must beat 544 S`);
+        assert.equal(check.stampRank, 'A', `${loc}: won run with 1 mistake must display Rank A`);
+        assert.ok(check.failedChecks.includes('badMovesOk'), `${loc}: #end-rank-breakdown must surface failed badMovesOk check: ${check.failedChecks}`);
+        assert.ok(check.verdictText.includes('551') && check.verdictText.includes('544'), `${loc}: verdict must show 551 vs 544: ${check.verdictText}`);
+        await assertLayoutHygiene(page, `daily-duel-2026-01-24-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+      assert.equal(outcomes.en.outcome, outcomes.zh.outcome);
+      assert.equal(outcomes.en.outcome, outcomes.ru.outcome);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-cross-language-duels (RU -> EN/ZH ?challenge=, live EN/ZH/RU banner & verdict, dual goals, honest defeat)');
 }
 
 // 4. Share Card (spoiler-free, glossary parity, no deleted Telegram button) & 760x440 Canvas PNG Release Pass
@@ -589,26 +685,50 @@ export async function dailyShareCardAndReleasePass(browser) {
       const expectedBrand = lang === 'ru' ? 'Скилл-Гриль' : 'Skill Grill';
       assert.ok(shareInfo.preview.includes(expectedBrand), `${lang}: share preview must use glossary brand "${expectedBrand}": ${shareInfo.preview}`);
 
-      // Copy share card to clipboard
+      // Copy share card to clipboard (unified Wordle + score + rank + ?challenge=), MUST NOT award duel_challenger
       await page.click('#daily-share-copy-btn');
       await page.waitForTimeout(50);
-      const copied = await page.evaluate(() => window.__copiedTexts[window.__copiedTexts.length - 1] || '');
-      assert.equal(copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
+      const copiedInfo = await page.evaluate(() => {
+        const metaRaw = localStorage.getItem('skill-grill-meta-v1');
+        const trophies = metaRaw ? (JSON.parse(metaRaw).trophies || []) : [];
+        return {
+          copied: window.__copiedTexts[window.__copiedTexts.length - 1] || '',
+          hasDuelChallenger: trophies.includes('duel_challenger'),
+          breakdownVisible: !document.getElementById('end-rank-breakdown')?.hidden,
+          breakdownScore: Number(document.getElementById('end-rank-breakdown')?.dataset?.score || 0),
+          breakdownThreshold: Number(document.getElementById('end-rank-breakdown')?.dataset?.sThreshold || 0),
+        };
+      });
+      assert.equal(copiedInfo.copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
+      assert.ok(copiedInfo.copied.includes('?challenge='), `${lang}: unified Daily share preview must include ?challenge= link: ${copiedInfo.copied}`);
+      assert.equal(copiedInfo.hasDuelChallenger, false, `${lang}: local copy must NOT award duel_challenger trophy`);
+      assert.equal(copiedInfo.breakdownVisible, true, `${lang}: Daily end modal must display #end-rank-breakdown`);
+      assert.ok(copiedInfo.breakdownScore > 0 && copiedInfo.breakdownThreshold >= 440, `${lang}: #end-rank-breakdown must expose score & sThreshold`);
 
-      // Export 760x440 PNG Release Pass
+      // Export 760x440 PNG Release Pass (must include score & MUST NOT award duel_challenger)
       await page.evaluate(() => {
         window.__canvasDraws = [];
         window.__fontLoads = [];
       });
       await page.click('#end-share-png-btn');
       await page.waitForFunction(() => window.__capturedPng !== null);
-      const pngRes = await page.evaluate(() => ({
-        png: window.__capturedPng,
-        filename: window.__capturedFilename,
-        btnText: document.getElementById('end-share-png-btn')?.textContent?.trim() || '',
-        draws: window.__canvasDraws,
-        fontLoads: window.__fontLoads,
-      }));
+      const pngRes = await page.evaluate(() => {
+        const metaRaw = localStorage.getItem('skill-grill-meta-v1');
+        const trophies = metaRaw ? (JSON.parse(metaRaw).trophies || []) : [];
+        return {
+          png: window.__capturedPng,
+          filename: window.__capturedFilename,
+          btnText: document.getElementById('end-share-png-btn')?.textContent?.trim() || '',
+          draws: window.__canvasDraws,
+          fontLoads: window.__fontLoads,
+          hasDuelChallenger: trophies.includes('duel_challenger'),
+        };
+      });
+      assert.equal(pngRes.hasDuelChallenger, false, `${lang}: local PNG download must NOT award duel_challenger trophy`);
+      assert.ok(
+        pngRes.draws.some((d) => d.text.includes(String(copiedInfo.breakdownScore))),
+        `${lang}: Daily Release Pass PNG must draw score ${copiedInfo.breakdownScore}: ${pngRes.draws.map((d) => d.text).join(' | ')}`,
+      );
       assert.deepEqual(pngRes.png.sig, [137, 80, 78, 71, 13, 10, 26, 10], `${lang}: Release Pass must be a valid PNG`);
       assert.equal(pngRes.png.width, 760, `${lang}: Release Pass PNG width must be 760`);
       assert.equal(pngRes.png.height, 440, `${lang}: Release Pass PNG height must be 440`);
@@ -1336,7 +1456,7 @@ export async function dailyE2eSuite(browser, options = {}) {
 
   assert.ok(targets.length > 0, `No daily.e2e suites matched filter "${filter}"`);
   for (const suite of targets) {
-    await suite.fn(browser);
+    await withSuiteArtifacts(suite.name, () => suite.fn(browser));
   }
   return targets.length;
 }

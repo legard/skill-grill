@@ -1,18 +1,84 @@
 // Trilingual (EN / ZH / RU) title page controller for Skill Grill.
-// Uses the unified public/play/i18n/{en,zh,ru}.json catalog (`landing` namespace),
-// shares skill-grill-lang-v1 in localStorage with ./play/, and propagates ?lang=.
+// Zero network fetch on EN (embedded directly in public/index.html);
+// lightweight <= 5 KB fetch from ./i18n/landing-{zh,ru}.json on ZH / RU.
+// Shares skill-grill-lang-v1 in localStorage with ./play/ and propagates ?lang=.
 
 import {
   DEFAULT_LOCALE,
   LANG_STORAGE_KEY,
-  getLocaleEntry,
-  loadLocale,
   normalizeLocale,
   resolveLocale,
   saveLocalePreference,
 } from './play/i18n/index.js';
 
-const I18N_BASE_URL = './play/i18n';
+const LANDING_I18N_BASE_URL = './i18n';
+const LANDING_CACHE = new Map();
+const LANDING_IN_FLIGHT = new Map();
+
+function captureInitialEnglishCopy() {
+  const textOf = (id) => document.getElementById(id)?.textContent || '';
+  const titleEl = document.getElementById('hero-title');
+  const accentEl = titleEl?.querySelector('span');
+  const titleAccent = accentEl ? accentEl.textContent : '';
+  const titleLead = titleEl
+    ? Array.from(titleEl.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+      .join('')
+    : '';
+  const aboutEl = document.getElementById('hero-about');
+  const about = aboutEl
+    ? Array.from(aboutEl.querySelectorAll('p')).map((p) => p.textContent || '')
+    : [];
+  const switchEl = document.getElementById('lang-switch');
+  return {
+    pageTitle: document.title,
+    brand: textOf('brand-name'),
+    switchAria: switchEl ? (switchEl.getAttribute('aria-label') || '') : '',
+    genre: textOf('hero-genre'),
+    titleLead,
+    titleAccent,
+    sub: textOf('hero-sub'),
+    desc: textOf('hero-desc'),
+    campaign: textOf('label-campaign'),
+    run: textOf('label-run'),
+    daily: textOf('label-daily'),
+    codex: textOf('label-codex'),
+    about,
+    sourcePrefix: textOf('source-prefix'),
+    footerPrefix: textOf('footer-prefix'),
+  };
+}
+
+const INITIAL_EN_COPY = captureInitialEnglishCopy();
+LANDING_CACHE.set(DEFAULT_LOCALE, INITIAL_EN_COPY);
+
+async function fetchLandingCopy(locale) {
+  const loc = normalizeLocale(locale) || DEFAULT_LOCALE;
+  if (LANDING_CACHE.has(loc)) return LANDING_CACHE.get(loc);
+  if (LANDING_IN_FLIGHT.has(loc)) return LANDING_IN_FLIGHT.get(loc);
+
+  const url = `${LANDING_I18N_BASE_URL}/landing-${loc}.json`;
+  const promise = (async () => {
+    const res = await fetch(url);
+    if (!res || res.ok === false) {
+      throw new Error(`Failed to load landing locale "${loc}" from ${url}`);
+    }
+    const copy = await res.json();
+    if (!copy || typeof copy !== 'object' || Array.isArray(copy)) {
+      throw new Error(`Invalid landing locale payload for "${loc}"`);
+    }
+    LANDING_CACHE.set(loc, copy);
+    return copy;
+  })();
+
+  LANDING_IN_FLIGHT.set(loc, promise);
+  try {
+    return await promise;
+  } finally {
+    LANDING_IN_FLIGHT.delete(loc);
+  }
+}
 
 function syncRoutesAndButtons(loc) {
   const routes = [
@@ -84,27 +150,48 @@ function render(locale, copy) {
 }
 
 let activeLocale = resolveLocale();
+let renderedLocale = DEFAULT_LOCALE;
 let renderSeq = 0;
 
 async function applyLocale(locale) {
   const loc = normalizeLocale(locale) || DEFAULT_LOCALE;
   const seq = ++renderSeq;
-  syncRoutesAndButtons(loc);
-  try {
-    await loadLocale(loc, { baseUrl: I18N_BASE_URL });
-  } catch {
-    if (loc !== DEFAULT_LOCALE) {
-      try {
-        await loadLocale(DEFAULT_LOCALE, { baseUrl: I18N_BASE_URL });
-      } catch {
-        // Static English HTML remains intact if offline.
-      }
+
+  if (loc === DEFAULT_LOCALE) {
+    activeLocale = DEFAULT_LOCALE;
+    if (renderedLocale !== DEFAULT_LOCALE) {
+      render(DEFAULT_LOCALE, INITIAL_EN_COPY);
+    } else {
+      syncRoutesAndButtons(DEFAULT_LOCALE);
+      document.documentElement.lang = DEFAULT_LOCALE;
     }
+    renderedLocale = DEFAULT_LOCALE;
+    return;
+  }
+
+  let effectiveLoc = loc;
+  let copy;
+  try {
+    copy = await fetchLandingCopy(loc);
+  } catch {
+    effectiveLoc = DEFAULT_LOCALE;
+    copy = INITIAL_EN_COPY;
   }
   if (seq !== renderSeq) return;
-  const copy = getLocaleEntry(loc, 'landing');
   if (copy && typeof copy === 'object') {
-    render(loc, copy);
+    activeLocale = effectiveLoc;
+    if (effectiveLoc === DEFAULT_LOCALE && renderedLocale === DEFAULT_LOCALE) {
+      syncRoutesAndButtons(DEFAULT_LOCALE);
+      document.documentElement.lang = DEFAULT_LOCALE;
+    } else {
+      render(effectiveLoc, copy);
+    }
+    renderedLocale = effectiveLoc;
+  } else {
+    activeLocale = DEFAULT_LOCALE;
+    syncRoutesAndButtons(DEFAULT_LOCALE);
+    document.documentElement.lang = DEFAULT_LOCALE;
+    renderedLocale = DEFAULT_LOCALE;
   }
 }
 
