@@ -4,6 +4,37 @@
 import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t } from './i18n/index.js';
 
 const CODEX_CATEGORY_IDS = ['flow', 'build', 'diag', 'boundary'];
+export const INSTALL_SKILLS_CMD = 'npx skills@latest add mattpocock/skills';
+export const CODEX_SYMPTOM_CHIP_IDS = ['memory', 'refactor', 'logs', 'plan', 'review', 'blocked'];
+
+// Cross-locale engineering aliases so common English symptoms work in every locale.
+const CODEX_SEARCH_ALIASES = {
+  setup: 'setup init tracker github issues docs agents config install',
+  grill: 'grill plan scope spec glossary requirements interview questions terms',
+  'grill-me': 'grill plan pitch brainstorm interview questions off-repo idea',
+  prototype: 'prototype mockup ui ux experiment branch folder plan',
+  'to-spec': 'spec plan design acceptance criteria seams architecture',
+  'to-tickets': 'tickets tasks breakdown vertical slice plan backlog',
+  wayfinder: 'wayfinder map epic roadmap branches plan explore fog',
+  questionnaire: 'questionnaire questions legal compliance stakeholder async blocked',
+  implement: 'implement code build ticket single feature',
+  'implement-spec': 'implement parallel fanout graph subagents build multi-ticket',
+  tdd: 'tdd test red green refactor bug regression seams review',
+  'code-review': 'review pr audit standards defects quality check diff',
+  pr: 'pr pull request merge review summary release',
+  retro: 'retro retrospective guardrail linter debt rules review lessons',
+  triage: 'triage backlog inbox bugs issues logs prioritize blocked',
+  diagnose: 'bug diagnose debug flaky crash logs trace repro test',
+  arch: 'refactor architecture debt spaghetti mud coupling deep module cleanup',
+  research: 'research docs api external spec library blocked unknown',
+  wizard: 'wizard secrets oauth credentials captcha script human blocked',
+  'wait-what': 'jargon unclear confused explain buzzwords blocked plain english',
+  continue: 'continue memory context keep window phase',
+  clear: 'clear reset memory context window clean flush phase',
+  handoff: 'handoff transfer memory context session folder teammate phase',
+  subagent: 'subagent delegate memory context logs review isolate offload phase',
+  compact: 'compact compress summarize memory context window full phase',
+};
 
 // Structural metadata for all 25 Field Guide cards (copy resolved via i18n catalogs).
 const SKILL_CODEX_META = [
@@ -243,6 +274,7 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
     transferPrompt: t(loc, `codex_cards.${meta.id}.transferPrompt`, { task: '{task}' }),
     avoidWhen: resolvePolicyCodexText(loc, `codex_cards.${meta.id}.avoidWhen`, isRoguelite),
     flavor: t(loc, `codex_cards.${meta.id}.flavor`),
+    keywords: t(loc, `codex_cards.${meta.id}.keywords`),
     artPathDay: getCodexCardArtPath(meta.id, 'day'),
     artPathNight: getCodexCardArtPath(meta.id, 'night'),
   }));
@@ -253,7 +285,7 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
     cards.find(card => card.id === 'arch').shelfEffect = t(loc,'authCodex');
     Object.assign(cards.find(card => card.id === 'subagent'), {
       symptom:t(loc,'projectQuestion'), shelfEffect:t(loc,'projectWhen'),
-      avoidWhen:t(loc,'projectAvoid'),promptExample:t(loc,'projectPrompt'),transferPrompt:t(loc,'projectPrompt'),
+      avoidWhen:t(loc,'projectAvoid'),promptExample:t(loc,'projectPrompt'),
     });
     Object.assign(cards.find(card => card.id === 'triage'), {
       symptom:t(loc,'inboxWhen'), shelfEffect:t(loc,'inboxResult'), avoidWhen:t(loc,'inboxAvoid'),
@@ -285,6 +317,7 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
     modelInvokedNote: t(loc, 'codexModelInvokedNote'),
     sideModeFootnote: t(loc, 'codexSideModeFootnote'),
     doneBtn: t(loc, 'codexDoneBtn'),
+    startShipWeekBtn: t(loc, 'codexStartShipWeekBtn'),
     seenBadge: t(loc, 'codexSeenBadge'),
     unseenBadge: t(loc, 'codexUnseenBadge'),
     modelInvokedBadge: t(loc, 'codexModelInvokedBadge'),
@@ -311,6 +344,42 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
     flavors,
     labels,
   };
+}
+
+export function getCodexSymptomChips(locale = DEFAULT_LOCALE) {
+  const loc = ensureLocale(locale);
+  return CODEX_SYMPTOM_CHIP_IDS.map((id) => ({
+    id,
+    label: t(loc, `codex_symptom_chips.${id}.label`),
+    query: t(loc, `codex_symptom_chips.${id}.query`),
+  }));
+}
+
+export function searchCodexCards(cards, query = '', { category = 'all' } = {}) {
+  const list = Array.isArray(cards) ? cards : [];
+  const raw = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  const tokens = raw && !raw.startsWith('/') ? raw.split(/\s+/).filter(Boolean) : [];
+  return list.filter((item) => {
+    if (category !== 'all' && item.category !== category) return false;
+    if (!raw) return true;
+    // A leading slash looks up the command, excluding mentions on unrelated cards.
+    if (raw.startsWith('/')) return String(item.cmd || '').toLowerCase().startsWith(raw);
+    const haystack = [
+      item.cmd,
+      item.title,
+      item.symptom,
+      item.shelfEffect,
+      item.avoidWhen,
+      item.keywords,
+      CODEX_SEARCH_ALIASES[item.id],
+    ].filter(Boolean).join(' ').toLowerCase();
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}
+
+export function getTomorrowTaskPresets(locale = DEFAULT_LOCALE) {
+  const loc = ensureLocale(locale);
+  return [t(loc, 'tpPreset1'), t(loc, 'tpPreset2'), t(loc, 'tpPreset3')];
 }
 
 const NOTICE_TO_PATTERN = {
@@ -516,14 +585,12 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
     addScore(pat, 1);
   }
 
-  let topPattern = 'clean';
-  let topScore = 0;
-  for (const [pat, score] of Object.entries(counts)) {
-    if (score > topScore) {
-      topScore = score;
-      topPattern = pat;
-    }
-  }
+  const rankedPatterns = Object.entries(counts)
+    .filter(([, score]) => score > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const topPattern = rankedPatterns[0] ? rankedPatterns[0][0] : 'clean';
+  const secondPattern = rankedPatterns[1] ? rankedPatterns[1][0] : null;
+  const topPatterns = rankedPatterns.slice(0, 2).map(([pat]) => pat);
 
   const codex = getCodex(loc, resolvedPolicy);
   const cardsById = Object.fromEntries(codex.cards.map((c) => [c.id, c]));
@@ -543,32 +610,54 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
   }
 
   const patternKey = PATTERN_PICKS[topPattern] ? topPattern : 'clean';
-  const pickIds = PATTERN_PICKS[patternKey].slice();
+  const secondPatternKey = (secondPattern && PATTERN_PICKS[secondPattern] && secondPattern !== patternKey)
+    ? secondPattern
+    : null;
+
+  const pickEntries = [];
+  const pushPick = (id, patKey) => {
+    if (!id || pickEntries.some((entry) => entry.id === id)) return;
+    pickEntries.push({ id, patternKey: patKey });
+  };
+  if (secondPatternKey) {
+    pushPick(PATTERN_PICKS[patternKey][0], patternKey);
+    for (const candidate of PATTERN_PICKS[secondPatternKey]) {
+      if (pickEntries.length >= 2) break;
+      pushPick(candidate, secondPatternKey);
+    }
+    for (const fallback of PATTERN_PICKS[patternKey]) {
+      if (pickEntries.length >= 2) break;
+      pushPick(fallback, patternKey);
+    }
+  } else {
+    for (const id of PATTERN_PICKS[patternKey]) pushPick(id, patternKey);
+  }
+
   const hasOffRepoMiss = mistakes.some((m) => m.notice === 'offRepoUseGrillMe');
   if (hasOffRepoMiss && patternKey !== 'off_repo_grill_me') {
-    const grillIdx = pickIds.indexOf('grill');
+    const grillIdx = pickEntries.findIndex((entry) => entry.id === 'grill');
     if (grillIdx !== -1) {
-      pickIds[grillIdx] = 'grill-me';
-    } else if (!pickIds.includes('grill-me') && pickIds.length > 0) {
-      pickIds[pickIds.length - 1] = 'grill-me';
+      pickEntries[grillIdx] = { id: 'grill-me', patternKey: 'off_repo_grill_me' };
+    } else if (!pickEntries.some((entry) => entry.id === 'grill-me') && pickEntries.length > 0) {
+      pickEntries[pickEntries.length - 1] = { id: 'grill-me', patternKey: 'off_repo_grill_me' };
     }
   }
   if (isL2Focus && topL2SkillId && cardsById[topL2SkillId]) {
-    const existingIdx = pickIds.indexOf(topL2SkillId);
+    const existingIdx = pickEntries.findIndex((entry) => entry.id === topL2SkillId);
     if (existingIdx > 0) {
-      pickIds.splice(existingIdx, 1);
-      pickIds.unshift(topL2SkillId);
+      const [moved] = pickEntries.splice(existingIdx, 1);
+      pickEntries.unshift(moved);
     } else if (existingIdx === -1) {
-      pickIds.unshift(topL2SkillId);
-      if (pickIds.length > 2) pickIds.length = 2;
+      pickEntries.unshift({ id: topL2SkillId, patternKey });
+      if (pickEntries.length > 2) pickEntries.length = 2;
     }
   }
 
-  const recommendations = pickIds.map((pickId) => {
+  const recommendations = pickEntries.map(({ id: pickId, patternKey: entryPatternKey }) => {
     const card = cardsById[pickId] || codex.cards[0];
-    const reasonPatternKey = (pickId === 'grill-me' && patternKey !== 'off_repo_grill_me')
+    const reasonPatternKey = (pickId === 'grill-me' && entryPatternKey !== 'off_repo_grill_me')
       ? 'off_repo_grill_me'
-      : patternKey;
+      : entryPatternKey;
     const reasonKey = `plan_patterns.${reasonPatternKey}.reasons.${pickId}`;
     const hasReason = typeof getLocaleEntry(loc, reasonKey) === 'string';
     const reason = hasReason
@@ -580,6 +669,7 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
       id: card.id,
       cmd: card.cmd,
       title: card.title,
+      patternKey: hasReason ? reasonPatternKey : null,
       reason,
       symptom: card.symptom,
       shelfEffect: card.shelfEffect,
@@ -589,59 +679,75 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
     };
   });
 
-  // Only recommend work backed by this run's version and recorded checks.
-  const r=S?.mission?.release;
+  // Build Ship Week retrospective separately without overwriting real Tomorrow's Plan recommendations.
+  const r = S?.mission?.release;
   let workflow;
-  if (r?.decision?.outcome) {
-    const warning=r.decision.blocker==='warning';
-    const issue=S.project.materials.some(x=>x.detailKey==='refundMismatch');
-    const key=warning?'demoNoticePrompt':r.decision.blocker?'demoStatusPrompt':'demoTestPrompt';
-    const card=cardsById[warning?'questionnaire':r.decision.blocker?'research':'to-spec'];
-    const reason=t(loc,warning?'relBlock_warning':r.decision.blocker?'relBlock_integration':
-      issue?'refundMismatch':'relDocuments');
-    const transferPrompt=t(loc,key);
-    recommendations.splice(0,recommendations.length,{...card,reason,transferPrompt,promptExample:transferPrompt});
-    const documents={setup:'docs/agents/',grill:'GLOSSARY.md','to-spec':'SPEC.md','to-tickets':'TICKETS',
-      prototype:'proto/cart-coupons',handoff:'handoff.md',questionnaire:'to-questionnaire.md',
-      'implement-spec':'PR',wizard:'RELEASE-100/grant'};
-    workflow=codex.cards.filter(c=>c.id!=='continue').map(c=>{
-      const move=fullLog.findLast(e=>e.ok && e.action===c.id);
-      const records=S.project.materials.filter(x=>move && x.stage===move.stageNum &&
-        (c.id!=='implement-spec' || x.jobs?.some(job=>job.fresh)));
-      const record=records.findLast(x=>x.name===documents[c.id]) ||
-        records.findLast(x=>(x.action===c.id && x.choice!=='skip') || x.checks.includes(c.cmd));
-      const stage=move?.stageNum || record?.stage;
-      const material=record || records.find(x=>x.stage===stage && x.name==='brief');
-      const result=record?t(loc,record.detailKey,record.params):move?.consequence?.key?
-        t(loc,move.consequence.key,move.consequence.params):c.shelfEffect;
-      return {cmd:c.cmd,used:Boolean(stage),situation:c.symptom,stage,source:material?.name,result};
+  if (r?.decision?.outcome && S?.project && Array.isArray(S.project.materials)) {
+    const documents = {
+      setup: 'docs/agents/',
+      grill: 'GLOSSARY.md',
+      'to-spec': 'SPEC.md',
+      'to-tickets': 'TICKETS',
+      prototype: 'proto/cart-coupons',
+      handoff: 'handoff.md',
+      questionnaire: 'to-questionnaire.md',
+      'implement-spec': 'PR',
+      wizard: 'RELEASE-100/grant',
+    };
+    workflow = codex.cards.filter((c) => c.id !== 'continue').map((c) => {
+      const move = fullLog.findLast((e) => e.ok && e.action === c.id);
+      const records = S.project.materials.filter((x) => move && x.stage === move.stageNum
+        && (c.id !== 'implement-spec' || x.jobs?.some((job) => job.fresh)));
+      const record = records.findLast((x) => x.name === documents[c.id])
+        || records.findLast((x) => (x.action === c.id && x.choice !== 'skip') || x.checks.includes(c.cmd));
+      const stage = move?.stageNum || record?.stage;
+      const material = record || records.find((x) => x.stage === stage && x.name === 'brief');
+      const result = record
+        ? t(loc, record.detailKey, record.params)
+        : (move?.consequence?.key
+          ? t(loc, move.consequence.key, move.consequence.params)
+          : c.shelfEffect);
+      return { cmd: c.cmd, used: Boolean(stage), situation: c.symptom, stage, source: material?.name, result };
     });
     // A skill used on Monday may still be an untried approach to Friday's graph.
-    for (const id of ['implement','implement-spec']) {
-      const card=cardsById[id];
-      const row=workflow.find(item=>item.cmd===card.cmd);
-      if (!row.used) Object.assign(row,{stage:10,source:'RELEASE-100'});
-      else if (row.stage!==10) {
-        workflow.push({cmd:card.cmd,used:false,situation:card.symptom,stage:10,source:'RELEASE-100',result:card.shelfEffect});
+    for (const id of ['implement', 'implement-spec']) {
+      const card = cardsById[id];
+      const row = workflow.find((item) => item.cmd === card.cmd);
+      if (!row.used) Object.assign(row, { stage: 10, source: 'RELEASE-100' });
+      else if (row.stage !== 10) {
+        workflow.push({ cmd: card.cmd, used: false, situation: card.symptom, stage: 10, source: 'RELEASE-100', result: card.shelfEffect });
       }
     }
   }
 
   const primaryCmd = (recommendations[0] && recommendations[0].cmd) || '/grill-with-docs';
+  const isVictoryRun = !isDefeat && !isLogArray && Boolean(
+    S && (
+      S.status === 'won'
+      || S?.rank?.rank === 'S'
+      || S?.run?.fiveDayRank?.rank === 'S'
+      || (typeof S.stagesCleared === 'number' && typeof S.totalStages === 'number' && S.totalStages > 0 && S.stagesCleared >= S.totalStages)
+    ),
+  );
+  const isMinorSlip = Boolean(isVictoryRun && !isL2Focus && tornadoCount === 0 && mistakes.length === 1);
   const summary = isL2Focus
     ? t(loc, 'tpSummaryCleanWithL2', { cmd: primaryCmd })
-    : t(loc, `plan_patterns.${patternKey}.summary`);
+    : (isMinorSlip
+      ? t(loc, 'tpSummaryMinorSlip', { cmd: primaryCmd })
+      : t(loc, `plan_patterns.${patternKey}.summary`));
 
   return {
     locale: loc,
     source,
     topPattern,
+    topPatterns,
     isL2Focus,
+    isMinorSlip,
     mistakeCount: mistakes.length,
     directHintCount,
     tornadoCount: trail.tornadoHits || 0,
-    summary:workflow?t(loc,'demoWorkflow'):summary,
-    ...(workflow && {workflow}),
+    summary,
+    ...(workflow && { workflow }),
     recommendations,
     boundaryTree: codex.boundaryTree,
   };
@@ -658,6 +764,18 @@ export function toBareAgentPrompt(promptExample) {
   return args?.trim() ? `${args.trim()} — ${sentence}` : sentence;
 }
 
+export function formatCodexPrompt(cardOrCmd, promptText, { format = 'plain' } = {}) {
+  const trimmed = typeof promptText === 'string' ? promptText.trim() : '';
+  if (!trimmed) return '';
+  const cmd = typeof cardOrCmd === 'string' ? cardOrCmd : (cardOrCmd && cardOrCmd.cmd) || '';
+  if (format !== 'slash') return toBareAgentPrompt(trimmed);
+  if (cmd && cmd.startsWith('/')) {
+    if (trimmed.toLowerCase().startsWith(cmd.toLowerCase())) return trimmed;
+    return `${cmd} — ${toBareAgentPrompt(trimmed)}`;
+  }
+  return toBareAgentPrompt(trimmed);
+}
+
 export function formatPromptWithTask(promptExample, taskText = '', locale = DEFAULT_LOCALE) {
   const loc = ensureLocale(locale);
   const prompt = toBareAgentPrompt(promptExample);
@@ -667,6 +785,15 @@ export function formatPromptWithTask(promptExample, taskText = '', locale = DEFA
     return prompt.replaceAll('{task}', task);
   }
   return t(loc, 'tpTaskPromptLine', { task, prompt });
+}
+
+export function formatTransferPrompt(card, { format = 'plain', taskText = '', locale = DEFAULT_LOCALE } = {}) {
+  const base = (card && (card.transferPrompt || card.promptExample)) || '';
+  const bare = formatPromptWithTask(base, taskText, locale);
+  if (format === 'slash' && card && typeof card.cmd === 'string' && card.cmd.startsWith('/')) {
+    return `${card.cmd} — ${bare}`;
+  }
+  return bare;
 }
 
 export function buildAgentsMdSnippet(planOrState, stateOrLocale = {}, localeArg) {
@@ -693,12 +820,19 @@ export function buildAgentsMdSnippet(planOrState, stateOrLocale = {}, localeArg)
     t(loc, 'agents_md_rule_shelf'),
   ];
 
-  const patternKey = plan && PATTERN_PICKS[plan.topPattern] ? plan.topPattern : null;
+  const fallbackPatternKey = plan && PATTERN_PICKS[plan.topPattern] ? plan.topPattern : null;
   const recs = (plan && Array.isArray(plan.recommendations)) ? plan.recommendations : [];
   for (const r of recs) {
-    const localizedReason = (patternKey && r && r.id && PATTERN_PICKS[patternKey].includes(r.id))
-      ? t(loc, `plan_patterns.${patternKey}.reasons.${r.id}`)
-      : r.reason;
+    const recPatKey = (r && r.patternKey && PATTERN_PICKS[r.patternKey]) ? r.patternKey : fallbackPatternKey;
+    const reasonKey = (recPatKey && r && r.id) ? `plan_patterns.${recPatKey}.reasons.${r.id}` : '';
+    let localizedReason;
+    if (reasonKey && typeof getLocaleEntry(loc, reasonKey) === 'string') {
+      localizedReason = t(loc, reasonKey);
+    } else if (r && r.id && CODEX_VALID_ID_SET.has(r.id)) {
+      localizedReason = t(loc, `codex_cards.${r.id}.symptom`);
+    } else {
+      localizedReason = r.reason;
+    }
     rules.push(`- \`${r.cmd}\` — ${localizedReason}`);
   }
   if ((state?.trail?.denisHacksUsed || 0) > 0) {
@@ -708,11 +842,39 @@ export function buildAgentsMdSnippet(planOrState, stateOrLocale = {}, localeArg)
   return rules.join('\n');
 }
 
+export function buildTomorrowPlanBundle(plan, state = {}, taskText = '', locale = DEFAULT_LOCALE) {
+  const loc = ensureLocale(locale);
+  const resolvedPlan = (plan && typeof plan === 'object' && Array.isArray(plan.recommendations))
+    ? plan
+    : buildTomorrowPlan(plan || state, loc);
+  const lines = [
+    `## ${t(loc, 'tomorrowPlanTitle')}`,
+    resolvedPlan.summary,
+    '',
+  ];
+  const recs = Array.isArray(resolvedPlan.recommendations) ? resolvedPlan.recommendations : [];
+  recs.forEach((rec, idx) => {
+    const basePrompt = rec.transferPrompt || rec.promptExample;
+    const formattedPrompt = formatPromptWithTask(basePrompt, taskText, loc);
+    lines.push(`${idx + 1}. ${rec.cmd} — ${rec.title}`);
+    lines.push(rec.reason);
+    lines.push(formattedPrompt);
+    lines.push('');
+  });
+  lines.push(`### ${t(loc, 'tpInstallTitle')}`);
+  lines.push(INSTALL_SKILLS_CMD);
+  lines.push('');
+  lines.push(buildAgentsMdSnippet(resolvedPlan, state, loc));
+  return lines.join('\n');
+}
+
 
 export default {
   DEFAULT_CODEX_SEEN,
   CODEX_BOUNDARY_ID_SET,
   CASCADE_ONLY_SKILL_IDS,
+  INSTALL_SKILLS_CMD,
+  CODEX_SYMPTOM_CHIP_IDS,
   normalizeSkillId,
   codexEntryForAction,
   getCodexCardArtPath,
@@ -722,10 +884,16 @@ export default {
   formatCodexProgress,
   getCodex,
   getCodexCategories,
+  getCodexSymptomChips,
+  searchCodexCards,
+  getTomorrowTaskPresets,
   getPhaseBoundaryTree,
   getSkillFlavor,
   buildTomorrowPlan,
   toBareAgentPrompt,
+  formatCodexPrompt,
   formatPromptWithTask,
+  formatTransferPrompt,
   buildAgentsMdSnippet,
+  buildTomorrowPlanBundle,
 };

@@ -3807,7 +3807,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
 
   // Structured top-level objects accessed via getLocaleEntry/pack + explicit shared metadata keys
   const allowedStructuredOrMeta = new Set([
-    'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'plan_patterns',
+    'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'codex_symptom_chips', 'plan_patterns',
   ]);
 
   const findDeadKeys = (catalog) => {

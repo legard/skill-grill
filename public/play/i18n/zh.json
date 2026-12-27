@@ -45,9 +45,6 @@
   "demoClosing": "上下文已清空，知识已留存。",
   "demoWorkflow": "我的工作流",
   "demoAlternatives": "未采纳的备选方案",
-  "demoTestPrompt": "将小票与退款工单同规格文档逐项比对。标出每个边界处的金额单位，追踪 20 000 戈比换算为 ₽200 的链路。只列出差异，不改代码。",
-  "demoNoticePrompt": "起草发给法务的支付提示确认问题。附上含总金额的页面截图，申请明确文案审批，并写清复测标准。",
-  "demoStatusPrompt": "对比 API 状态与订阅状态规则。设计 pending 与取消支付的校验方案，证明权限在确认付款后才开通。",
   "demo98": "那 98% 呢？",
   "demo98Lena": "一看就是你的手笔。",
   "demoPraise": "这可是我听过她给的最高评价。",
@@ -958,6 +955,17 @@
       "rule": "用 /handoff 把待验证的问题交给独立目录，配合 /prototype 试错，再用 /handoff 把结论和验证步骤带回主项目。",
       "template": "把 [问题] 交给 [原型目录]，在原型里测试 [场景]。把结论和复现验证步骤带回主项目，草稿代码留在外面。"
     },
+    "subagent": {
+      "title": "别把原始日志倒进主聊天",
+      "tag0": "灌水",
+      "line0": "这里有 40k 的崩溃日志，直接在咱们主会话里找出报错那一行吧。",
+      "tag1": "过载",
+      "line1": "上下文栈快撑爆了，我连刚才定好的规格都快记不清了。",
+      "tag2": "分流",
+      "line2": "把原始日志交给新窗口里的 Subagent，只把 4k 摘要带回来。",
+      "rule": "把冗长日志、全仓扫描和独立分支评审交给 Subagent 处理，让主会话保持轻量清爽。",
+      "template": "启动独立的 Subagent 排查 [任务] 相关的 [日志或分支]。只返回根因、行号与风险摘要，不要直接改代码。"
+    },
     "grill": {
       "title": "订单什么时候算“备好”？",
       "tag0": "需求",
@@ -1024,6 +1032,17 @@
       "rule": "跑 /implement-spec 之前先约定好共享字段和单位，把互不依赖的工单分给不同 Agent，合并后测通到界面的完整链路。",
       "template": "并行开发前，先约定 [共享字段] 和 [单位]。把独立工单分给不同 Agent。合并后，验证 [输入] 能否产出 [结果]。"
     },
+    "triage": {
+      "title": "动手写代码前先分诊收件箱",
+      "tag0": "收件箱",
+      "line0": "刚涌进来六条 webhook 故障单，一半是重复的，还有一条没给复现步骤。",
+      "tag1": "抢跑",
+      "line1": "我挑嗓门最大那条直接开修吧，别再耽误工时了。",
+      "tag2": "分诊",
+      "line2": "先跑 /triage：合并重复单、核实复现步骤，只把就绪项推进开发。",
+      "rule": "用 /triage 梳理刚进来的外部问题，挑出可复现的事项。绝不要对自己用 /to-tickets 拆出的工单重复分诊。",
+      "template": "对 [模块] 新收到的工单做分诊：合并重复项、标出缺少复现步骤的条目，并挑出最值得先做的一张就绪工单。"
+    },
     "diagnose": {
       "title": "一笔订单，两个包裹",
       "tag0": "Bug",
@@ -1034,6 +1053,39 @@
       "line2": "修掉重复请求的处理，再跑同一条测试。两次请求只能产生一次发货。",
       "rule": "两步模式下，连续选两次 /diagnosing-bugs：第一步复现 Bug，第二步修复。中间不要 /clear。",
       "template": "写测试复现 [Bug]，展示实际结果和 [预期] 的差异。找到根因并修复，再重跑同一条测试，贴出前后两次结果。"
+    },
+    "research": {
+      "title": "先查一手文档，别靠记忆硬猜",
+      "tag0": "硬猜",
+      "line0": "我记得支付 API 用的是 HMAC-SHA256 请求头，先接上去试试看。",
+      "tag1": "漂移",
+      "line1": "等等——我脑子里有两套旧格式，跟 v2 文档好像都对不上。",
+      "tag2": "查证",
+      "line2": "先跑 /research 核对官方文档，把带出处的结论写进 research.md。",
+      "rule": "涉及外部 API 或陌生库时，先用 /research 核对官方文档和现有代码，把带出处的事实落盘后再设计。",
+      "template": "为 [任务] 调研 [API 或库] 的官方文档与仓库现有代码。把核实后的约束和出处整理进 research.md，先不改代码。"
+    },
+    "wait-what": {
+      "title": "动手前先把黑话翻译成人话",
+      "tag0": "黑话",
+      "line0": "我们准备用响应式六边形事件网格配幂等 Saga 来包一层结账链路。",
+      "tag1": "迷雾",
+      "line1": "等等——用户连点两次支付到底会发生什么？听完这句话谁也不清楚。",
+      "tag2": "直白",
+      "line2": "说人话就是：按订单号加一道支付锁，再在 Postgres 里加一张重试记录表。",
+      "rule": "方案被一堆术语包装得看不清行为时，用 /wait-what 暂停并要求用大白话讲清具体表现和取舍。",
+      "template": "先暂停 [任务]，别用术语黑话，用大白话重新解释刚才关于 [模块] 的方案。列出具体行为、取舍和风险。"
+    },
+    "arch": {
+      "title": "加深模块，而不是继续叠薄封装",
+      "tag0": "泥球",
+      "line0": "每次改计费都要动五个薄薄的辅助文件，还顺手把别的折扣校验改坏了。",
+      "tag1": "摩擦",
+      "line1": "光把这五个包装文件读进上下文栈，还没写代码就已经塞满一大半。",
+      "tag2": "加深",
+      "line2": "跑一次 /improve-codebase-architecture，挑一处浅接缝合并成深模块。",
+      "rule": "紧耦合拖慢每次改动时，先用 /improve-codebase-architecture 盘点模块边界，再按主流程规划并完成一次聚焦重构。",
+      "template": "梳理 [任务] 涉及的 [模块] 边界，找出浅封装或紧耦合处，给出一个带清晰测试接缝的深模块重构方案。"
     },
     "wayfinder": {
       "title": "到底能送到哪儿？",
@@ -3137,7 +3189,8 @@
       "promptExample": "/setup-matt-pocock-skills — 接入 GitHub Issues，并配置 ready-for-agent 标签。",
       "avoidWhen": "如果 docs/agents 已经存在，就直接跳过。/wait-what 和 /diagnosing-bugs 都不需要它。",
       "flavor": "一次性的开荒仪式。省了这一步，后面所有工单技能都会装作不认识你。",
-      "transferPrompt": "开始“{task}”前，先配好仓库文档（docs/agents、工单系统配置、GLOSSARY.md），让后续会话直接从文件读取约束。"
+      "transferPrompt": "开始“{task}”前，先配好仓库文档（docs/agents、工单系统配置、GLOSSARY.md），让后续会话直接从文件读取约束。",
+      "keywords": "初始化 配置 追踪器 安装 仓库文档 设置"
     },
     "grill": {
       "title": "仓库内拷问 + 术语表与 ADR",
@@ -3146,7 +3199,8 @@
       "promptExample": "/grill-with-docs — 有七笔订单已支付，其中三笔已打包。问我哪些订单算“备好”可取件。等我回答后，把规则记进 GLOSSARY.md，并展示给骑手看的订单数。",
       "avoidWhen": "不在仓库里时用 /grill-me。遇到不熟悉的 API，先跑 /research。",
       "flavor": "把真实需求从产品嘴里撬出来，牢牢钉进仓库文件的 GLOSSARY.md。",
-      "transferPrompt": "针对“{task}”，每次只问我一个问题来拷问边界情况和领域规则，然后把敲定的术语存进 GLOSSARY.md，把决策记入 docs/adr/。"
+      "transferPrompt": "针对“{task}”，每次只问我一个问题来拷问边界情况和领域规则，然后把敲定的术语存进 GLOSSARY.md，把决策记入 docs/adr/。",
+      "keywords": "规划 需求 范围 术语表 访谈 规则 澄清"
     },
     "grill-me": {
       "title": "仓库外无状态拷问",
@@ -3155,7 +3209,8 @@
       "promptExample": "/grill-me — 帮我规划周五上线。每次问一个问题，确认由谁验收、何时截止。根据回答起草一条发给团队的消息，写明上线条件。",
       "avoidWhen": "在仓库里请用 /grill-with-docs，把术语和决策存下来留给下次会话。",
       "flavor": "快刀斩乱麻的无状态拷问。仓库外推演提案超好用——但在代码库里，一按 /clear 就全没了。",
-      "transferPrompt": "针对“{task}”（在仓库外），每次向我抛出一个尖锐问题，逐一拷问假设、权衡与漏洞——不要修改仓库文件。"
+      "transferPrompt": "针对“{task}”（在仓库外），每次向我抛出一个尖锐问题，逐一拷问假设、权衡与漏洞——不要修改仓库文件。",
+      "keywords": "规划 提案 脑暴 讨论 仓库外 思路 访谈"
     },
     "prototype": {
       "title": "一次性 UI 或状态原型",
@@ -3164,7 +3219,8 @@
       "promptExample": "/prototype — 在独立目录里搭一个手机端结算页原型。弹起键盘，检查“支付”按钮能否点击。再试试把按钮挪到键盘上方，展示两个版本。",
       "avoidWhen": "行为已经一目了然时，或者你打算把原型代码直接合进 main 时，都别用它。",
       "flavor": "先在一次性分支里试驾高风险 UI，测完一把火烧掉，毫不心疼。",
-      "transferPrompt": "针对“{task}”，先在隔离分支或独立目录里快速搭一个一次性原型，验证交互体验和边界情况，再动手写正式实现。"
+      "transferPrompt": "针对“{task}”，先在隔离分支或独立目录里快速搭一个一次性原型，验证交互体验和边界情况，再动手写正式实现。",
+      "keywords": "规划 原型 界面 交互 实验 草图 分支"
     },
     "to-spec": {
       "title": "规格书与测试边界",
@@ -3173,7 +3229,8 @@
       "promptExample": "/to-spec — 在 SPEC.md 里描述 5 月 12 日取消订阅的场景：权限保留到 5 月 31 日，6 月 1 日不再扣费。写明这两项校验以及要测试的模块边界。",
       "avoidWhen": "还没消除歧义前（先用 /grill-with-docs、/prototype），或者只改一行的小修补，都不用它。",
       "flavor": "趁 Bot 还记得大家到底敲定了什么，赶紧把模块边界刻在石头上。",
-      "transferPrompt": "把我们就“{task}”敲定的结论整理成一份简明的 SPEC.md，包含范围、验收标准以及明确的 Out of Scope 边界。"
+      "transferPrompt": "把我们就“{task}”敲定的结论整理成一份简明的 SPEC.md，包含范围、验收标准以及明确的 Out of Scope 边界。",
+      "keywords": "规划 规格 设计 验收标准 接口 边界"
     },
     "to-tickets": {
       "title": "垂直切片工单依赖图",
@@ -3182,7 +3239,8 @@
       "promptExample": "/to-tickets — 把 SPEC.md 里的地址功能拆成两张工单。第一张保证刷新后保留地址，第二张增加地址选择器。写明依赖关系以及各自的测试方式。",
       "avoidWhen": "先写 SPEC.md。拆出来的工单开箱即可开工，不用再跑 /triage。",
       "flavor": "把大象切成垂直牛排，免得 Subagent 一口噎住。",
-      "transferPrompt": "把“{task}”的 SPEC.md 拆成小而独立的工单，每张工单都能在一次全新会话里单独实现并验证。"
+      "transferPrompt": "把“{task}”的 SPEC.md 拆成小而独立的工单，每张工单都能在一次全新会话里单独实现并验证。",
+      "keywords": "规划 工单 拆分 任务 垂直切片 排期"
     },
     "wayfinder": {
       "title": "多会话分叉路线图",
@@ -3191,7 +3249,8 @@
       "promptExample": "/wayfinder — 规划三座城市的配送上线路线图。运费和时效取决于物流覆盖范围。保存路线图后停下，把覆盖城市清单留作第一个问题。",
       "avoidWhen": "小而独立的功能用不上——而且绝对不要在一次会话里同时攻克多条分叉。",
       "flavor": "三会话远征：先把岔路画进地图，再每次 /clear 推进一条分支。",
-      "transferPrompt": "把“{task}”画成落盘的动态 wayfinder 路线图：列出未决分支，先自动调研未知项，记录结论，并把范围外事项挡在外面。"
+      "transferPrompt": "把“{task}”画成落盘的动态 wayfinder 路线图：列出未决分支，先自动调研未知项，记录结论，并把范围外事项挡在外面。",
+      "keywords": "规划 史诗 路线图 分支 探索 迷雾"
     },
     "questionnaire": {
       "title": "干系人异步问卷",
@@ -3200,7 +3259,8 @@
       "promptExample": "/to-questionnaire — 给合规团队起草一份简短的校验阈值确认清单。",
       "avoidWhen": "答案本来就在代码库或文档里、你自己就能查证时，别发问卷。",
       "flavor": "与其对着茶叶渣算命，不如甩给干系人三个直击要害的问题。",
-      "transferPrompt": "针对“{task}”，为干系人起草一份简短的异步阻塞决策问卷，让我不用开冗长会议就能拿到明确答复。"
+      "transferPrompt": "针对“{task}”，为干系人起草一份简短的异步阻塞决策问卷，让我不用开冗长会议就能拿到明确答复。",
+      "keywords": "卡壳 问卷 法务 合规 阻塞 异步 决策"
     },
     "implement": {
       "title": "单工单实现",
@@ -3209,7 +3269,8 @@
       "promptExample": "/implement — 在全新会话里接手工单 #42。检查当前代码里的 cityId，刷新后正确显示所选城市并补上测试。做完这张工单就停。",
       "avoidWhen": "还没拷问清需求前别动手；也别不跑 /clear 就连着做第二张工单。",
       "flavor": "干脆利落交付一个切片，然后把上下文栈像晚饭后的盘子一样刷干净。",
-      "transferPrompt": "按 SPEC.md 实现“{task}”的下一张单工单，跑通测试，并在开始下一张工单前干净收尾。"
+      "transferPrompt": "按 SPEC.md 实现“{task}”的下一张单工单，跑通测试，并在开始下一张工单前干净收尾。",
+      "keywords": "编码 实现 构建 单工单 开发 功能"
     },
     "implement-spec": {
       "title": "多 Subagent 并行铺开",
@@ -3220,7 +3281,8 @@
       "promptExample": "/implement-spec — 在 SPEC.md 里约定价格用戈比表示。把服务端和前台店面分给两个 Agent。准备一个共享测试并在合并后运行。500 戈比在店面里应显示为 5 卢布。",
       "avoidWhen": "单张工单用 /implement。跑 /to-spec 前先排查技术债、嘈杂规格书或上下文压缩，并带上 GLOSSARY.md。",
       "flavor": "夜班把 Subagent 扇形铺开，自己端杯咖啡，活脱脱一位首席架构师。",
-      "transferPrompt": "按 SPEC.md 用隔离的 Subagent 并行执行“{task}”的独立工单；如果没有 Subagent 可用，就按每张工单开一次全新会话的方式顺序执行。"
+      "transferPrompt": "按 SPEC.md 用隔离的 Subagent 并行执行“{task}”的独立工单；如果没有 Subagent 可用，就按每张工单开一次全新会话的方式顺序执行。",
+      "keywords": "构建 并行 多工单 子代理 依赖图 批量"
     },
     "tdd": {
       "title": "边界测试（红灯 → 绿灯）",
@@ -3229,7 +3291,8 @@
       "promptExample": "/tdd — 先在折扣计算模块边界写一条失败测试，再写出最小修复实现。",
       "avoidWhen": "在一次性 prototype/ 分支上做用完即弃的视觉原型时，无需走这套流程。",
       "flavor": "红灯测试 → 绿灯测试 → 重构。反着来那叫 Vibecode。",
-      "transferPrompt": "针对“{task}”，严格按红-绿-重构循环推进：先为下一个行为写一条失败测试，以最小改动让它通过，再重构。"
+      "transferPrompt": "针对“{task}”，严格按红-绿-重构循环推进：先为下一个行为写一条失败测试，以最小改动让它通过，再重构。",
+      "keywords": "测试 驱动 重构 回归 接缝 缺陷 评审"
     },
     "code-review": {
       "title": "双轴评审 [Standards | Spec]",
@@ -3238,7 +3301,8 @@
       "promptExample": "/code-review — 开 PR 前，对照仓库 Standards 和 SPEC.md 审计当前分支。",
       "avoidWhen": "绝不能默默无视评审意见——要么修掉缺陷，要么明确记下权衡决定。",
       "flavor": "Standards 和 Spec 双轴夹击——别让隐蔽 Bug 混进周五发布。",
-      "transferPrompt": "对照项目规范与 SPEC.md 验收标准评审“{task}”的变更 diff，在合并前列明具体缺陷。"
+      "transferPrompt": "对照项目规范与 SPEC.md 验收标准评审“{task}”的变更 diff，在合并前列明具体缺陷。",
+      "keywords": "评审 审查 规范 缺陷 合并 质量 检查"
     },
     "pr": {
       "title": "编写 Pull Request",
@@ -3247,7 +3311,8 @@
       "promptExample": "/pr — 为当前分支提一份草稿 PR，概括测试边界与已跑过的检查项。",
       "avoidWhen": "纯本地改动或暂不提 Pull Request 的分支提交，不需要它。",
       "flavor": "把 PR 说明写得如此利落，评审人的茶还没凉就已经点了批准。",
-      "transferPrompt": "为“{task}”写一份简明的 PR 说明，概括改了什么、为什么改、如何验证以及后续跟进项。"
+      "transferPrompt": "为“{task}”写一份简明的 PR 说明，概括改了什么、为什么改、如何验证以及后续跟进项。",
+      "keywords": "拉取请求 合并 评审 说明 发布 变更"
     },
     "retro": {
       "title": "改进 Agent 运行环境",
@@ -3258,7 +3323,8 @@
       "promptExample": "/retro — 要求报告模板必填时区。验证两个例子：“上午 10 点”应失败，“莫斯科时间上午 10 点”应通过。",
       "avoidWhen": "/clear 之后，记得给 Agent 指明上一次会话日志的位置，好让它看清问题出在哪儿。",
       "flavor": "修运行环境，别冲着提示词干吼。功德 +1，少踩重复坑。",
-      "transferPrompt": "对“{task}”做一次快速复盘：点出刚才最大的摩擦点，并为 AGENTS.md 或仓库脚本提出一条具体护栏。"
+      "transferPrompt": "对“{task}”做一次快速复盘：点出刚才最大的摩擦点，并为 AGENTS.md 或仓库脚本提出一条具体护栏。",
+      "keywords": "复盘 护栏 规则 技术债 教训 改进"
     },
     "triage": {
       "title": "分诊外部新工单",
@@ -3267,7 +3333,8 @@
       "promptExample": "/triage — 梳理新进来的 webhook 缺陷报告，把能稳定复现的升级为 ready-for-agent。",
       "avoidWhen": "别对 /to-tickets 拆出的工单再用它——那些切片开箱就能直接开发。",
       "flavor": "把外部待办池理顺就行。别碰 /to-tickets 拆好的切片——它们早就准备就绪了。",
-      "transferPrompt": "分诊与“{task}”相关的未关闭工单：按影响面与就绪度分类，只挑出杠杆最高的一项开工。"
+      "transferPrompt": "分诊与“{task}”相关的未关闭工单：按影响面与就绪度分类，只挑出杠杆最高的一项开工。",
+      "keywords": "分诊 待办 缺陷 故障 日志 排序 卡壳"
     },
     "diagnose": {
       "title": "单窗口修 Bug 闭环",
@@ -3278,16 +3345,18 @@
       "promptExample": "/diagnosing-bugs — 对订单 #17 发送两次完全相同的发货请求，证明它们创建了两次发货。找到并修掉根因，再重跑同一测试确认只产生一次发货。",
       "avoidWhen": "排障和修复之间绝不能按 /clear——那样会把第一手失败现场全扔掉。",
       "flavor": "查 Bug 查到一半千万别 /clear，不然根因直接进证人保护计划，改名换姓再也找不着。",
-      "transferPrompt": "针对“{task}”，先稳定复现故障，提出可证伪假设，确认根因，并在修复前写好回归测试。"
+      "transferPrompt": "针对“{task}”，先稳定复现故障，提出可证伪假设，确认根因，并在修复前写好回归测试。",
+      "keywords": "排查 调试 故障 偶发 崩溃 日志 复现"
     },
     "arch": {
       "title": "架构巡检（深模块）",
       "symptom": "某个模块烂成了满是浅层封装的大泥球，每回合都在白烧额外 Token。",
       "shelfEffect": "运行 /codebase-design 并保存 HTML 报告。把挑中的模块带去 /grill-with-docs。",
-      "promptExample": "/improve-codebase-architecture — 找出计费层里适合按深模块重构的候选位置。",
+      "promptExample": "/improve-codebase-architecture — 找出计费层里适合按深模块重构的候选位置，并给出一个安全的重构方案。",
       "avoidWhen": "审计只会揪出技术债源头；得把修复做出来，才能彻底免掉技术债税。",
       "flavor": "冷静地摊开地图，指给 Denis 看大泥球究竟是从哪儿滚出来的。",
-      "transferPrompt": "巡检“{task}”涉及的模块，找出浅层封装或紧耦合之处，在动手改代码前先提出一项加深模块的重构方案。"
+      "transferPrompt": "巡检“{task}”涉及的模块，找出浅层封装或紧耦合之处，在动手改代码前先提出一项加深模块的重构方案。",
+      "keywords": "重构 架构 技术债 屎山 耦合 深模块 清理"
     },
     "research": {
       "title": "后台外部 API 侦察",
@@ -3296,7 +3365,8 @@
       "promptExample": "/research — 查清服务商的 Ed25519 webhook 签名规范，并把带出处的笔记存进 research.md。",
       "avoidWhen": "API 早就门儿清，或者答案就在本地仓库代码里时，不必跑它。",
       "flavor": "趁 40k 水分把上下文栈淹掉前，把翻外部文档的活儿丢去后台。",
-      "transferPrompt": "设计“{task}”前，先查一手官方文档和当前仓库代码，核实真实 API、限制与边界条件，并附上出处。"
+      "transferPrompt": "设计“{task}”前，先查一手官方文档和当前仓库代码，核实真实 API、限制与边界条件，并附上出处。",
+      "keywords": "调研 文档 接口 外部 规范 未知 卡壳"
     },
     "wizard": {
       "title": "交互式人工步骤向导",
@@ -3305,7 +3375,8 @@
       "promptExample": "/wizard — 生成一个交互式 bash 脚本，用来配置 OAuth 凭据和 CI 密钥。",
       "avoidWhen": "Agent 自己在终端里就能安全跑完的命令，别麻烦向导。",
       "flavor": "OAuth 控制台专门拦自动程序——只有顶着疲惫双眼过 CAPTCHA 的人类才能进。",
-      "transferPrompt": "针对“{task}”，把只能由人工完成的配置步骤（凭据、权限、外部控制台）整理成一份简短的逐条操作清单。"
+      "transferPrompt": "针对“{task}”，把只能由人工完成的配置步骤（凭据、权限、外部控制台）整理成一份简短的逐条操作清单。",
+      "keywords": "卡壳 密钥 凭据 验证码 人工 配置 脚本"
     },
     "wait-what": {
       "title": "说人话黑话核查",
@@ -3314,7 +3385,8 @@
       "promptExample": "/wait-what — 用 GLOSSARY.md 里的术语，把刚才那份架构方案翻译成大白话。",
       "avoidWhen": "别拿它当 /compact 省 Token——它只会往上下文栈里再塞一条消息。",
       "flavor": "把企业级黑话翻译回人话（现在多花 6k，后面少掉好几小时头发）。",
-      "transferPrompt": "暂停“{task}”，去掉黑话，用大白话讲清上一个方案，并列出具体权衡和风险。"
+      "transferPrompt": "暂停“{task}”，去掉黑话，用大白话讲清上一个方案，并列出具体权衡和风险。",
+      "keywords": "卡壳 黑话 术语 不懂 翻译 大白话 解释"
     },
     "continue": {
       "title": "1. 在当前会话继续",
@@ -3323,7 +3395,8 @@
       "promptExample": "直接在同一对话窗口里发下一条命令（/to-spec、/to-tickets）。",
       "avoidWhen": "当上下文栈突破 145k 逼近战术龙卷风，或编码前产物已经存进仓库文件时，别再硬撑。",
       "flavor": "直接出下一张牌——有时候最聪明的阶段边界就是别想太多。",
-      "transferPrompt": "针对“{task}”，只有当上下文依然干净、且下一步直接承接当前讨论时，才留在当前会话继续。"
+      "transferPrompt": "针对“{task}”，只有当上下文依然干净、且下一步直接承接当前讨论时，才留在当前会话继续。",
+      "keywords": "记忆 上下文 继续 保持 当前窗口 阶段"
     },
     "clear": {
       "title": "2. 把 Bot 上下文清空至 0k",
@@ -3332,7 +3405,8 @@
       "promptExample": "/clear — 清空对话前，把这条规则补进邮件工单：只有草稿保存成功后才允许发邮件。把更新后的工单展示给我。",
       "avoidWhen": "多工单任务只有 SPEC.md 时清还太早，先跑 /to-tickets；/grill-me 的结论先存盘再清；复现 Bug 到修复之间别清对话。",
       "flavor": "烧掉草稿纸，留住仓库文件。就像退租搬家，只带真正值钱的东西。",
-      "transferPrompt": "先把“{task}”需要留存的结论写进仓库文件，再清空上下文，在新会话里从这些文件接着干。"
+      "transferPrompt": "先把“{task}”需要留存的结论写进仓库文件，再清空上下文，在新会话里从这些文件接着干。",
+      "keywords": "记忆 上下文 清空 重置 刷新 清理 阶段"
     },
     "handoff": {
       "title": "3. 通过 $TMPDIR 交接文件",
@@ -3343,7 +3417,8 @@
       "promptExample": "/handoff — 把“键盘弹起时支付按钮能否点击”这个问题发给原型目录，在手机上实测后，把结论、方案和测试步骤带回主项目，原型本身留原地。",
       "avoidWhen": "普通的 git 切分支，或待在同一目录里无需换新上下文时，都别用它。",
       "flavor": "借 $TMPDIR 递交接力棒——只用在真正的 4 种场景，别每次切分支都来一套。",
-      "transferPrompt": "为“{task}”写一份精炼的交接说明，写明目标、当前状态、已核实事实以及交给新会话或同事的精确下一步。"
+      "transferPrompt": "为“{task}”写一份精炼的交接说明，写明目标、当前状态、已核实事实以及交给新会话或同事的精确下一步。",
+      "keywords": "记忆 上下文 交接 切换 目录 队友 摘要"
     },
     "subagent": {
       "title": "4. 新窗口里的隔离 Subagent",
@@ -3352,7 +3427,8 @@
       "promptExample": "启动一个 Subagent 对分支做独立评审，只返回缺陷清单。",
       "avoidWhen": "主上下文栈本来就很干净，且你需要和用户来回互动时，没必要外包。",
       "flavor": "把 40k 日志丢给隔壁工位的外援，换回一张 4k 便利贴。",
-      "transferPrompt": "把“{task}”里嘈杂的探索或日志分析交给专注的 Subagent，让它只返回简短摘要；若无 Subagent 可用，就在全新会话里顺序查完，只把摘要带回来。"
+      "transferPrompt": "把“{task}”里嘈杂的探索或日志分析交给专注的 Subagent，让它只返回简短摘要；若无 Subagent 可用，就在全新会话里顺序查完，只把摘要带回来。",
+      "keywords": "记忆 上下文 子代理 分流 日志 评审 隔离"
     },
     "compact": {
       "title": "5. 最后手段：把上下文栈压成摘要",
@@ -3361,7 +3437,8 @@
       "promptExample": "/compact — 把这十位受邀人与 replies.csv 比对，排除已回复的三位，列出其余七个地址，缺什么数据就问我，先别发任何邮件。",
       "avoidWhen": "别在清醒区把它养成习惯；只要产物已经落进仓库文件，直接干脆利落 /clear。",
       "flavor": "把 140k 揉成一团糊涂摘要，活像靠语音条听完《战争与和平》。",
-      "transferPrompt": "把“{task}”当前活跃对话压缩成一个精简检查点，保留关键决策与约束，丢掉嘈杂的工具输出。"
+      "transferPrompt": "把“{task}”当前活跃对话压缩成一个精简检查点，保留关键决策与约束，丢掉嘈杂的工具输出。",
+      "keywords": "记忆 上下文 压缩 摘要 瘦身 爆满 阶段"
     }
   },
   "codex_boundaries": {
@@ -3531,7 +3608,7 @@
   "tpTaskInputPlaceholder": "例如：迁移 OAuth Token 刷新逻辑",
   "tpTaskHint": "仅保存在本地——会自动填入下方提示词，不会发送到任何地方。",
   "tpInstallTitle": "2 分钟安装 mattpocock/skills",
-  "tpInstallBody": "也可以直接把上面的提示词粘进裸代理里开用。若要安装完整技能包，打开仓库并在项目里运行一次 /setup-matt-pocock-skills：",
+  "tpInstallBody": "也可以直接把上面的提示词粘进裸代理里开用。若要安装完整技能包，先运行下方命令，再在项目里执行一次 /setup-matt-pocock-skills。",
   "tpInstallLinkLabel": "打开 github.com/mattpocock/skills ↗",
   "tpAgentsSummary": "下一步：给你的仓库准备 AGENTS.md 模板",
   "moveHistorySummary": "操作记录（最近 {n} 步）",
@@ -5667,5 +5744,70 @@
   "deskShortLabel": "工位",
   "deskNewItemBadge": "+{n}",
   "deskNewItemPill": "+{n} 新物品",
-  "deskOpenNew": "打开我的工位（+{n} 件新物品）"
+  "deskOpenNew": "打开我的工位（+{n} 件新物品）",
+  "demoWorkflowUsed": "本周使用",
+  "tpSummaryMinorSlip": "整体很稳，仅有 1 次小失误——明天把 {cmd} 练到自然上手。",
+  "tpPreset1": "迁移 OAuth 令牌刷新",
+  "tpPreset2": "修复偶发失败的 Webhook 重试",
+  "tpPreset3": "拆分计费税率计算模块",
+  "tpPresetsAria": "明天任务的参考示例",
+  "tpCopyAllBtn": "复制完整计划 + AGENTS.md",
+  "tpCopyAllDone": "完整计划已复制 ✓",
+  "tpInstallCopyBtn": "复制命令",
+  "codexStartShipWeekBtn": "开始上线周",
+  "codexSymptomsAria": "按常见开发症状筛选",
+  "codexFormatAria": "提示词格式",
+  "codexFormatPlain": "普通聊天提示词",
+  "codexFormatSlash": "mattpocock/skills 斜杠命令",
+  "book_scope": "范围与规划",
+  "book_diag": "排查与债务",
+  "bookScopeTitle": "该怎么厘清需求范围？",
+  "bookDiagTitle": "分诊、修缺陷还是还技术债？",
+  "compare_subagent_When": "海量日志、仓库扫描或独立评审会把主聊天撑爆时。",
+  "compare_subagent_Result": "隔离工作窗口消化原始信息，只回传精炼摘要。",
+  "compare_subagent_Limits": "主上下文栈还很清爽，或需要直接对话时不必启用。",
+  "compare_grill_When": "在仓库内开发新功能，领域规则或边界还不清楚时。",
+  "compare_grill_Result": "把达成一致的术语写进 GLOSSARY.md，决定落盘到文档。",
+  "compare_grill_Limits": "仓库外讨论方案、不应改文件时不要用它。",
+  "compare_grill-me_When": "在仓库外推演提案、发布方案或脑暴想法时。",
+  "compare_grill-me_Result": "在聊天里逐题压测决策，不改动任何仓库文件。",
+  "compare_grill-me_Limits": "结论只留在聊天里，一旦执行 /clear 就会清空。",
+  "compare_wayfinder_When": "跨多个会话的大史诗存在多条未知分支时。",
+  "compare_wayfinder_Result": "在磁盘维护路线图，每次清空上下文后专注打通一条分支。",
+  "compare_wayfinder_Limits": "单一明确工单或小故障用它属于杀鸡用牛刀。",
+  "compare_triage_When": "刚涌入一堆未经筛选的外部工单或缺陷报告时。",
+  "compare_triage_Result": "筛出可复现、边界清晰的问题并标为 ready-for-agent。",
+  "compare_triage_Limits": "绝不要对自己刚用 /to-tickets 拆出的工单重复分诊。",
+  "compare_diagnose_When": "偶发或隐蔽故障在改代码前必须先拿证据复现时。",
+  "compare_diagnose_Result": "先复现失败、定位根因，再补齐回归测试后修复。",
+  "compare_diagnose_Limits": "诊断要留在同一窗口内完成，中途不要 /clear。",
+  "compare_arch_When": "浅薄包装层和紧耦合拖慢了每一次改动时。",
+  "compare_arch_Result": "盘点模块接缝，提出一个高杠杆的深模块重构方案。",
+  "compare_arch_Limits": "后续仍需结合拷问与构建步骤才能真正还清技术债。",
+  "codex_symptom_chips": {
+    "memory": {
+      "label": "记忆 / 上下文",
+      "query": "记忆"
+    },
+    "refactor": {
+      "label": "重构 / 技术债",
+      "query": "重构"
+    },
+    "logs": {
+      "label": "日志 / Bug",
+      "query": "日志"
+    },
+    "plan": {
+      "label": "规划 / 规格",
+      "query": "规划"
+    },
+    "review": {
+      "label": "评审 / PR",
+      "query": "评审"
+    },
+    "blocked": {
+      "label": "卡壳 / 不明",
+      "query": "卡壳"
+    }
+  }
 }

@@ -1,10 +1,19 @@
 // Read-only projections. No solver, simulation, or writes to the run snapshot.
-import { getCodexCardArtPath, toBareAgentPrompt } from './codex.js';
+import { formatCodexPrompt, getCodexCardArtPath } from './codex.js';
 import { formatRub } from './i18n/plural.js';
 
 export const groups = {
-  memory: ['clear', 'compact', 'handoff'],
+  memory: ['clear', 'compact', 'handoff', 'subagent'],
   build: ['implement', 'implement-spec'],
+  scope: ['grill', 'grill-me', 'wayfinder'],
+  diag: ['triage', 'diagnose', 'arch'],
+};
+
+const GROUP_TITLES = {
+  memory: 'bookMemoryTitle',
+  build: 'bookBuildTitle',
+  scope: 'bookScopeTitle',
+  diag: 'bookDiagTitle',
 };
 export const pilot = [
   'clear',
@@ -268,13 +277,18 @@ export const lessons = {
   clear: ['lena-pitch', 'bot-focus', 'lena-urgent'],
   compact: ['lena-urgent', 'bot-strained', 'matt-skeptic'],
   handoff: ['lena-skeptic', 'bot-focus', 'matt-approve'],
+  subagent: ['denis-rush', 'bot-strained', 'matt-approve'],
   grill: ['lena-pitch', 'bot-focus', 'lena-urgent'],
   'grill-me': ['lena-pitch', 'bot-smart', 'lena-happy'],
   'to-spec': ['denis-cocky', 'bot-strained', 'lena-skeptic'],
   'to-tickets': ['denis-rush', 'lena-skeptic', 'matt-explain'],
   implement: ['denis-cocky', 'bot-strained', 'matt-calm'],
   'implement-spec': ['denis-cocky', 'bot-tornado', 'matt-skeptic'],
+  triage: ['lena-urgent', 'denis-rush', 'matt-explain'],
   diagnose: ['lena-urgent', 'bot-strained', 'matt-explain'],
+  research: ['denis-cocky', 'bot-strained', 'matt-calm'],
+  'wait-what': ['denis-cocky', 'lena-skeptic', 'bot-smart'],
+  arch: ['denis-rush', 'bot-strained', 'matt-explain'],
   wayfinder: ['lena-pitch', 'bot-tornado', 'matt-calm'],
   retro: ['lena-skeptic', 'bot-strained', 'matt-approve'],
   coupon: ['lena-pitch', 'bot-strained', 'matt-explain'],
@@ -298,8 +312,13 @@ export function couponAvailable(S) {
 const topics = new Map([
   ['clearTooEarly', 'clear'], ['clearLostThread', 'clear'], ['clearLostThreadCompact', 'clear'],
   ['tacticalTornado', 'clear'], ['riskZoneCollapseFatal', 'clear'],
+  ['subagentUnneeded', 'subagent'],
   ['clearWipedGrillMe', 'grill-me'], ['offRepoUseGrillMe', 'grill-me'],
+  ['needTriage', 'triage'], ['triageOwnTickets', 'triage'], ['triageUnneeded', 'triage'],
   ['clearWipedRedTest', 'diagnose'], ['needDiagnose', 'diagnose'],
+  ['needResearch', 'research'], ['researchUnneeded', 'research'],
+  ['needWaitWhat', 'wait-what'], ['waitWhatUnneeded', 'wait-what'],
+  ['archUnneeded', 'arch'], ['debt_spike', 'arch'],
   ['compactEarly', 'compact'], ['compactCollapseFatal', 'compact'],
   ['misalignment', 'grill'],
   ['needHandoffFirst', 'handoff'], ['needHandoffBack', 'handoff'], ['uiFogBlocked', 'handoff'],
@@ -408,7 +427,7 @@ export function createGuideCopy(t, escape, getLocale = null) {
     });
     return `<div class="book-pills">${Object.keys(groups).map(id =>
       selector(id, 'book_'+id, 'compare', id===group)).join('')}</div>
-      <h3>${text(group==='build' ? 'bookBuildTitle' : 'bookMemoryTitle')}</h3>
+      <h3>${text(GROUP_TITLES[group] || 'bookMemoryTitle')}</h3>
       <div class="book-pills book-axis">${criteria.map((key,i) => selector(i, 'book'+key, 'axis', i===axis)).join('')}</div>
       <div class="book-matrix" style="--columns:${columns.length}" data-criterion="${axis}">${columns.join('')}</div>`;
   }
@@ -481,15 +500,25 @@ export function createGuideCopy(t, escape, getLocale = null) {
       </div>
       ${tiles.length ? `<div class="lesson-shelf">${tiles.join('')}</div>` : `<p role="status">${text('lessonEmpty')}</p>`}`;
   }
-  function prompts(id, card) {
+  function formatToggleHtml(format = 'plain') {
+    const isSlash = format === 'slash';
+    return `<div class="codex-format-toggle is-inline" role="group" aria-label="${text('codexFormatAria')}">`
+      + `<button type="button" class="codex-format-btn" data-prompt-format="plain" aria-pressed="${!isSlash}">${text('codexFormatPlain')}</button>`
+      + `<button type="button" class="codex-format-btn" data-prompt-format="slash" aria-pressed="${isSlash}">${text('codexFormatSlash')}</button>`
+      + `</div>`;
+  }
+  function prompts(id, card, format = 'plain') {
+    const rawExample = id === 'coupon' ? t('lessons.coupon.prompt') : card.promptExample;
+    const rawTemplate = id ? t('lessons.' + id + '.template') : null;
     return {
-      example: id === 'coupon' ? t('lessons.coupon.prompt') : toBareAgentPrompt(card.promptExample),
-      template: id ? t('lessons.' + id + '.template') : null,
+      example: formatCodexPrompt(card, rawExample, { format }),
+      template: rawTemplate ? formatCodexPrompt(card, rawTemplate, { format }) : null,
     };
   }
-  function comic(id, cards) {
+  function comic(id, cards, format = 'plain') {
     const copy = field => text('lessons.' + id + '.' + field);
-    const { example, template } = prompts(id, cards.find(card => card.id === id));
+    const primaryCard = cards.find(card => card.id === (id === 'coupon' ? 'grill' : id));
+    const { example, template } = prompts(id, primaryCard, format);
     const loc = resolveLocale();
     const math = id === 'coupon'
       ? [
@@ -502,12 +531,12 @@ export function createGuideCopy(t, escape, getLocale = null) {
       `<article><header><img src="assets/characters/${who}.webp" alt=""><b>${copy('tag'+i)}</b></header>
         <strong>0${i+1} · ${text('speaker_' + who.split('-')[0])}</strong><p>${copy('line'+i)}</p>
         ${math[i] ? `<b>${math[i]}</b>` : ''}</article>`);
-    return `<div class="lesson-heading"><h3>${copy('title')}</h3>${galleryLink()}</div>
+    return `<div class="lesson-heading"><h3>${copy('title')}</h3><div class="lesson-heading-tools">${formatToggleHtml(format)}${galleryLink()}</div></div>
       <div class="book-tiles book-comic">${panels.join('')}</div>
       <div class="lesson-summary"><div><b>${text('lessonRule')}</b><p>${copy('rule')}</p>
         <div class="book-actions">${lessonCards(id, cards).map(cardLink).join('')}</div></div>
         <div class="lesson-prompt" data-prompt="example"><b>${text('lessonPrompt')}</b><p>${escape(example)}</p></div>
         <div class="lesson-prompt" data-prompt="template"><b>${text('lessonTemplate')}</b><p>${escape(template)}</p></div></div>`;
   }
-  return { link, cardLink, route, comparison, status, collection, review, lessonLink, galleryLink, gallery, comic, prompts };
+  return { link, cardLink, route, comparison, status, collection, review, lessonLink, galleryLink, gallery, comic, prompts, formatToggleHtml };
 }
