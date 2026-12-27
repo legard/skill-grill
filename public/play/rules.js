@@ -578,7 +578,7 @@ function getActiveDebtCount(S) {
   if (coveredReport(S) || (S?.mission?.release && S.project.access)) return 0;
   const m = S && S.mission;
   const isV2 = getModePolicy(S).focusedTable;
-  const stageMud = (m && m.mudDebt && !m.archRefactored && !(isV2 && m.archPlanned)) ? 1 : 0;
+  const stageMud = (m && m.mudDebt && !m.archRefactored && !(isV2 && m.archPlanned && !m.auth?.exception)) ? 1 : 0;
   const trailDebt = (S && S.trail && S.trail.unresolvedDebt > 0 && !(S.shelf && S.shelf.archDebtCleared))
     ? Number(S.trail.unresolvedDebt)
     : 0;
@@ -1083,6 +1083,7 @@ export function hourCost(S, actionId) {
   // defining its boundary or designing the backfill and reconciliation.
   if (S.mission?.billing && actionId === 'wayfinder_pick_scope') return 0;
   if (S.mission?.release && ['begin-demo','limit-demo','record-blocker'].includes(actionId)) return 0;
+  if (S.mission?.release?.savedDemo && ['to-spec','to-tickets'].includes(actionId)) return 0;
   if (actionId === 'deliver-plan' && isPitch(S)) return 0;
   if (S.boss && S.boss.active) return 0;
   if (S.run && S.run.active && S.run.phase !== 'stage') return 0;
@@ -1167,6 +1168,7 @@ function workTokens(S, actionId) {
   if (S.mission.billing) {
     if (actionId === 'wayfinder') return 12;
     if (actionId === 'wayfinder_pick_scope') return 0;
+    if (actionId === 'wayfinder_pick_sync' && S.mission.billing.lagMinutes === 1440) return 2;
     if (actionId.startsWith('wayfinder_pick_')) return 6;
     if (actionId === 'to-spec') return 12;
   }
@@ -1254,8 +1256,13 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
       // Honest D4 (K7): parent Risk Zone (100-145k) never penalizes parallel subagents;
       // only the 4 observable compromise factors trigger deterministic 100% conflict (45% after Night Shift Subagent pre-check).
       const factors = getD4CompromiseFactors(S);
-      if (factors.length === 0) return 0;
-      return hasContractReview(S) ? 45 : 100;
+      if (factors.length > 0) {
+        let risk = hasContractReview(S) ? 45 : 100;
+        if (m.num === 9 && S.project?.billing?.sync === 'stream') risk = Math.max(0, risk - 10);
+        return risk;
+      }
+      if (m.release?.shortPrototype) return 30;
+      return 0;
     }
 
     if (isDiagCheck) {
@@ -1285,6 +1292,10 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
     if (m.multiTicket && !m.offRepo && m.grillSource === 'stack') specRisk += 15;
     if (!S.shelf.glossary) standardsRisk += 15;
     if (getActiveDebtCount(S) > 0) standardsRisk += 30;
+    if (m.auth?.exception) standardsRisk += 35;
+    if (m.analyticsBriefRisk) specRisk += m.analyticsBriefRisk;
+    if (m.churnReviewRisk >= 100) return 100;
+    if (m.churnReviewRisk) specRisk += m.churnReviewRisk;
 
     let risk = standardsRisk + specRisk;
     if (hasActiveChip('double_review') && risk > 0) {
@@ -2806,7 +2817,7 @@ function completeMissionRelease(S, actionId, {
   // Dilemma 3 settlement
   let debtOutcome = null;
   if (m.mudDebt && !m.archRefactored) {
-    if (m.archPlanned) {
+    if (m.archPlanned && !m.auth?.exception) {
       m.archRefactored = true;
       m.archCleaned = true;
       S.shelf.archDebtCleared = true;
@@ -2852,7 +2863,7 @@ function completeMissionRelease(S, actionId, {
     S.shelf.archDebtCleared = false;
   }
   if (m.auth) verifyGuest(S);
-  if (isAnalytics(S)) verifyReport(S);
+  if (isAnalytics(S)) verifyReport(S, { fixedReview });
   const hasHp = getModePolicy(S).hasRepoHealth;
   let stageCloseFatalCause = hasHp && (debtOutcome === 'unplanned' || debtOutcome === 'skipped') && S.repoHealth <= 0 ? 'debt' : null;
 
@@ -3322,6 +3333,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
     stage: idx,
     campaignStart: idx + 1,
     campaignRunCount,
+    rotateFinale: Boolean(options.rotateFinale),
     persona: stripPersonaForState(PERSONAS[0]),
     totalStages: queue.length - idx,
     campaignTotal: queue.length,
@@ -4951,8 +4963,9 @@ function applyReleaseSkillAction(S, act, id, m, cost) {
   if (m.release) {
     const result=releaseMove(S,id,act.target);
     if (result) {
-      if (cost) {
-        pushStackBlock(S,{kind:'task',msgKey:result.key,tokensK:cost,noise:false});
+      const effectiveCost = id === 'prototype' && act.target === 'short-path' ? Math.max(4, cost - 6) : cost;
+      if (effectiveCost) {
+        pushStackBlock(S,{kind:'task',msgKey:result.key,tokensK:effectiveCost,noise:false});
         S.stack.at(-1).materialId=result.materialId;
       }
       recordOutcome(S,id,true,id,msg('relReady'),{
@@ -5160,13 +5173,17 @@ function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools) {
 
   if (isAnalytics(S) && ['grill','grill-me'].includes(id)) {
     const writing = id === 'grill';
-    if (writing) defineChurn(S);
+    const churnTarget = writing ? (act.target || 'cohort') : 'cohort';
+    if (writing) defineChurn(S, churnTarget);
     else {
       m.grilled = true;
       m.grillSource = 'stack';
     }
-    const result = writing ? 'churnFormula' : 'churnOral';
-    pushStackBlock(S,{kind:'grill',msgKey:result,tokensK:cost});
+    const effectiveCost = writing && churnTarget !== 'cohort' ? Math.max(4, cost - 4) : cost;
+    const result = writing
+      ? (churnTarget === 'gross' ? 'churnGrossFormula' : churnTarget === 'new' ? 'churnNewFormula' : 'churnFormula')
+      : 'churnOral';
+    pushStackBlock(S,{kind:'grill',msgKey:result,tokensK:effectiveCost});
     recordOutcome(S,id,true,writing ? 'grillDone' : 'grillMeStackOnly',msg(writing ? 'churnSaved' : 'stamp_grill_me_done'),{
       consequence:msg(writing ? 'churnNeed' : result),speaker:'bot',emotion:'smart',bark:msg(writing ? 'churnBotSaved' : 'churnBotOral'),
       cascade:writing ? ['grilling','domain-modeling'] : ['grilling'],
@@ -5177,11 +5194,16 @@ function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools) {
 
   if (isAnalytics(S) && (id === 'questionnaire' || id === 'wizard')) {
     const setup = id === 'wizard';
+    const qTarget = setup ? 'demo' : (act.target || 'irina');
     if (setup) connectDemo(S);
-    else askIrina(S);
-    pushStackBlock(S,{kind:'task',tokensK:cost,msgKey:setup ? 'wizardConnected' : 'surveyDraft'});
+    else askIrina(S, qTarget);
+    const effectiveCost = !setup && qTarget !== 'irina' ? Math.max(4, cost - 4) : cost;
+    pushStackBlock(S,{kind:'task',tokensK:effectiveCost,msgKey:setup ? 'wizardConnected' : (qTarget === 'denis' ? 'surveyDraftDenis' : qTarget === 'irina-brief' ? 'surveyDraftBrief' : 'surveyDraft')});
+    if (!setup && qTarget === 'denis') {
+      pushStackBlock(S,{kind:'noise',tokensK:14,msgKey:'surveyDenisNoise',noise:true});
+    }
     recordOutcome(S,id,true,setup ? 'wizardDone' : 'questionnaireSent',msg(setup ? 'wizardTitle' : 'surveySent'),{
-      consequence:msg(setup ? 'wizardConnected' : 'surveyWaiting'),
+      consequence:msg(setup ? 'wizardConnected' : (qTarget === 'irina' ? 'surveyWaiting' : 'surveyDelivered')),
       speaker:'bot',emotion:'focus',bark:msg(setup ? 'wizardConfirmed' : 'surveySentBark'),
       cascade:setup ? ['wizard'] : [],
     });
@@ -5269,8 +5291,13 @@ function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools) {
     return true;
   }
   if (m.billing && id.startsWith('wayfinder_pick_')) {
-    const answerKey = answerBilling(S,id,act.target || workshopTargets(S,id)[0].target);
-    pushStackBlock(S,{kind:'research',msgKey:answerKey,tokensK:cost});
+    const chosenTarget = act.target || workshopTargets(S,id)[0].target;
+    const answerKey = answerBilling(S,id,chosenTarget);
+    const effectiveCost = id === 'wayfinder_pick_lag' && chosenTarget === 'daily' ? Math.max(2, cost - 4) : cost;
+    pushStackBlock(S,{kind:'research',msgKey:answerKey,tokensK:effectiveCost});
+    if (id === 'wayfinder_pick_lag' && chosenTarget === 'instant') {
+      pushStackBlock(S,{kind:'noise',msgKey:'billLagInstantNoise',tokensK:12,noise:true});
+    }
     recordOutcome(S,id,true,m.wayfound ? 'wayfinderCleared' : 'wayfinderTicketDone',msg('bill_answered'),{
       consequence:msg(answerKey),speaker:'bot',emotion:'smart',
       bark:msg(answerKey === 'billA_recent' ? 'billBack' : m.wayfound ? 'billStamp' : 'bill_open'),
@@ -5457,6 +5484,8 @@ function applyGrillOrPrototypeAction(S, act, id, m, cost, tools) {
         bark: msg('bark_need_research'),
       });
     } else if (m.archSurveyed && !m.archPlanned) {
+      const authTarget = m.auth ? (act.target || 'AccessGuard') : 'AccessGuard';
+      const isAuthException = Boolean(m.auth && authTarget === 'allow_b');
       m.archPlanned = true;
       if (!m.grilled) {
         m.grilled = true;
@@ -5465,16 +5494,17 @@ function applyGrillOrPrototypeAction(S, act, id, m, cost, tools) {
       S.shelf.glossary = true;
       S.shelf.adrCount += 1;
       S.trail.skippedGlossary = false;
-      pushStackBlock(S, { kind: 'grill', msgKey: 'stack_arch_plan', tokensK: cost, noise: false });
+      const effectiveCost = isAuthException ? Math.max(4, cost - 6) : cost;
+      pushStackBlock(S, { kind: 'grill', msgKey: 'stack_arch_plan', tokensK: effectiveCost, noise: false });
       if (S.contextK > getEffectiveSmartMax(S)) {
         if (hasChip(S, 'yolo_deploy')) markSynergyTriggered(S, 'yolo_deploy');
         else m.noisySpec = true;
       }
-      if (m.auth) agreePolicy(S);
+      if (m.auth) agreePolicy(S, authTarget);
       recordOutcome(S, id, true, 'archGrilledIntoFlow', msg('stamp_arch_grilled'), {
-        consequence: msg(hasAccessTicket(S) ? 'authMattReady' : 'notice_arch_grilled'),
-        speaker: 'matt',
-        emotion: 'approve',
+        consequence: msg(isAuthException ? 'authADRException' : (hasAccessTicket(S) ? 'authMattReady' : 'notice_arch_grilled')),
+        speaker: isAuthException ? 'denis' : 'matt',
+        emotion: isAuthException ? 'cocky' : 'approve',
         bark: msg(hasAccessTicket(S) ? 'authRule' : 'bark_arch_grilled'),
         cascade: ['grilling', 'domain-modeling'],
       });
@@ -6847,6 +6877,7 @@ function normalizeCampaignStateV5(rawState) {
   if (!Array.isArray(st.retriedStages)) st.retriedStages = [];
   if (!Array.isArray(st.failedAttemptPatterns)) st.failedAttemptPatterns = [];
   if (typeof st.stepSeq !== 'number') st.stepSeq = 0;
+  st.rotateFinale = Boolean(st.rotateFinale);
   if (st.peakContextStage === undefined) st.peakContextStage = null;
   if (st.trail && typeof st.trail === 'object') {
     if (typeof st.trail.riskZoneEntries !== 'number') st.trail.riskZoneEntries = 0;
@@ -6877,21 +6908,30 @@ export function migrateSavedCampaign(data) {
   };
 }
 
-// Choose the legal targets once. The UI only selects a matching dialog.
+// Choose the legal targets once. Reserve modal workshops for genuine multi-option
+// player decisions and the interactive Friday demo; single-target confirmations and
+// cosmetic merge tie-breakers resolve directly on table click (SG-PX-10).
 function campaignChoices(S,id) {
   if (id==='subagent') {
     const targets=assignmentOptions(S);
-    return {targets,workshop:targets[0]?.tickets?'graph':null};
+    return {targets,workshop:targets.length>1 && targets[0]?.tickets?'graph':null};
   }
   const graph=graphTargets(S.mission,id);
-  if (graph) return {targets:graph,workshop:'graph'};
+  if (graph) {
+    const needsModal=id==='implement' && graph.length>1;
+    return {targets:graph,workshop:needsModal?'graph':null};
+  }
   const release=releaseTargets(S,id);
-  if (release) return {targets:release,workshop:'release'};
+  if (release) {
+    const needsModal=id==='begin-demo' || release.length>1;
+    return {targets:release,workshop:needsModal?'release':null};
+  }
   const receipt=receiptTargets(S,id);
-  if (receipt) return {targets:receipt,workshop:'receipt'};
+  if (receipt) return {targets:receipt,workshop:receipt.length>1?'receipt':null};
   const interview=actOneTargets(S,id);
   if (interview) return {targets:interview};
-  return {targets:workshopTargets(S,id),workshop:'standard'};
+  const standard=workshopTargets(S,id);
+  return {targets:standard,workshop:standard?.length>1?'standard':null};
 }
 
 

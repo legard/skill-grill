@@ -1439,8 +1439,8 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   // 1. Calibrated 97h budget curve (Acts 2-3 tightened on S4 & S6) and startTokens
   const budgets = CAMPAIGN_STAGE_SLOTS.map((s) => s.hoursBudget);
   const tokens = CAMPAIGN_STAGE_SLOTS.map((s) => s.startTokens);
-  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 19], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
-  assert.equal(budgets.reduce((a, b) => a + b, 0), 98, 'CAMPAIGN_STAGE_SLOTS total budget must be 98h');
+  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 16], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
+  assert.equal(budgets.reduce((a, b) => a + b, 0), 95, 'CAMPAIGN_STAGE_SLOTS total budget must be 95h');
   assert.deepEqual(tokens, [24, 26, 86, 96, 80, 76, 76, 78, 98, 96], 'CAMPAIGN_STAGE_SLOTS startTokens must match §6.5');
 
   // 2. Existing roguelite_v1 STAGE_SLOTS remains completely unchanged (92h curated / original slot defaults)
@@ -1514,9 +1514,9 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   assert.equal(m9.hoursBudget, 12);
   assert.deepEqual(m9.startStack.map((b) => [b.tokensK, b.noise, b.jargon]), [[64, true, false], [18, true, true], [16, false, false]]);
 
-  // Stage 10: 19h, 96k, spec destination, 3 milestones
+  // Stage 10: 16h (tightened Friday climax), 96k, spec destination, 3 milestones
   const m10 = buildCampaignStage(CAMPAIGN_STAGE_SLOTS[9], byId.get('pay-friday-boss'), tierCfg, rng, { campaignRunCount: 0 });
-  assert.equal(m10.hoursBudget, 19);
+  assert.equal(m10.hoursBudget, 16);
   assert.equal(m10.startTokens, 96);
   assert.equal(m10.wayfinderConfig.destination, 'spec');
   assert.equal(Array.isArray(m10.milestones) && m10.milestones.length, 3);
@@ -1580,7 +1580,7 @@ test('Ship Week v2 Ticket 02 (Slice 1): ship_week_v2 disables Rank/Score, Lena C
 });
 
 test('Ship Week v2 Ticket 02 (Slice 2): 10-stage 99h CAMPAIGN_STAGE_SLOTS, 4 token calibrations, Stage 2 contrast, 0k campaign jitter, VariedEnv bounded jitter & RL verify', () => {
-  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 19];
+  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 16];
   const expectedStarts = [24, 26, 86, 96, 80, 76, 76, 78, 98, 96];
 
   // 1. Campaign & replays (campaignRunCount = 0..5): exact 99h budgets, strictly 0k tokenJitter, Stage 5 always offRepo
@@ -1891,8 +1891,8 @@ test('Ship Week v2 Ticket 02 (Slice 3): 100/100 Stage 4 GLOSSARY non-inversion, 
     const s10 = GAME_RULES.makeLevelState(1000, 9, { rand: () => 0.5 });
     s10.trail.unresolvedDebt = 1;
     const m10Copy = JSON.parse(JSON.stringify(s10.mission));
-    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=19 and bugActive=false
-    assert.equal(m10Copy.hoursBudget, 19);
+    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=16 and bugActive=false
+    assert.equal(m10Copy.hoursBudget, 16);
     assert.equal(m10Copy.bugActive, false);
   }
 });
@@ -2247,12 +2247,12 @@ test('Ship Week v2 T04 (Slice 2): focused ViewModel, direct /wayfinder branch ca
     assert.equal(vmM2.mission.stage10Milestones.steps[0].done, true);
     assert.equal(vmM2.mission.stage10Milestones.steps[1].done, false);
 
-    // Chart wayfinder -> /clear -> direct branch cards appear in focused row
+    // Chart wayfinder -> /clear -> direct branch card appears in focused row (visibility auto-resolved on chart)
     api.step({ id: 'wayfinder' });
     api.step({ id: 'clear' });
     const vm10Wf = getViewModel(api.state(), 'ru');
     const wfBranchIds = vm10Wf.actions.focused.map((a) => a.id).filter((id) => id.startsWith('wayfinder_pick_')).sort();
-    assert.equal(wfBranchIds.length, 2);
+    assert.equal(wfBranchIds.length, 1);
   }
 });
 

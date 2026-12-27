@@ -9,12 +9,14 @@ export function isCart(S) {
 
 export function workshopTargets(S, id) {
   if (S.mission?.billing) return billingChoices(id);
-  if (S.mission?.auth && id === 'grill' && S.mission.archSurveyed && !S.mission.archPlanned) return [{target:'AccessGuard'}];
+  if (S.mission?.auth && id === 'grill' && S.mission.archSurveyed && !S.mission.archPlanned) {
+    return [{target:'AccessGuard'},{target:'allow_b'}];
+  }
   if (S.mission?.auth && id === 'research' && !S.mission.researched) return [{target:'membership'}];
   if (isAnalytics(S)) {
-    if (id === 'grill' && S.mission.questionnaireDone) return [{target:'cohort'}];
+    if (id === 'grill' && S.mission.questionnaireDone) return [{target:'cohort'},{target:'gross'},{target:'new'}];
     if (id === 'handoff' && S.mission.wizardDone && S.mission.definition) return [{target:'denis'}];
-    if (id === 'questionnaire' && !S.mission.questionnaire) return [{target:'irina'}];
+    if (id === 'questionnaire' && !S.mission.questionnaire) return [{target:'irina'},{target:'irina-brief'},{target:'denis'}];
     if (id === 'wizard' && !S.mission.wizardDone) return [{target:'demo'}];
   }
   if (isPitch(S)) {
@@ -195,13 +197,13 @@ export function pitchDraft({proposal,buyers}) {
 
 export function sharePitch(S) {
   const m = S.mission;
-  const {buyers,revenue} = m.pitch;
+  const {proposal,buyers,revenue} = m.pitch;
   const plan = appendMaterial(S,m,{
     name:'PILOT',author:'lena',status:'proposed',source:m.briefId,detailKey:'pitchPlan',
     ...m.pitch,params:{buyers,revenue},checks:['control','conversion','revenue','renewals'],
     limits:['pitchEvidence'],
   });
-  S.project.pilot = {id:plan.id,board:'pending'};
+  S.project.pilot = {id:plan.id,board:'pending',proposal,buyers};
 }
 
 export function explainPitch(S) {
@@ -217,18 +219,39 @@ export function isAnalytics(S) {
 
 export const churnQuestions = ['period','base','loss','trials','return','example'];
 
-export function askIrina(S) {
+export function askIrina(S, target = 'irina') {
   const m = S.mission;
+  const isBrief = target === 'irina-brief';
+  const isDenis = target === 'denis';
+  const asked = isBrief ? churnQuestions.slice(0, 3) : churnQuestions.slice();
+  const recipient = isDenis ? 'denis' : 'irina';
   const draft = appendMaterial(S,m,{
-    name:'to-questionnaire.md',status:'proposed',source:m.briefId,detailKey:'surveyDraft',
-    recipient:'irina',questions:churnQuestions.slice(),
+    name:'to-questionnaire.md',status:'proposed',source:m.briefId,
+    detailKey:isDenis ? 'surveyDraftDenis' : isBrief ? 'surveyDraftBrief' : 'surveyDraft',
+    recipient,questions:asked,target,
   });
-  m.questionnaire = {
-    draft:draft.id,status:'waiting',recipient:draft.recipient,questions:draft.questions,
-    remaining:1,
-  };
-  m.intro.textKey = 'surveyWaiting';
   S.shelf.questionnaireDoc = true;
+  if (isBrief || isDenis) {
+    const answer = appendMaterial(S,m,{
+      name:'ANALYTICS-108',author:recipient,status:isDenis ? 'proposed' : 'agreed',
+      detailKey:isDenis ? 'surveyAnswerDenis' : 'surveyAnswerBrief',
+      source:draft.id,location:'link',tokensK:isDenis ? 8 : 6,
+      limits:[isDenis ? 'surveyDenisRisk' : 'surveyBriefRisk'],
+      example:{base:1000,cancelled:90,restored:50,newCustomers:200},
+    });
+    m.questionnaire = {
+      draft:draft.id,answer:answer.id,status:'received',recipient,questions:asked,remaining:0,target,
+    };
+    m.questionnaireDone = true;
+    m.analyticsBriefRisk = isDenis ? 25 : 15;
+    m.intro.textKey = 'surveyDelivered';
+    return;
+  }
+  m.questionnaire = {
+    draft:draft.id,status:'waiting',recipient,questions:asked,remaining:1,target:'irina',
+  };
+  m.analyticsBriefRisk = 0;
+  m.intro.textKey = 'surveyWaiting';
 }
 
 // Start counting after sending. Only elapsed engineering work, including

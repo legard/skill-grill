@@ -255,10 +255,28 @@ function buildProjectDossier(S, scenes, loc) {
 
 export const checkoutSamples = {triage:6, diagnose:14};
 
+export const PROJECT_RIGHTS = {
+  admin:   {settings:true, report:true, discount:true, launch:true, customers:true},
+  staff:   {settings:true, report:true, discount:true, launch:false,customers:true},
+  guest:   {settings:true, report:true, discount:false,launch:false,customers:false},
+  outsider:{settings:false,report:false,discount:false,launch:false,customers:false},
+};
+
 export function projectSavings(S,id) {
   if (!S.project) return 0;
   const stage = S.mission.num;
-  if (stage === 8 && id === 'grill' && S.project.billing?.history === 'archive') return 6;
+  if (stage === 8 && id === 'grill') {
+    let saved = 0;
+    if (S.project.billing?.history === 'archive') saved += 6;
+    if (S.project.billing?.lagMinutes === 0) saved += 4;
+    return saved;
+  }
+  if (stage === 8 && id === 'implement' && S.project.billing?.sync) {
+    return S.project.billing.sync === 'poll' ? 4 : -4;
+  }
+  if (stage === 9 && id === 'grill' && S.project.billing?.sync === 'stream') {
+    return 10;
+  }
   if (stage !== {triage:2,diagnose:3}[id] || S.project.checkoutSample !== id) return 0;
   return checkoutSamples[id];
 }
@@ -365,6 +383,41 @@ export function enterProject(S) {
   if (m.num === 6 && S.project.pilot?.board === 'pending') {
     S.project.pilot.board = 'limited';
     appendMaterial(S,m,{name:'PILOT',author:'lena',status:'agreed',source:S.project.pilot.id,detailKey:'pitchApproved'});
+  }
+  if (m.num === 6 && S.project.pilot?.proposal === 'all') {
+    m.trailEffects = [...(m.trailEffects || []), { id: 'pitch-all-scrutiny', msgKey: 'pitchAllStage6' }];
+    S.stack.push({
+      id: 's6-pitch-all', kind: 'noise', msgKey: 'pitchAllNoise', tokensK: 10,
+      noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false,
+    });
+  }
+  if (m.num === 8 && S.project.billing) {
+    m.trailEffects = [...(m.trailEffects || [])];
+    if (S.project.billing.lagMinutes === 0) {
+      m.trailEffects.push({ id: 'bill-lag-instant', msgKey: 'billLagInstantTrail' });
+      S.stack.push({
+        id: 's8-lag-instant', kind: 'noise', msgKey: 'billLagInstantNoise', tokensK: 10,
+        noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false,
+      });
+    } else if (S.project.billing.lagMinutes === 1440) {
+      m.trailEffects.push({ id: 'bill-lag-daily', msgKey: 'billLagDailyTrail' });
+      S.stack.push({
+        id: 's8-lag-daily', kind: 'noise', msgKey: 'billLagDailyNoise', tokensK: 10,
+        noise: true, jargon: false, ephemeral: true, compacted: false, clarified: false,
+      });
+    }
+    if (S.project.billing.sync === 'poll') {
+      m.trailEffects.push({ id: 'sync-poll-s8', msgKey: 'syncPollStage8' });
+    } else if (S.project.billing.sync === 'stream') {
+      m.trailEffects.push({ id: 'sync-stream-s8', msgKey: 'syncStreamStage8' });
+    }
+  }
+  if (m.num === 9 && S.project.billing?.sync) {
+    m.trailEffects = [...(m.trailEffects || [])];
+    m.trailEffects.push({
+      id: S.project.billing.sync === 'stream' ? 'sync-stream-s9' : 'sync-poll-s9',
+      msgKey: S.project.billing.sync === 'stream' ? 'syncStreamStage9' : 'syncPollStage9',
+    });
   }
   const textKey = {
     'pay-nightshift-pack':'receiptBrief',
@@ -543,8 +596,38 @@ export function recordProjectMove(S, m, id, target, reviewChoice) {
   }
   if (['implement','implement-spec','review_fix','diagnose'].includes(id) && !m.pendingReviewChoice) {
     const built = add('branch','history','implemented', m.titleKey, {source:latest('TICKETS')?.id || m.briefId});
-    if (S.lastCascade?.includes('code-review') && S.lastCascade.includes('tdd')) {
-      add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
+    let verified = null;
+    if ((S.lastCascade?.includes('code-review') && S.lastCascade.includes('tdd')) || id === 'review_fix') {
+      verified = add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
+    }
+    // Rotated Stage 8 scenarios record a verified report + churn summary so Friday's
+    // analytics & partner demo scenes unlock with complete proof (SG-PX-09).
+    if (m.num === 8 && m.scenarioId !== 'ana-oauth-wall' && !S.project.churn) {
+      const report = verified || add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
+      const isolation = S.project.billing?.isolation || S.project.access?.id || report.id;
+      if (!S.project.access && !S.project.reportAccess) S.project.reportAccess = { rights: PROJECT_RIGHTS };
+      S.project.churn = {
+        id: report.id,
+        base: 1000,
+        lost: 40,
+        percent: 4,
+        environment: 'demo',
+        scope: 'own-project',
+        isolation,
+        rotated: true,
+      };
+    }
+    // Rotated Stage 6 scenarios (e.g. rotateFinale) record access policy proof when finished.
+    if (m.num === 6 && m.scenarioId !== 'auth-middleware-debt' && !S.project.access) {
+      const accessRec = verified || add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
+      S.project.access = {
+        id: accessRec.id,
+        policy: m.archRefactored ? 'AccessGuard' : 'local',
+        sites: ['payments','history','coupons','experiments','analytics','reports'],
+        rights: PROJECT_RIGHTS,
+        adr: null,
+        rotated: true,
+      };
     }
   }
 }
@@ -610,18 +693,20 @@ export function projectView(S, loc) {
 }
 
 // Evidence from earlier versions stays inspectable. A new release check
-// must cite the version it ran against, including on a repeat campaign.
+// must cite the version it ran against, including on a rotated repeat campaign.
 function readiness(S,materials,loc) {
-  const tasks=['pay-checkout-setup','wh-storm-triage','wh-flaky-bug','cart-oneclick-ui',
-    'lena-pitch-offrepo','auth-middleware-debt','db-zero-downtime-map','ana-oauth-wall','pay-nightshift-pack'];
-  return tasks.map((task,i)=>{
-    const stage=i+1;
-    const records=materials.filter(x=>x.name==='PILOT' ? stage===5 : x.task===task && x.location!=='link');
-    const policy=stage===6 && S.project.access?.policy;
-    const candidate=S.mission.release?.candidate;
-    return {stage,title:t(loc,'rel_'+stage),records,
-      ...(records.length && candidate?.verifiedStages.includes(stage) && {checkedOn:candidate.version}),
-      ...(policy && {policy,limit:t(loc,policy==='local'?'relLocal':'relShared')})};
+  return Array.from({ length: 9 }, (_, i) => {
+    const stage = i + 1;
+    const records = materials.filter(x => x.name === 'PILOT' ? stage === 5 : x.stage === stage && x.location !== 'link');
+    const policy = stage === 6 && S.project.access?.policy;
+    const candidate = S.mission.release?.candidate;
+    return {
+      stage,
+      title: t(loc, 'rel_' + stage),
+      records,
+      ...(records.length && candidate?.verifiedStages.includes(stage) && { checkedOn: candidate.version }),
+      ...(policy && { policy, limit: t(loc, policy === 'local' ? 'relLocal' : 'relShared') }),
+    };
   });
 }
 

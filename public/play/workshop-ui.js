@@ -144,14 +144,25 @@ export function openWorkshop(S, id, t, step, forecast, legalActions) {
     element(body,'strong',t('authCompare'));
     element(body,'p',t('authQuestionB'));
     const answer = element(body,'output',t('authADR'));
+    let selected = options[0].target;
     submit.disabled = false;
     submit.textContent = t('authApprove');
-    for (const [key,ok] of [['authAllowB',false],['authDenyB',true]]) {
-      const btn = button(body,key,t(key),() => {
-        for (const other of body.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
-        answer.textContent = t(ok ? 'authADR' : 'authCaveat');
+    submit.onclick = () => confirm(selected);
+    const group = element(body,'div');
+    group.className = 'workshop-choice-group';
+    for (const [key,choiceTarget,tradeoffKey,resultKey] of [
+      ['authAllowB','allow_b','authAllowBTradeoff','authADRException'],
+      ['authDenyB','AccessGuard','authDenyBTradeoff','authADR'],
+    ]) {
+      const btn = button(group,key,'',() => {
+        selected = choiceTarget;
+        for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
+        answer.textContent = t(resultKey);
       });
-      btn.setAttribute('aria-pressed',String(ok));
+      element(btn,'span',t(key));
+      const hint = element(btn,'small',t(tradeoffKey));
+      hint.className = 'choice-tradeoff';
+      btn.setAttribute('aria-pressed',String(choiceTarget===selected));
     }
   } else if (S.mission.auth) {
     title.textContent = 'AUTH-42 · /research';
@@ -375,8 +386,12 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
   element(question,'p',t('pitchRequest'));
   submit.disabled = true;
   submit.textContent = t('pitchDraft');
-  button(question,'pitch-pilot',t('pitchLimited'),() => check('pilot'));
-  button(question,'pitch-all',t('pitchEveryone'),() => check('all', true));
+  const pilotBtn = button(question,'pitch-pilot','',() => check('pilot'));
+  element(pilotBtn,'span',t('pitchLimited'));
+  element(pilotBtn,'small',t('pitchLimitedTradeoff')).className = 'choice-tradeoff';
+  const allBtn = button(question,'pitch-all','',() => check('all', true));
+  element(allBtn,'span',t('pitchEveryone'));
+  element(allBtn,'small',t('pitchEveryoneTradeoff')).className = 'choice-tradeoff';
   function check(proposal, showProofNote = false) {
     next.replaceChildren();
     if (showProofNote) element(next,'p',t('pitchProve'));
@@ -444,14 +459,18 @@ function analyticsWorkshop(ui) {
   }
 }
 
-function questionnaire({t,body,submit}) {
+function questionnaire({t,body,submit,confirm}) {
   element(body,'strong',t('surveyGoal'));
   const recipients = element(body,'div',null,'survey-owner');
   recipients.className = 'analytics-choices';
   recipients.setAttribute('role','group');
   recipients.setAttribute('aria-label',t('kitTo'));
   let selected = 'irina';
-  for (const [id,name] of [['denis','speaker_denis'],['irina','surveyName'],['partner','surveyPartner']]) {
+  for (const [id,name,tradeoffKey] of [
+    ['irina','surveyName','surveyTradeoff_irina'],
+    ['quick','surveyQuickName','surveyTradeoff_brief'],
+    ['denis','speaker_denis','surveyTradeoff_denis'],
+  ]) {
     const choice = button(recipients,'survey-'+id,'',()=>{
       selected = id;
       for (const other of recipients.children) other.setAttribute('aria-pressed',String(other===choice));
@@ -460,6 +479,7 @@ function questionnaire({t,body,submit}) {
     choice.setAttribute('aria-pressed',String(id === selected));
     element(choice,'b',t(name)[0]).setAttribute('aria-hidden','true');
     element(choice,'span',t(name));
+    element(choice,'small',t(tradeoffKey)).className = 'choice-tradeoff';
   }
   const draft = element(body,'details');
   const summary = element(draft,'summary');
@@ -472,16 +492,24 @@ function questionnaire({t,body,submit}) {
     return input;
   });
   const feedback = element(body,'output');
+  function resolveTarget() {
+    if (selected === 'denis') return 'denis';
+    if (selected === 'quick') return 'irina-brief';
+    return questions.some(q=>!q.checked) ? 'irina-brief' : 'irina';
+  }
   function update() {
     const missing = questions.filter(q=>!q.checked);
-    const wrong = selected && selected!=='irina';
+    const activeTarget = resolveTarget();
     count.textContent = t('surveyReview')+' '+(questions.length-missing.length)+'/'+questions.length;
-    submit.disabled = selected!=='irina' || missing.length>0;
-    submit.textContent = t(selected==='irina' ? 'surveySend' : 'surveyChoose');
-    feedback.dataset.error = String(!!wrong || !!missing.length);
-    feedback.textContent = wrong ? t('surveyWrong') : missing.length
-      ? t('surveyQuestions',{question:missing[0].parentNode.textContent})
-      : t(selected ? 'surveyDelay' : 'surveyPrepared');
+    submit.disabled = false;
+    submit.textContent = t(activeTarget === 'irina' ? 'surveySend' : activeTarget === 'denis' ? 'surveySendDenis' : 'surveySendBrief');
+    submit.onclick = () => confirm(activeTarget);
+    feedback.dataset.error = String(activeTarget !== 'irina');
+    feedback.textContent = activeTarget === 'denis'
+      ? t('surveyAnswerDenis')
+      : activeTarget === 'irina-brief'
+        ? t('surveyAnswerBrief')
+        : t('surveyDelay');
   }
   update();
 }
@@ -973,19 +1001,31 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         element(panel,'p',t('billLagQuestion'));
         submit.disabled=false;
         const answers=element(panel,'div');
+        answers.className='workshop-choice-group';
         const feedback=element(panel,'output',t('billA_quarter'));
-        for (const [key,result] of [['billInstant','billInstantCost'],['billQuarter','billA_quarter'],['billDaily','billDailyCost']]) {
-          const choice=button(answers,key,t(key),()=>{
+        for (const [key,choiceTarget,tradeoffKey,result] of [
+          ['billInstant','instant','billInstantTradeoff','billA_instant'],
+          ['billQuarter','quarter','billQuarterTradeoff','billA_quarter'],
+          ['billDaily','daily','billDailyTradeoff','billA_daily'],
+        ]) {
+          const choice=button(answers,key,'',()=>{
+            target=choiceTarget;
             for (const other of answers.children) other.setAttribute('aria-pressed',String(other===choice));
             feedback.textContent=t(result);
           });
-          choice.setAttribute('aria-pressed',String(key==='billQuarter'));
+          element(choice,'span',t(key));
+          element(choice,'small',t(tradeoffKey)).className='choice-tradeoff';
+          choice.setAttribute('aria-pressed',String(choiceTarget===target));
         }
       } else if (offer.targets.length>1) {
         if (name==='scope') element(panel,'p',t('billScope'));
         submit.disabled=true;
         for (const option of offer.targets) {
-          const input=checkbox(panel,'bill-'+option.target,t('billA_'+option.target),'radio');
+          const syncTradeoff = { poll: 'billSyncTradeoff_poll', stream: 'billSyncTradeoff_stream' };
+          const scopeTradeoff = { recent: 'billScopeTradeoff_recent', archive: 'billScopeTradeoff_archive' };
+          const tradeoffKey = name === 'sync' ? syncTradeoff[option.target] : (name === 'scope' ? scopeTradeoff[option.target] : null);
+          const suffix = tradeoffKey ? ' · ' + t(tradeoffKey) : '';
+          const input=checkbox(panel,'bill-'+option.target,t('billA_'+option.target)+suffix,'radio');
           input.name='billing';
           input.onchange=()=>{target=option.target; submit.disabled=false;};
         }
@@ -1017,7 +1057,7 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
   draw(id);
 }
 
-function compareChurn({S,t,body,submit},cost) {
+function compareChurn({S,t,body,submit,confirm},cost) {
   const answer = S.project.materials.find(item=>item.id===S.mission.questionnaire.answer);
   const {base,cancelled,restored,newCustomers} = answer.example;
   const lost = cancelled-restored;
@@ -1034,24 +1074,28 @@ function compareChurn({S,t,body,submit},cost) {
   const choices = element(body,'div');
   choices.className = 'analytics-choices';
   const feedback = element(body,'output',t('churnCorrect'));
-  facts.dataset.choice = 'cohort';
+  let selected = 'cohort';
+  facts.dataset.choice = selected;
   submit.disabled = false;
   submit.textContent = t('churnWrite');
-  for (const [key,n,d,result] of [
-    ['gross',cancelled,base,'churnGross'],
-    ['cohort',lost,base,'churnCorrect'],
-    ['new',lost,base+newCustomers,'churnNew'],
+  submit.onclick = () => confirm(selected);
+  for (const [key,n,d,result,tradeoffKey] of [
+    ['gross',cancelled,base,'churnGross','churnTradeoff_gross'],
+    ['cohort',lost,base,'churnCorrect','churnTradeoff_cohort'],
+    ['new',lost,base+newCustomers,'churnNew','churnTradeoff_new'],
   ]) {
     const option = button(choices,'churn-'+key,'',()=>{
+      selected = key;
       for (const other of choices.children) other.setAttribute('aria-pressed',String(other===option));
       facts.dataset.choice = key;
       feedback.textContent = t(result);
       feedback.dataset.error = String(key!=='cohort');
     });
-    option.setAttribute('aria-pressed',String(key==='cohort'));
+    option.setAttribute('aria-pressed',String(key===selected));
     const percent = (100*n/d).toLocaleString(document.documentElement.lang,{maximumFractionDigits:2});
     element(option,'b',(key==='new' ? '≈ ' : '')+percent+'%');
     element(option,'span',number(n)+' / '+number(d));
+    element(option,'small',t(tradeoffKey)).className = 'choice-tradeoff';
   }
   const reference = element(body,'details');
   const input = cost.inputs.find(item=>item.materialId===answer.id);
@@ -1068,7 +1112,7 @@ function releaseSpec(body,r,t) {
   if (r.scope!=='demo') element(details,'p',t('relMonitor'));
 }
 
-function releaseChoice({S,id,title,body,t,submit}) {
+function releaseChoice({S,id,title,body,t,submit,confirm,options}) {
   title.textContent='RELEASE-100 · '+t('relPlanning');
   const r=S.mission.release;
   if (id==='begin-demo') {
@@ -1089,12 +1133,29 @@ function releaseChoice({S,id,title,body,t,submit}) {
     submit.textContent=t('relGrantAsk');
     return;
   }
+  let selected = options?.[0]?.target || 'full-flow';
   element(body,'p',t('relDenisExtra'));
   element(body,'strong',t('relConfirm'));
   submit.textContent=t('routeConfirm');
   submit.disabled=false;
+  submit.onclick=()=>confirm(selected);
   element(body,'p',`WELCOME100 → SAVE200 · ${formatRub(activeLocale(), 900)} → ${formatRub(activeLocale(), 800)}`);
+  const modeGroup=element(body,'div');
+  modeGroup.className='workshop-choice-group';
   const output=element(body,'output',t('relPaid'));
+  for (const [choiceTarget,labelKey,tradeoffKey,previewKey] of [
+    ['full-flow','relProto_full','relProtoTradeoff_full','relPaid'],
+    ['short-path','relProto_short','relProtoTradeoff_short','relShort'],
+  ]) {
+    const btn=button(modeGroup,'rel-proto-'+choiceTarget,'',()=>{
+      selected=choiceTarget;
+      for (const other of modeGroup.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
+      output.textContent=t(previewKey);
+    });
+    element(btn,'span',t(labelKey));
+    element(btn,'small',t(tradeoffKey)).className='choice-tradeoff';
+    btn.setAttribute('aria-pressed',String(choiceTarget===selected));
+  }
   const control=element(body,'div');
   control.className='release-proto-controls';
   const steps=[['short','relShort'],['request','relPending'],['cancel','relCancelled'],

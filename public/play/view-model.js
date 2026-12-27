@@ -3273,6 +3273,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       stagesCleared: S.stagesCleared,
       startStage: S.campaignStart || 1,
       campaignRunCount: S.campaignRunCount,
+      rotateFinale: Boolean(S.rotateFinale),
       showSymptomBadges: S.showSymptomBadges,
       hideBadgesFromAct1: Boolean(mode === 'boss' && S.settings && S.settings.hideBadgesFromAct1),
       hardcoreQualified: false,

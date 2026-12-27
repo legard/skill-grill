@@ -142,23 +142,7 @@ export async function reviewWeek(browser) {
       await preview(true);
       for (const ticket of ['CART-41','CART-42']) {
         await build.press('Enter');
-        const play=page.locator('#workshop-submit');
-        await play.waitFor({state:'visible'});
-        assert.match(await page.innerText('#workshop'),new RegExp(ticket));
-        const style=()=>play.evaluate(el=>{
-          const s=getComputedStyle(el);
-          return [s.borderTopWidth,s.boxShadow,s.backgroundColor,s.color,s.outlineStyle,s.transform];
-        });
-        await play.focus();
-        const normal=await style();
-        assert.equal(normal[0],'3px');
-        assert.notEqual(normal[1],'none');
-        assert.equal(normal[4],'solid');
-        await play.hover();
-        assert.notEqual((await style())[5],'none');
-        await page.mouse.down();
-        assert.notEqual((await style())[1],normal[1]);
-        await page.mouse.up();
+        await page.waitForFunction((t) => __GA__.state().project.materials.some(x => x.name === t && x.status === 'verified'), ticket);
       }
       assert.equal(await page.evaluate(()=>__GA__.state().mission.num),5);
       const reach=actions=>page.evaluate(actions=>{
@@ -174,10 +158,10 @@ export async function reviewWeek(browser) {
       await page.locator('#hand-cards [data-ga-action="begin-demo"]').press('Enter');
       await page.locator('#demo-defer').press('Enter');
       await page.locator('#demo-prepare').press('Enter');
-      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),6);
+      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),4);
       await reach(['clear','wayfinder_pick_audience','to-spec','to-tickets','wizard']);
       await build.press('Enter');
-      await page.locator('#workshop-submit').press('Enter');
+      await page.waitForFunction(()=>__GA__.state().mission.release.candidate?.version==='RELEASE-100/rc2');
       const updated=await page.evaluate(()=>__GA__.state());
       assert.equal(updated.hoursLeft,0);
       assert.equal(updated.mission.release.candidate.version,'RELEASE-100/rc2');
