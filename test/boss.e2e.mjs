@@ -274,11 +274,99 @@ export async function bossToggleHideBadgesSync(browser) {
   console.log('✓ boss-toggle-hide-badges-sync (Campaign profile reflection + Dark Matt combat parameter lock)');
 }
 
+// 4. Issue #34: Dark Matt feint_surge honest recoil feedback, dynamic -16/-18 HP Super warning, EX -50% copy & safe L2 at bossHp<=20
+export async function bossFeintSurgeHonestFeedbackAndL2(browser) {
+  const { ctx, page, consoleErrors, pageErrors, failedResources } = await openModePage(browser, {
+    url: `${BASE_URL}/?mode=boss&seed=55&lang=en&fast=1`,
+  });
+  try {
+    await page.waitForSelector('#boss-arena:not([hidden])');
+
+    // Configure feint_surge active Feint with bossHp=15 (<=20) and 100% Super Charge
+    await page.evaluate(() => {
+      const s = window.__GA__.state();
+      s.boss.pattern = 'feint_surge';
+      s.boss.phase = 2;
+      s.boss.bossHp = 15;
+      s.boss.playerHp = 100;
+      s.boss.superCharge = 100;
+      s.boss.combo = 5;
+      s.boss.combatHardMode = false;
+      s.boss.currentAttack = { id: 'feint_bait', phase: 2, counterId: 'boss_guard', isFeint: true, dmg: 40 };
+      s.boss.currentAttackId = 'feint_bait';
+      window.__GA__.restore(s);
+    });
+
+    // Verify dynamic -16 HP Normal warning label + Boss L2 recommends boss_guard (NOT boss_super!) at bossHp=15
+    const beforeStep = await page.evaluate(() => {
+      const superSub = document.querySelector('#boss-moves-grid [data-ga-action="boss_super"] .boss-move-sub')?.textContent?.trim() || '';
+      const rec = window.GAME_RULES.recommendAction(window.__GA__.state(), window.__GA__.legalActions());
+      return { superSub, rec };
+    });
+    assert.ok(beforeStep.superSub.includes('16') && !beforeStep.superSub.includes('{dmg}'), `Normal feint_surge Super label must show -16 HP: ${beforeStep.superSub}`);
+    assert.equal(beforeStep.rec, 'boss_guard', `Boss L2 must recommend boss_guard into active Feint even at bossHp=15 (got ${beforeStep.rec})`);
+
+    // Flip locked combatHardMode=true (with spoiler badges shown) -> dynamic -18 HP label
+    await page.evaluate(() => {
+      const s = window.__GA__.state();
+      s.boss.combatHardMode = true;
+      s.boss.bossHp = 120;
+      window.__GA__.restore(s);
+    });
+    const hardSub = await page.evaluate(() => document.querySelector('#boss-moves-grid [data-ga-action="boss_super"] .boss-move-sub')?.textContent?.trim() || '');
+    assert.ok(hardSub.includes('18') && !hardSub.includes('{dmg}'), `Hardcore feint_surge Super label must show -18 HP: ${hardSub}`);
+
+    // Trigger non-lethal boss_super into active Feint -> honest recoil (ok=false, -18 HP, combo=0, valid stamp/consequence across EN/ZH/RU)
+    await page.click('#boss-moves-grid [data-ga-action="boss_super"]');
+    await page.waitForFunction(() => window.__GA__.state().boss?.playerHp === 82);
+    const recoilState = await page.evaluate(() => ({
+      ok: window.__GA__.state().ok,
+      badMoves: window.__GA__.state().badMoves,
+      combo: window.__GA__.state().boss?.combo,
+      stamp: document.getElementById('news-stamp')?.textContent?.trim() || '',
+      conseq: document.getElementById('news-consequence')?.textContent?.trim() || '',
+    }));
+    assert.equal(recoilState.ok, false, 'Non-lethal Super into Feint must set ok=false');
+    assert.equal(recoilState.badMoves, 1, 'Non-lethal Super into Feint must increment badMoves');
+    assert.equal(recoilState.combo, 0, 'Non-lethal Super into Feint must reset combo');
+    assert.equal(recoilState.stamp.includes('boss_stamp_'), false, `Stamp leaked raw key: ${recoilState.stamp}`);
+    assert.equal(/SUPER −50/i.test(recoilState.stamp), false, `Recoil must never stamp SUPER -50: ${recoilState.stamp}`);
+    assert.ok(recoilState.conseq.includes('18'), `Recoil consequence must show -18 HP: ${recoilState.conseq}`);
+
+    for (const loc of ['zh', 'ru', 'en']) {
+      await switchLocale(page, loc, '#locale-btn');
+      const localizedConseq = await page.evaluate(() => document.getElementById('news-consequence')?.textContent?.trim() || '');
+      assert.ok(localizedConseq.includes('18') && !localizedConseq.includes('boss_conseq_'), `${loc}: localized Super recoil copy invalid: ${localizedConseq}`);
+      await assertLayoutHygiene(page, `boss-issue34-super-recoil-${loc}`, {
+        consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+      });
+    }
+
+    // Trigger boss_ex into active Feint -> reports actual -50% Super charge spent (NOT -25%)
+    await page.evaluate(() => {
+      const s = window.__GA__.state();
+      s.boss.superCharge = 60;
+      s.boss.playerHp = 100;
+      s.boss.currentAttack = { id: 'feint_bait', phase: 2, counterId: 'boss_guard', isFeint: true, dmg: 40 };
+      s.boss.currentAttackId = 'feint_bait';
+      window.__GA__.restore(s);
+    });
+    await page.click('#boss-moves-grid [data-ga-action="boss_ex"]');
+    await page.waitForFunction(() => window.__GA__.state().boss?.superCharge === 10);
+    const exConseq = await page.evaluate(() => document.getElementById('news-consequence')?.textContent?.trim() || '');
+    assert.ok(exConseq.includes('50%') && !exConseq.includes('25%'), `EX-into-Feint copy must report -50% charge: ${exConseq}`);
+  } finally {
+    await ctx.close();
+  }
+  console.log('✓ boss-feint-surge-honest-feedback-and-l2 (dynamic -16/-18 HP, honest recoil EN/ZH/RU, EX -50% copy & safe L2)');
+}
+
 const SUITES = [
   { name: 'boss-smoke', fn: bossSmoke },
   { name: 'boss-full-fight-and-locales', fn: bossFullFightAndLocales },
   { name: 'boss-mobile-and-rematch', fn: bossMobileAndRematch },
   { name: 'boss-toggle-hide-badges-sync', fn: bossToggleHideBadgesSync },
+  { name: 'boss-feint-surge-honest-feedback-and-l2', fn: bossFeintSurgeHonestFeedbackAndL2 },
 ];
 
 export async function bossE2eSuite(browser, options = {}) {

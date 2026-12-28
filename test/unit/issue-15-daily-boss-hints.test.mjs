@@ -398,9 +398,9 @@ test('Issue #15 (3/3): Dark Matt cd_blitz Hardcore fix, honest feint_surge Super
   assert.equal(superMoveView.feintWarn, true, 'feint_surge with active Feint must set feintWarn=true on boss_super');
   assert.equal(chooseBossOptimalAction(observe(fs), legalActionIds(fs)), 'boss_guard', 'Solver must press boss_guard (not boss_super!) on active Feint in feint_surge');
 
-  // 3. EX Break (50% Charge): available at >=50%, deals 28+combo, clears cooldown, 0 HP taken, punished on Feint
+  // 3. EX Break (50% Charge): available at >=50%, deals 20+combo, clears cooldown, 0 HP taken, punished on Feint
   assert.equal(BOSS_MOVES.boss_ex.exCost, 50);
-  assert.equal(BOSS_MOVES.boss_ex.exDmg, 28);
+  assert.equal(BOSS_MOVES.boss_ex.exDmg, 20);
   const { kernel, api } = loadKernel();
   startBoss(api, 77, { hideBadgesFromAct1: false });
   assert.equal(legalActionIds(kernel.S).includes('boss_ex'), false, 'boss_ex must not be legal below 50% Charge');
@@ -416,7 +416,7 @@ test('Issue #15 (3/3): Dark Matt cd_blitz Hardcore fix, honest feint_surge Super
   const bossBefore = kernel.S.boss.bossHp;
   assert.equal(api.step('boss_ex'), true);
   assert.equal(kernel.S.boss.playerHp, hpBefore, 'EX Break on normal/CD-trap takes 0 HP damage');
-  assert.equal(kernel.S.boss.bossHp, bossBefore - (28 + 4), 'EX Break deals 28 + comboBonus(×3 -> +4) = 32 DMG');
+  assert.equal(kernel.S.boss.bossHp, bossBefore - (20 + 4), 'EX Break deals 20 + comboBonus(×3 -> +4) = 24 DMG');
   assert.equal(kernel.S.boss.superCharge, 10, 'EX Break deducts 50% Charge');
   assert.equal(kernel.S.boss.lockedMoveId, null, 'EX Break clears cooldown lock');
   assert.equal(kernel.S.boss.combo, 3, 'EX Break preserves and extends combo');

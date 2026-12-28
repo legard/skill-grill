@@ -119,7 +119,7 @@ export const BOSS_MOVES = {
     cmd: 'EX BREAK',
     ex: true,
     exCost: 50,
-    exDmg: 28,
+    exDmg: 20,
   },
   boss_vibecode: {
     id: 'boss_vibecode',
@@ -154,6 +154,7 @@ export function localizeBossMove(id, locale = DEFAULT_LOCALE, {
   feintSurge = false,
   feintActive = false,
   hideSpoilerBadges = false,
+  combatHardMode = false,
 } = {}) {
   const loc = ensureLocale(locale);
   const base = BOSS_MOVES[id];
@@ -163,6 +164,7 @@ export function localizeBossMove(id, locale = DEFAULT_LOCALE, {
   const label = disguised
     ? i18nT(loc, 'boss_move_vibecode_disguised_label')
     : (typeof labelEntry === 'string' ? labelEntry : (base.label || id));
+  const recoilDmg = (combatHardMode || hideSpoilerBadges) ? 18 : 16;
   let sub;
   if (disguised) {
     sub = i18nT(loc, 'boss_move_vibecode_disguised_sub');
@@ -170,6 +172,7 @@ export function localizeBossMove(id, locale = DEFAULT_LOCALE, {
     sub = i18nT(
       loc,
       (feintActive && !hideSpoilerBadges) ? 'boss_move_boss_super_feint_active_sub' : 'boss_move_boss_super_feint_surge_sub',
+      { dmg: recoilDmg },
     );
   } else {
     sub = i18nT(loc, `boss_move_${id}_sub`);
@@ -284,9 +287,25 @@ function drawNextBossAttack(seed, b, prevId = null, { enteredPhase2 = false, ran
 
   if (pattern === 'feint_surge') {
     if (enteredPhase2 && !b.feintsShown) {
+      if (b.combatHardMode && (b.superCharge || 0) < 100 && !b.oauthShown) {
+        b.oauthShown = true;
+        b.feintPending = true;
+        b.attackBag = buildBossAttackBag(seed, b.round * 31 + 23, 2, 'oauth_curse', useBagRng);
+        const oauth = byId('oauth_curse');
+        if (oauth && oauth.counterId !== b.lockedMoveId) return clone(oauth);
+      }
       b.feintsShown = 1;
       b.oauthPending = true;
       b.attackBag = buildBossAttackBag(seed, b.round * 31 + 23, 2, 'feint_bait', useBagRng);
+      const feint = byId('feint_bait');
+      if (feint) {
+        b.whisperHijackPending = true;
+        return clone(feint);
+      }
+    }
+    if (b.phase >= 2 && b.feintPending && prevId !== 'feint_bait') {
+      b.feintPending = false;
+      b.feintsShown = (b.feintsShown || 0) + 1;
       const feint = byId('feint_bait');
       if (feint) {
         b.whisperHijackPending = true;
@@ -728,10 +747,10 @@ export function applyBossAction(S, id, hooks = {}) {
       b.tauntKey = 'boss_taunt_wrong_feint';
       b.tauntParams = {};
       b.feedback = {
-        stampKey: 'boss_stamp_feint_hit',
-        stampParams: { dmg: selfRecoil },
-        consequenceKey: 'boss_conseq_wrong_feint',
-        consequenceParams: { dmg: selfRecoil },
+        stampKey: 'boss_stamp_wrong_feint',
+        stampParams: {},
+        consequenceKey: 'boss_conseq_super_feint_recoil',
+        consequenceParams: { dmg: selfRecoil, bossDmg: dmg },
         barkKey: 'boss_bark_wrong_feint',
         barkParams: {},
         speaker: 'matt',
@@ -761,10 +780,33 @@ export function applyBossAction(S, id, hooks = {}) {
         speaker: 'bot',
         emotion: 'smart',
       };
-      recordOutcome(S, id, true, 'bossKO', '', {
+      recordOutcome(S, id, !feintSuperBaited, 'bossKO', '', {
         speaker: 'bot',
         emotion: 'smart',
         cascade: ['retro', 'implement-spec'],
+      });
+      return;
+    }
+
+    if (feintSuperBaited) {
+      const enteredPhase2 = b.phase === 1 && b.bossHp <= p2Threshold;
+      if (enteredPhase2) b.phase = 2;
+      advanceTurn(enteredPhase2);
+      b.tauntKey = 'boss_taunt_wrong_feint';
+      b.tauntParams = {};
+      b.feedback = {
+        stampKey: 'boss_stamp_wrong_feint',
+        stampParams: {},
+        consequenceKey: 'boss_conseq_super_feint_recoil',
+        consequenceParams: { dmg: selfRecoil, bossDmg: dmg },
+        barkKey: 'boss_bark_wrong_feint',
+        barkParams: {},
+        speaker: 'bot',
+        emotion: 'strained',
+      };
+      recordOutcome(S, id, false, 'bossFeintHit', '', {
+        speaker: 'bot',
+        emotion: 'strained',
       });
       return;
     }
@@ -822,8 +864,8 @@ export function applyBossAction(S, id, hooks = {}) {
       b.feedback = {
         stampKey: 'boss_stamp_wrong_feint',
         stampParams: {},
-        consequenceKey: 'boss_conseq_wrong_feint',
-        consequenceParams: { attackId: atk.id, dmg: bossHit },
+        consequenceKey: 'boss_conseq_ex_wrong_feint',
+        consequenceParams: { attackId: atk.id, dmg: bossHit, chargeLoss: exCost },
         barkKey: 'boss_bark_wrong_feint',
         barkParams: { attackId: atk.id },
         speaker: 'bot',
@@ -841,7 +883,7 @@ export function applyBossAction(S, id, hooks = {}) {
     b.combo += 1;
     b.maxCombo = Math.max(b.maxCombo, b.combo);
     const comboBonus = getBossComboBonus(b.combo);
-    const dmg = (move.exDmg || 28) + comboBonus;
+    const dmg = (move.exDmg || 20) + comboBonus;
     b.lockedMoveId = null;
     b.bossHp = clamp(b.bossHp - dmg, 0, b.bossMaxHp);
     S.botEmotion = 'smart';

@@ -3554,6 +3554,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         const rawAtk = S.boss.currentAttack || BOSS_ATTACKS.find((a) => a.id === S.boss.currentAttackId);
         const isFeintSurge = S.boss.pattern === 'feint_surge';
         const feintActive = Boolean(rawAtk && rawAtk.isFeint);
+        const isBossCombatHardcore = S.boss.combatHardMode !== undefined
+          ? Boolean(S.boss.combatHardMode)
+          : isBossHardcore;
         const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_ex', 'boss_vibecode'];
         if (S.boss.superCharge >= 100) list.push('boss_super');
         return list.map((id) => {
@@ -3563,6 +3566,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
             feintSurge: isFeintSurge,
             feintActive,
             hideSpoilerBadges: isBossHardcore,
+            combatHardMode: isBossCombatHardcore,
           });
           if (!localized) return null;
           const exCharging = Boolean(id === 'boss_ex' && S.boss.superCharge < 50);

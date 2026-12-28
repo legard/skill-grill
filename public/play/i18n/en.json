@@ -3704,7 +3704,7 @@
   "boss_move_boss_guard_callout": "FEINT CAUGHT!",
   "boss_move_boss_ex_cmd": "EX BREAK",
   "boss_move_boss_ex_label": "⚡ EX Break (50%)",
-  "boss_move_boss_ex_sub": "−28 HP + streak, 0 HP taken, clears cooldown · fails on Feints",
+  "boss_move_boss_ex_sub": "−20 HP + streak, 0 HP taken, clears cooldown · fails on Feints",
   "boss_move_boss_ex_flavor": "Spend 50% Charge to shatter cooldown traps — or save 100% for SUPER.",
   "boss_move_boss_ex_callout": "EX BREAK!",
   "boss_move_boss_ex_charging_sub": "Charge {pct}/50% — spend 50% to break cooldown traps safely",
@@ -3719,7 +3719,7 @@
   "boss_move_boss_super_label": "💥 SUPER: /retro + Fan-Out!",
   "boss_move_boss_super_sub": "−50 HP & +10 HP heal · breaks any attack or Feint!",
   "boss_move_boss_super_feint_surge_sub": "−50 HP & +10 HP heal · breaks normal attacks, RECOILS on Feints!",
-  "boss_move_boss_super_feint_active_sub": "⚠ FEINT ACTIVE: SUPER recoils (−16 HP) & resets streak! Press 🛡 Hard Guard.",
+  "boss_move_boss_super_feint_active_sub": "⚠ FEINT ACTIVE: SUPER recoils (−{dmg} HP) & resets streak! Press 🛡 Hard Guard.",
   "boss_super_feint_warn_badge": "⚠ FEINT RECOIL",
   "boss_move_boss_super_flavor": "Fix the harness, unleash the subagent fan-out!",
   "boss_move_boss_super_callout": "SUPER −50 HP!",
@@ -6018,5 +6018,8 @@
   "confirmBossTitle": "Start a new fight vs Dark Matt?",
   "confirmNewBoss": "Round {n} against Dark Matt is still in progress. Starting a new fight wipes that progress.",
   "confirmOverwriteOtherTabBoss": "Another tab has an active fight against Dark Matt (Round {n}). Starting a new fight here overwrites that progress.",
-  "confirmOvernightDaily": "Yesterday's Daily Grill (Stage {n}/2) is still resumable. Starting today's Daily overwrites that unfinished attempt."
+  "confirmOvernightDaily": "Yesterday's Daily Grill (Stage {n}/2) is still resumable. Starting today's Daily overwrites that unfinished attempt.",
+  "boss_conseq_super_feint_recoil": "SUPER walked into Matt's Feint! Recoil hit Bot for −{dmg} HP, spent 100% Super, reset combo (only −{bossDmg} HP to Matt) — press “🛡 Hard Guard” against Feints.",
+  "boss_conseq_ex_wrong_feint": "EX Break walked into Matt's Feint (−{dmg} HP, −{chargeLoss}% Super, combo reset)! Against a Feint, press “🛡 Hard Guard”.",
+  "deadlineDailyUnrecoverableHint": "Only {left}h left and every move now hits the deadline or overflows into a Tactical Tornado. Retry Daily Grill or roll back a turn to clear context earlier."
 }
