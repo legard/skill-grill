@@ -298,6 +298,69 @@ export const MID_STAGE_EVENTS = {
 const RUN_DAY_NAMES = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'];
 const FORK_NODE_POOL = ['prod_bug', 'debt_audit', 'wayfinder_epic', 'product_feature'];
 
+// Single source of truth for Env Guardrails whose 0h behavior shifts into token/passive mode at OT6+ (freeActionsCap === 0).
+export const OT6_SHIFT_GUARDRAIL_IDS = new Set([
+  'quick_clear',
+  'auto_wizard',
+  'async_senior',
+  'monorepo_steroids',
+  'subagent_pool',
+  'handoff_relay',
+  'smart_compact',
+]);
+
+// Rotating Overtime milestone twists triggered every 3 Overtime days (OT3, OT6, OT9, OT12, ...).
+export const OVERTIME_MILESTONE_TWISTS = [
+  {
+    id: 'audit_crunch',
+    cycle: 0,
+    reviewRiskBonus: 10,
+    cleanRewardHeal: 6,
+    cleanRewardScore: 60,
+  },
+  {
+    id: 'zero_hour_lock',
+    cycle: 1,
+    zeroHourLockout: true,
+    reviewRiskBonus: 8,
+    cleanRewardHeal: 6,
+    cleanRewardScore: 80,
+  },
+  {
+    id: 'hot_context',
+    cycle: 2,
+    startStackBonusK: 8,
+    skillDiscountK: 4,
+    cleanRewardHours: 1,
+    cleanRewardScore: 100,
+  },
+];
+
+export function getOvertimeMilestoneTwist(overtimeDay = 0) {
+  const ot = Math.max(0, Math.floor(Number(overtimeDay) || 0));
+  if (ot <= 0 || ot % 3 !== 0) return null;
+  const cycleIdx = (Math.floor(ot / 3) - 1) % OVERTIME_MILESTONE_TWISTS.length;
+  const base = OVERTIME_MILESTONE_TWISTS[cycleIdx] || OVERTIME_MILESTONE_TWISTS[0];
+  return {
+    ...base,
+    overtimeDay: ot,
+    day: 5 + ot,
+  };
+}
+
+export function localizeOvertimeMilestoneTwist(twist, locale = DEFAULT_LOCALE) {
+  if (!twist || !twist.id) return null;
+  const loc = ensureLocale(locale);
+  const params = { ot: twist.overtimeDay, day: twist.day };
+  return {
+    ...twist,
+    title: i18nT(loc, `ot_twist_${twist.id}_title`, params),
+    desc: i18nT(loc, `ot_twist_${twist.id}_desc`, params),
+    reward: i18nT(loc, `ot_twist_${twist.id}_reward`, params),
+    modText: i18nT(loc, `ot_twist_${twist.id}_mod`, params),
+  };
+}
+
 export function getRunDayDescriptor(day, overtimeDay = 0, { isBoss = false } = {}) {
   if (overtimeDay === 1) return { key: 'overtimeDay_1', params: { day } };
   if (overtimeDay === 2) return { key: 'overtimeDay_2', params: { day } };
@@ -345,6 +408,7 @@ export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 }
       healMult: 1,
       maxEvents: 1,
       guaranteedEvent: false,
+      milestoneTwist: null,
       modifiers: [],
     };
   }
@@ -361,6 +425,7 @@ export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 }
   const healMult = ot >= 4 ? 0.5 : 1;
   const maxEvents = ot >= 5 ? 2 : 1;
   const guaranteedEvent = true;
+  const milestoneTwist = getOvertimeMilestoneTwist(ot);
   const modifiers = [
     { key: 'ot_mod_budget', params: { h: penalty, minH: minHours } },
     { key: 'ot_mod_jitter', params: { k: jitterK } },
@@ -382,6 +447,14 @@ export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 }
   if (maxEvents >= 2) {
     modifiers.push({ key: 'ot_mod_max_events', params: { n: maxEvents } });
   }
+  if (milestoneTwist) {
+    modifiers.push({
+      key: `ot_twist_${milestoneTwist.id}_mod`,
+      params: { ot, day: 5 + ot },
+      isMilestone: true,
+      twistId: milestoneTwist.id,
+    });
+  }
   return {
     penalty,
     minHours,
@@ -393,6 +466,7 @@ export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 }
     healMult,
     maxEvents,
     guaranteedEvent,
+    milestoneTwist,
     modifiers,
   };
 }
@@ -554,6 +628,15 @@ export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, 
     maxComplications: (overtimeDay > 0 || node.day >= 5) ? 2 : 1,
   });
 
+  // SG-PX-11: Never stack tight-deadline on Day 5 Friday Boss (guarantees fair 17h+ budget for Matt without Denis Shortcuts).
+  if (isBossNode && mission.tightDeadline) {
+    mission.tightDeadline = false;
+    mission.hoursBudget = Math.max(def.slotTemplate.hoursBudget + bonusHoursCarry, mission.hoursBudget + 2);
+    if (Array.isArray(mission.complications)) {
+      mission.complications = mission.complications.filter((c) => (typeof c === 'string' ? c : c && c.id) !== 'tight-deadline');
+    }
+  }
+
   // Round 11 (Q1-A): Continued Overtime Escalation Modifiers (Day 6 / 7 / 8 / 9 / 10+)
   if (escalation.guaranteedEvent) {
     mission.overtimeGuaranteedEvent = true;
@@ -576,6 +659,7 @@ export function buildRunNodeMission(node, seed, tierCfg, { bonusHoursCarry = 0, 
   mission.freeActionsCap = escalation.freeActionsCap;
   mission.healMult = escalation.healMult;
   mission.overtimeMaxEvents = escalation.maxEvents;
+  mission.overtimeMilestoneTwist = escalation.milestoneTwist ? cloneData(escalation.milestoneTwist) : null;
   mission.overtimeModifiers = escalation.modifiers;
 
   mission.runNodeType = node.type;
@@ -981,13 +1065,17 @@ export function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEve
   const personaHours = (S && S.persona && S.run && S.run.active) ? (S.persona.hoursDelta || 0) : 0;
   const gremlinHours = (S && hasRunChip(S, 'hotfix_gremlin')) ? 1 : 0;
   const forcePushBombHours = (S && S.shelf && Array.isArray(S.shelf.denisBombs) && S.shelf.denisBombs.includes('hack_force_push')) ? -1 : 0;
-  const minH = previewMission.overtimeMinHours || 5;
+  const baseMinH = previewMission.overtimeMinHours || 5;
+  const minH = (previewMission.runNodeType === 'friday_boss' && forcePushBombHours === 0)
+    ? Math.max(baseMinH, 16)
+    : baseMinH;
   const baseBudgetWithoutCarry = previewMission.hoursBudget - (previewMission.bonusHoursCarry || 0);
   const ot6Floored = Boolean(
     previewMission.overtimeDay >= 6
-    && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= minH),
+    && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= baseMinH),
   );
-  const effectivePersonaHours = (ot6Floored && personaHours > 0) ? 0 : personaHours;
+  // SG-PX-11: Denis's +1h clamps on OT6 floored nodes and all OT7+ nodes so unlockable Matt & Lena shine in deep Overtime.
+  const effectivePersonaHours = ((ot6Floored || (previewMission.overtimeDay || 0) >= 7) && personaHours > 0) ? 0 : personaHours;
   const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
   let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + effectiveGremlinHours + forcePushBombHours);
   if (
@@ -1064,7 +1152,7 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
     const minH = escalation.minHours || 5;
     const baseMissionHours = Math.max(minH, def.slotTemplate.hoursBudget - escalation.penalty);
     const ot6Floored = Boolean(otDay >= 6 && baseMissionHours <= minH);
-    const effectivePersonaHours = (ot6Floored && personaHours > 0) ? 0 : personaHours;
+    const effectivePersonaHours = ((ot6Floored || otDay >= 7) && personaHours > 0) ? 0 : personaHours;
     const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
     hoursBudget = Math.max(minH, baseMissionHours + carryBonus + effectivePersonaHours + effectiveGremlinHours);
     hazardIds = extractMissionHazardIds(def.slotTemplate.flags);
@@ -1124,6 +1212,8 @@ export function localizeOvertimeModifiers(otDay, loc = DEFAULT_LOCALE, opts = {}
   return getOvertimeModifiers(otDay, opts).map((mod) => ({
     key: mod.key,
     params: mod.params || null,
+    isMilestone: Boolean(mod.isMilestone),
+    twistId: mod.twistId || null,
     text: i18nT(resolvedLoc, mod.key, mod.params),
   }));
 }
@@ -1776,19 +1866,27 @@ export function advanceRunStage(S, tookRetro, { onTheEdge = false } = {}, {
   S.mission.retroCleared = false;
   S.mission.preOt6Rebuild = false;
 
+  const keepRehabFeedback = Boolean(
+    S.lastNotice === 'retroSalvaged'
+    && S.lastConsequence
+    && (S.lastConsequence.key === 'notice_retro_salvage_heal_rehab_s' || S.lastConsequence.key === 'notice_retro_salvage_heal_rehab'),
+  );
+
   if (r.day >= 5) {
     r.bossDefeated = true;
     r.phase = 'overtime_choice';
-    S.lastStamp = withOnTheEdgeStamp(
-      S,
-      r.isOvertime
-        ? msg('stamp_overtime_day_cleared', { n: r.day })
-        : msg('stamp_friday_boss_cleared'),
-      onTheEdge,
-    );
-    if (S.lastNotice !== 'retroDebtLocked' && S.lastNotice !== 'runOvertimeCleared') {
-      S.lastConsequence = msg('notice_overtime_choice');
-      S.lastBark = barkDesc('lena', 'happy', 'bark_overtime_choice');
+    if (!keepRehabFeedback) {
+      S.lastStamp = withOnTheEdgeStamp(
+        S,
+        r.isOvertime
+          ? msg('stamp_overtime_day_cleared', { n: r.day })
+          : msg('stamp_friday_boss_cleared'),
+        onTheEdge,
+      );
+      if (S.lastNotice !== 'retroDebtLocked' && S.lastNotice !== 'runOvertimeCleared') {
+        S.lastConsequence = msg('notice_overtime_choice');
+        S.lastBark = barkDesc('lena', 'happy', 'bark_overtime_choice');
+      }
     }
     syncMirrors(S);
     return;
@@ -1809,11 +1907,13 @@ export function advanceRunStage(S, tookRetro, { onTheEdge = false } = {}, {
     S.hoursLimit = 0;
     S.mission = makeRunMapMission(r.day, 0);
     r.phase = 'map';
-    S.lastStamp = msg('stamp_run_choose_branch', { n: r.day });
-    S.lastConsequence = S.mission.intro.textKey ? msg(S.mission.intro.textKey, S.mission.intro.textParams) : S.mission.intro.text;
-    S.lastBark = S.mission.intro.barkKey
-      ? barkDesc('matt', 'calm', S.mission.intro.barkKey, S.mission.intro.barkParams)
-      : { speaker: 'matt', emotion: 'calm', text: S.mission.intro.bark };
+    if (!keepRehabFeedback) {
+      S.lastStamp = msg('stamp_run_choose_branch', { n: r.day });
+      S.lastConsequence = S.mission.intro.textKey ? msg(S.mission.intro.textKey, S.mission.intro.textParams) : S.mission.intro.text;
+      S.lastBark = S.mission.intro.barkKey
+        ? barkDesc('matt', 'calm', S.mission.intro.barkKey, S.mission.intro.barkParams)
+        : { speaker: 'matt', emotion: 'calm', text: S.mission.intro.bark };
+    }
     syncMirrors(S);
     return;
   }
@@ -1945,9 +2045,13 @@ export default {
   LENA_CAPRICES,
   RUN_NODE_TYPES,
   MID_STAGE_EVENTS,
+  OT6_SHIFT_GUARDRAIL_IDS,
+  OVERTIME_MILESTONE_TWISTS,
   getRunDayDescriptor,
   getOvertimeDayLabel,
   getOvertimeSmartMax,
+  getOvertimeMilestoneTwist,
+  localizeOvertimeMilestoneTwist,
   getOvertimeEscalation,
   getOvertimeModifiers,
   buildRunDayFork,

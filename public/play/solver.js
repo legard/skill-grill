@@ -99,7 +99,8 @@ function estimateRemainingHours(O) {
   if (!O.bugOnly && !O.offRepo) {
     if (O.multiTicket) {
       const fanUnlocked = !(O.policy && !O.policy.hasRepoHealth && (O.levelNum || 1) < 9);
-      h += (O.dailyModifierId === 'single_implement' || !fanUnlocked ? 3 : 1);
+      const remT = Math.max(1, O.ticketsRemaining || 3);
+      h += (O.dailyModifierId === 'single_implement' || !fanUnlocked ? (remT * 2 - 1) : 1);
     } else {
       h += 1;
     }
@@ -165,17 +166,33 @@ export function chooseBossOptimalAction(O, legal) {
   if (!b) return legalIds[0] || 'boss_guard';
   const atk = b.currentAttack;
   const inferred = inferBossCounterFromObservation(O);
+  const isFeintSurge = b.pattern === 'feint_surge';
+  const cdTrap = Boolean(atk && !has(legalIds, inferred.counterId));
+  const comboBonus = (b.combo || 0) >= 1 ? Math.min(6, (b.combo || 0) * 2) : 0;
+
   if (has(legalIds, 'boss_super') && b.superCharge >= 100) {
-    const lethal = b.bossHp <= 50;
-    const cdTrap = Boolean(atk && !has(legalIds, inferred.counterId));
+    const feintBaited = isFeintSurge && inferred.isFeint;
+    const lethal = feintBaited
+      ? (b.bossHp <= 20 && b.playerHp > 20)
+      : b.bossHp <= 50;
     const cdExhausted = (b.cdConflictsDone || 0) >= (b.cdMax || 2);
     const lowHp = b.playerHp <= 70;
-    if (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp))) {
+    if (!feintBaited && (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp)))) {
+      return 'boss_super';
+    }
+    if (feintBaited && lethal) {
       return 'boss_super';
     }
   }
+  // EX Break (50% Charge): tactical spend on CD-trap (preserves combo + 0 HP taken) or lethal finish (never into a Feint!)
+  if (has(legalIds, 'boss_ex') && b.superCharge >= 50 && atk && !inferred.isFeint) {
+    const exLethal = b.bossHp <= 28 + comboBonus;
+    if (exLethal || (cdTrap && b.superCharge < 100)) {
+      return 'boss_ex';
+    }
+  }
   if (atk && has(legalIds, inferred.counterId)) return inferred.counterId;
-  if (has(legalIds, 'boss_super') && b.superCharge >= 100) return 'boss_super';
+  if (has(legalIds, 'boss_super') && b.superCharge >= 100 && !(isFeintSurge && inferred.isFeint)) return 'boss_super';
   if (has(legalIds, 'boss_guard')) return 'boss_guard';
   return legalIds[0] || 'boss_guard';
 }
@@ -260,7 +277,7 @@ function chooseReviewAction(O, legalIds, policy, mode, pick) {
     return pick('review_fix');
   }
   const needH = O.reviewFixHours ?? 1;
-  const fixFatal = Boolean(O.reviewFixFatal);
+  const fixFatal = Boolean(O.reviewFixFatal || (mode !== 'risky' && O.reviewFixCleanFatal));
   const pushDmg = O.reviewPushDamage || 0;
   const pushFatal = (O.repoHealth ?? 100) <= pushDmg;
   const realisticPushFatal = (O.repoHealth ?? 100) <= (O.reviewPushBaseDamage ?? pushDmg);
@@ -325,59 +342,65 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
     }
     if (cid === 'yolo_deploy') {
       if (hp <= 75) return -30;
-      if (preOt6 || otDay >= 1 || O.personaId === 'lena' || O.dailyModifierId === 'narrow_smart') return 42;
-      return mode === 'risky' ? 38 : 31;
+      const synBonus = (hasChip(O, 'tdd_seams') || hasChip(O, 'double_review') || hasChip(O, 'iron_lint')) ? 10 : 0;
+      if (preOt6 || otDay >= 1 || O.personaId === 'lena' || O.dailyModifierId === 'narrow_smart') return 44 + synBonus;
+      return (mode === 'risky' ? 42 : 36) + synBonus;
     }
     if (cid === 'iron_lint') {
       if (O.dailyModifierId === 'single_implement' && !hasChip(O, 'quick_clear')) return -40;
       if (O.dailyModifierId === 'strict_review') return 54;
-      if (hasChip(O, 'quick_clear') || hasChip(O, 'smart_compact')) return 46;
-      if (O.personaId === 'denis' && (O.overtimeDay || 0) === 0) return 30;
-      return mode === 'risky' ? 32 : 14;
+      if (hasChip(O, 'quick_clear') || hasChip(O, 'smart_compact')) return 48;
+      if (O.personaId === 'denis' && (O.overtimeDay || 0) === 0) return 34;
+      return mode === 'risky' ? 34 : 18;
     }
     if (cid === 'hotfix_gremlin') {
       if (preOt6) return -10;
-      if (O.personaId === 'matt') return 47;
-      if (O.personaId === 'lena') return 18;
-      if (hasChip(O, 'subagent_pool') || hasChip(O, 'quick_clear')) return 40;
-      return mode === 'risky' ? 42 : 30;
-    }
-    if (cid === 'monorepo_steroids') {
-      if (O.dailyModifierId === 'single_implement' || preOt6) return -50;
-      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 44;
+      if (O.personaId === 'matt') return 48;
+      if (O.personaId === 'lena') return 20;
+      if (hasChip(O, 'subagent_pool') || hasChip(O, 'quick_clear')) return 42;
       return mode === 'risky' ? 42 : 32;
     }
+    if (cid === 'monorepo_steroids') {
+      if (O.dailyModifierId === 'single_implement') return -50;
+      if (preOt6) return (hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) ? 42 : 28;
+      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 46;
+      return mode === 'risky' ? 42 : 34;
+    }
     if (cid === 'async_senior') {
-      if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent' || preOt6) return -30;
-      if (O.personaId === 'matt' && !hasChip(O, 'subagent_pool')) return 43;
-      if (!hasChip(O, 'subagent_pool') && O.personaId !== 'lena') return 36;
-      return 18;
+      if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'no_subagent') return -30;
+      if (preOt6) return 24;
+      if (O.personaId === 'matt' && !hasChip(O, 'subagent_pool')) return 44;
+      if (!hasChip(O, 'subagent_pool') && O.personaId !== 'lena') return 38;
+      return 20;
     }
     if (cid === 'blitz_grill') {
       if (O.dailyModifierId === 'narrow_smart' || O.dailyModifierId === 'friday_95k') return -25;
-      if (O.personaId === 'matt') return 20;
-      return mode === 'risky' ? 48 : 45;
+      const synBonus = (hasChip(O, 'prompt_cache') || hasChip(O, 'fresh_glossary')) ? 6 : 0;
+      if (O.personaId === 'matt') return 26 + synBonus;
+      if (preOt6) return 46 + synBonus;
+      return (mode === 'risky' ? 48 : 45) + synBonus;
     }
     if (cid === 'glass_cannon_tdd') {
       if (O.dailyModifierId === 'strict_review') return -30;
-      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 44;
-      return mode === 'risky' ? 40 : 35;
+      if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 48;
+      return mode === 'risky' ? 42 : 38;
     }
     return 0;
   }
+  const hasGloss = Boolean(O.glossary || O.personaId === 'matt');
   const weights = {
-    quick_clear: preOt6 ? 12 : (O.dailyModifierId === 'clear_tax' ? 56 : 48),
-    subagent_pool: preOt6 ? 26 : (O.dailyModifierId === 'heavy_logs' ? 58 : 46),
-    double_review: preOt6 ? 50 : 44,
-    spec_fanout: preOt6 ? 48 : 42,
-    clean_pr: preOt6 ? 48 : 40,
-    prompt_cache: preOt6 ? 46 : 39,
-    deep_modules: preOt6 ? 46 : 38,
-    tdd_seams: preOt6 ? 48 : 36,
-    handoff_relay: preOt6 ? 24 : 35,
-    smart_compact: preOt6 ? 22 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 34),
-    auto_wizard: preOt6 ? 10 : 30,
-    fresh_glossary: preOt6 ? 34 : 28,
+    deep_modules: preOt6 ? 52 : 41,
+    clean_pr: preOt6 ? 50 : 42,
+    double_review: preOt6 ? 52 : 45,
+    tdd_seams: preOt6 ? 50 : 40,
+    spec_fanout: preOt6 ? 48 : 44,
+    prompt_cache: preOt6 ? 48 : 41,
+    fresh_glossary: preOt6 ? (hasGloss ? 48 : 30) : (hasGloss ? 44 : 28),
+    quick_clear: preOt6 ? 32 : (O.dailyModifierId === 'clear_tax' ? 56 : 49),
+    subagent_pool: preOt6 ? 34 : (O.dailyModifierId === 'heavy_logs' ? 58 : 47),
+    smart_compact: preOt6 ? 34 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 36),
+    handoff_relay: preOt6 ? 30 : 36,
+    auto_wizard: preOt6 ? 28 : 34,
   };
   return weights[cid] ?? 20;
 }
@@ -480,9 +503,10 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
     }
 
     // 2. Proactive Day Shift protection against noisySpec & jargon_storm (> safePlanMax)
+    const compactMargin = O.dailyModifierId === 'single_implement' ? 2 : 0;
     if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax && !hasChip(O, 'yolo_deploy')) {
       const capriceNoCompact = O.caprice && O.caprice.id === 'no_compact';
-      if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH) {
+      if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH + compactMargin) {
         return 'subagent';
       }
       const preferCompact = hasChip(O, 'smart_compact')
@@ -499,19 +523,19 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
         && hasOpenWork(O)
         && contextK >= compactMinK
         && has(legalIds, 'compact')
-        && hrsLeft >= compactH + estRemH
+        && hrsLeft >= compactH + estRemH + compactMargin
       ) {
         return 'compact';
       }
-      if (canSubOffload && subAfterK < contextK - 14 && hrsLeft >= subH + estRemH && !(O.uiFog && !O.prototyped && !O.handoffReady)) {
+      if (canSubOffload && subAfterK < contextK - 14 && hrsLeft >= subH + estRemH + compactMargin && !(O.uiFog && !O.prototyped && !O.handoffReady)) {
         return 'subagent';
       }
     }
 
     // 3. Cautious policy stays in Smart Zone on ALL non-build moves when hours allow
     if (mode === 'cautious' && nextK > smartMax && !(!policy.hasRepoHealth && (id === 'wayfinder' || id.startsWith('wayfinder_pick_')))) {
-      if (canSubOffload && subAfterK + cK <= smartMax && hrsLeft >= subH + estRemH) return 'subagent';
-      if (hasOpenWork(O) && contextK >= compactMinK && has(legalIds, 'compact') && hrsLeft >= compactH + estRemH) return 'compact';
+      if (canSubOffload && subAfterK + cK <= smartMax && hrsLeft >= subH + estRemH + compactMargin) return 'subagent';
+      if (hasOpenWork(O) && contextK >= compactMinK && has(legalIds, 'compact') && hrsLeft >= compactH + estRemH + compactMargin) return 'compact';
     }
 
     return pick(id);
@@ -577,12 +601,15 @@ function chooseEmergencyOrModeSlipAction(O, legalIds, ctx) {
     if (realisticRoll < 36 && has(legalIds, 'denis_hack') && hrsLeft >= 5 && (O.repoHealth ?? 100) > 25) {
       return 'denis_hack';
     }
+    const waitThresh = O.personaId === 'matt'
+      ? ((O.runDay || 0) === 4 ? 86 : 87)
+      : (O.personaId === 'lena' ? 87 : (O.personaId === 'denis' ? 93 : 95));
     if (
       O.runActive
       && has(legalIds, 'wait')
       && hrsLeft >= 2
       && (O.runDay || 0) >= 3
-      && realisticRoll >= (O.personaId === 'matt' ? 94 : 93)
+      && realisticRoll >= waitThresh
     ) {
       return 'wait';
     }
@@ -697,7 +724,9 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     const extraGrillH = O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0;
     const postArchK = contextK + costK('arch');
     const estGrillK = costK('grill') || 22;
-    const riskBuf = (postArchK >= smartMax || (O.grilled && postArchK + estGrillK > safePlanMax)) ? 2 : 1;
+    const estPostPlanK = postArchK + estGrillK + (O.humanWall && !O.wizardDone ? costK('wizard') : 0);
+    const needClearForArch = postArchK >= smartMax || estPostPlanK > safePlanMax;
+    const riskBuf = needClearForArch ? (O.clearTax ? clearH + 1 : Math.max(2, clearH)) : 1;
     const minNeededForArch = estRemH + archH + extraGrillH + riskBuf;
     const shouldArch = d3Force === 'arch'
       ? hrsLeft >= (estRemH + archH + extraGrillH)

@@ -35,11 +35,16 @@ import {
   lessons,
 } from './guide.js';
 import {
+  INSTALL_SKILLS_CMD,
+  buildTomorrowPlanBundle,
   formatCodexProgress,
   formatPromptWithTask,
   getCodex,
   getCodexCardArtPath,
+  getCodexSymptomChips,
   getPhaseBoundaryTree,
+  getTomorrowTaskPresets,
+  searchCodexCards,
 } from './codex.js';
 import {
   buildUnifiedActionForecast,
@@ -63,6 +68,7 @@ import {
   markAssetCooldown,
   selectElementText,
   setHtmlIfChanged,
+  stripTouchHotkeyHints,
   supportsCodexProgression,
   toSafeNonNegInt,
   withRetryQuery,
@@ -129,7 +135,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         return;
       }
       if (!baseKey || !GUIDE_V2_HTML_MAP[baseKey]) return;
-      el.innerHTML = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      const htmlVal = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      el.innerHTML = baseKey === 'guideQuickHelp4' ? stripTouchHotkeyHints(htmlVal) : htmlVal;
     });
     if (ui.guideResHealthLi) ui.guideResHealthLi.hidden = isV2;
     if (ui.guideRefScoreSection) ui.guideRefScoreSection.hidden = isV2;
@@ -206,7 +213,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (!appState.activeComic) return;
     const closedStripId = appState.activeComic.stripId;
     const wasRewatch = Boolean(appState.activeComic.isRewatch);
-    const wasFromGallery = Boolean(appState.activeComic.fromGallery);
+    const fromGallery = Boolean(appState.activeComic.fromGallery);
     coord.markStripSeen(closedStripId);
     appState.activeComic = null;
     ui.comicOverlay.hidden = true;
@@ -217,9 +224,9 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     } else if (!wasRewatch) coord.playTeamPose(ui.missionPortrait);
     if (closedStripId === 'strip_boss_matt_intro' && !wasRewatch) {
       soundEngine.playCue('boss_round');
-      if (!wasFromGallery && kernel.S && kernel.S.boss && kernel.S.boss.active) {
-        coord.maybeOpenSideModeBridge('boss');
-      }
+    }
+    if (kernel.S && coord.shouldOfferTourChoice && coord.shouldOfferTourChoice(closedStripId, wasRewatch, fromGallery, getViewModel(kernel.S, appState.currentLocale))) {
+      coord.showTourChoiceBar();
     }
   }
 
@@ -548,13 +555,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ? Math.max(0, toSafeNonNegInt(e.forecast.hoursAfter) + toSafeNonNegInt(e.forecast.hours) - forecastSpent)
       : 0;
     const safeReviewRisk = e.forecast ? Math.min(100, toSafeNonNegInt(e.forecast.reviewRisk)) : 0;
+    const riskSegment = safeReviewRisk > 0
+      ? ` · ${escapeHtml(t('debriefReviewRisk', { pct: safeReviewRisk }))}`
+      : '';
     return (
       `<span class="db-mark">${e.ok ? '✓' : '✗'}</span>`
       + `<div>${stageBadgeHtml}<span class="db-cmd">${escapeHtml(cmd)}</span>`
       + (e.forecast ? `<div class="db-consequence">${escapeHtml(t('workSpent', {
           cost: formatUnit(appState.currentLocale, 'hour', forecastSpent),
           left: formatUnit(appState.currentLocale, 'hour', forecastLeft),
-        }))} · ${escapeHtml(String(safeReviewRisk))}%${extra ? ' · ' + escapeHtml(extra) : ''}</div>` : hoursLostHtml)
+        }))}${riskSegment}${extra ? ' · ' + escapeHtml(extra) : ''}</div>` : hoursLostHtml)
       + (recCmd ? ` · <span class="db-better">${escapeHtml(t('debriefBetter'))} ${escapeHtml(recCmd)}</span>` : '')
       + (e.usedDirectHint ? ` <span class="db-hint-tag">(${escapeHtml(t('debriefWithMattHint'))})</span>` : '')
       + (e.rolledBack ? ` <span class="db-undone">(${escapeHtml(t('debriefUndone'))})</span>` : '')
@@ -606,12 +616,25 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const retroRecord = stageNum === 3 && view.project?.materials.findLast(item => item.stage === 3 && item.action === 'retro');
     const diagnosis = retroRecord && view.project.materials.findLast(item=>item.name === 'diagnosis');
     const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
-    if (hasIntegrationJobs && !appState.workshopUiMod) {
-      coord.loadWorkshopUi().then(() => {
+    if (hasIntegrationJobs && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
+      appState.lazyInFlight.add('stage-result-workshop');
+      const rerenderStageResult = () => {
         if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
-          renderStageResult(getViewModel(kernel.S, appState.currentLocale));
+          const reviewWasOpen = Boolean(ui.debriefBody.querySelector('.book-review')?.open);
+          const nextView = getViewModel(kernel.S, appState.currentLocale);
+          renderStageResult(nextView);
+          addStageReview(ui.debriefBody, nextView.lastStageDebrief?.stageNum);
+          const nextReview = ui.debriefBody.querySelector('.book-review');
+          if (reviewWasOpen && nextReview) nextReview.open = true;
         }
-      }).catch(() => {});
+      };
+      coord.loadWorkshopUi().then(() => {
+        appState.lazyInFlight.delete('stage-result-workshop');
+        rerenderStageResult();
+      }).catch(() => {
+        appState.lazyInFlight.delete('stage-result-workshop');
+        coord.showLazyLoadErrorToast(rerenderStageResult);
+      });
     }
     const integrationHtml = appState.workshopUiMod ? appState.workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';
     ui.debriefTitle.textContent = `✓ ${t('stamp_stage_transition', { n: stageNum })}`;
@@ -676,7 +699,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       samples.className='checkout-samples';
       const heading=document.createElement('legend');
       heading.textContent=t('checkoutKeep');
-      samples.append(heading);
+      const hint=document.createElement('p');
+      hint.className='checkout-samples-hint';
+      hint.textContent=t('checkoutKeepHint');
+      samples.append(heading, hint);
       const project=kernel.S.project;
       for (const [id,n] of Object.entries(checkoutSamples)) {
         const option=document.createElement('button');
@@ -1006,7 +1032,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         debrief: ui.debriefModal,
         scene: ui.sceneModal,
         confirm: ui.confirmModal,
-        'side-mode-bridge': ui.sideModeBridgeModal,
       };
       const host = hosts[appState.activeModal];
       if (host && !host.hidden) return host;
@@ -1076,7 +1101,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.debriefModal,
       ui.sceneModal,
       ui.confirmModal,
-      ui.sideModeBridgeModal,
     ];
 
     coord.clearMobileSheetInert();
@@ -1242,7 +1266,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const reviewOpen = page.querySelector('.book-review')?.open;
     ui.codexModal.classList.toggle('book-reading', !catalog);
     ui.codexModal.classList.toggle('book-single', single);
-    ui.codexModal.querySelectorAll('.codex-toolbar,.codex-filters,.codex-legend').forEach(el => { el.hidden = !catalog; });
+    ui.codexModal.querySelectorAll('.codex-toolbar,.codex-filters,.codex-symptom-chips,.codex-legend').forEach(el => { el.hidden = !catalog; });
     ui.codexGrid.hidden = !catalog && !single;
     ui.codexClose.textContent = t(appState.bookHistory.length ? 'bookBack' : 'closeBtn');
     tools.hidden = !catalog;
@@ -1260,7 +1284,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (!ids.includes(id)) {
         page.innerHTML = book.gallery(codex.cards, shift, ids, appState.viewedLessons, appState.onlyViewed);
       } else {
-        page.innerHTML = book.comic(id, codex.cards);
+        page.innerHTML = book.comic(id, codex.cards, appState.codexPromptFormat);
         for (const prompt of page.querySelectorAll('.lesson-prompt')) {
           appendPromptCopy(prompt, prompt.querySelector('p'), prompt.dataset.prompt === 'template');
         }
@@ -1281,7 +1305,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const lesson = cardLesson(id);
       const cmd = codex.cards.find(card => card.id === id).cmd;
       page.innerHTML = `<div class="book-actions">${lesson ? book.lessonLink(lesson, cmd) : ''}
-        ${group ? book.link(group, t('bookCompare')) : ''}</div>`;
+        ${group ? book.link(group, t('bookCompare')) : ''}${book.formatToggleHtml(appState.codexPromptFormat)}</div>`;
       if (!standalone && canShowCodexForecast(GAME_RULES, S, id)) {
         const unified = buildUnifiedActionForecast(GAME_RULES, S, id, {
           locale: appState.currentLocale,
@@ -1375,11 +1399,9 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if (prev === 'pause') coord.disarmResetAll();
     if (prev === 'modes' || next === 'modes') appState.previewPersonaId = null;
+    if (prev === 'modes' && next !== 'modes') appState.modesDetailTab = null;
+    if (prev === 'trophies' && next !== 'trophies') appState.trophyBossCertOpen = false;
     if (prev === 'confirm') appState.pendingConfirm = null;
-    if (prev === 'side-mode-bridge' && appState.activeSideModeBridgeMode) {
-      coord.markSideModeBridgeSeen(appState.activeSideModeBridgeMode);
-      appState.activeSideModeBridgeMode = null;
-    }
     let sceneReturnJournal = null;
     if (prev === 'scene' && next !== 'scene') {
       if (appState.activeSceneState && appState.activeSceneState.id) {
@@ -1389,6 +1411,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       appState.activeSceneState = null;
     }
     coord.hideCardInfo();
+    coord.hideTourChoiceBar?.();
     coord.hideMobileToast();
     if (next !== null) coord.closeMobileSheet({ clearRetro: false, restoreFocus: false });
     if (!prev && next && document.activeElement instanceof HTMLElement) {
@@ -1399,6 +1422,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (next === 'codex' && !navigating) {
       ui.codexSearch.value = '';
       ui.codexScroll.scrollTop = 0;
+      const hasAnyMastered = Object.values((appState.mastery && appState.mastery.skills) || {})
+        .some((rec) => rec && Array.isArray(rec.applied) && rec.applied.length > 0);
+      if (appState.standaloneCodex || (appState.codexSeen.size === 0 && !hasAnyMastered)) {
+        ui.codexShowAll.checked = true;
+      }
     }
     if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0) {
       coord.saveMeta({ unseenTrophies: [] });
@@ -1563,20 +1591,129 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
+  function getEquippedBadgeLabel(badge = appState.meta.equippedBadge) {
+    if (!badge || !badge.id || !coord.hasTrophy(badge.id)) return '';
+    if (badge.kind === 'sticker') {
+      const entry = TEAM_STICKERS.find(([id]) => id === badge.id);
+      if (entry) return t(entry[2]);
+    }
+    return t(`trophy_${badge.id}_title`);
+  }
+
+  function getTrophyProgress(trophyId, done) {
+    const S = kernel.S;
+    const liveCleared = S && isMainCampaignState(S) ? Math.max(0, Number(S.stagesCleared) || 0) : 0;
+    const clearedStages = Math.min(10, Math.max(appState.clearedStages.size, liveCleared, appState.meta.campaignRunCount > 0 ? 10 : 0));
+    const liveRunDays = S && S.run && S.run.active && Array.isArray(S.run.completedNodes) ? S.run.completedNodes.length : 0;
+    const bestDays = Math.max(appState.runRecord.bestDays || 0, liveRunDays);
+    const liveClean = S && S.trail ? (Number(S.trail.maxCleanBoundaryStreak) || 0) : 0;
+    const bestClean = Math.max(appState.meta.bestCleanBoundaryStreak || 0, liveClean);
+    const liveRunHacks = S && S.run && S.run.active && S.trail ? (Number(S.trail.denisHacksUsed) || 0) : 0;
+    const bestRunHacks = Math.max(appState.meta.bestRunDenisHacks || 0, liveRunHacks);
+    const dailyLiveWins = typeof appState.dailyHistory.liveWins === 'number'
+      ? appState.dailyHistory.liveWins
+      : (appState.dailyHistory.wins || 0);
+    const dailyBest = Math.max(dailyLiveWins, appState.dailyHistory.streak || 0);
+    const bossUnlocked = Boolean(appState.meta.bossUnlocked || appState.meta.campaignRunCount > 0 || appState.meta.bossDefeated);
+
+    let current;
+    let target;
+    switch (trophyId) {
+      case 'zen_master':
+        target = 10;
+        current = done ? 10 : clearedStages;
+        break;
+      case 'run_winner':
+        target = 5;
+        current = done ? 5 : Math.min(5, bestDays);
+        break;
+      case 'boss_ko':
+        if (done) {
+          current = 1;
+          target = 1;
+        } else if (bossUnlocked) {
+          current = 0;
+          target = 1;
+        } else {
+          current = clearedStages;
+          target = 10;
+        }
+        break;
+      case 'daily_streak_3':
+        target = 3;
+        current = done ? 3 : Math.min(3, dailyBest);
+        break;
+      case 'clean_boundary':
+        target = 3;
+        current = done ? 3 : Math.min(3, bestClean);
+        break;
+      case 'king_duct_tape':
+        target = 2;
+        current = done ? 2 : Math.min(2, bestRunHacks);
+        break;
+      case 'overtime_8':
+        target = 8;
+        current = done ? 8 : Math.min(8, bestDays);
+        break;
+      default:
+        target = 1;
+        current = done ? 1 : 0;
+        break;
+    }
+    const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+    return { current, target, pct };
+  }
+
+  function getSavedBossCertificateJson() {
+    if (appState.meta.bossCertificateJson) return appState.meta.bossCertificateJson;
+    if (!coord.hasTrophy('boss_ko') && !appState.meta.bossDefeated) return '';
+    return JSON.stringify({
+      verdict: 'PROMOTED_TO_PROD',
+      title: t('boss_cert_title'),
+      opponent: t('boss_cert_opponent'),
+      rank: coord.hasTrophy('s_rank') ? 'S' : 'A',
+      vibecode_traps_dodged: !coord.hasTrophy('survived_vibecode'),
+      red_team_hardcore: coord.hasTrophy('no_badges_clear'),
+    }, null, 2);
+  }
+
+  function toggleEquipBadge(kind, id) {
+    if (!id || !coord.hasTrophy(id)) return;
+    const cur = appState.meta.equippedBadge;
+    const isSame = Boolean(cur && cur.kind === kind && cur.id === id);
+    coord.saveMeta({ equippedBadge: isSame ? null : { kind, id } });
+    renderTrophiesModal();
+    if (appState.activeModal === 'modes' && kernel.S) {
+      coord.renderModesModal(getViewModel(kernel.S, appState.currentLocale));
+    }
+  }
+
   function renderStickerBook() {
-    const book = document.createElement('details');
-    book.className = 'sticker-book';
+    const book = document.createElement('section');
+    book.className = 'sticker-book is-visible';
     const n = TEAM_STICKERS.filter(([id]) => coord.hasTrophy(id)).length;
     const title = t('teamStickers', { n });
+    book.setAttribute('aria-label', title);
+    const equipped = appState.meta.equippedBadge;
     const items = TEAM_STICKERS.map(([id, face, key]) => {
       const earned = coord.hasTrophy(id);
+      const isEquipped = Boolean(earned && equipped && equipped.kind === 'sticker' && equipped.id === id);
       const caption = t(earned ? 'teamStickerEarned' : 'teamStickerLocked', { name: t(`trophy_${id}_title`) });
-      return `<figure class="team-sticker${earned ? ' earned' : ''}">
-        <div><img src="assets/characters/${face}.webp" alt="" loading="lazy">
+      const equipBtnHtml = earned
+        ? `<button type="button" class="ga-button tab-btn sticker-equip-btn${isEquipped ? ' is-equipped' : ''}" data-equip-kind="sticker" data-equip-id="${escapeHtml(id)}" aria-pressed="${isEquipped ? 'true' : 'false'}">${escapeHtml(t(isEquipped ? 'trophyEquippedBtn' : 'trophyEquipStickerBtn'))}</button>`
+        : '';
+      return `<figure class="team-sticker${earned ? ' earned' : ''}${isEquipped ? ' is-equipped' : ''}">
+        <div><img src="assets/characters/${face}.webp" alt="" loading="eager" decoding="async">
         <b aria-hidden="true">${earned ? '★' : '?'}</b></div>
-        <strong>${escapeHtml(t(key))}</strong><figcaption>${escapeHtml(caption)}</figcaption></figure>`;
+        <strong>${escapeHtml(t(key))}</strong><figcaption>${escapeHtml(caption)}</figcaption>${equipBtnHtml}</figure>`;
     });
-    book.innerHTML = `<summary>${escapeHtml(title)}</summary><div class="sticker-row">${items.join('')}</div>`;
+    book.innerHTML = `<div class="sticker-book-head"><span class="sticker-book-title">${escapeHtml(title)}</span></div><div class="sticker-row">${items.join('')}</div>`;
+    book.querySelectorAll('.sticker-equip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        soundEngine.playClick();
+        toggleEquipBadge('sticker', btn.dataset.equipId);
+      });
+    });
     return book;
   }
 
@@ -1587,23 +1724,45 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.menuTrophiesBtn.textContent = t('menuTrophiesBtn', { done: unlockedCount, total: TROPHIES.length });
     }
 
-    // Rewards bar: Golden Bot skin + 7-Day Daily Archive quick jump (open to everyone)
+    const equipped = appState.meta.equippedBadge;
+    const equippedLabel = getEquippedBadgeLabel(equipped);
+    const bossCertJson = getSavedBossCertificateJson();
+    const showBossCert = Boolean(appState.trophyBossCertOpen && bossCertJson && coord.hasTrophy('boss_ko'));
+
+    // Rewards bar: Golden Bot skin + Equipped badge + 7-Day Daily Archive + optional reopened Boss Certificate
     if (ui.trophiesRewardsBar) {
       const hasGolden = coord.hasTrophy('survived_vibecode');
       const goldenText = hasGolden
         ? t(appState.meta.goldenBot ? 'trophyRewardGoldenOn' : 'trophyRewardGoldenOff')
         : t('trophyRewardGoldenLocked');
+      const equippedSummaryHtml = equippedLabel
+        ? `<span class="equipped-badge-pill is-active">✨ ${escapeHtml(t('trophyEquippedSummary', { name: equippedLabel }))}</span>`
+          + `<button type="button" class="ga-button tab-btn equipped-clear-btn" id="clear-equipped-badge">${escapeHtml(t('trophyUnequipBtn'))}</button>`
+        : `<span class="equipped-badge-pill">${escapeHtml(t('trophyEquippedEmpty'))}</span>`;
+      const certPanelHtml = showBossCert
+        ? `<div class="boss-cert-box trophy-cert-panel" id="trophy-boss-cert-panel">`
+          + `<div class="trophy-cert-head">`
+          + `<strong>${escapeHtml(t('boss_cert_box_head'))}</strong>`
+          + `<button type="button" class="ga-button tab-btn" id="trophy-cert-close-btn">${escapeHtml(t('closeBtn'))}</button>`
+          + `</div>`
+          + `<pre class="boss-cert-pre" id="trophy-boss-cert-pre">${escapeHtml(bossCertJson)}</pre>`
+          + `<button type="button" class="ga-button" id="trophy-cert-copy-btn">${escapeHtml(t('bossCertCopyBtn'))}</button>`
+          + `</div>`
+        : '';
+
       ui.trophiesRewardsBar.innerHTML =
         `<div class="reward-row">`
-        + `<button type="button" class="ga-button tab-btn" id="toggle-golden-bot" ${hasGolden ? '' : 'disabled'}>`
+        + `<button type="button" class="ga-button tab-btn${hasGolden && appState.meta.goldenBot ? ' is-golden-active' : ''}" id="toggle-golden-bot" ${hasGolden ? '' : 'disabled'}>`
         + `${escapeHtml(goldenText)}`
         + `</button>`
+        + `<div class="equipped-badge-bar">${equippedSummaryHtml}</div>`
         + `</div>`
         + `<div class="archive-row is-unlocked">`
         + `<img class="archive-row-art" src="assets/run-map/archive_trophy.webp" alt="" width="84" height="28" loading="lazy" decoding="async">`
         + `<span class="archive-status">${escapeHtml(t('trophyRewardArchiveUnlocked'))}</span>`
         + `<button type="button" class="ga-button tab-btn" id="trophies-open-archive-btn">${escapeHtml(t('openDailyArchiveBtn'))}</button>`
-        + `</div>`;
+        + `</div>`
+        + certPanelHtml;
 
       const gBtn = ui.trophiesRewardsBar.querySelector('#toggle-golden-bot');
       if (gBtn && hasGolden) {
@@ -1614,6 +1773,14 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
           coord.syncDOM();
         });
       }
+      const clearEqBtn = ui.trophiesRewardsBar.querySelector('#clear-equipped-badge');
+      if (clearEqBtn) {
+        clearEqBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          coord.saveMeta({ equippedBadge: null });
+          renderTrophiesModal();
+        });
+      }
       const openArchBtn = ui.trophiesRewardsBar.querySelector('#trophies-open-archive-btn');
       if (openArchBtn) {
         openArchBtn.addEventListener('click', () => {
@@ -1621,29 +1788,94 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
           coord.openDailyArchiveInModes();
         });
       }
+      const closeCertBtn = ui.trophiesRewardsBar.querySelector('#trophy-cert-close-btn');
+      if (closeCertBtn) {
+        closeCertBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          appState.trophyBossCertOpen = false;
+          renderTrophiesModal();
+        });
+      }
+      const copyCertBtn = ui.trophiesRewardsBar.querySelector('#trophy-cert-copy-btn');
+      if (copyCertBtn) {
+        copyCertBtn.addEventListener('click', async () => {
+          soundEngine.playClick();
+          const ok = await copyToClipboard(bossCertJson);
+          if (ok) {
+            copyCertBtn.textContent = t('bossCertCopied');
+          } else {
+            const pre = ui.trophiesRewardsBar.querySelector('#trophy-boss-cert-pre');
+            if (pre) selectElementText(pre);
+            copyCertBtn.textContent = t('copyFailedBtn');
+          }
+          setTimeout(() => { copyCertBtn.textContent = t('bossCertCopyBtn'); }, 2200);
+        });
+      }
     }
 
     const book = renderStickerBook();
-    book.open = Boolean(ui.trophiesGrid.querySelector('.sticker-book[open]'));
     ui.trophiesGrid.replaceChildren(book);
     for (const tr of TROPHIES) {
       const done = coord.hasTrophy(tr.id);
+      const prog = getTrophyProgress(tr.id, done);
+      const isEquipped = Boolean(done && equipped && equipped.kind === 'trophy' && equipped.id === tr.id);
       const card = document.createElement('article');
-      card.className = `trophy-card${done ? ' is-unlocked' : ' is-locked'}`;
+      card.className = `trophy-card${done ? ' is-unlocked' : ' is-locked'}${isEquipped ? ' is-equipped' : ''}`;
       card.dataset.trophyId = tr.id;
       const artSrc = `assets/trophies/${tr.id}.webp`;
+      const progressText = `${prog.current}/${prog.target}`;
       card.innerHTML =
         `<div class="trophy-head">`
         + `<div class="trophy-art-frame${done ? ' is-unlocked' : ' is-locked'}">`
-        + `<img class="trophy-art" src="${escapeHtml(artSrc)}" alt="" loading="lazy" decoding="async" width="56" height="56">`
+        + `<img class="trophy-art" src="${escapeHtml(artSrc)}" alt="" loading="eager" decoding="async" width="56" height="56">`
         + `</div>`
         + `<div class="trophy-title-wrap">`
         + `<strong>${escapeHtml(t(`trophy_${tr.id}_title`))}</strong>`
-        + `<span class="trophy-status-tag">${done ? '✓' : '—'}</span>`
+        + `<span class="trophy-status-tag" data-progress="${escapeHtml(progressText)}">${done ? '✓ ' : ''}${escapeHtml(progressText)}</span>`
         + `</div>`
         + `</div>`
+        + `<div class="trophy-progress-bar" aria-hidden="true"><span class="trophy-progress-fill" style="width:${prog.pct}%"></span></div>`
         + `<p class="trophy-desc">${escapeHtml(t(`trophy_${tr.id}_desc`))}</p>`
         + `<div class="trophy-reward">${done ? '✓ ' : ''}${escapeHtml(t(`trophy_${tr.id}_reward`))}</div>`;
+
+      if (done) {
+        const actions = document.createElement('div');
+        actions.className = 'trophy-card-actions';
+
+        const eqBtn = document.createElement('button');
+        eqBtn.type = 'button';
+        eqBtn.className = `ga-button tab-btn trophy-equip-btn${isEquipped ? ' is-equipped' : ''}`;
+        eqBtn.dataset.equipKind = 'trophy';
+        eqBtn.dataset.equipId = tr.id;
+        eqBtn.setAttribute('aria-pressed', String(isEquipped));
+        eqBtn.textContent = t(isEquipped ? 'trophyEquippedBtn' : 'trophyEquipTitleBtn');
+        eqBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          toggleEquipBadge('trophy', tr.id);
+        });
+        actions.appendChild(eqBtn);
+
+        if (tr.id === 'boss_ko') {
+          const certBtn = document.createElement('button');
+          certBtn.type = 'button';
+          certBtn.id = 'trophy-open-boss-cert';
+          certBtn.className = 'ga-button tab-btn trophy-cert-btn';
+          certBtn.dataset.trophyAction = 'open-cert';
+          certBtn.textContent = t(showBossCert ? 'trophyHideCertBtn' : 'trophyViewCertBtn');
+          certBtn.addEventListener('click', () => {
+            soundEngine.playClick();
+            appState.trophyBossCertOpen = !appState.trophyBossCertOpen;
+            renderTrophiesModal();
+            if (appState.trophyBossCertOpen && ui.trophiesRewardsBar) {
+              ui.trophiesRewardsBar.scrollTop = ui.trophiesRewardsBar.scrollHeight;
+            }
+          });
+          actions.appendChild(certBtn);
+        }
+
+        card.appendChild(actions);
+      }
+
       ui.trophiesGrid.appendChild(card);
     }
   }
@@ -1697,6 +1929,21 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const showAll = ui.codexShowAll.checked;
     ui.codexSearch.placeholder = t('codexSearch');
     const search = ui.codexSearch.value.trim().toLowerCase();
+    if (ui.codexDoneBtn) {
+      ui.codexDoneBtn.textContent = isStandaloneCodex ? codex.labels.startShipWeekBtn : codex.labels.doneBtn;
+    }
+    if (ui.codexFormatToggle) {
+      for (const btn of ui.codexFormatToggle.querySelectorAll('[data-prompt-format]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.promptFormat === appState.codexPromptFormat));
+      }
+    }
+    if (ui.codexSymptomChips) {
+      const chips = getCodexSymptomChips(appState.currentLocale);
+      ui.codexSymptomChips.innerHTML = chips.map((chip) => {
+        const pressed = search === chip.query.toLowerCase();
+        return `<button type="button" class="codex-symptom-chip" data-symptom-query="${escapeHtml(chip.query)}" aria-pressed="${pressed}">${escapeHtml(chip.label)}</button>`;
+      }).join('');
+    }
     if (ui.codexModeFootnote) {
       const showFootnote = isStandaloneCodex || codexPolicy.focusedTable;
       ui.codexModeFootnote.hidden = !showFootnote;
@@ -1781,13 +2028,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (btn.textContent !== tab.label) btn.textContent = tab.label;
     });
 
-    const matches = codex.cards.filter((item) => {
-      if (appState.codexActiveCategory !== 'all' && item.category !== appState.codexActiveCategory) return false;
-      if (!search) return true;
-      // A leading slash looks up the command, excluding mentions on unrelated cards.
-      if (search.startsWith('/')) return item.cmd.startsWith(search);
-      return [item.cmd, item.title, item.symptom, item.shelfEffect, item.avoidWhen]
-        .some((value) => value.toLowerCase().includes(search));
+    const matches = searchCodexCards(codex.cards, ui.codexSearch.value, {
+      category: appState.codexActiveCategory,
     });
     const isCardSeenOrMastered = (id) => appState.codexSeen.has(id) || Boolean(appState.mastery?.skills?.[id]?.applied?.length);
     const list = single ? codex.cards.filter(item => item.id === appState.bookPage.slice(5))
@@ -1833,7 +2075,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
       const artSrc = getCodexCardArtPath(item.id, activeShift);
       const lesson = cardLesson(item.id);
-      const { example: barePrompt, template } = book.prompts(lesson, item);
+      const { example: barePrompt, template } = book.prompts(lesson, item, appState.codexPromptFormat);
       const exampleTitle = lesson ? t('lessons.' + lesson + '.title') : item.flavor;
       const effectLabel = item.writesToShelf === false ? codex.labels.fieldResult : codex.labels.fieldShelf;
       card.innerHTML =
@@ -1928,10 +2170,49 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const taskHint = document.createElement('small');
     taskHint.className = 'tp-task-hint';
     taskHint.textContent = t('tpTaskHint');
-    taskField.append(taskLabel, taskInput, taskHint);
+
+    // Clickable realistic dev task presets (localized EN/ZH/RU)
+    const presetsWrap = document.createElement('div');
+    presetsWrap.className = 'tp-task-presets';
+    presetsWrap.setAttribute('role', 'group');
+    presetsWrap.setAttribute('aria-label', t('tpPresetsAria'));
+    const presets = getTomorrowTaskPresets(appState.currentLocale);
+    const presetButtons = [];
+    const syncPresetStates = () => {
+      const cur = appState.tomorrowTaskDraft.trim();
+      for (const btn of presetButtons) {
+        btn.setAttribute('aria-pressed', String(cur === btn.dataset.presetValue));
+      }
+    };
+    const promptNodes = [];
+    const syncPromptPreviews = () => {
+      for (const node of promptNodes) {
+        node.el.textContent = formatPromptWithTask(node.basePrompt, appState.tomorrowTaskDraft, appState.currentLocale);
+      }
+    };
+    presets.forEach((presetText, idx) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'tp-preset-chip';
+      chip.dataset.presetIdx = String(idx);
+      chip.dataset.presetValue = presetText;
+      chip.textContent = presetText;
+      chip.addEventListener('click', () => {
+        soundEngine.playClick();
+        const isSame = appState.tomorrowTaskDraft.trim() === presetText;
+        appState.tomorrowTaskDraft = isSame ? '' : presetText;
+        taskInput.value = appState.tomorrowTaskDraft;
+        syncPresetStates();
+        syncPromptPreviews();
+      });
+      presetButtons.push(chip);
+      presetsWrap.appendChild(chip);
+    });
+    syncPresetStates();
+
+    taskField.append(taskLabel, taskInput, presetsWrap, taskHint);
     container.appendChild(taskField);
 
-    const promptNodes = [];
     const buildRecCardEl = (rec) => {
       const rc = document.createElement('div');
       rc.className = 'tp-rec-card';
@@ -1967,41 +2248,54 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       recsWrap.appendChild(buildRecCardEl(primaryRec));
     }
     container.appendChild(recsWrap);
-    if (plan.workflow) {
-      const details=document.createElement('details');
-      details.id='demo-workflow';
-      const summary=document.createElement('summary');
-      summary.textContent=t('demoWorkflow');
-      details.append(summary);
-      for (const used of [true,false]) {
-        if (!used) {
-          const label=document.createElement('h4');
-          label.textContent=t('demoAlternatives');
-          details.append(label);
-        }
-        for (const row of plan.workflow.filter(x=>x.used===used)) {
-          const item=document.createElement('p');
-          item.textContent=[row.stage,row.source,row.cmd,row.situation,row.result].filter(Boolean).join(' · ');
-          details.append(item);
-        }
-      }
-      container.append(details);
-    }
+
+    // One-click "Copy all" bundle button (plan + both prompts + install cmd + AGENTS.md)
+    const copyAllBtn = document.createElement('button');
+    copyAllBtn.type = 'button';
+    copyAllBtn.id = 'tp-copy-all-btn';
+    copyAllBtn.className = 'ga-button codex-copy-btn tp-copy-all-btn';
+    copyAllBtn.textContent = t('tpCopyAllBtn');
+    copyAllBtn.addEventListener('click', async () => {
+      soundEngine.playClick();
+      const bundle = buildTomorrowPlanBundle(plan, kernel.S, appState.tomorrowTaskDraft, appState.currentLocale);
+      const ok = await copyToClipboard(bundle);
+      copyAllBtn.textContent = ok ? t('tpCopyAllDone') : t('copyFailedBtn');
+      setTimeout(() => { copyAllBtn.textContent = t('tpCopyAllBtn'); }, 2400);
+    });
+    container.appendChild(copyAllBtn);
 
     taskInput.addEventListener('input', () => {
       appState.tomorrowTaskDraft = taskInput.value;
-      for (const node of promptNodes) {
-        node.el.textContent = formatPromptWithTask(node.basePrompt, appState.tomorrowTaskDraft, appState.currentLocale);
-      }
+      syncPresetStates();
+      syncPromptPreviews();
     });
 
-    // 2. Compact 2-minute install block for mattpocock/skills
+    // 2. Compact 2-minute install block for mattpocock/skills with copyable CLI command
     const installBox = document.createElement('div');
     installBox.className = 'tp-install-box';
     installBox.innerHTML =
       `<div class="tp-install-head"><strong>${escapeHtml(t('tpInstallTitle'))}</strong>`
       + `<a class="tp-install-link" href="https://github.com/mattpocock/skills" target="_blank" rel="noopener noreferrer">${escapeHtml(t('tpInstallLinkLabel'))}</a></div>`
-      + `<p class="tp-install-body">${escapeHtml(t('tpInstallBody'))}</p>`;
+      + `<p class="tp-install-body">${escapeHtml(t('tpInstallBody'))}</p>`
+      + `<div class="tp-install-cmd-row">`
+      + `<code class="tp-install-cmd">${escapeHtml(INSTALL_SKILLS_CMD)}</code>`
+      + `<button type="button" class="ga-button codex-copy-btn tp-install-copy-btn">${escapeHtml(t('tpInstallCopyBtn'))}</button>`
+      + `</div>`;
+    const installCopyBtn = installBox.querySelector('.tp-install-copy-btn');
+    const installCmdEl = installBox.querySelector('.tp-install-cmd');
+    if (installCopyBtn) {
+      installCopyBtn.addEventListener('click', async () => {
+        soundEngine.playClick();
+        const ok = await copyToClipboard(INSTALL_SKILLS_CMD);
+        if (ok) {
+          installCopyBtn.textContent = t('copiedCmdBtn');
+        } else {
+          selectElementText(installCmdEl);
+          installCopyBtn.textContent = t('copyFailedBtn');
+        }
+        setTimeout(() => { installCopyBtn.textContent = t('tpInstallCopyBtn'); }, 2200);
+      });
+    }
     container.appendChild(installBox);
 
     // 3a. Collapsible <details #1>: Second step for later (same live task substitution & copy)
@@ -2068,6 +2362,32 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     container.appendChild(tpFooter);
   }
 
+  const BOSS_MOVE_ICON_MAP = {
+    boss_clear: 'assets/boundaries/clear-night.webp',
+    boss_wait_what: 'assets/cards/wait-what.webp',
+    boss_grill: 'assets/cards/grill.webp',
+    boss_subagent: 'assets/boundaries/subagent-night.webp',
+    boss_wizard: 'assets/cards/wizard.webp',
+    boss_guard: 'assets/trophies/clean_boundary.webp',
+    boss_vibecode: 'assets/cards/denis-hack.webp',
+    boss_vibecode_disguised: 'assets/cards/implement.webp',
+    boss_super: 'assets/cards/implement-spec.webp',
+    boss_super_charger: 'assets/cards/retro.webp',
+    boss_ex: 'assets/cards/retro/spec_fanout.webp',
+  };
+
+  function stripLeadingBossEmoji(label) {
+    return String(label || '')
+      .replace(/^(?:[\p{Extended_Pictographic}\u2600-\u27BF](?:\uFE0F|\u200D[\p{Extended_Pictographic}\u2600-\u27BF])*)+\s*/gu, '')
+      .trim();
+  }
+
+  function getBossMoveIconSrc(mv) {
+    if (!mv) return BOSS_MOVE_ICON_MAP.boss_super_charger;
+    if (mv.disguised) return BOSS_MOVE_ICON_MAP.boss_vibecode_disguised;
+    return BOSS_MOVE_ICON_MAP[mv.id] || BOSS_MOVE_ICON_MAP.boss_super_charger;
+  }
+
   function renderBossArena(view) {
     const b = view.boss;
     if (!b || !b.active) {
@@ -2077,8 +2397,12 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = null;
       }
-      if (ui.bossPhaseBanner) ui.bossPhaseBanner.hidden = true;
+      if (ui.bossPhaseBanner) {
+        ui.bossPhaseBanner.hidden = true;
+        ui.bossPhaseBanner.classList.remove('is-reduced-static');
+      }
       ui.bossArena.classList.remove('is-phase-transition');
+      delete ui.bossArena.dataset.reducedAccent;
       return;
     }
     const curPhase = Number(b.phase || 1);
@@ -2112,32 +2436,61 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.bossComboPill.hidden = true;
     }
 
-    // Phase 1 -> Phase 2 transition beat (~480 ms, disabled under prefers-reduced-motion or fastMode)
+    // Phase 1 -> Phase 2 transition beat (~1.5s hold; static readable fallback under prefers-reduced-motion)
     const enteredPhase2Now = appState.lastBossPhase === 1 && curPhase >= 2;
     appState.lastBossPhase = curPhase;
     if (enteredPhase2Now && ui.bossPhaseBanner) {
-      if (!appState.reducedMotion.matches && !appState.fastMode) {
+      if (!appState.fastMode) {
+        const reducedBanner = Boolean(appState.reducedMotion.matches);
         ui.bossPhaseBanner.textContent = t('boss_phase2_banner');
         ui.bossPhaseBanner.hidden = false;
+        ui.bossPhaseBanner.classList.toggle('is-reduced-static', reducedBanner);
         ui.bossArena.classList.remove('is-phase-transition');
-        void ui.bossArena.offsetWidth;
-        ui.bossArena.classList.add('is-phase-transition');
+        if (!reducedBanner) {
+          void ui.bossArena.offsetWidth;
+          ui.bossArena.classList.add('is-phase-transition');
+        }
         if (appState.bossPhaseBannerTimer) clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = setTimeout(() => {
           appState.bossPhaseBannerTimer = null;
           ui.bossArena.classList.remove('is-phase-transition');
-          if (ui.bossPhaseBanner) ui.bossPhaseBanner.hidden = true;
-        }, 480);
+          if (ui.bossPhaseBanner) {
+            ui.bossPhaseBanner.hidden = true;
+            ui.bossPhaseBanner.classList.remove('is-reduced-static');
+          }
+        }, 1500);
       } else {
         ui.bossArena.classList.remove('is-phase-transition');
         ui.bossPhaseBanner.hidden = true;
+        ui.bossPhaseBanner.classList.remove('is-reduced-static');
       }
     } else if (curPhase < 2 && ui.bossPhaseBanner) {
       ui.bossPhaseBanner.hidden = true;
+      ui.bossPhaseBanner.classList.remove('is-reduced-static');
     }
 
     ui.bossRoundPill.textContent = t('boss_hud_round', { n: b.round });
     ui.bossPhasePill.textContent = t(curPhase >= 2 ? 'boss_phase_2_pill' : 'boss_phase_1_pill');
+    if (ui.bossPatternPill) {
+      const activePattern = b.pattern || 'standard';
+      const showPatternBadge = activePattern !== 'standard' || Number(b.rematchCount || 0) > 0;
+      ui.bossPatternPill.hidden = !showPatternBadge;
+      if (showPatternBadge) {
+        ui.bossPatternPill.dataset.pattern = activePattern;
+        ui.bossPatternPill.textContent = b.patternLabel || t(`boss_pattern_${activePattern}_badge`);
+        ui.bossPatternPill.title = b.patternTip || t(`boss_pattern_${activePattern}_tip`);
+      }
+    }
+    if (ui.bossMasteryRow) {
+      const mItems = b.mastery && Array.isArray(b.mastery.items) ? b.mastery.items : [];
+      ui.bossMasteryRow.hidden = mItems.length === 0;
+      if (mItems.length > 0) {
+        ui.bossMasteryRow.innerHTML = mItems.map((it) => (
+          `<span class="boss-mastery-pill${it.done ? ' is-done' : ''}" data-mastery-id="${escapeHtml(it.id)}">`
+          + `${it.done ? '✓ ' : '○ '}${escapeHtml(it.label)}</span>`
+        )).join('');
+      }
+    }
     const touchBoss = coord.isTouchPrimary() || window.innerWidth <= 780;
     if (ui.bossControlsTitle) {
       ui.bossControlsTitle.textContent = t(touchBoss ? 'boss_controls_title_touch' : 'boss_controls_title_desktop');
@@ -2203,13 +2556,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
     for (const mv of moves) {
       const isSuperMove = mv.id === 'boss_super';
-      const isTactical = isSuperMove || Boolean(mv.guard) || Boolean(mv.trap);
+      const isExMove = mv.id === 'boss_ex';
+      const isTactical = isSuperMove || isExMove || Boolean(mv.guard) || Boolean(mv.trap);
       if (isSuperMove) hasActiveSuper = true;
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ga-button boss-move-btn ${isTactical ? 'is-tactical-slot' : 'is-counter-slot'}`;
       if (isSuperMove) btn.classList.add('is-super', 'is-super-ready');
+      if (mv.feintWarn) btn.classList.add('is-feint-warn');
+      if (isExMove) btn.classList.add('is-ex', mv.exCharging ? 'is-ex-charging' : 'is-ex-ready');
       if (mv.guard) btn.classList.add('is-guard');
       if (mv.trap && !mv.disguised) btn.classList.add('is-trap');
       if (mv.disguised) btn.classList.add('is-disguised-mimic');
@@ -2227,20 +2583,30 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const hkHtml = `<span class="${hkClasses}">${escapeHtml(mv.key)}</span>`;
       const statusBadgeHtml = mv.phaseLocked
         ? `<span class="boss-status-badge is-phase-lock">${escapeHtml(t('boss_pill_phase2_lock'))}</span>`
-        : mv.locked
-          ? `<span class="boss-status-badge is-cd-lock">${escapeHtml(t('boss_pill_cd_lock'))}</span>`
-          : isSuperMove
-            ? `<span class="boss-status-badge is-super-ready-badge">${escapeHtml(t('boss_super_ready_badge'))}</span>`
-            : '';
+        : mv.exCharging
+          ? `<span class="boss-status-badge is-charger-pct">${superPct}/50%</span>`
+          : isExMove
+            ? `<span class="boss-status-badge is-ex-ready-badge">${escapeHtml(t('boss_ex_ready_badge'))}</span>`
+            : mv.locked
+              ? `<span class="boss-status-badge is-cd-lock">${escapeHtml(t('boss_pill_cd_lock'))}</span>`
+              : mv.feintWarn
+                ? `<span class="boss-status-badge is-feint-warn-badge">${escapeHtml(t('boss_super_feint_warn_badge'))}</span>`
+                : isSuperMove
+                  ? `<span class="boss-status-badge is-super-ready-badge">${escapeHtml(t('boss_super_ready_badge'))}</span>`
+                  : '';
       const subText = mv.phaseLocked
         ? t('boss_move_phase2_lock_sub', { hp: b.phase2Threshold || (b.hideSpoilerBadges ? 180 : 160) })
-        : mv.locked
-          ? t('boss_move_cd_lock_sub')
-          : mv.sub;
-      const showFlavor = Boolean(mv.flavor && !mv.locked && !mv.disguised);
+        : mv.exCharging
+          ? t('boss_move_boss_ex_charging_sub', { pct: superPct })
+          : mv.locked
+            ? t('boss_move_cd_lock_sub')
+            : mv.sub;
+      const showFlavor = Boolean(mv.flavor && !mv.locked && !mv.disguised && !mv.feintWarn);
+      const cleanLabel = stripLeadingBossEmoji(mv.label) || mv.label;
+      const iconSrc = getBossMoveIconSrc(mv);
       btn.innerHTML =
         `<div class="boss-move-top">`
-        + `<span class="boss-move-label">${escapeHtml(mv.label)}</span>`
+        + `<span class="boss-move-label-wrap"><img class="boss-move-icon" src="${escapeHtml(iconSrc)}" alt="" width="24" height="24" decoding="async"><span class="boss-move-label">${escapeHtml(cleanLabel)}</span></span>`
         + `<span class="boss-move-badges">${statusBadgeHtml}${hkHtml}</span>`
         + `</div>`
         + `<span class="boss-move-sub">${escapeHtml(subText)}</span>`
@@ -2256,9 +2622,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       charger.className = 'ga-button boss-move-btn is-tactical-slot is-super-charger';
       charger.disabled = true;
       charger.setAttribute('aria-disabled', 'true');
+      const chargerLabel = stripLeadingBossEmoji(t('boss_super_charger_label')) || t('boss_super_charger_label');
       charger.innerHTML =
         `<div class="boss-move-top">`
-        + `<span class="boss-move-label">${escapeHtml(t('boss_super_charger_label'))}</span>`
+        + `<span class="boss-move-label-wrap"><img class="boss-move-icon" src="${BOSS_MOVE_ICON_MAP.boss_super_charger}" alt="" width="24" height="24" decoding="async"><span class="boss-move-label">${escapeHtml(chargerLabel)}</span></span>`
         + `<span class="boss-move-badges"><span class="boss-status-badge is-charger-pct">${superPct}%</span><span class="hk-pill is-muted">Space</span></span>`
         + `</div>`
         + `<div class="boss-charger-meter" aria-hidden="true"><div class="boss-charger-fill" style="width:${superPct}%"></div><div class="boss-charger-segs"><span></span><span></span><span></span><span></span></div></div>`
@@ -2637,7 +3004,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
-  function openProjectDetails({ tab, opener, preserveTab = false } = {}) {
+  function openProjectDetails({ tab, opener, preserveTab = false, preserveViewState = false } = {}) {
     coord.hideCardInfo();
     const view = getViewModel(kernel.S, appState.currentLocale);
     const resolvedOpener = opener || (!journal.open ? document.activeElement : null);
@@ -2648,6 +3015,22 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     setJournalChrome(dossier ? 'dossier' : 'picker', resolvedOpener);
 
     const box = $('#project-body');
+    const shouldRestoreView = Boolean(preserveViewState && journal.open);
+    const savedSearchValue = shouldRestoreView ? (box.querySelector('#project-search')?.value || '') : '';
+    const savedJournalScrollTop = shouldRestoreView ? journal.scrollTop : 0;
+    const savedBodyScrollTop = shouldRestoreView ? box.scrollTop : 0;
+    const savedOpenKeys = new Set();
+    if (shouldRestoreView) {
+      for (const det of box.querySelectorAll('details[open]')) {
+        if (det.dataset.dossierKey) savedOpenKeys.add(det.dataset.dossierKey);
+      }
+    }
+    const registerDetails = (det, key) => {
+      if (!det || !key) return det;
+      det.dataset.dossierKey = key;
+      if (savedOpenKeys.has(key)) det.open = true;
+      return det;
+    };
     const add = (tag, text, parent = box) => {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -2661,7 +3044,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       add('strong', view.campaign.day + ' · ' + t('workBudget') + ' · ' + view.resources.hoursLabel);
       add('p', t('projectOld'));
       if (!journal.open) journal.showModal();
-      journal.scrollTop = 0;
+      journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+      if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
       coord.syncAudioMood();
       return;
     }
@@ -2727,7 +3111,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         }
       }
       if (!journal.open) journal.showModal();
-      journal.scrollTop = 0;
+      journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+      if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
       coord.syncAudioMood();
       return;
     }
@@ -2938,7 +3323,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         if (r.pending || !r.permissions.audience) add('b', t(r.pending ? 'relWaiting' : 'relUnknown'), rBoard);
       }
       for (const result of view.project.readiness) {
-        const row = add('details', '', rBoard);
+        const row = registerDetails(add('details', '', rBoard), `readiness:${result.stage}`);
         add('summary', result.stage + ' · ' + result.title, row);
         if (result.limit) add('b', result.limit, row);
         if (!result.records.length) add('p', t('relMissing'), row);
@@ -2960,13 +3345,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         search.oninput();
       };
       if (appState.workshopUiMod) {
-        renderGuest(box, guestAccess, onGuestScene);
+        registerDetails(renderGuest(box, guestAccess, onGuestScene), 'guest-console');
       } else {
         const guestSlot = document.createElement('div');
         box.append(guestSlot);
         deferredJournalHydrators.push(() => {
           if (!guestSlot.isConnected) return;
-          renderGuest(guestSlot, guestAccess, onGuestScene);
+          registerDetails(renderGuest(guestSlot, guestAccess, onGuestScene), 'guest-console');
         });
       }
     }
@@ -2981,7 +3366,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (auth.report) {
         add('strong', 'arch-report.html · ' + t('authAlternatives'), authBox);
         for (const site of view.project.materials.find(x => x.id === auth.report).sites) {
-          const row = add('details', '', authBox);
+          const row = registerDetails(add('details', '', authBox), `auth-site:${site}`);
           add('summary', site + '.js', row);
           add('p', t('auth_' + site), row);
         }
@@ -3004,7 +3389,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     empty.hidden = true;
     const archive = add('div', '', archiveWrap);
     archive.className = 'project-archive';
-    const stack = add('details', '', archive);
+    const stack = registerDetails(add('details', '', archive), 'archive-stack');
     add('summary', t('projectStack') + ' · ' + view.resources.tokensLabel, stack);
     for (const b of view.stack) add('p', b.label + ' · ' + b.tokensK + 'k', stack);
     for (const [loc, key] of Object.entries({ link: 'projectLinks', repo: 'shelfTitle', tracker: 'projectTracker', history: 'projectTitle' })) {
@@ -3013,7 +3398,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const records = materials.filter(item => item.location === loc).reverse();
       if (!records.length) add('p', t('projectEmpty'), group);
       for (const item of records) {
-        const row = add('details', '', group);
+        const row = registerDetails(add('details', '', group), `material:${item.id}`);
         const source = byId.get(item.source);
         const summary = add('summary', '', row);
         add('code', name(item), summary);
@@ -3070,7 +3455,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       for (const scene of list) {
         if (displayed.has(scene.id)) continue;
         displayed.add(scene.id);
-        const row = add('details', '', sceneGroup);
+        const row = registerDetails(add('details', '', sceneGroup), `scene:${scene.id}`);
         row.dataset.sceneId = scene.id;
         row.dataset.sceneStage = String(scene.stage);
         const summaryText = scene.title
@@ -3088,7 +3473,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     addScenes(scenes);
     sceneGroup.hidden = !scenes.length;
-    const compare = add('details', '', archive);
+    const compare = registerDetails(add('details', '', archive), 'archive-compare');
     add('summary', t('projectCompare'), compare);
     add('p', t('projectContinue') + ' · ' + view.resources.tokensLabel, compare);
     for (const id of ['clear', 'compact', 'handoff']) {
@@ -3109,15 +3494,29 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       }
       empty.hidden = entries.some(row => !row.hidden);
     };
+    if (savedSearchValue) {
+      search.value = savedSearchValue;
+      search.oninput();
+    }
     if (!journal.open) journal.showModal();
-    journal.scrollTop = 0;
+    journal.scrollTop = shouldRestoreView ? savedJournalScrollTop : 0;
+    if (shouldRestoreView) box.scrollTop = savedBodyScrollTop;
     coord.syncAudioMood();
-    if (deferredJournalHydrators.length) {
+    if (deferredJournalHydrators.length && !appState.lazyInFlight.has('journal-workshop')) {
+      appState.lazyInFlight.add('journal-workshop');
       coord.loadWorkshopUi().then((mod) => {
+        appState.lazyInFlight.delete('journal-workshop');
         if (!journal.open) return;
         for (const hydrate of deferredJournalHydrators) hydrate(mod);
         if (search.value) search.oninput();
-      }).catch(() => {});
+      }).catch(() => {
+        appState.lazyInFlight.delete('journal-workshop');
+        coord.showLazyLoadErrorToast(() => {
+          if (journal.open && appState.journalMode === 'dossier' && kernel.S) {
+            openProjectDetails({ preserveTab: true, preserveViewState: true });
+          }
+        });
+      });
     }
   }
 
@@ -3146,13 +3545,67 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   const weekDesk = $('#week-desk');
 
+  function syncDeskShortcutBadge() {
+    const S = kernel.S;
+    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge)
+      ? Math.max(0, Number(appState.meta.deskNewItems) || 0)
+      : 0;
+    const menuDesk = $('#menu-desk');
+    if (menuDesk) {
+      menuDesk.classList.toggle('has-new-item', newCount > 0);
+      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { n: newCount });
+      else delete menuDesk.dataset.newItems;
+    }
+    const shortcut = ui.stats ? ui.stats.querySelector('.desk-shortcut') : null;
+    if (!shortcut) return;
+    let lbl = shortcut.querySelector('.desk-shortcut-label');
+    if (!lbl) {
+      lbl = document.createElement('span');
+      lbl.className = 'desk-shortcut-label';
+      lbl.setAttribute('aria-hidden', 'true');
+      shortcut.appendChild(lbl);
+    }
+    lbl.textContent = t('deskShortLabel');
+    shortcut.classList.toggle('has-new-item', newCount > 0);
+    let badge = shortcut.querySelector('.desk-new-badge');
+    if (newCount > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'desk-new-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        shortcut.appendChild(badge);
+      }
+      badge.dataset.newItems = String(newCount);
+      badge.textContent = t('deskNewItemBadge', { n: newCount });
+      const newLabel = t('deskOpenNew', { n: newCount });
+      shortcut.setAttribute('title', newLabel);
+      shortcut.setAttribute('aria-label', newLabel);
+    } else {
+      if (badge) badge.remove();
+      const baseLabel = t('deskOpen');
+      shortcut.setAttribute('title', baseLabel);
+      shortcut.setAttribute('aria-label', baseLabel);
+    }
+  }
+
   function showWeekDesk(button, item) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
+    if (weekDesk.open || appState.lazyInFlight.has('desk')) return;
+    if ((appState.meta.deskNewItems || 0) > 0) {
+      coord.saveMeta({ deskNewItems: 0 });
+      syncDeskShortcutBadge();
+    }
     coord.hideCardInfo();
+    const startModal = appState.activeModal;
+    const startComic = appState.activeComic;
+    const startTour = appState.activeTour;
     const launch = (mod) => {
+      if (weekDesk.open) return;
+      if (appState.activeModal !== startModal || appState.activeComic !== startComic || appState.activeTour !== startTour) return;
+      if (document.querySelector('dialog[open]')) return;
       if (!appState.openWeekDeskFn) {
-        appState.openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick());
+        appState.openWeekDeskFn = mod.createDesk(weekDesk, t, escapeHtml, () => soundEngine.playClick(), (chosen) => coord.switchLocale(chosen));
       }
       const curS = kernel.S;
       if (!curS || !isMainCampaignState(curS) || curS.campaignStart > 1 || appState.activeDuelChallenge) return;
@@ -3162,8 +3615,146 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (appState.deskMod) {
       launch(appState.deskMod);
     } else {
-      coord.loadDeskMod().then(launch).catch(() => {});
+      appState.lazyInFlight.add('desk');
+      coord.loadDeskMod().then((mod) => {
+        appState.lazyInFlight.delete('desk');
+        launch(mod);
+      }).catch(() => {
+        appState.lazyInFlight.delete('desk');
+        coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+      });
     }
+  }
+
+  function clearEndFallbackState() {
+    if (!ui.end) return;
+    delete ui.end.dataset.fallback;
+    ui.end.querySelector('#end-fallback-modes-btn')?.remove();
+    ui.end.querySelector('#end-fallback-retry-btn')?.remove();
+    const fold = $('#plan-fold');
+    if (fold) fold.hidden = false;
+  }
+
+  function renderEndFallbackModal(view, onRetryLoad) {
+    if (!ui.end || !view) return;
+    clearEndFallbackState();
+    const won = view.status === 'won';
+    const isBoss = Boolean(view.boss && view.boss.active);
+    const isDaily = Boolean(view.daily && view.daily.active);
+    const isRun = Boolean(view.run && view.run.active);
+    const isCampaign = !isBoss && !isDaily && !isRun;
+
+    ui.end.dataset.fallback = '1';
+    if (ui.endSeal) {
+      ui.endSeal.textContent = won
+        ? t('endSealCampaignWon')
+        : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
+    }
+    if (ui.endTitle) {
+      ui.endTitle.textContent = isBoss
+        ? t(won ? 'bossEndWinTitle' : 'bossEndLoseTitle')
+        : isDaily
+          ? t(won ? 'dailyWonTitle' : 'dailyLostTitle', { n: view.daily.dayNumber || 1 })
+          : isRun
+            ? t(won ? 'runWonTitle' : 'runLostTitle')
+            : t(won ? 'wonTitle' : 'lostTitle');
+    }
+    if (ui.endCause) {
+      ui.endCause.textContent = t('endFallbackOfflineNote');
+    }
+    const hideEls = [
+      $('#plan-fold'),
+      ui.endArchetype,
+      ui.endRankStamp,
+      ui.endHeadMetrics,
+      ui.bossCertBox,
+      ui.endDuelVerdict,
+      ui.endRankBreakdown,
+      ui.endFacts,
+      $('#end-desk'),
+      ui.endTrophiesBox,
+      $('#next-modes'),
+      ui.endTeamFates,
+      ui.tally,
+      ui.endViralBar,
+      ui.dailyShareBox,
+      ui.endWorkflowBox,
+      ui.endDebrief,
+      ui.endScrollHint,
+      ui.endCodexBtn,
+      ui.watchEpilogueBtn,
+      ui.endDailyBtn,
+      ui.endArchiveBtn,
+      ui.endFreeRunBtn,
+      ui.endSameSeedBtn,
+      ui.endResumeCampaignBtn,
+      ui.endBossBtn,
+      ui.endBossHardcoreBtn,
+    ];
+    for (const el of hideEls) {
+      if (el) el.hidden = true;
+    }
+    if (ui.retryLevelBtn) {
+      ui.retryLevelBtn.hidden = !(isCampaign && !won);
+      if (isCampaign && !won) {
+        ui.retryLevelBtn.textContent = t('retryStageBtn', { n: view.campaign.stageNum || 1 });
+      }
+    }
+    if (ui.restartBtn) {
+      ui.restartBtn.hidden = false;
+      ui.restartBtn.textContent = isBoss
+        ? t('bossEndReplayBtn')
+        : isDaily
+          ? t('dailyReplayBtn')
+          : isRun
+            ? t('runNewSeedBtn')
+            : t(won ? 'endNewWeekShortBtn' : 'startCampaignBtn');
+    }
+    const primaryBar = ui.end.querySelector('.end-actions-primary');
+    if (primaryBar) {
+      const modesBtn = document.createElement('button');
+      modesBtn.type = 'button';
+      modesBtn.id = 'end-fallback-modes-btn';
+      modesBtn.className = 'ga-button';
+      modesBtn.textContent = t('endFallbackSwitchModeBtn');
+      modesBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        setModal('modes');
+      });
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.id = 'end-fallback-retry-btn';
+      retryBtn.className = 'ga-button';
+      retryBtn.textContent = t('endFallbackRetryBtn');
+      retryBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        if (typeof onRetryLoad === 'function') onRetryLoad();
+      });
+      primaryBar.prepend(modesBtn, retryBtn);
+    }
+    ui.end.hidden = false;
+    ui.modalBackdrop.hidden = false;
+    appState.endWasVisible = true;
+    coord.hideCardInfo();
+    syncDialogFocusAndInert();
+  }
+
+  function scheduleLazyModulePrefetch() {
+    if (appState.standaloneCodex || appState.fastMode) return;
+    if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+    const loaders = [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
+    const runNext = (idx) => {
+      if (idx >= loaders.length) return;
+      const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+        ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
+        : (cb) => setTimeout(cb, 120);
+      scheduleIdle(() => {
+        Promise.resolve().then(() => loaders[idx]()).catch(() => {}).finally(() => {
+          runNext(idx + 1);
+        });
+      });
+    };
+    setTimeout(() => runNext(0), 3000);
   }
 
   function bindListeners() {
@@ -3191,6 +3782,38 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         }
       });
     }
+    ui.codexModal.addEventListener('click', (ev) => {
+      const fmtBtn = ev.target.closest('[data-prompt-format]');
+      if (fmtBtn) {
+        const nextFmt = fmtBtn.dataset.promptFormat === 'slash' ? 'slash' : 'plain';
+        if (appState.codexPromptFormat !== nextFmt) {
+          soundEngine.playClick();
+          appState.codexPromptFormat = nextFmt;
+          renderCodexModal();
+        }
+        return;
+      }
+      const chipBtn = ev.target.closest('[data-symptom-query]');
+      if (chipBtn) {
+        soundEngine.playClick();
+        const nextQ = chipBtn.dataset.symptomQuery || '';
+        const same = ui.codexSearch.value.trim().toLowerCase() === nextQ.toLowerCase();
+        ui.codexSearch.value = same ? '' : nextQ;
+        if (!same) {
+          if (appState.codexSeen.size === 0) ui.codexShowAll.checked = true;
+          const codexPolicy = appState.standaloneCodex
+            ? MODE_POLICIES.ship_week_v3
+            : (kernel.S ? getModePolicy(kernel.S) : MODE_POLICIES.ship_week_v3);
+          const codex = getCodex(appState.currentLocale, codexPolicy);
+          if (appState.codexActiveCategory !== 'all'
+            && searchCodexCards(codex.cards, nextQ, { category: appState.codexActiveCategory }).length === 0) {
+            appState.codexActiveCategory = 'all';
+          }
+        }
+        ui.codexScroll.scrollTop = 0;
+        renderCodexModal();
+      }
+    });
     ui.codexClose.addEventListener('click', () => { soundEngine.playClick(); backInBook(); });
     ui.codexDoneBtn.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
     ui.codexComicsBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('comics'); });
@@ -3263,13 +3886,29 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         scrollContainerByStep(ui.endBodyScroll, coord.updateEndScrollHint);
       });
     }
+    if (ui.endDuelNickInput) {
+      ui.endDuelNickInput.addEventListener('input', () => {
+        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value });
+        const S = kernel.S;
+        if (S && S.daily && S.daily.active && G.status() === 'won' && ui.dailySharePreview && ui.dailyShareCopyBtn) {
+          const view = getViewModel(S, appState.currentLocale);
+          const url = coord.buildDuelUrl(view);
+          const refreshed = GAME_RULES.buildDailyShareText(S, url, appState.currentLocale);
+          ui.dailySharePreview.textContent = refreshed;
+          ui.dailyShareCopyBtn.dataset.shareText = refreshed;
+        }
+      });
+    }
     if (ui.endSharePngBtn) {
       ui.endSharePngBtn.addEventListener('click', async () => {
         soundEngine.playClick();
         const startResetGen = appState.localResetGeneration;
         const startRunToken = appState.currentRunToken;
         const view = getViewModel(kernel.S, appState.currentLocale);
-        const pass = buildReleasePassData(view, appState.currentLocale);
+        const pass = buildReleasePassData(view, appState.currentLocale, {
+          equippedBadge: appState.meta.equippedBadge || null,
+          goldenBot: Boolean(appState.meta.goldenBot && coord.hasTrophy('survived_vibecode')),
+        });
         const res = await coord.generateAndShareResultPng(view);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
         if (res === 'shared' || res === 'downloaded') {
@@ -3532,6 +4171,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     applyConfirmModalCopy,
     backInBook,
     buildComicPanels,
+    clearEndFallbackState,
     closeComicStrip,
     closeProjectJournal,
     closeSceneModal,
@@ -3554,15 +4194,18 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderComicOverlay,
     renderComicsModal,
     renderDebriefInto,
+    renderEndFallbackModal,
     renderGlossaryChoiceModal,
     renderLevelsModal,
     renderReviewChoiceModal,
+    getEquippedBadgeLabel,
     renderSceneModal,
     renderStageResult,
     renderTomorrowPlanInto,
     renderTrophiesModal,
     renderWayfinderChoiceModal,
     resultReplayKey,
+    scheduleLazyModulePrefetch,
     sessionChange,
     setDisclosurePillText,
     setGuideTab,
@@ -3570,6 +4213,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     setModal,
     showBookPage,
     showWeekDesk,
+    syncDeskShortcutBadge,
     syncDialogFocusAndInert,
     syncGuideCurrentRoute,
     syncGuideForPolicy,

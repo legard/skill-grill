@@ -1,5 +1,5 @@
 // Zero-DOM Cross-Language Duels domain module for Skill Grill (?challenge=<b64>).
-// Handles v2 payload encoding/decoding, URL parsing, banner data, share text, and tie-breaker verdicts.
+// Handles compact v3 payload encoding/decoding, URL parsing, banner data, share text, and tie-breaker verdicts.
 
 import { DEFAULT_LOCALE, ensureLocale, t as i18nT } from './i18n/index.js';
 import { formatUnit } from './i18n/plural.js';
@@ -97,17 +97,17 @@ function resolveDuelView(stateOrView, loc, opts = {}) {
   };
 }
 
-export const DUEL_PAYLOAD_VERSION = 2;
+export const DUEL_PAYLOAD_VERSION = 3;
 export const DUEL_RULESET_VERSION = 2;
 export const MAX_DUEL_PAYLOAD_CHARS = 1024;
 
-const MAX_DUEL_DAY_NUMBER = 100000;
 const MAX_DUEL_SCORE = 100000;
 const MAX_DUEL_HP = 100;
 const MAX_DUEL_MOVES = 1000;
 const MAX_DUEL_DAYS = 365;
 const MAX_DUEL_SEED = 0xffffffff;
 
+const COMPACT_DATE_RE = /^(\d{4})(\d{2})(\d{2})$/;
 const VALID_DUEL_RANKS = new Set(['S', 'A', 'B', 'C']);
 const VALID_DAILY_MODIFIER_IDS = new Set(DAILY_MODIFIERS.map((m) => m.id));
 
@@ -160,7 +160,7 @@ function fromBase64Url(raw) {
   }
 }
 
-function sanitizeDuelNickname(val) {
+export function sanitizeDuelNickname(val) {
   if (typeof val !== 'string') return '';
   return val
     .replace(/[\r\n\t<>]/g, ' ')
@@ -194,6 +194,14 @@ function sanitizeDuelModifierId(val, normDate) {
   return VALID_DAILY_MODIFIER_IDS.has(trimmed) ? trimmed : null;
 }
 
+function parseCompactDailyDate(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const m = trimmed.match(COMPACT_DATE_RE);
+  if (!m) return parseStrictDailyDate(trimmed);
+  return parseStrictDailyDate(`${m[1]}-${m[2]}-${m[3]}`);
+}
+
 function normalizeDuelObject(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
   if (obj.v !== DUEL_PAYLOAD_VERSION) return null;
@@ -205,18 +213,17 @@ function normalizeDuelObject(obj) {
   if (!rank) return null;
 
   if (obj.mode === 'daily') {
-    const normDate = parseStrictDailyDate(obj.date);
+    const normDate = parseCompactDailyDate(obj.date);
     if (!normDate) return null;
     const info = getDailyInfo(normDate);
-    const dayNumber = parseBoundedInt(obj.dayNumber, 1, MAX_DUEL_DAY_NUMBER, {
-      optional: true,
-      fallback: info.dayNumber,
-    });
-    const modifierId = sanitizeDuelModifierId(obj.modifierId, normDate);
+    if (obj.modifierId !== undefined) {
+      const checkedMod = sanitizeDuelModifierId(obj.modifierId, normDate);
+      if (!checkedMod) return null;
+    }
     const score = parseBoundedInt(obj.score, 0, MAX_DUEL_SCORE);
     const hp = parseBoundedInt(obj.hp, 0, MAX_DUEL_HP);
     const moves = parseBoundedInt(obj.moves, 0, MAX_DUEL_MOVES, { optional: true, fallback: 0 });
-    if (dayNumber === null || !modifierId || score === null || hp === null || moves === null) {
+    if (score === null || hp === null || moves === null) {
       return null;
     }
     const out = {
@@ -224,8 +231,8 @@ function normalizeDuelObject(obj) {
       ruleset: DUEL_RULESET_VERSION,
       mode: 'daily',
       date: normDate,
-      dayNumber,
-      modifierId,
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
       score,
       rank,
       hp,
@@ -261,6 +268,86 @@ function normalizeDuelObject(obj) {
     return out;
   }
 
+  return null;
+}
+
+function packV3Tuple(normalized) {
+  const nick = normalized.nickname || '';
+  const arch = normalized.archetypeId || '';
+  let tuple;
+  if (normalized.mode === 'daily') {
+    const compactDate = normalized.date.replace(/-/g, '');
+    tuple = [
+      DUEL_PAYLOAD_VERSION,
+      DUEL_RULESET_VERSION,
+      'd',
+      compactDate,
+      normalized.score,
+      normalized.rank,
+      normalized.hp,
+      normalized.moves,
+    ];
+  } else {
+    tuple = [
+      DUEL_PAYLOAD_VERSION,
+      DUEL_RULESET_VERSION,
+      'r',
+      normalized.seed,
+      normalized.personaId,
+      normalized.days,
+      normalized.score,
+      normalized.rank,
+      normalized.hp,
+    ];
+  }
+  if (arch) {
+    tuple.push(nick, arch);
+  } else if (nick) {
+    tuple.push(nick);
+  }
+  return tuple;
+}
+
+function unpackV3Tuple(arr) {
+  if (!Array.isArray(arr)) return null;
+  if (arr[0] !== DUEL_PAYLOAD_VERSION || arr[1] !== DUEL_RULESET_VERSION) return null;
+  const tag = arr[2];
+  if (tag === 'd') {
+    if (arr.length < 8 || arr.length > 10) return null;
+    if (typeof arr[3] !== 'string' || !COMPACT_DATE_RE.test(arr[3])) return null;
+    if (arr.length >= 9 && typeof arr[8] !== 'string') return null;
+    if (arr.length === 10 && typeof arr[9] !== 'string') return null;
+    return normalizeDuelObject({
+      v: arr[0],
+      ruleset: arr[1],
+      mode: 'daily',
+      date: arr[3],
+      score: arr[4],
+      rank: arr[5],
+      hp: arr[6],
+      moves: arr[7],
+      nickname: arr.length >= 9 ? arr[8] : undefined,
+      archetypeId: arr.length === 10 ? arr[9] : undefined,
+    });
+  }
+  if (tag === 'r') {
+    if (arr.length < 9 || arr.length > 11) return null;
+    if (arr.length >= 10 && typeof arr[9] !== 'string') return null;
+    if (arr.length === 11 && typeof arr[10] !== 'string') return null;
+    return normalizeDuelObject({
+      v: arr[0],
+      ruleset: arr[1],
+      mode: 'run',
+      seed: arr[3],
+      personaId: arr[4],
+      days: arr[5],
+      score: arr[6],
+      rank: arr[7],
+      hp: arr[8],
+      nickname: arr.length >= 10 ? arr[9] : undefined,
+      archetypeId: arr.length === 11 ? arr[10] : undefined,
+    });
+  }
   return null;
 }
 
@@ -362,25 +449,30 @@ export function encodeDuelPayload(payloadOrState, opts = {}) {
   );
   const isPayloadShape = !isStateOrView && (payloadOrState.mode === 'daily' || payloadOrState.mode === 'run');
   const normalized = isPayloadShape
-    ? normalizeDuelObject({ v: DUEL_PAYLOAD_VERSION, ruleset: DUEL_RULESET_VERSION, ...payloadOrState })
+    ? normalizeDuelObject({
+      v: DUEL_PAYLOAD_VERSION,
+      ruleset: DUEL_RULESET_VERSION,
+      ...payloadOrState,
+      ...(opts.nickname !== undefined ? { nickname: opts.nickname } : {}),
+    })
     : createDuelPayload(payloadOrState, opts);
   if (!normalized) return '';
-  return toBase64Url(JSON.stringify(normalized));
+  return toBase64Url(JSON.stringify(packV3Tuple(normalized)));
 }
 
 export function decodeDuelPayload(raw) {
   const json = fromBase64Url(raw);
   if (!json) return null;
   try {
-    const obj = JSON.parse(json);
-    return normalizeDuelObject(obj);
+    const parsed = JSON.parse(json);
+    return unpackV3Tuple(parsed);
   } catch {
     return null;
   }
 }
 
 /**
- * Parse canonical v2 duel payload from a URL or query string (?challenge=<b64>).
+ * Parse canonical compact v3 duel payload from a URL or query string (?challenge=<b64>).
  */
 export function parseDuelFromSearch(searchOrUrl) {
   if (!searchOrUrl || typeof searchOrUrl !== 'string') return null;
@@ -451,6 +543,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       modifierTitle: '',
       archetypeTitle: '',
       nickname: '',
+      guestStreakNote: '',
     };
   }
 
@@ -497,6 +590,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
       modifierTitle,
       archetypeTitle,
       nickname,
+      guestStreakNote: i18nT(loc, 'duelGuestDailyStreakNote'),
     };
   }
 
@@ -537,6 +631,7 @@ export function buildDuelBannerData(duel, stateOrView, locale = DEFAULT_LOCALE, 
     modifierTitle: '',
     archetypeTitle,
     nickname,
+    guestStreakNote: '',
   };
 }
 
@@ -557,7 +652,8 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
   }
   const modTitle = (view.daily && view.daily.modifier && view.daily.modifier.title)
     || i18nT(loc, 'daily_share_fallback_mod');
-  const strip = (view.daily && view.daily.moveStrip) || '';
+  const rawStrip = (view.daily && view.daily.moveStrip) || '';
+  const strip = rawStrip.replace(/\s*\n+\s*/g, ' · ').trim();
   return i18nT(loc, 'duelShareDaily', {
     n: (view.daily && view.daily.dayNumber) || (opts && opts.dayNumber) || 1,
     mod: modTitle,
@@ -740,6 +836,7 @@ export default {
   DUEL_PAYLOAD_VERSION,
   DUEL_RULESET_VERSION,
   MAX_DUEL_PAYLOAD_CHARS,
+  sanitizeDuelNickname,
   createDuelPayload,
   encodeDuelPayload,
   decodeDuelPayload,

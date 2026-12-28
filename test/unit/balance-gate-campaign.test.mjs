@@ -824,8 +824,8 @@ test('Balance T07 (Slice 5 — Spec 10.1 #1 Static CI Validator): ADR 0007 ID pr
   assert.ok(Array.isArray(campSlots) && campSlots.length === 10, 'CAMPAIGN_STAGE_SLOTS must define exactly 10 stages');
   const campBudgets = campSlots.map((sl) => sl.hoursBudget);
   const campStartTokens = campSlots.map((sl) => sl.startTokens);
-  assert.deepEqual(campBudgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 19], 'CAMPAIGN_STAGE_SLOTS budgets must match calibrated curve');
-  assert.equal(campBudgets.reduce((a, b) => a + b, 0), 98, 'CAMPAIGN_STAGE_SLOTS total hoursBudget must be exactly 98h');
+  assert.deepEqual(campBudgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 16], 'CAMPAIGN_STAGE_SLOTS budgets must match calibrated curve');
+  assert.equal(campBudgets.reduce((a, b) => a + b, 0), 95, 'CAMPAIGN_STAGE_SLOTS total hoursBudget must be exactly 95h');
   assert.deepEqual(campStartTokens, [24, 26, 86, 96, 80, 76, 76, 78, 98, 96], 'CAMPAIGN_STAGE_SLOTS startTokens must match §6.5');
   for (const sl of campSlots) {
     assert.ok(sl.focusPhases && typeof sl.focusPhases === 'object' && Object.keys(sl.focusPhases).length > 0, `CAMPAIGN_STAGE_SLOTS stage ${sl.num} must declare focusPhases`);
@@ -1074,12 +1074,19 @@ test('Review & Playtest Regressions (F1-F12 + Hydrogen): all confirmed fixes', (
       'v2 payload missing ruleset must be rejected under strict ruleset=2 schema',
     );
 
-    const mismatchModObj = { ...legacyNoRulesetObj, ruleset: 2 };
-    const mismatchModB64 = Buffer.from(JSON.stringify(mismatchModObj), 'utf8').toString('base64url');
-    const decodedMismatch = GAME_RULES.decodeDuelPayload(mismatchModB64);
-    assert.ok(decodedMismatch, 'v2 ruleset=2 payload with valid alternate modifier must decode');
+    const legacyV2B64 = Buffer.from(JSON.stringify({ ...legacyNoRulesetObj, ruleset: 2 }), 'utf8').toString('base64url');
     assert.equal(
-      isDuelMatchingView(decodedMismatch, daily2026),
+      GAME_RULES.decodeDuelPayload(legacyV2B64),
+      null,
+      'Legacy v2 object payload must be rejected under compact v3 zero-BC schema',
+    );
+
+    const mismatchModPayload = {
+      ...freshPayload,
+      modifierId: currentModId === 'tight_clock' ? 'strict_review' : 'tight_clock',
+    };
+    assert.equal(
+      isDuelMatchingView(mismatchModPayload, daily2026),
       false,
       'Daily Duel payload with different modifier must not match current Daily view',
     );
@@ -1979,11 +1986,11 @@ test('Visual Redesign Ticket 10 (Slice 2): Boss Arena full-viewport WebP backgro
   assert.ok(fnBody.includes('mv.trap && !mv.disguised'), 'renderBossArena must omit .is-trap when Vibecode* is disguised in Phase 2');
   assert.ok(fnBody.includes('boss_phase2_banner'), 'renderBossArena must drive Phase 1 -> Phase 2 transition stamp');
 
-  // 4. CSS contracts: full-viewport dark repaint + integrated dark #mast + desktop 5+3 grid (15-column LCM)
+  // 4. CSS contracts: full-viewport dark repaint + integrated dark #mast + desktop 5+4 grid (20-column LCM)
   assert.ok(sceneCss.includes('html.in-boss-fight') && sceneCss.includes('#stage.in-boss-fight #mast'), 'scene.css must repaint html/body and integrate dark #mast in boss fight');
-  assert.match(sceneCss, /\.boss-moves-grid[\s\S]{0,160}repeat\(15,\s*minmax\(0,\s*1fr\)\)/, 'scene.css must define desktop 5+3 (15-col) grid for .boss-moves-grid');
-  assert.match(sceneCss, /\.boss-move-btn\.is-counter-slot[\s\S]{0,80}grid-column:\s*span 3/, 'top 5 counter slots must span 3 of 15 cols');
-  assert.match(sceneCss, /\.boss-move-btn\.is-tactical-slot[\s\S]{0,80}grid-column:\s*span 5/, 'bottom 3 tactical slots must span 5 of 15 cols');
+  assert.match(sceneCss, /\.boss-moves-grid[\s\S]{0,160}repeat\(20,\s*minmax\(0,\s*1fr\)\)/, 'scene.css must define desktop 5+4 (20-col) grid for .boss-moves-grid');
+  assert.match(sceneCss, /\.boss-move-btn\.is-counter-slot[\s\S]{0,80}grid-column:\s*span 4/, 'top 5 counter slots must span 4 of 20 cols');
+  assert.match(sceneCss, /\.boss-move-btn\.is-tactical-slot[\s\S]{0,80}grid-column:\s*span 5/, 'bottom 4 tactical slots must span 5 of 20 cols');
 
   // 5. New i18n keys exist in RU & EN without ADR 0004 КД/CD jargon
   for (const key of ['boss_phase2_banner', 'boss_super_charger_label', 'boss_super_charger_sub', 'boss_super_ready_badge']) {
@@ -2312,11 +2319,8 @@ test('Visual Redesign Ticket 07 (Slice 3): Full-Bleed skill cards with cards/*.w
   assert.match(sceneCss, /#stage\[data-shift="night"\]\s+\.desk-world\s+\.playing-card[\s\S]{0,200}--comic-card-paper-night|#f0e6cc/, 'Night shift skill cards must use parchment #f0e6cc');
 });
 
-test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti sticker (-2.5deg) with tape strip, denis-hack.webp art, right vertical dock clamp width, and compliant .denis-hack-info-trigger', () => {
+test('Visual Redesign Ticket 07 (Slice 4) / Issue #19: #denis-hack-pocket clean dark card slot without tilt or tiny 9.5px text, denis-hack.webp art, unified dock width, and compliant .denis-hack-info-trigger', () => {
   const gameDir = path.resolve(new URL('../../public/play', import.meta.url).pathname);
-  const sceneCss = ['layout.css', 'cards-board.css', 'modals.css', 'boss.css', 'workshops.css']
-    .map((f) => readFileSync(path.join(gameDir, f), 'utf8'))
-    .join('\n');
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
@@ -2327,14 +2331,15 @@ test('Visual Redesign Ticket 07 (Slice 4): #denis-hack-pocket tilted graffiti st
   // 2. board-ui.js renders denis-hack.webp art, explicit immediate benefit (hack.title), and compliant .denis-hack-info-trigger
   const boardSrc = readFileSync(path.join(gameDir, 'board-ui.js'), 'utf8');
   assert.ok(boardSrc.includes('assets/cards/denis-hack.webp'), 'board-ui.js must render assets/cards/denis-hack.webp in #denis-hack-pocket');
-  assert.ok(boardSrc.includes('dh-gain') && boardSrc.includes('hack.title'), 'board-ui.js must show explicit immediate benefit (hack.title) on Denis Hack sticker');
-  assert.ok(boardSrc.includes('dh-head'), 'board-ui.js must render sticker header .dh-head');
+  assert.ok(boardSrc.includes('dh-gain') && boardSrc.includes('hack.title'), 'board-ui.js must show explicit immediate benefit (hack.title) on Denis Shortcut card');
+  assert.ok(boardSrc.includes('dh-head'), 'board-ui.js must render card header .dh-head');
 
-  // 3. scene.css defines right vertical dock width clamp(148px, 12vw, 206px), 136px compact laptop width, -2.5deg tilt, and tape strip ::before
-  assert.match(sceneCss, /clamp\(148px,\s*12vw,\s*206px\)/, 'scene.css must set clamp(148px, 12vw, 206px) on desktop #denis-hack-pocket');
-  assert.match(sceneCss, /width\s*:\s*136px\s*;/, 'scene.css must set 136px width on compact laptop #denis-hack-pocket');
-  assert.match(sceneCss, /rotate\(-2\.5deg\)/, 'scene.css must tilt Denis Hack sticker by -2.5deg on desktop');
-  assert.match(sceneCss, /\.denis-hack-slot::before\s*\{/, 'scene.css must render duct-tape strip on Denis Hack sticker');
+  // 3. Issue #19 Variant C: clean dark card slot in unified hand row without tilt (-2.5deg), duct-tape ::before, or 9.5px text
+  const cardsCss = readFileSync(path.join(gameDir, 'cards-board.css'), 'utf8');
+  assert.match(cardsCss, /clamp\(164px,\s*14\.5vw,\s*212px\)/, 'cards-board.css must set clamp(164px, 14.5vw, 212px) on desktop #denis-hack-pocket');
+  assert.equal(cardsCss.includes('rotate(-2.5deg)'), false, 'Denis Shortcut must not tilt by -2.5deg in unified Variant C hand');
+  assert.equal(/\.denis-hack-slot::before\s*\{/.test(cardsCss), false, 'Denis Shortcut must not render crooked duct-tape ::before');
+  assert.equal(/\.dh-(?:gain|cost|cmd)\s*\{[^}]*font-size:\s*9\.5px/.test(cardsCss), false, 'Denis Shortcut must not use tiny 9.5px text');
 });
 
 test('Visual Redesign Ticket 09 (Slice 1): Mobile M2 DOM landmarks, i18n keys, 92px two-world grid, open 2x2 hand without card ?, single #news feedback & safe-area dock shell', () => {

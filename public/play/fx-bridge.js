@@ -303,6 +303,110 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     });
   }
 
+  function setRiskThresholdStaticAccent(active) {
+    for (const el of [ui.flaskLaserSmart, ui.flaskMarkSmart, ui.tickSmart, ui.stackSpace]) {
+      if (el) el.classList.toggle('is-risk-threshold-static', Boolean(active));
+    }
+  }
+
+  function orchestrateBossMoveVfx({
+    actId,
+    sourcePt,
+    prevBossPhase = 0,
+    view,
+  }) {
+    const b = view.boss;
+    const ex = (b && b.lastExchange) || {};
+    const kind = ex.kind || '';
+    const curPhase = Number((b && b.phase) || 1);
+    const enteredPhase2 = prevBossPhase === 1 && curPhase >= 2;
+    const isEx = kind === 'ex' || kind === 'ex_break' || actId === 'boss_ex' || Boolean(ex.isEx);
+
+    if (document.hidden || isMotionReduced()) {
+      if (ui.bossArena) {
+        const tone = enteredPhase2 ? 'phase2'
+          : (kind === 'ko' || kind === 'super') ? 'super'
+            : isEx ? 'ex'
+              : kind === 'counter' ? 'counter'
+                : kind === 'guard' ? 'guard'
+                  : (kind === 'hit' || kind === 'trap') ? 'hit'
+                    : '';
+        if (tone) ui.bossArena.dataset.reducedAccent = tone;
+        else delete ui.bossArena.dataset.reducedAccent;
+      }
+      appState.lastVfxEvent = { type: 'reduced', actId, boss: true, kind, enteredPhase2 };
+      return;
+    }
+
+    if (ui.bossArena) delete ui.bossArena.dataset.reducedAccent;
+
+    const playerPt = getElCenter(ui.bossPlayerPortrait, { x: window.innerWidth * 0.22, y: window.innerHeight * 0.42 });
+    const bossPt = getElCenter(ui.bossEnemyPortrait, { x: window.innerWidth * 0.78, y: window.innerHeight * 0.42 });
+    const arenaPt = getElCenter(ui.bossArena);
+    const fromPt = sourcePt || playerPt;
+
+    if (enteredPhase2) {
+      vfxEngine.triggerHitStop(65);
+      vfxEngine.shakeElement(ui.bossArena, 8, 300, 1, 0.9);
+      vfxEngine.spawnRing(bossPt.x, bossPt.y, '#39f2a0', 110, 420);
+      vfxEngine.spawnRing(arenaPt.x, arenaPt.y, '#ffe174', 140, 460);
+      vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: 20, kind: 'emerald', speedMin: 95, speedMax: 270, gravity: 150 });
+      vfxEngine.spawnBurst(arenaPt.x, arenaPt.y, { count: 12, kind: 'gold', speedMin: 70, speedMax: 210, gravity: 120 });
+    }
+
+    if (kind === 'ko' || kind === 'super') {
+      vfxEngine.triggerHitStop(kind === 'ko' ? 75 : 65);
+      vfxEngine.shakeElement(ui.bossArena, kind === 'ko' ? 9 : 7, 290, 1, 0.9);
+      vfxEngine.spawnRing(fromPt.x, fromPt.y, '#ffe174', 52, 220);
+      vfxEngine.spawnRing(bossPt.x, bossPt.y, '#39f2a0', 102, 360);
+      vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: 16, kind: 'gold', speedMin: 95, speedMax: 275, gravity: 185 });
+      vfxEngine.spawnArcProjectile(fromPt, bossPt, {
+        color: '#ffe174',
+        style: 'lightning',
+        durationMs: 210,
+        lift: 54,
+        onArrive: () => {
+          vfxEngine.spawnRing(bossPt.x, bossPt.y, '#ffe174', 86, 300);
+          vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: 14, kind: 'emerald', speedMin: 80, speedMax: 230, gravity: 160 });
+        },
+      });
+    } else if (kind === 'counter' || isEx) {
+      vfxEngine.triggerHitStop(isEx ? 58 : 48);
+      vfxEngine.shakeElement(ui.bossArena, isEx ? 6 : 4.5, 220, 1, 0.7);
+      vfxEngine.spawnRing(fromPt.x, fromPt.y, isEx ? '#56c2d6' : '#ffe174', 44, 210);
+      vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: isEx ? 12 : 8, kind: isEx ? 'dotMint' : 'gold', speedMin: 70, speedMax: 200, gravity: 170 });
+      vfxEngine.spawnArcProjectile(fromPt, bossPt, {
+        color: isEx ? '#56c2d6' : '#39f2a0',
+        durationMs: 190,
+        lift: 48,
+        onArrive: () => {
+          vfxEngine.spawnRing(bossPt.x, bossPt.y, isEx ? '#56c2d6' : '#ffe174', isEx ? 84 : 70, 290);
+          vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: isEx ? 16 : 12, kind: isEx ? 'dotMint' : 'gold', speedMin: 75, speedMax: 225, gravity: 185 });
+        },
+      });
+    } else if (kind === 'guard') {
+      vfxEngine.triggerHitStop(32);
+      vfxEngine.spawnRing(playerPt.x, playerPt.y, '#56c2d6', 64, 260);
+      vfxEngine.spawnBurst(playerPt.x, playerPt.y, { count: 12, kind: 'dotMint', speedMin: 55, speedMax: 165, gravity: 130 });
+    } else if (kind === 'hit' || kind === 'trap') {
+      vfxEngine.triggerHitStop(55);
+      vfxEngine.shakeElement(ui.bossArena, 7, 260, -1, 0.85);
+      vfxEngine.spawnRing(playerPt.x, playerPt.y, '#ff5c62', 78, 300);
+      vfxEngine.spawnBurst(playerPt.x, playerPt.y, { count: 16, kind: 'crimson', speedMin: 80, speedMax: 230, gravity: 210 });
+    } else if (!enteredPhase2) {
+      vfxEngine.spawnRing(fromPt.x, fromPt.y, '#ffe174', 44, 210);
+      vfxEngine.spawnBurst(bossPt.x, bossPt.y, { count: 10, kind: 'gold', speedMin: 60, speedMax: 170, gravity: 160 });
+    }
+
+    appState.lastVfxEvent = {
+      type: enteredPhase2 ? 'boss_phase2' : `boss_${isEx ? 'ex' : (kind || 'move')}`,
+      actId,
+      boss: true,
+      kind,
+      enteredPhase2,
+    };
+  }
+
   function orchestrateMoveVfx({
     actId,
     sourcePt,
@@ -319,6 +423,9 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     prevTicketsDone,
     prevZone,
     prevRetroIds,
+    prevBossPhase = 0,
+    prevBossSuper = 0,
+    enteredRiskZone = false,
     capriceCompletedNow = false,
     capriceTitleNow = '',
     midStageEventId = null,
@@ -327,6 +434,15 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     view,
     S,
   }) {
+    if (view.boss && view.boss.active) {
+      orchestrateBossMoveVfx({ actId, sourcePt, prevBossPhase, prevBossSuper, view, S });
+      return;
+    }
+
+    if (!S.zone || S.zone.id !== 'risk') {
+      setRiskThresholdStaticAccent(false);
+    }
+
     const rolledBack = Boolean(view.feedback && view.feedback.rolledBack);
     const isTornado = Boolean(view.feedback && view.feedback.notice === 'tacticalTornado' && !rolledBack);
     if ((actId === 'implement' || actId === 'implement-spec') && view.feedback && view.feedback.ok && !isTornado && !rolledBack && ui.shelfItems) {
@@ -341,7 +457,8 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
       }
     }
     if (document.hidden || isMotionReduced()) {
-      appState.lastVfxEvent = { type: 'reduced', actId };
+      if (enteredRiskZone) setRiskThresholdStaticAccent(true);
+      appState.lastVfxEvent = { type: 'reduced', actId, enteredRiskZone };
       return;
     }
 
@@ -447,10 +564,29 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
       }
     }
 
+    // Smart Zone -> Risk Zone (>100k) amber pulse/wave along the 100k threshold
+    if (enteredRiskZone) {
+      setRiskThresholdStaticAccent(false);
+      for (const el of [ui.flaskLaserSmart, ui.flaskMarkSmart, ui.tickSmart, ui.stackSpace]) {
+        if (el) triggerOverlayAnim(el, 'is-risk-pulse', 920);
+      }
+      const thresholdPt = getElCenter(ui.flaskLaserSmart, getElCenter(ui.tickSmart, flaskPt));
+      vfxEngine.spawnRing(thresholdPt.x, thresholdPt.y, '#f59e0b', 68, 340);
+      vfxEngine.spawnBurst(thresholdPt.x, thresholdPt.y, { count: 12, kind: 'amber', speedMin: 45, speedMax: 155, gravity: 75 });
+    }
+
     // Day -> Night transition beat + desk lamp cone + review scanner
     if (prevShift === 'day' && S.shift === 'night') {
       const deskPt = getElCenter(ui.deskWorld || ui.stage);
-      vfxEngine.spawnComicStamp(deskPt.x, 76, t('vfxStampNight'), '#272044', '#ffe174', 640);
+      const mastBottom = (ui.mast && isElementRendered(ui.mast))
+        ? ui.mast.getBoundingClientRect().bottom
+        : 0;
+      const stickyBottom = (ui.mobileStickyBar && isElementRendered(ui.mobileStickyBar))
+        ? ui.mobileStickyBar.getBoundingClientRect().bottom
+        : 0;
+      const headerBottom = Math.max(mastBottom, stickyBottom);
+      const stampY = Math.max(76, Math.round(headerBottom + 48));
+      vfxEngine.spawnComicStamp(deskPt.x, stampY, t('vfxStampNight'), '#272044', '#ffe174', 640);
     }
     const hasCodeReviewCascade = Array.isArray(view.feedback && view.feedback.cascade)
       && view.feedback.cascade.includes('code-review');
@@ -902,11 +1038,14 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
       ui.sfxVolSlider.value = String(sPct);
     }
     if (ui.sfxVolVal) ui.sfxVolVal.textContent = `${sPct}%`;
+    if (ui.menuMuteBanner) ui.menuMuteBanner.hidden = !soundEngine.masterMuted;
+    if (ui.audioSlidersRow) ui.audioSlidersRow.classList.toggle('is-master-muted', Boolean(soundEngine.masterMuted));
   }
 
   function handleQuickMuteToggle({ showToast = false, trusted = true } = {}) {
+    const wasMuted = soundEngine.isEffectivelyMuted();
+    if (wasMuted && trusted) soundEngine.unlock({ force: true });
     const muted = soundEngine.toggleMasterMute();
-    if (!muted && trusted) soundEngine.unlock();
     syncAudioButtonsUI();
     if (showToast) showAudioStatusToast(muted);
     return muted;
@@ -959,6 +1098,7 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
       get rafId() { return vfxEngine.rafId; },
       get activeParticles() { return vfxEngine.particles.length; },
       get activeEffects() { return vfxEngine.activeEffectCount(); },
+      get stamps() { return vfxEngine.stamps.map((s) => ({ x: s.x, y: s.y, text: s.text })); },
       get activeShakes() { return vfxEngine.shakes.map((s) => (s.el && s.el.id) || ''); },
       get isReducedMotion() { return isMotionReduced(); },
       get prefetched() { return [...prefetchedAssets]; },
@@ -1017,30 +1157,49 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
         handleQuickMuteToggle({ showToast: false, trusted: ev?.isTrusted !== false });
       });
     }
+    if (ui.menuUnmuteBtn) {
+      ui.menuUnmuteBtn.addEventListener('click', (ev) => {
+        if (soundEngine.masterMuted) {
+          handleQuickMuteToggle({ showToast: false, trusted: ev?.isTrusted !== false });
+        }
+      });
+    }
     if (ui.musicVolSlider) {
       ui.musicVolSlider.addEventListener('input', (ev) => {
         const pct = Number(ui.musicVolSlider.value) || 0;
+        if (pct > 0 && ev?.isTrusted !== false) {
+          const willHaveAudio = soundEngine.musicEnabled || (soundEngine.sfxEnabled && soundEngine.sfxVolume > 0);
+          if (willHaveAudio) soundEngine.unlock({ force: true });
+        }
         soundEngine.setMusicVolume(pct / 100, { preview: true });
-        if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
-        syncAudioControlsUI();
+        syncAudioButtonsUI();
       });
     }
     if (ui.sfxVolSlider) {
       ui.sfxVolSlider.addEventListener('input', (ev) => {
         const pct = Number(ui.sfxVolSlider.value) || 0;
+        if (pct > 0 && ev?.isTrusted !== false) {
+          const willHaveAudio = soundEngine.sfxEnabled || (soundEngine.musicEnabled && soundEngine.musicVolume > 0);
+          if (willHaveAudio) soundEngine.unlock({ force: true });
+        }
         soundEngine.setSfxVolume(pct / 100, { preview: true });
-        if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
-        syncAudioControlsUI();
+        syncAudioButtonsUI();
       });
     }
     ui.soundBtn.addEventListener('click', (ev) => {
+      const turningOn = !soundEngine.sfxEnabled;
+      if (turningOn && ev?.isTrusted !== false && (soundEngine.sfxVolume > 0 || (soundEngine.musicEnabled && soundEngine.musicVolume > 0))) {
+        soundEngine.unlock({ force: true });
+      }
       soundEngine.toggleSfx();
-      if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
       syncAudioButtonsUI();
     });
     ui.musicBtn.addEventListener('click', (ev) => {
+      const turningOn = !soundEngine.musicEnabled;
+      if (turningOn && ev?.isTrusted !== false && (soundEngine.musicVolume > 0 || (soundEngine.sfxEnabled && soundEngine.sfxVolume > 0))) {
+        soundEngine.unlock({ force: true });
+      }
       soundEngine.toggleMusic();
-      if (ev?.isTrusted !== false && !soundEngine.isEffectivelyMuted()) soundEngine.unlock();
       syncAudioButtonsUI();
     });
   }
@@ -1048,8 +1207,9 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
   function clearVfxCanvas() { vfxEngine.clearAll(); }
 
   function scheduleIdlePrefetch() {
-    idlePrefetchAssets([...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS], {
-      onPrefetched: (url) => { prefetchedAssets.push(url); },
+    return idlePrefetchAssets([...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS], {
+      prefetchedStore: prefetchedAssets,
+      onComplete: () => {},
     });
   }
 

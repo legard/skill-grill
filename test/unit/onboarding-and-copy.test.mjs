@@ -2498,10 +2498,10 @@ test('Text Clarity T04 (Slice 3): buildDuelShareText, Daily Grill share card, an
     const shareRuNoUrl = buildDailyShareText(st, '', 'ru');
     const shareEnNoUrl = buildDailyShareText(st, '', 'en');
 
-    assert.equal(shareRu.split('\n').length, 3);
-    assert.equal(shareEn.split('\n').length, 3);
-    assert.equal(shareRuNoUrl.split('\n').length, 3);
-    assert.equal(shareEnNoUrl.split('\n').length, 3);
+    assert.equal(shareRu.split('\n').length, 5);
+    assert.equal(shareEn.split('\n').length, 5);
+    assert.equal(shareRuNoUrl.split('\n').length, 5);
+    assert.equal(shareEnNoUrl.split('\n').length, 5);
     assert.equal(shareRuNoUrl.includes('http'), false, `RU no-URL daily share must omit URL: ${shareRuNoUrl}`);
     assert.equal(shareEnNoUrl.includes('http'), false, `EN no-URL daily share must omit URL: ${shareEnNoUrl}`);
 
@@ -3798,6 +3798,16 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     add(`dilemma_${dId}_title`);
     add(`dilemma_${dId}_summary`);
   }
+  for (const cid of ['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact']) {
+    add(`synergy_${cid}_ot6_note`);
+  }
+  for (const cid of ['yolo_deploy', 'monorepo_steroids', 'async_senior', 'iron_lint', 'hotfix_gremlin', 'blitz_grill', 'glass_cannon_tdd']) {
+    add(`synergy_${cid}_benefit`);
+    add(`synergy_${cid}_tradeoff`);
+  }
+  for (const twId of ['audit_crunch', 'zero_hour_lock', 'hot_context']) {
+    for (const suf of ['title', 'desc', 'reward', 'mod']) add(`ot_twist_${twId}_${suf}`);
+  }
   for (const sp of ['matt', 'bot', 'lena', 'denis']) add(`speaker_${sp}`);
   for (const jitId of ['first_night_shift', 'first_clear_prompt', 'first_auto_skill_cascade', 'first_risk_zone', 'first_retro', 'act2_no_badges']) {
     add(`jit_${jitId}`);
@@ -3807,7 +3817,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
 
   // Structured top-level objects accessed via getLocaleEntry/pack + explicit shared metadata keys
   const allowedStructuredOrMeta = new Set([
-    'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'plan_patterns',
+    'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'codex_symptom_chips', 'plan_patterns',
   ]);
 
   const findDeadKeys = (catalog) => {
@@ -5587,7 +5597,7 @@ test('BTW Ticket 07 (Slice 1): Live wayfinder:map schema, auto-resolved research
     if (loc === 'ru') {
       assert.ok(wfItem.preview.includes('Цель:'), `RU preview must show Цель: ${wfItem.preview}`);
       assert.ok(wfItem.preview.includes('Принятые решения:'), `RU preview must show Принятые решения: ${wfItem.preview}`);
-      assert.ok(wfItem.preview.includes('Туман войны:'), `RU preview must show Туман войны: ${wfItem.preview}`);
+      assert.ok(wfItem.preview.includes('Не уточнено:'), `RU preview must show Не уточнено: ${wfItem.preview}`);
       assert.ok(wfItem.preview.includes('Вне рамок:'), `RU preview must show Вне рамок: ${wfItem.preview}`);
       assert.ok(wfItem.preview.includes('[исследование]'), `RU preview must show localized [исследование] tag: ${wfItem.preview}`);
       assert.equal(/Destination:|Decisions so far|Not yet specified|Out of Scope|\[(?:research|grilling|prototype|task)\]/.test(wfItem.preview), false,

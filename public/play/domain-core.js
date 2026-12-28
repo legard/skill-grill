@@ -224,6 +224,7 @@ export function createBaseGameState({
   stage = 0,
   campaignStart,
   campaignRunCount = 0,
+  rotateFinale = false,
   persona = null,
   totalStages = 10,
   campaignTotal = 10,
@@ -328,6 +329,7 @@ export function createBaseGameState({
     stage,
     ...(campaignStart !== undefined ? { campaignStart } : {}),
     campaignRunCount,
+    rotateFinale: Boolean(rotateFinale),
     persona,
     handSlots: [],
     playedScenarios: [],
@@ -570,7 +572,23 @@ export function computeRank(S, locale = DEFAULT_LOCALE, opts = {}) {
   const dailyModId = isDaily && S.daily && S.daily.modifier ? S.daily.modifier.id : null;
   let sThreshold = 180 * N + 160;
   let aThreshold = 130 * N + 130;
-  if (dailyModId === 'tight_clock') {
+  const dailyBudgetTotal = isDaily && S.daily && Number.isFinite(Number(S.daily.budgetTotal)) && Number(S.daily.budgetTotal) > 0
+    ? Number(S.daily.budgetTotal)
+    : 0;
+  if (isDaily && dailyBudgetTotal > 0) {
+    // Dynamic calibration from the stage pair's hours budget so flawless 100% HP / 0-mistake runs
+    // (minimum 480 pts on 2 clean stages) never fall short of S-rank on tight stage pairs.
+    const calibrated = Math.round(clamp(360 + dailyBudgetTotal * 5, 440, 520) / 10) * 10;
+    sThreshold = calibrated;
+    aThreshold = Math.max(330, calibrated - 120);
+    if (dailyModId === 'tight_clock') {
+      sThreshold = Math.max(420, sThreshold - 40);
+      aThreshold = Math.max(310, aThreshold - 30);
+    } else if (dailyModId === 'single_implement') {
+      sThreshold = Math.max(440, sThreshold - 20);
+      aThreshold = Math.max(320, aThreshold - 20);
+    }
+  } else if (dailyModId === 'tight_clock') {
     sThreshold -= 80;
     aThreshold -= 50;
   } else if (dailyModId === 'single_implement') {

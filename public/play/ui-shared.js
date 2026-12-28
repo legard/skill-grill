@@ -591,6 +591,7 @@ export function collectUiElements(doc = document) {
   appShell: $('.app-shell'),
   botWorld: $('#bot-world'),
   deskWorld: $('#desk-world'),
+  mast: $('#mast'),
   phaseTray: $('#phase-tray'),
   phaseTreeTrigger: $('#phase-tree-trigger'),
   canvas: $('#world-canvas'),
@@ -638,8 +639,10 @@ export function collectUiElements(doc = document) {
   runPersonaPill: $('#run-persona-pill'),
   runDaysTrack: $('#run-days-track'),
   runMapOvertimeStrip: $('#run-map-overtime-strip'),
+  runMapHintBanner: $('#run-map-hint-banner'),
   runForkGrid: $('#run-fork-grid'),
   runMapBuildBar: $('#run-map-build-bar'),
+  runBuildSummary: $('#run-build-summary'),
 
   storyRow: $('.story-row'),
   bossArena: $('#boss-arena'),
@@ -654,6 +657,8 @@ export function collectUiElements(doc = document) {
   bossEnemyHpNum: $('#boss-enemy-hp-num'),
   bossEnemyHpFill: $('#boss-enemy-hp-fill'),
   bossPhasePill: $('#boss-phase-pill'),
+  bossPatternPill: $('#boss-pattern-pill'),
+  bossMasteryRow: $('#boss-mastery-row'),
   fighterPlayer: $('#fighter-player'),
   fighterBoss: $('#fighter-boss'),
   bossPlayerPortrait: $('#boss-player-portrait'),
@@ -676,6 +681,9 @@ export function collectUiElements(doc = document) {
   moveHistoryDetails: $('#move-history-details'),
   moveHistorySummary: $('#move-history-summary'),
   moveHistoryList: $('#move-history-list'),
+  modeStrip: $('#mode-strip'),
+  dailyModRow: $('#daily-mod-row'),
+  overtimeModBanner: $('#overtime-mod-banner'),
   jitCueBanner: $('#jit-cue-banner'),
 
   stackSpace: $('#stack-space'),
@@ -738,6 +746,7 @@ export function collectUiElements(doc = document) {
   moreToggleCaret: $('#more-toggle-caret'),
   moreDrawer: $('#more-drawer'),
   retroSkipBar: $('#retro-skip-bar'),
+  retroPitstopBanner: $('#retro-pitstop-banner'),
   retroSalvageBar: $('#retro-salvage-bar'),
   denisHackPocket: $('#denis-hack-pocket'),
   phaseTree: $('#phase-tree'),
@@ -830,6 +839,8 @@ export function collectUiElements(doc = document) {
   bossCertBox: $('#boss-cert-box'),
   tally: $('#tally'),
   endViralBar: $('#end-viral-bar'),
+  endDuelNickRow: $('#end-duel-nick-row'),
+  endDuelNickInput: $('#end-duel-nick-input'),
   endSharePngBtn: $('#end-share-png-btn'),
   endDuelBtn: $('#end-duel-btn'),
   endScrollHint: $('#end-scroll-hint'),
@@ -838,8 +849,10 @@ export function collectUiElements(doc = document) {
   dailySharePreview: $('#daily-share-preview'),
   dailyShareCopyBtn: $('#daily-share-copy-btn'),
   tomorrowPlanBox: $('#tomorrow-plan-box'),
+  endWorkflowBox: $('#end-workflow-box'),
   endDebrief: $('#end-debrief'),
   endBossBtn: $('#end-boss-btn'),
+  endBossHardcoreBtn: $('#end-boss-hardcore-btn'),
   endDailyBtn: $('#end-daily-btn'),
   endArchiveBtn: $('#end-archive-btn'),
   endFreeRunBtn: $('#end-free-run-btn'),
@@ -859,6 +872,9 @@ export function collectUiElements(doc = document) {
   muteBtn: $('#mute-btn'),
   comicMuteBtn: $('#comic-mute-btn'),
   tourMuteBtn: $('#tour-mute-btn'),
+  menuMuteBanner: $('#menu-mute-banner'),
+  menuUnmuteBtn: $('#menu-unmute-btn'),
+  audioSlidersRow: $('#audio-sliders-row'),
   musicVolSlider: $('#music-vol'),
   musicVolVal: $('#music-vol-val'),
   sfxVolSlider: $('#sfx-vol'),
@@ -895,6 +911,8 @@ export function collectUiElements(doc = document) {
   codexTabs: $('#codex-tabs'),
   codexSearch: $('#codex-search'),
   codexCount: $('#codex-count'),
+  codexFormatToggle: $('#codex-format-toggle'),
+  codexSymptomChips: $('#codex-symptom-chips'),
   codexScroll: $('#codex-scroll'),
   codexShowAll: $('#codex-show-all'),
   codexModeFootnote: $('#codex-mode-footnote'),
@@ -924,14 +942,6 @@ export function collectUiElements(doc = document) {
   confirmYes: $('#confirm-yes'),
   confirmNo: $('#confirm-no'),
 
-  sideModeBridgeModal: $('#side-mode-bridge-modal'),
-  sideModeBridgeBadge: $('#side-mode-bridge-badge'),
-  sideModeBridgeTitle: $('#side-mode-bridge-title'),
-  sideModeBridgeLead: $('#side-mode-bridge-lead'),
-  sideModeBridgeList: $('#side-mode-bridge-list'),
-  sideModeBridgeClose: $('#side-mode-bridge-close'),
-  sideModeBridgeGo: $('#side-mode-bridge-go'),
-
   levelsModal: $('#levels-modal'),
   levelsGrid: $('#levels-grid'),
   levelsClose: $('#levels-close'),
@@ -954,6 +964,11 @@ export function collectUiElements(doc = document) {
   guideResHealthLi: $('#guide-res-health-li'),
   guideRefScoreSection: $('#guide-ref-score-section'),
 
+  tourChoiceBar: $('#tour-choice-bar'),
+  tourChoiceStart: $('#tour-choice-start'),
+  tourChoicePlay: $('#tour-choice-play'),
+  deskLocaleBtn: $('#desk-locale-btn'),
+
   tourOverlay: $('#tour-overlay'),
   tourLocaleBtn: $('#tour-locale-btn'),
   tourSpotlight: $('#tour-spotlight'),
@@ -966,4 +981,52 @@ export function collectUiElements(doc = document) {
   tourPrev: $('#tour-prev'),
   tourNext: $('#tour-next'),
   };
+}
+
+export function isTouchPrimaryViewport() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+}
+
+export function stripTouchHotkeyHints(text) {
+  if (typeof text !== 'string' || !text) return text;
+  if (!isTouchPrimaryViewport()) return text;
+  return text
+    .replace(/\s*[(\uFF08](?:[PCEML?]|Esc|Space|1[–-][45])[)\uFF09]/g, '')
+    .replace(/\s*\[(?:[PCEML?]|1[–-][45])\]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function hideBootLocaleError() {
+  const el = document.getElementById('boot-locale-error');
+  if (el) el.hidden = true;
+}
+
+export function showBootLocaleError(onRetry) {
+  let el = document.getElementById('boot-locale-error');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'boot-locale-error';
+    el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(16,19,26,0.92);color:#fff8e8;font-family:system-ui,-apple-system,sans-serif;';
+    el.innerHTML =
+      '<div style="max-width:460px;width:100%;padding:24px;background:#1c2333;border:3px solid #f7c948;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,0.45);text-align:center;">'
+      + '<h2 style="margin:0 0 10px;font-size:20px;line-height:1.25;">Skill Grill</h2>'
+      + '<p style="margin:0 0 8px;font-size:15px;line-height:1.45;">Could not load language files. Check your connection and try again.</p>'
+      + '<p style="margin:0 0 8px;font-size:14px;line-height:1.45;opacity:0.88;">无法加载语言文件，请检查网络连接后重试。</p>'
+      + '<p style="margin:0 0 18px;font-size:14px;line-height:1.45;opacity:0.86;">Не удалось загрузить языковые файлы. Проверьте сеть и попробуйте снова.</p>'
+      + '<button id="boot-locale-retry-btn" type="button" style="cursor:pointer;padding:10px 20px;font-size:15px;font-weight:700;background:#f7c948;color:#141821;border:2px solid #141821;border-radius:8px;">Retry · 重试 · Повторить</button>'
+      + '</div>';
+    document.body.appendChild(el);
+  }
+  el.hidden = false;
+  const retryBtn = el.querySelector('#boot-locale-retry-btn');
+  if (retryBtn) {
+    retryBtn.disabled = false;
+    retryBtn.onclick = () => {
+      retryBtn.disabled = true;
+      onRetry();
+    };
+  }
 }

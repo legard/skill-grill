@@ -2146,12 +2146,12 @@ test('Ticket 05 (Slice 2): Daily Grill (all 6 modifiers + share card RU/EN) & al
     assert.equal(shareDefault, shareEn, 'buildDailyShareText must default to en');
     assertNoCyrillicDeep(shareEn, `buildDailyShareText(${modId}, en)`);
     assertNoCyrillicDeep(shareEnNoUrl, `buildDailyShareText(${modId}, en, noUrl)`);
-    assert.equal(shareEn.split('\n').length, 3, 'EN share card must be exactly 3 lines');
+    assert.equal(shareEn.split('\n').length, 5, 'EN 2-stage share card must be 5 lines');
     assert.ok(shareEn.includes('Skill Grill'), 'EN share card must include Skill Grill');
     assert.ok(shareEn.includes(infoEn.modifier.title), 'EN share card must include localized modifier title');
     assert.ok(shareEn.includes(url), 'EN share card must include shareUrl');
     assert.equal(/Telegram/i.test(shareEn), false, 'EN share card must be platform-neutral (no Telegram mention)');
-    assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(shareEn.split('\n')[1] + shareEn.split('\n')[2]), false);
+    assert.equal(/\/(setup|grill|to-spec|to-tickets|wayfinder|diagnosing|wait-what|wizard|handoff)/.test(shareEn.split('\n').slice(1).join('\n')), false);
     assert.ok(finalVmEn.daily.shareText.includes('Skill Grill'));
   }
 
@@ -2291,10 +2291,11 @@ test('Ticket 08 (Slice 1): buildReleasePassData localizes all 4 Release Pass car
     assert.equal(passEn.mode, 'daily');
     assert.equal(passEn.stampLabel, 'RANK');
     assert.ok(passEn.title.includes('Daily Grill #'), `EN Daily title must use Daily Grill: ${passEn.title}`);
-    assert.ok(passEn.title.includes('2026-01-06'));
+    assert.equal(passEn.title.includes('2026-01-06'), false, `EN Daily title must use localized date instead of raw ISO: ${passEn.title}`);
+    assert.ok(passEn.title.includes('2026'), `EN Daily title must include localized year: ${passEn.title}`);
     assert.ok(passRu.title.includes('Гриль дня #'));
     assert.ok(passEn.subtitle.includes('Peak context: 98k') && passEn.subtitle.includes('Repo Health: 92%'));
-    assert.ok(passEn.detailsLine1.startsWith('Moves: '), `EN Daily line1 must start with Moves: ${passEn.detailsLine1}`);
+    assert.ok(passEn.detailsLine1.startsWith('Moves'), `EN Daily line1 must start with Moves: ${passEn.detailsLine1}`);
     assert.ok(passEn.detailsLine2.includes('Modifier:') && passEn.detailsLine2.includes('Strict /code-review'), `EN Daily line2 must show localized modifier: ${passEn.detailsLine2}`);
     assert.ok(passRu.detailsLine2.includes('Модификатор:'));
     assertNoCyrillicDeep(passEn, 'releasePass(daily, en)');
@@ -2359,7 +2360,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= v2 only) encode lan
     const ruView = getViewModel(ruState, 'ru');
     const expectedScore = ruView.rank.score;
     const payload = createDuelPayload(ruView, { nickname: 'Alex', archetypeId: 'architect' });
-    assert.equal(payload.v, 2);
+    assert.equal(payload.v, 3);
     assert.equal(payload.mode, 'daily');
     assert.equal(payload.date, '2026-01-06');
     assert.equal(payload.modifierId, 'strict_review');
@@ -2436,7 +2437,7 @@ test('Ticket 08 (Slice 2): Cross-language duels (?challenge= v2 only) encode lan
 
     const encoded = encodeDuelPayload(getViewModel(enState, 'en'));
     const decoded = decodeDuelPayload(encoded);
-    assert.equal(decoded.v, 2);
+    assert.equal(decoded.v, 3);
     assert.equal(decoded.mode, 'run');
     assert.equal(decoded.seed, 777);
     assert.equal(decoded.personaId, 'lena');
@@ -3311,4 +3312,180 @@ test('Task 0011: duels.js has no service locator, is import-order deterministic,
   };
   for (const f of files) if (!color.get(f)) dfs(f, []);
   assert.deepEqual(cycles, [], `Expected 0 ESM cycles in public/, found: ${JSON.stringify(cycles)}`);
+});
+
+test('Issue #16 (SG-PX-01, SG-PX-16, SG-PX-23): Stage 10 victory Tomorrow Plan keeps top-2 real mistakes, clean AGENTS.md, {task} on all 25 cards (incl. subagent), synonym search & format toggle across EN/ZH/RU', async () => {
+  const { groups, lessons } = await import('../../public/play/guide.js');
+  const locales = ['en', 'zh', 'ru'];
+  const policyV3 = GAME_RULES.MODE_POLICIES.ship_week_v3;
+  const policyRoguelite = GAME_RULES.MODE_POLICIES.roguelite_v1;
+  const fakeLoreRe = /20\s?000|kopeck|копе|戈比|₽200/i;
+
+  // 1. All 25 cards preserve {task} in transferPrompt under both ship_week_v3 (projectHistory) and roguelite_v1
+  for (const loc of locales) {
+    for (const pol of [policyV3, policyRoguelite]) {
+      const codex = CODEX_MOD.getCodex(loc, pol);
+      assert.equal(codex.cards.length, 25);
+      for (const card of codex.cards) {
+        assert.ok(
+          card.transferPrompt.includes('{task}'),
+          `${loc}/${pol.id} card ${card.id} transferPrompt missing {task}: ${card.transferPrompt}`,
+        );
+        const substituted = CODEX_MOD.formatPromptWithTask(card.transferPrompt, 'Ship OAuth v2', loc);
+        assert.ok(substituted.includes('Ship OAuth v2'), `${loc}/${pol.id} ${card.id} failed {task} substitution`);
+        assert.equal(substituted.includes('{task}'), false, `${loc}/${pol.id} ${card.id} left raw {task}`);
+
+        const plainTransfer = CODEX_MOD.formatTransferPrompt(card, { format: 'plain', taskText: 'Ship OAuth v2', locale: loc });
+        const slashTransfer = CODEX_MOD.formatTransferPrompt(card, { format: 'slash', taskText: 'Ship OAuth v2', locale: loc });
+        assert.ok(plainTransfer.includes('Ship OAuth v2'));
+        assert.ok(slashTransfer.includes('Ship OAuth v2'));
+        if (card.cmd.startsWith('/')) {
+          assert.equal(plainTransfer.startsWith(card.cmd), false, `${loc} plain transfer should strip leading slash cmd for ${card.id}`);
+          assert.ok(slashTransfer.startsWith(`${card.cmd} — `), `${loc} slash transfer should prefix ${card.cmd} for ${card.id}`);
+        }
+      }
+    }
+    // tpInstallBody has no dangling colon
+    const installBody = i18nT(loc, 'tpInstallBody').trim();
+    assert.equal(installBody.endsWith(':') || installBody.endsWith('：'), false, `${loc} tpInstallBody has dangling colon: ${installBody}`);
+  }
+
+  // 2. Stage 10 victory with release.decision.outcome preserves TOP-2 real mistake patterns and clean AGENTS.md
+  const stage10WinState = {
+    mode: 'campaign',
+    status: 'won',
+    stagesCleared: 10,
+    totalStages: 10,
+    hoursLeft: 4,
+    policy: policyV3,
+    trail: { tornadoHits: 0, unresolvedDebt: 0, denisHacksUsed: 0 },
+    shelf: { glossary: true },
+    mission: {
+      num: 10,
+      release: { decision: { outcome: 'controlled', blocker: null } },
+    },
+    project: {
+      materials: [
+        { stage: 10, name: 'SPEC.md', action: 'to-spec', checks: ['/to-spec'], detailKey: 'refundMismatch', params: {} },
+      ],
+    },
+    runLog: [
+      { action: 'to-spec', ok: true, stageNum: 10 },
+      { action: 'wayfinder', ok: false, notice: 'wayfinderNeedClear', stageNum: 7 },
+      { action: 'wayfinder', ok: false, notice: 'needWayfinder', stageNum: 7 },
+      { action: 'implement', ok: false, notice: 'needDiagnose', stageNum: 3 },
+    ],
+    levelLog: [],
+  };
+
+  for (const loc of locales) {
+    const plan = CODEX_MOD.buildTomorrowPlan(stage10WinState, loc, policyV3);
+    assert.equal(plan.topPattern, 'wayfinder_map');
+    assert.deepEqual(plan.topPatterns, ['wayfinder_map', 'diagnose_cycle']);
+    assert.equal(plan.recommendations.length, 2);
+    assert.equal(plan.recommendations[0].id, 'wayfinder');
+    assert.equal(plan.recommendations[1].id, 'diagnose');
+    assert.ok(Array.isArray(plan.workflow) && plan.workflow.length >= 24, 'workflow retrospective stays attached separately');
+    assert.equal(plan.summary, i18nT(loc, 'plan_patterns.wayfinder_map.summary'));
+    for (const rec of plan.recommendations) {
+      assert.ok(rec.transferPrompt.includes('{task}'), `${loc} Stage 10 win rec ${rec.id} must preserve {task}`);
+      assert.equal(fakeLoreRe.test(rec.transferPrompt), false, `${loc} Stage 10 win rec leaked kopeck lore`);
+      assert.equal(fakeLoreRe.test(rec.reason), false, `${loc} Stage 10 win reason leaked kopeck lore`);
+    }
+    const md = CODEX_MOD.buildAgentsMdSnippet(plan, stage10WinState, loc);
+    assert.equal(fakeLoreRe.test(md), false, `${loc} AGENTS.md leaked fictional lore:\n${md}`);
+    assert.ok(md.includes('`/wayfinder`') && md.includes('`/diagnosing-bugs`'), `${loc} AGENTS.md should include top-2 mistake skills`);
+
+    const bundle = CODEX_MOD.buildTomorrowPlanBundle(plan, stage10WinState, 'Migrate OAuth', loc);
+    assert.ok(bundle.includes('Migrate OAuth'), `${loc} bundle must substitute task`);
+    assert.ok(bundle.includes(CODEX_MOD.INSTALL_SKILLS_CMD), `${loc} bundle must include install CLI command`);
+    assert.equal(fakeLoreRe.test(bundle), false, `${loc} bundle leaked fictional lore`);
+  }
+
+  // Cross-locale AGENTS.md consistency with 2 distinct patterns
+  const planRuTop2 = CODEX_MOD.buildTomorrowPlan(stage10WinState, 'ru', policyV3);
+  const planEnTop2 = CODEX_MOD.buildTomorrowPlan(stage10WinState, 'en', policyV3);
+  assert.equal(
+    CODEX_MOD.buildAgentsMdSnippet(planRuTop2, stage10WinState, 'en'),
+    CODEX_MOD.buildAgentsMdSnippet(planEnTop2, stage10WinState, 'en'),
+    'Passing RU top-2 plan with locale=en must emit identical pure EN AGENTS.md',
+  );
+
+  // 3. Balanced tone on victory with 1 minor slip (0 tornadoes)
+  const minorSlipState = {
+    mode: 'campaign',
+    status: 'won',
+    stagesCleared: 10,
+    totalStages: 10,
+    hoursLeft: 6,
+    trail: { tornadoHits: 0, unresolvedDebt: 0 },
+    shelf: { glossary: true },
+    runLog: [{ action: 'clear', ok: false, notice: 'clearTooEarly', stageNum: 4 }],
+    levelLog: [],
+  };
+  for (const loc of locales) {
+    const slipPlan = CODEX_MOD.buildTomorrowPlan(minorSlipState, loc, policyV3);
+    assert.equal(slipPlan.isMinorSlip, true);
+    assert.ok(slipPlan.summary.includes('/clear'), `${loc} minor slip summary should name primary cmd`);
+    if (loc === 'ru') assert.ok(slipPlan.summary.length <= 110, `RU minor slip summary too long: ${slipPlan.summary.length}`);
+    if (loc === 'en') assert.ok(slipPlan.summary.length <= 115, `EN minor slip summary too long: ${slipPlan.summary.length}`);
+  }
+
+  // 4. Synonym search & symptom filter chips across EN/ZH/RU
+  const synonymExpectations = [
+    ['en', 'refactor', 'arch'],
+    ['ru', 'рефакторинг', 'arch'],
+    ['zh', '重构', 'arch'],
+    ['en', 'memory', 'clear'],
+    ['ru', 'память', 'clear'],
+    ['zh', '记忆', 'clear'],
+    ['en', 'logs', 'subagent'],
+    ['ru', 'логи', 'subagent'],
+    ['zh', '日志', 'subagent'],
+    ['en', 'bug', 'diagnose'],
+    ['ru', 'баг', 'diagnose'],
+    ['zh', '故障', 'diagnose'],
+    ['en', 'review', 'code-review'],
+    ['ru', 'ревью', 'code-review'],
+    ['zh', '评审', 'code-review'],
+    ['en', 'plan', 'to-spec'],
+    ['ru', 'план', 'to-spec'],
+    ['zh', '规划', 'to-spec'],
+    ['ru', 'refactor', 'arch'],
+    ['zh', 'memory', 'clear'],
+  ];
+  for (const [loc, query, expectedId] of synonymExpectations) {
+    const cards = CODEX_MOD.getCodex(loc, policyV3).cards;
+    const found = CODEX_MOD.searchCodexCards(cards, query);
+    assert.ok(
+      found.some((c) => c.id === expectedId),
+      `searchCodexCards(${loc}, "${query}") must find "${expectedId}", got: ${found.map((c) => c.id).join(', ')}`,
+    );
+  }
+  for (const loc of locales) {
+    const cards = CODEX_MOD.getCodex(loc, policyV3).cards;
+    const chips = CODEX_MOD.getCodexSymptomChips(loc);
+    assert.equal(chips.length, 6);
+    for (const chip of chips) {
+      const hits = CODEX_MOD.searchCodexCards(cards, chip.query);
+      assert.ok(hits.length > 0, `${loc} symptom chip ${chip.id} ("${chip.query}") returned 0 cards`);
+    }
+    const presets = CODEX_MOD.getTomorrowTaskPresets(loc);
+    assert.equal(presets.length, 3);
+    assert.ok(presets.every((p) => typeof p === 'string' && p.trim().length > 4));
+  }
+
+  // 5. Expanded Comparisons & 5 new 3-panel lesson comics
+  assert.deepEqual(Object.keys(groups), ['memory', 'build', 'scope', 'diag']);
+  assert.ok(groups.memory.includes('subagent'));
+  for (const id of ['subagent', 'triage', 'research', 'wait-what', 'arch']) {
+    assert.equal(Array.isArray(lessons[id]) && lessons[id].length, 3, `Lesson comic ${id} must have 3 panels`);
+    for (const loc of locales) {
+      for (const field of ['title', 'tag0', 'line0', 'tag1', 'line1', 'tag2', 'line2', 'rule', 'template']) {
+        const val = i18nT(loc, `lessons.${id}.${field}`);
+        assert.ok(val && !val.startsWith('lessons.'), `${loc} lessons.${id}.${field} missing`);
+      }
+      assert.ok(i18nT(loc, `lessons.${id}.template`).includes('['), `${loc} lessons.${id}.template must contain placeholder brackets`);
+    }
+  }
 });

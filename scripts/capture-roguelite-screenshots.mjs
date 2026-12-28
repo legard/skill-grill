@@ -60,10 +60,6 @@ export function evaluateCaptureSummary(summary) {
 
 async function dismissBlockingOverlays(page) {
   await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) {
-      document.getElementById('side-mode-bridge-go')?.click();
-    }
     const comic = document.getElementById('comic-overlay');
     if (comic && !comic.hidden) {
       document.getElementById('comic-skip')?.click();
@@ -90,7 +86,6 @@ async function openSeededPage(browser, { url, viewportKind, unlockMeta = false }
   await page.addInitScript((shouldUnlock) => {
     localStorage.setItem('skill_grill_tour_seen_v1', '1');
     const meta = {
-      seenSideModeBridge: ['run', 'daily', 'boss'],
       trophies: shouldUnlock
         ? ['daily_streak_3', 'run_winner', 'survived_vibecode', 's_rank']
         : [],
@@ -257,7 +252,8 @@ async function captureLocale(browser, lang, outDir, results) {
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      await page.waitForSelector('#modes-daily-archive');
+      await page.click('#modes-modal [data-detail-tab="daily"]');
+      await page.waitForSelector('#modes-daily-archive:not([hidden])');
       results.push(await collectAndSnap(page, outDir, `08-modes-modal-${lang}-desktop.png`, {
         screen: 'modes-modal', lang, viewport: 'desktop', consoleErrors: [...consoleErrors], pageErrors: [...pageErrors],
       }));
@@ -318,7 +314,8 @@ async function captureLocale(browser, lang, outDir, results) {
     try {
       await page.click('#modes-btn');
       await page.waitForSelector('#modes-modal:not([hidden])');
-      await page.waitForSelector('#modes-daily-archive');
+      await page.click('#modes-modal [data-detail-tab="daily"]');
+      await page.waitForSelector('#modes-daily-archive:not([hidden])');
       results.push(await collectAndSnap(page, outDir, `12-modes-modal-${lang}-mobile.png`, {
         screen: 'modes-modal', lang, viewport: 'mobile', consoleErrors: [...consoleErrors], pageErrors: [...pageErrors],
       }));

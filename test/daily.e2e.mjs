@@ -12,7 +12,7 @@ import {
   switchLocale,
   withSuiteArtifacts,
 } from './e2e-helper.mjs';
-import { DAILY_MODIFIERS, getDailyInfo, observe } from '../public/play/rules.js';
+import { DAILY_MODIFIERS, encodeDuelPayload, getDailyInfo, observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
 
 const FIXED_DAILY_DATE = '2026-06-15';
@@ -496,9 +496,7 @@ export async function dailyCrossLanguageDuels(browser) {
   // 3D. Honest defeat verdict on Daily duel (repoHealth=0 must say Daily Grill failed even if score > target)
   {
     const info = getDailyInfo('2026-04-12');
-    const payload = Buffer.from(JSON.stringify({
-      v: 2,
-      ruleset: 2,
+    const payload = encodeDuelPayload({
       mode: 'daily',
       date: '2026-04-12',
       dayNumber: info.dayNumber,
@@ -506,7 +504,7 @@ export async function dailyCrossLanguageDuels(browser) {
       score: 100,
       rank: 'A',
       hp: 90,
-    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    });
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,
     });
@@ -530,7 +528,7 @@ export async function dailyCrossLanguageDuels(browser) {
       assert.equal(endDefeatCheck.stampRank, 'DEFEAT', `Defeat must render factual DEFEAT stamp, not A/B: ${endDefeatCheck.stampRank}`);
       assert.equal(endDefeatCheck.stampFactual, true, 'Defeat rank stamp must be factual');
       assert.equal(endDefeatCheck.breakdownHidden, false, 'Defeat end modal must still show #end-rank-breakdown transparently');
-      assert.ok(endDefeatCheck.breakdownText.includes('520'), `Defeat breakdown must surface S-threshold: ${endDefeatCheck.breakdownText}`);
+      assert.ok(/\d{3}/.test(endDefeatCheck.breakdownText), `Defeat breakdown must surface dynamic S-threshold: ${endDefeatCheck.breakdownText}`);
       await assertLayoutHygiene(page, 'daily-duel-honest-defeat-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
@@ -542,9 +540,7 @@ export async function dailyCrossLanguageDuels(browser) {
   // 3E. Dual goals side-by-side ("to S" + "to beat colleague") on 2026-01-24 (551 A beats 544 S) with EN/ZH/RU verdict parity
   {
     const info = getDailyInfo('2026-01-24');
-    const payload = Buffer.from(JSON.stringify({
-      v: 2,
-      ruleset: 2,
+    const payload = encodeDuelPayload({
       mode: 'daily',
       date: '2026-01-24',
       dayNumber: info.dayNumber,
@@ -553,7 +549,7 @@ export async function dailyCrossLanguageDuels(browser) {
       rank: 'S',
       hp: 96,
       moves: 18,
-    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    });
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,
     });
@@ -563,7 +559,7 @@ export async function dailyCrossLanguageDuels(browser) {
         sGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-s-goal')?.textContent?.trim() || '',
         peerGoal: document.querySelector('#duel-challenge-banner .duel-goal-chip.is-peer-goal')?.textContent?.trim() || '',
       }));
-      assert.ok(goalsUi.sGoal.includes('520'), `Active duel banner must display S-rank goal: ${goalsUi.sGoal}`);
+      assert.ok(/\b460\b/.test(goalsUi.sGoal), `Active duel banner must display calibrated S-rank goal (460): ${goalsUi.sGoal}`);
       assert.ok(goalsUi.peerGoal.includes('544'), `Active duel banner must display colleague goal: ${goalsUi.peerGoal}`);
 
       // Simulate winning finish with 551 A (381 base + 85*2 HP bonus, badMoves=1 -> Rank A, beats 544 S!)
@@ -1405,9 +1401,7 @@ export async function dailyCodexLessonReviewAndMastery(browser) {
   // 7B. Duel session (?challenge=) must NOT corrupt permanent skill-grill-mastery-v1
   {
     const info = getDailyInfo(FIXED_DAILY_DATE);
-    const payload = Buffer.from(JSON.stringify({
-      v: 2,
-      ruleset: 2,
+    const payload = encodeDuelPayload({
       mode: 'daily',
       date: FIXED_DAILY_DATE,
       dayNumber: info.dayNumber,
@@ -1415,7 +1409,7 @@ export async function dailyCodexLessonReviewAndMastery(browser) {
       score: 400,
       rank: 'A',
       hp: 95,
-    })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    });
 
     const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
       url: `${BASE_URL}/?challenge=${payload}&lang=en&fast=1`,

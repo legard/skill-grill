@@ -8,6 +8,7 @@ import {
   t as i18nT,
 } from './i18n/index.js';
 import {
+  formatDate,
   formatTokens,
   formatUnit,
 } from './i18n/plural.js';
@@ -38,12 +39,15 @@ import {
 import {
   DENIS_HACKS,
   MID_STAGE_EVENTS,
+  OT6_SHIFT_GUARDRAIL_IDS,
   countClearedOvertimeDays,
   getOvertimeDayLabel,
+  getOvertimeMilestoneTwist,
   isFreeRunVictoryLocked,
   localizeCaprice,
   localizeCompletedNode,
   localizeDenisHack,
+  localizeOvertimeMilestoneTwist,
   localizeOvertimeModifiers,
   localizeRunMapDay,
   localizeRunNode,
@@ -57,8 +61,11 @@ import { buildDuelUrl } from './duels.js';
 import { buildTomorrowPlan } from './codex.js';
 import {
   BOSS_ATTACKS,
+  BOSS_MASTERY_KEYS,
+  BOSS_PATTERN_KEYS,
   buildBossCertificateJson,
   getBossComboBonus,
+  getBossMastery,
   localizeBossAttack,
   localizeBossMove,
   resolveBossMessage,
@@ -534,9 +541,14 @@ function buildShelfItemMeta(S, loc, itemId, extra = {}) {
     const descKey = `denisHack_${bombId}_bombDesc`;
     const cmd = typeof getLocaleEntry(loc, cmdKey) === 'string' ? i18nT(loc, cmdKey) : bombId;
     const desc = typeof getLocaleEntry(loc, descKey) === 'string' ? i18nT(loc, descKey) : '';
+    const inRun = Boolean(S && S.run && S.run.active);
+    const unrehab = Math.max(0, ((S && S.trail && S.trail.denisHacksUsed) || 0) - ((S && S.trail && S.trail.denisHacksRehabilitated) || 0));
+    const prevKey = inRun
+      ? (unrehab <= 1 ? 'shelf_prev_bomb_run_rehab_s' : 'shelf_prev_bomb_run_rehab')
+      : 'shelf_prev_bomb_template';
     return {
       role: i18nT(loc, 'shelf_role_bomb'),
-      preview: i18nT(loc, 'shelf_prev_bomb_template', { cmd, desc }),
+      preview: i18nT(loc, prevKey, { cmd, desc }),
     };
   }
 
@@ -915,10 +927,17 @@ function localizeRetroChip(def, loc, S = null) {
         : null,
     };
   }
+  const isCursed = Boolean(def.cursed || def.rarity === 'cursed');
+  const benefitKey = `synergy_${def.id}_benefit`;
+  const tradeoffKey = `synergy_${def.id}_tradeoff`;
+  const benefitVal = isCursed ? i18nT(loc, benefitKey) : '';
+  const tradeoffVal = isCursed ? i18nT(loc, tradeoffKey) : '';
   return {
     ...def,
     name: i18nT(loc, `synergy_${def.id}_name`),
     effect: i18nT(loc, `synergy_${def.id}_effect`),
+    ...(benefitVal && benefitVal !== benefitKey ? { benefit: benefitVal } : {}),
+    ...(tradeoffVal && tradeoffVal !== tradeoffKey ? { tradeoff: tradeoffVal } : {}),
     bark: def.bark
       ? {
         speaker: def.bark.speaker,
@@ -1008,10 +1027,15 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
   const owned = (S.shelf && S.shelf.retroChips) || [];
   const triggered = (S.synergyState && S.synergyState.triggeredThisStep) || [];
   const triggeredStage = (S.synergyState && S.synergyState.triggeredThisStage) || [];
+  const isOt6OrPre = Boolean(
+    S.run && S.run.active
+    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild)),
+  );
   return owned.map((id) => {
     const def = RETRO_UPGRADES.find((u) => u.id === id);
     if (!def) return null;
     const locDef = localizeRetroChip(def, loc, S);
+    const ot6Shifted = Boolean(isOt6OrPre && OT6_SHIFT_GUARDRAIL_IDS.has(id));
     return {
       id: locDef.id,
       name: locDef.name,
@@ -1020,6 +1044,8 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
       ...(locDef.principle ? { principle: locDef.principle } : {}),
       rarity: locDef.rarity,
       cursed: Boolean(locDef.cursed),
+      ot6Shifted,
+      ot6EffectNote: ot6Shifted ? i18nT(loc, `synergy_${id}_ot6_note`) : '',
       perStageUses: getSynergyPerStageUses(S, def),
       usesLeft: getSynergyUsesLeft(S, id),
       triggeredThisStep: triggered.includes(id),
@@ -1812,7 +1838,9 @@ function computeHandLayout(S) {
     if (S.boss.bossHp <= 0 || S.boss.playerHp <= 0) return { legalIds: [], handSlots: null };
     const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent'];
     if (S.boss.phase >= 2) list.push('boss_wizard');
-    list.push('boss_guard', 'boss_vibecode');
+    list.push('boss_guard');
+    if (S.boss.superCharge >= 50) list.push('boss_ex');
+    list.push('boss_vibecode');
     if (S.boss.superCharge >= 100) list.push('boss_super');
     return { legalIds: list.filter((id) => id !== S.boss.lockedMoveId), handSlots: null };
   }
@@ -1917,13 +1945,13 @@ function computeHandLayout(S) {
       ? ['retro-salvage-hours', 'retro-salvage-heal']
       : [];
     if (m.retroCleared) {
-      return { legalIds: [...(choices.length > 0 ? ['retro-log'] : []), ...salvageActs, 'clear'], handSlots: null };
+      return { legalIds: [...(choices.length > 0 ? ['retro-log'] : []), ...salvageActs, 'clear', 'retro_skip'], handSlots: null };
     }
     const retroActs = [];
     if (choices.length >= 1) retroActs.push('retro-a');
     if (choices.length >= 2) retroActs.push('retro-b');
     if (choices.length >= 3) retroActs.push('retro-c');
-    return { legalIds: [...retroActs, ...salvageActs, 'clear'], handSlots: null };
+    return { legalIds: [...retroActs, ...salvageActs, 'clear', 'retro_skip'], handSlots: null };
   }
 
   // ship_week_v2 Focused Table (Hybrid B+C): pure pre-verdict focus row + full unlocked More catalog
@@ -2042,18 +2070,19 @@ function formatDailyMoveStrip(S) {
   return formatDailyMoveStripCore(S, status);
 }
 
-function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE) {
+function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, opts = {}) {
   let effectiveUrl = shareUrl;
+  const st = S && S.mission ? status(S) : (S && S.status);
   if (
     effectiveUrl
     && typeof effectiveUrl === 'string'
     && S && S.daily && S.daily.active
     && !effectiveUrl.includes('?')
-    && status(S) === 'won'
+    && st === 'won'
   ) {
-    effectiveUrl = buildDuelUrl(S, effectiveUrl.split('#')[0]);
+    effectiveUrl = buildDuelUrl(S, effectiveUrl.split('#')[0], opts);
   }
-  return buildDailyShareTextCore(S, effectiveUrl, locale, status);
+  return buildDailyShareTextCore(S, effectiveUrl, locale, S && S.mission ? status : null);
 }
 
 function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
@@ -2092,9 +2121,117 @@ function resolveViewForHelper(stateOrView, locale = DEFAULT_LOCALE) {
   };
 }
 
+const RELEASE_PASS_STICKER_MAP = {
+  zen_master: { face: 'bot-smart', labelKey: 'stickerZen' },
+  run_winner: { face: 'lena-happy', labelKey: 'stickerLena' },
+  king_duct_tape: { face: 'denis-respect', labelKey: 'stickerDenis' },
+  survived_vibecode: { face: 'bot-tornado', labelKey: 'stickerBot' },
+};
+
+const RELEASE_PASS_PERSONA_ART = {
+  default: 'assets/characters/bot-smart.webp',
+  denis: 'assets/characters/denis-cocky.webp',
+  matt: 'assets/characters/matt-calm.webp',
+  lena: 'assets/characters/lena-pitch.webp',
+};
+
+function resolveRunClosedSnapshotForPass(view) {
+  const run = view && view.run;
+  if (!run || !run.active || !run.lastClosedSnapshot) return null;
+  const snap = run.lastClosedSnapshot;
+  const daysDone = Array.isArray(run.completedNodes) ? run.completedNodes.length : 0;
+  if (Number(snap.days) !== daysDone) return null;
+  const stoppedOrClosed = view.status === 'won'
+    || view.status === 'lost'
+    || run.phase === 'finished'
+    || run.phase === 'overtime_choice'
+    || Boolean(run.overtimeStopped)
+    || Boolean(run.victoryLocked);
+  return stoppedOrClosed ? snap : null;
+}
+
+function resolveReleasePassShowcase(view, mode, loc, opts = {}) {
+  const badge = opts && opts.equippedBadge && typeof opts.equippedBadge === 'object' ? opts.equippedBadge : null;
+  if (badge && badge.id) {
+    if (badge.kind === 'sticker' && RELEASE_PASS_STICKER_MAP[badge.id]) {
+      const entry = RELEASE_PASS_STICKER_MAP[badge.id];
+      return {
+        kind: 'sticker',
+        id: badge.id,
+        artPath: `assets/characters/${entry.face}.webp`,
+        label: i18nT(loc, entry.labelKey),
+        tag: i18nT(loc, 'pass_showcase_sticker_tag'),
+        isGolden: false,
+      };
+    }
+    if (badge.kind === 'trophy') {
+      return {
+        kind: 'trophy',
+        id: badge.id,
+        artPath: `assets/trophies/${badge.id}.webp`,
+        label: i18nT(loc, `trophy_${badge.id}_title`),
+        tag: i18nT(loc, 'pass_showcase_trophy_tag'),
+        isGolden: false,
+      };
+    }
+  }
+  if (opts && opts.goldenBot) {
+    return {
+      kind: 'golden_bot',
+      id: 'golden_bot',
+      artPath: 'assets/characters/bot-smart.webp',
+      label: i18nT(loc, 'pass_showcase_golden_bot'),
+      tag: '★ GOLDEN',
+      isGolden: true,
+    };
+  }
+  if (mode === 'run') {
+    const pid = (view.persona && view.persona.id) || 'default';
+    return {
+      kind: 'persona',
+      id: pid,
+      artPath: RELEASE_PASS_PERSONA_ART[pid] || RELEASE_PASS_PERSONA_ART.default,
+      label: (view.persona && view.persona.name) || i18nT(loc, 'pass_default_style'),
+      tag: i18nT(loc, 'pass_showcase_persona_tag'),
+      isGolden: false,
+    };
+  }
+  if (mode === 'boss') {
+    return {
+      kind: 'portrait',
+      id: 'boss_ko',
+      artPath: 'assets/characters/matt-approve.webp',
+      label: i18nT(loc, 'speaker_matt'),
+      tag: i18nT(loc, 'boss_png_stamp'),
+      isGolden: false,
+    };
+  }
+  if (mode === 'daily') {
+    return {
+      kind: 'portrait',
+      id: 'daily_bot',
+      artPath: 'assets/characters/bot-smart.webp',
+      label: i18nT(loc, 'speaker_bot'),
+      tag: i18nT(loc, 'daily_share_fallback_mod'),
+      isGolden: false,
+    };
+  }
+  const ep = view.campaign && view.campaign.epilogue;
+  const sp = (ep && ep.speaker) || 'lena';
+  const em = (ep && ep.emotion) || 'happy';
+  return {
+    kind: 'portrait',
+    id: (ep && ep.id) || 'campaign',
+    artPath: `assets/characters/${sp}-${em}.webp`,
+    label: i18nT(loc, `speaker_${sp}`),
+    tag: (ep && ep.badge) || i18nT(loc, 'pass_stamp_shipped'),
+    isGolden: false,
+  };
+}
+
 /**
  * Pure zero-DOM data builder for all 4 Release Pass PNG card variants
- * (Ship Week, Free Run, Daily Grill, Dark Matt KO) in 'ru' or 'en'.
+ * (Ship Week, Free Run, Daily Grill, Dark Matt KO) in 'en', 'zh', or 'ru'.
  */
 function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
   const loc = ensureLocale(locale);
@@ -2103,17 +2240,29 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
   const isDaily = Boolean(!isBoss && view.daily && view.daily.active);
   const isRun = Boolean(!isBoss && !isDaily && view.run && view.run.active);
   const mode = isBoss ? 'boss' : (isDaily ? 'daily' : (isRun ? 'run' : 'campaign'));
+  const closedSnap = isRun ? resolveRunClosedSnapshotForPass(view) : null;
 
   const headerColor = isBoss ? '#842950' : (isDaily ? '#8c3500' : (isRun ? '#20584d' : '#1b1713'));
-  let stampValue = isBoss ? 'KO' : ((view.rank && view.rank.rank) || 'A');
+  let stampValue = isBoss ? 'KO' : ((closedSnap && closedSnap.rank) || (view.rank && view.rank.rank) || 'A');
   let stampLabel = isBoss ? i18nT(loc, 'boss_png_stamp') : i18nT(loc, 'pass_stamp_rank');
   let stampHighlight = stampValue === 'S' || stampValue === 'KO';
 
-  const repoHealth = Math.round((view.resources && view.resources.repoHealth) ?? 100);
-  const score = Math.round((view.rank && view.rank.score) ?? (view.campaign && view.campaign.score) ?? 0);
+  const repoHealth = Math.round(
+    (closedSnap && closedSnap.repoHealth)
+    ?? (view.resources && view.resources.repoHealth)
+    ?? 100,
+  );
+  const score = Math.round(
+    (closedSnap && closedSnap.score)
+    ?? (view.rank && view.rank.score)
+    ?? (view.campaign && view.campaign.score)
+    ?? 0,
+  );
   const tornados = isDaily
     ? Math.round((view.daily && view.daily.tornadoCount) || 0)
-    : Math.round((view.trail && view.trail.tornadoHits) || 0);
+    : (closedSnap
+      ? Math.round(closedSnap.tornadoHits ?? (closedSnap.breakdown && closedSnap.breakdown.tornadoes) ?? 0)
+      : Math.round((view.trail && view.trail.tornadoHits) || 0));
 
   let title;
   let subtitle;
@@ -2131,9 +2280,10 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
     detailsLine1 = i18nT(loc, view.boss.vibecodeTriggered ? 'boss_png_line1_vibecode' : 'boss_png_line1_clean');
     detailsLine2 = i18nT(loc, 'boss_png_line2', { rank: bossRank, score });
   } else if (isDaily) {
+    const localizedDate = view.daily.dateStr ? formatDate(loc, view.daily.dateStr) : '';
     title = i18nT(loc, 'pass_daily_title', {
       dayNumber: view.daily.dayNumber || 1,
-      dateStr: view.daily.dateStr || '',
+      dateStr: localizedDate,
     });
     subtitle = i18nT(loc, 'pass_metrics_daily', {
       score,
@@ -2142,14 +2292,16 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
       hp: repoHealth,
     });
     detailsLine1 = i18nT(loc, 'pass_line1_daily_moves', {
-      strip: view.daily.moveStrip || '🟢✅',
+      strip: view.daily.moveStrip || '1/2 🟢✅',
     });
     const modTitle = view.daily.modifier && view.daily.modifier.title;
     detailsLine2 = modTitle
       ? i18nT(loc, 'pass_line2_daily_mod', { mod: modTitle })
       : i18nT(loc, 'pass_line2_style', { style: (view.persona && view.persona.name) || i18nT(loc, 'pass_default_style') });
   } else if (isRun) {
-    const daysDone = Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0;
+    const daysDone = closedSnap
+      ? closedSnap.days
+      : (Array.isArray(view.run.completedNodes) ? view.run.completedNodes.length : 0);
     title = i18nT(loc, 'pass_run_title', {
       days: formatUnit(loc, 'day', daysDone),
       seed: view.run.seed || 1,
@@ -2225,6 +2377,8 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
       })
       .filter(Boolean);
 
+  const showcase = resolveReleasePassShowcase(view, mode, loc, opts);
+
   return {
     locale: loc,
     mode,
@@ -2238,6 +2392,7 @@ function buildReleasePassData(stateOrView, locale = DEFAULT_LOCALE, opts = {}) {
     detailsLine1,
     detailsLine2,
     synergies,
+    showcase,
     footer: i18nT(loc, 'pass_footer'),
     filename: opts.filename || 'skill-grill-pass.png',
     shareTitle: i18nT(loc, 'pass_share_title'),
@@ -2281,6 +2436,8 @@ function observe(S) {
         round: S.boss.round,
         phase2Turns: S.boss.phase2Turns || 0,
         superCharge: S.boss.superCharge,
+        exReady: S.boss.superCharge >= 50,
+        combo: S.boss.combo || 0,
         lockedMoveId: S.boss.lockedMoveId,
         cdConflictsDone: S.boss.cdConflictsDone || 0,
         cdMax: S.boss.cdMax || 2,
@@ -2434,6 +2591,7 @@ function observe(S) {
     reviewFixHours: m.pendingReviewChoice ? m.pendingReviewChoice.fixHours : 0,
     buildDeadline: buildDeadline(S),
     reviewFixFatal: isReviewFixFatal(S),
+    reviewFixCleanFatal: Boolean(m.pendingReviewChoice && buildDeadline(S, m.pendingReviewChoice)?.cleanFatal),
     reviewPushBaseDamage: m.pendingReviewChoice ? (m.pendingReviewChoice.pushDamage || 0) : 0,
     reviewPushDamage: (() => {
       if (!m.pendingReviewChoice) return 0;
@@ -2763,6 +2921,7 @@ function buildStageGoals(S, loc) {
   const done = steps.filter((stp) => stp.done).length;
   const total = steps.length;
   return {
+    isAutoTrack: true,
     lead: i18nT(loc, 'stageGoalsLead'),
     ariaLabel: i18nT(loc, 'stageGoalsAria'),
     badgeLabel: i18nT(loc, done >= total ? 'stageGoalsBadgeDone' : 'stageGoalsBadge', { done, total }),
@@ -2824,6 +2983,89 @@ function buildStageSummary(S, loc) {
   const goal = i18nT(loc, goalKey);
   if (!situation || situation === sitKey || !goal || goal === goalKey) return null;
   return { situation, goal };
+}
+
+function buildAutoShelfTrack(S, loc) {
+  const m = S && S.mission;
+  if (
+    !m
+    || m.retroWindow
+    || (S.boss && S.boss.active)
+    || (S.run && S.run.active && S.run.phase !== 'stage')
+  ) {
+    return null;
+  }
+  const sh = S.shelf || {};
+  const rawSteps = [];
+  const pushStep = (id, label, done, detail) => {
+    rawSteps.push({ id, label, done: Boolean(done), detail: detail || label });
+  };
+
+  if (m.jargonFog) {
+    pushStep('auto_jargon', i18nT(loc, 'autoTrack_jargon'), m.jargonCleared, i18nT(loc, 'autoTrack_jargon_detail'));
+  }
+  if (!sh.docsAgents && (m.multiTicket || m.backlogChaos || m.epicScale)) {
+    pushStep('auto_setup', 'docs/agents', sh.docsAgents, i18nT(loc, 'shelfTrack_docs_agents'));
+  }
+  if (m.backlogChaos) {
+    pushStep('auto_triage', i18nT(loc, 'autoTrack_triage'), m.triaged, i18nT(loc, 'autoTrack_triage_detail'));
+  }
+  if (m.externalUnknown) {
+    pushStep('auto_research', i18nT(loc, 'autoTrack_research'), m.researched, i18nT(loc, 'autoTrack_research_detail'));
+  }
+  if (m.stakeholderBlocked) {
+    pushStep('auto_questionnaire', i18nT(loc, 'autoTrack_questionnaire'), m.questionnaireDone, i18nT(loc, 'autoTrack_questionnaire_detail'));
+  }
+  if (m.mudDebt) {
+    pushStep('auto_refactor', i18nT(loc, 'autoTrack_refactor'), m.archRefactored, i18nT(loc, 'autoTrack_refactor_detail'));
+  }
+  if (m.epicScale) {
+    pushStep('auto_wayfinder', i18nT(loc, 'autoTrack_wayfinder'), m.wayfound, i18nT(loc, 'autoTrack_wayfinder_detail'));
+  }
+  if (m.uiFog) {
+    pushStep('auto_prototype', i18nT(loc, 'autoTrack_prototype'), m.prototypeReturned, i18nT(loc, 'autoTrack_prototype_detail'));
+  }
+
+  if (m.bugOnly) {
+    pushStep('auto_diagnose', i18nT(loc, 'autoTrack_diagnose'), m.diagnosed || m.bugFixed, i18nT(loc, 'autoTrack_diagnose_detail'));
+    pushStep('auto_fix', i18nT(loc, 'autoTrack_fix'), m.bugFixed || m.prMerged, i18nT(loc, 'autoTrack_fix_detail'));
+  } else if (m.offRepo) {
+    pushStep('auto_grill_offrepo', i18nT(loc, 'autoTrack_grill_offrepo'), m.grilled || m.prMerged, i18nT(loc, 'autoTrack_grill_offrepo_detail'));
+  } else {
+    pushStep('auto_glossary', 'GLOSSARY.md', m.grilled, i18nT(loc, 'shelfTrack_glossary'));
+    if (m.multiTicket) {
+      pushStep('auto_spec', 'SPEC.md', sh.spec, i18nT(loc, 'shelfTrack_spec'));
+      pushStep('auto_tickets', 'TICKETS', sh.tickets, i18nT(loc, 'shelfTrack_tickets'));
+    }
+    pushStep('auto_pr', i18nT(loc, 'shelfTrack_pr'), m.prMerged || m.retroWindow, i18nT(loc, 'autoTrack_pr_detail'));
+  }
+
+  if (!rawSteps.length) return null;
+  let activeAssigned = false;
+  const steps = rawSteps.map((stp) => {
+    const isDone = stp.done;
+    const isActive = !isDone && !activeAssigned;
+    if (isActive) activeAssigned = true;
+    return {
+      id: stp.id,
+      label: stp.label,
+      status: isDone ? 'done' : (isActive ? 'active' : 'pending'),
+      done: isDone,
+      active: isActive,
+      detail: stp.detail,
+    };
+  });
+  const done = steps.filter((stp) => stp.done).length;
+  const total = steps.length;
+  return {
+    isAutoTrack: true,
+    lead: i18nT(loc, 'stageGoalsLead'),
+    ariaLabel: i18nT(loc, 'stageGoalsAria'),
+    badgeLabel: i18nT(loc, done >= total ? 'stageGoalsBadgeDone' : 'stageGoalsBadge', { done, total }),
+    done,
+    total,
+    steps,
+  };
 }
 
 function buildTutorialShelfTrack(S, loc) {
@@ -2929,7 +3171,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
     if (id === 'handoff' && m && isReadyForHandoffBack(m)) {
       dynamicLabel = i18nT(loc, 'handoffReturnLabel');
       dynamicFocusLabel = i18nT(loc, 'act_handoff_return_focus');
-    } else if (id === 'handoff' && getModePolicy(S).focusedTable) {
+    } else if (id === 'handoff') {
       dynamicFocusLabel = i18nT(loc, 'act_handoff_focus', { k: getHandoffPreview(S).nextK });
     }
     if (id === 'clear' && m.num === 2 && m.triaged && !m.implementDirtyInWindow
@@ -3139,10 +3381,16 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
             }
           }
         }
+        const unrehabilitatedHacks = Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0));
+        const activeBombsCount = (S.shelf && Array.isArray(S.shelf.denisBombs)) ? S.shelf.denisBombs.length : 0;
+        const canRehabilitate = Boolean(S.run && S.run.active && !onFinalStage);
         return {
           ...localizeDenisHack(denisHack, loc),
           immediateHpLoss,
           capsRankBelowS: true,
+          canRehabilitate,
+          unrehabilitatedHacks,
+          activeBombsCount,
           isFinalStage: onFinalStage,
           finalStageEffect,
           finalStageRiskPct,
@@ -3181,6 +3429,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       stagesCleared: S.stagesCleared,
       startStage: S.campaignStart || 1,
       campaignRunCount: S.campaignRunCount,
+      rotateFinale: Boolean(S.rotateFinale),
       showSymptomBadges: S.showSymptomBadges,
       hideBadgesFromAct1: Boolean(mode === 'boss' && S.settings && S.settings.hideBadgesFromAct1),
       hardcoreQualified: false,
@@ -3218,6 +3467,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       overtimeModifiers: (S.run && S.run.active && (S.run.overtimeDay || 0) > 0)
         ? localizeOvertimeModifiers(S.run.overtimeDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 })
         : [],
+      overtimeMilestoneTwist: (S.run && S.run.active && (S.run.overtimeDay || 0) > 0)
+        ? localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(S.run.overtimeDay), loc)
+        : null,
       nextOvertimePreview: (S.run && S.run.active && S.run.phase === 'overtime_choice')
         ? (() => {
             const nextDay = (S.run.day || 5) + 1;
@@ -3226,6 +3478,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
               day: nextDay,
               overtimeDay: nextOtDay,
               dayLabel: getOvertimeDayLabel(nextDay, nextOtDay, loc),
+              milestoneTwist: localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(nextOtDay), loc),
               modifiers: localizeOvertimeModifiers(nextOtDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 }),
             };
           })()
@@ -3258,6 +3511,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       peakContextK: Number.isFinite(Number(S.peakTokens)) ? Math.max(0, Math.round(Number(S.peakTokens))) : 0,
       tornadoCount: Number.isFinite(Number(S.trail && S.trail.tornadoHits)) ? Math.max(0, Math.floor(Number(S.trail.tornadoHits))) : 0,
       moves: Number(S.turn || (Array.isArray(S.moveHistory) ? S.moveHistory.length : 0)),
+      stageMoves: S.daily && Array.isArray(S.daily.stageMoves) ? clone(S.daily.stageMoves) : null,
       moveStrip: formatDailyMoveStrip(S),
       shareText: S.daily && S.daily.active ? buildDailyShareText(S, '', loc) : '',
     },
@@ -3266,6 +3520,19 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       comboBonus: getBossComboBonus(S.boss.combo || 0),
       hideSpoilerBadges: isBossHardcore,
       hardcoreQualified,
+      pattern: S.boss.pattern || 'standard',
+      patternLabel: i18nT(loc, (BOSS_PATTERN_KEYS[S.boss.pattern] || BOSS_PATTERN_KEYS.standard).badge),
+      patternTip: i18nT(loc, (BOSS_PATTERN_KEYS[S.boss.pattern] || BOSS_PATTERN_KEYS.standard).tip),
+      mastery: (() => {
+        const mObj = getBossMastery(S.boss);
+        return {
+          ...mObj,
+          items: mObj.items.map((it) => ({
+            ...it,
+            label: i18nT(loc, BOSS_MASTERY_KEYS[it.id] || 'boss_mastery_no_trap'),
+          })),
+        };
+      })(),
       certificateJson: S.boss.bossHp <= 0 ? buildBossCertificateJson(S, loc) : '',
       taunt: S.boss.tauntKey
         ? resolveBossMessage(S.boss.tauntKey, S.boss.tauntParams, loc)
@@ -3284,17 +3551,32 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         { hideSpoilerBadges: isBossHardcore },
       ),
       moves: (() => {
-        const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_vibecode'];
+        const rawAtk = S.boss.currentAttack || BOSS_ATTACKS.find((a) => a.id === S.boss.currentAttackId);
+        const isFeintSurge = S.boss.pattern === 'feint_surge';
+        const feintActive = Boolean(rawAtk && rawAtk.isFeint);
+        const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_ex', 'boss_vibecode'];
         if (S.boss.superCharge >= 100) list.push('boss_super');
         return list.map((id) => {
           const disguised = Boolean(id === 'boss_vibecode' && S.boss.vibecodeDisguised);
-          const localized = localizeBossMove(id, loc, { disguised });
+          const localized = localizeBossMove(id, loc, {
+            disguised,
+            feintSurge: isFeintSurge,
+            feintActive,
+            hideSpoilerBadges: isBossHardcore,
+          });
           if (!localized) return null;
+          const exCharging = Boolean(id === 'boss_ex' && S.boss.superCharge < 50);
           return {
             ...localized,
             disguised,
+            exCharging,
+            feintWarn: Boolean(id === 'boss_super' && isFeintSurge && feintActive && !isBossHardcore),
             phaseLocked: Boolean(id === 'boss_wizard' && S.boss.phase < 2),
-            locked: Boolean((S.boss.lockedMoveId && S.boss.lockedMoveId === id) || (id === 'boss_wizard' && S.boss.phase < 2)),
+            locked: Boolean(
+              (S.boss.lockedMoveId && S.boss.lockedMoveId === id)
+              || (id === 'boss_wizard' && S.boss.phase < 2)
+              || exCharging,
+            ),
           };
         }).filter(Boolean);
       })(),
@@ -3325,6 +3607,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       tutorialShieldUsed: Boolean(m.tutorialShieldUsed || (Array.isArray(m.tutorialShieldedNotices) && m.tutorialShieldedNotices.length > 0)),
       tutorialShieldedNotices: Array.isArray(m.tutorialShieldedNotices) ? Array.from(m.tutorialShieldedNotices) : [],
       shelfTrack: buildTutorialShelfTrack(S, loc),
+      autoShelfTrack: (!m.tutorial && !(Array.isArray(m.milestones) && m.milestones.length >= 3) && !buildStageGoals(S, loc))
+        ? buildAutoShelfTrack(S, loc)
+        : null,
       stageGoals: buildStageGoals(S, loc),
       stage10Milestones: buildStage10Milestones(S, loc),
       stageSummary: buildStageSummary(S, loc),
@@ -3360,6 +3645,43 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         return resolved;
       })(),
       retroSalvageHealPct: getRetroSalvageHealPct(S),
+      retroSalvageDefusesBomb: Boolean(
+        S.run && S.run.active
+        && (
+          ((S.shelf && Array.isArray(S.shelf.denisBombs)) ? S.shelf.denisBombs.length : 0) > 0
+          || Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)) > 0
+        ),
+      ),
+      retroSalvageRestoresS: Boolean(
+        S.run && S.run.active
+        && Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)) === 1,
+      ),
+      unrehabilitatedHacks: Math.max(0, ((S.trail && S.trail.denisHacksUsed) || 0) - ((S.trail && S.trail.denisHacksRehabilitated) || 0)),
+      overtimeMilestoneTwist: m.overtimeMilestoneTwist
+        ? localizeOvertimeMilestoneTwist(m.overtimeMilestoneTwist, loc)
+        : null,
+      preOt6Rebuild: Boolean(m.preOt6Rebuild),
+      preOt6PitStop: (m.retroWindow && m.preOt6Rebuild && S.run && S.run.active)
+        ? (() => {
+            const nextOtDay = (S.run.overtimeDay || 5) + 1;
+            const nextDay = (S.run.day || 10) + 1;
+            const shiftingChips = ((S.shelf && S.shelf.retroChips) || [])
+              .filter((cid) => OT6_SHIFT_GUARDRAIL_IDS.has(cid))
+              .map((cid) => ({
+                id: cid,
+                name: i18nT(loc, `synergy_${cid}_name`),
+                ot6Note: i18nT(loc, `synergy_${cid}_ot6_note`),
+              }));
+            return {
+              nextDay,
+              nextOvertimeDay: nextOtDay,
+              nextModifiers: localizeOvertimeModifiers(nextOtDay, loc, { personaHoursDelta: (S.persona && S.persona.hoursDelta) || 0 }),
+              milestoneTwist: localizeOvertimeMilestoneTwist(getOvertimeMilestoneTwist(nextOtDay), loc),
+              shiftingChipIds: shiftingChips.map((c) => c.id),
+              shiftingChips,
+            };
+          })()
+        : null,
       ...(m.release && {taskCode:'RELEASE-100',release:{...releaseView(m.release),mapView:releaseMapView(S,key=>i18nT(loc,key))}}),
       ...(m.billing && {taskCode:'BILLING-70',billing:billingView(m,key => i18nT(loc,key))}),
       ...(hasAccessTicket(S) && {taskCode:'AUTH-42'}),

@@ -316,9 +316,9 @@ export const TROPHIES = [
   {
     id: 'daily_streak_3',
     icon: '🔥',
-    title: '3 дня на Гриле',
-    desc: 'Выиграть «Гриль дня» в 3 разные даты (в их календарный день).',
-    reward: 'Открывает 7-дневный Архив Грилей',
+    title: '3\u00a0дня на Гриле',
+    desc: 'Выиграть «Гриль дня» в 3\u00a0разные даты (в их календарный день).',
+    reward: 'Титул «3\u00a0дня на Гриле» на Доске трофеев',
   },
   {
     id: 'clean_boundary',
@@ -2194,7 +2194,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     publishPr: true,
     wayfinderDestination: 'spec',
     startTokens: 96,
-    hoursBudget: 19,
+    hoursBudget: 16,
     stripBefore: 'strip_friday_boss',
     focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],

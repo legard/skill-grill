@@ -36,7 +36,7 @@ export async function actOne(browser) {
       };
       const play = async id => {
         await choose('#hand-cards .playing-card[data-ga-action="'+id+'"]');
-        if (touch) await choose('#mobile-confirm-play');
+        if (touch && await page.isVisible('#mobile-confirm-play')) await choose('#mobile-confirm-play');
       };
       const before = await page.evaluate(() => __GA__.snapshot());
       await play('grill');
@@ -95,6 +95,9 @@ export async function actOne(browser) {
       await choose('#scene-ok-btn');
       await page.waitForSelector('#scene-modal', { state: 'hidden' });
       assert.match(await page.innerText('#news-stamp'),/(stage|этап)\s+2/i);
+      if (touch && await page.locator('#news-details-cue').isVisible()) {
+        await choose('#news-details-cue');
+      }
       assert.match(await page.innerText('#news-consequence'),/HOOKS-201/);
       assert.ok(await page.isHidden('#news-cascade'));
       await play('triage');

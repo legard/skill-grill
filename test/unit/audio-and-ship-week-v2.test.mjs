@@ -1067,25 +1067,37 @@ test('Audio Redesign Review (F9/F10/F12): audible-scene boss stingers, G7-safe D
     }
   }
 
-  // F9: Mid-bar bossPhase=2 while audible currentScene is still boss_p1 plays E Phrygian boss_super / boss_super_ready
+  // F9 + Issue #18: Mid-bar bossPhase=2 performs immediate urgentSwap to boss_p2; stingers track audible currentScene
   const mock = createMockAudioContext({ initialState: 'running' });
   const eng = new SoundEngine({ audioContextCtor: mock.Ctor, storage: null, doc: null });
   eng.setMood({ mode: 'boss', bossPhase: 1 });
   eng.unlock();
   eng._stopScheduler();
   eng.stepIndex = 3; // mid-bar
-  eng.setMood({ mode: 'boss', bossPhase: 2 });
-  assert.equal(eng.currentScene, 'boss_p1');
-  assert.equal(eng.pendingScene, 'boss_p2');
-
-  const playedFreqs = [];
+  const p1Freqs = [];
   const origSfxTone = eng._sfxTone.bind(eng);
   eng._sfxTone = (freq, ...rest) => {
-    playedFreqs.push(freq);
+    p1Freqs.push(freq);
     return origSfxTone(freq, ...rest);
   };
   eng.playCue('boss_super');
-  assert.deepEqual(playedFreqs, getStingerNotes('boss_super', { bossPhase: 1 }).map((n) => NOTES[n]), 'Mid-bar boss_super while boss_p1 is audible must play in E Phrygian');
+  assert.deepEqual(p1Freqs, getStingerNotes('boss_super', { bossPhase: 1 }).map((n) => NOTES[n]), 'boss_super in boss_p1 must play in E Phrygian');
+
+  const oldDelayRet = eng.delayReturnGain;
+  eng.setMood({ mode: 'boss', bossPhase: 2 });
+  assert.equal(eng.currentScene, 'boss_p2', 'Entering bossPhase=2 mid-bar must urgentSwap immediately to boss_p2');
+  assert.equal(eng.pendingScene, null, 'urgentSwap to boss_p2 must not leave pendingScene queued for next bar');
+  assert.equal(eng.tempo, 152, 'urgentSwap to boss_p2 must immediately switch tempo to 152 BPM');
+  assert.notEqual(eng.delayReturnGain, oldDelayRet, 'urgentSwap to boss_p2 must flush delay chain');
+
+  const p2Freqs = [];
+  eng._sfxTone = (freq, ...rest) => {
+    p2Freqs.push(freq);
+    return origSfxTone(freq, ...rest);
+  };
+  eng._lastRecipeTime.delete('boss_super');
+  eng.playCue('boss_super');
+  assert.deepEqual(p2Freqs, getStingerNotes('boss_super', { bossPhase: 2 }).map((n) => NOTES[n]), 'boss_super after boss_p2 urgentSwap must play in F Phrygian');
 
   // F12: Zero sfxVolume skips cue synthesis & ducking; zero musicVolume stops scheduler and restarts when raised > 0
   eng.setMood({ mode: 'campaign', act: 1, stage: 1 });
@@ -1427,8 +1439,8 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   // 1. Calibrated 97h budget curve (Acts 2-3 tightened on S4 & S6) and startTokens
   const budgets = CAMPAIGN_STAGE_SLOTS.map((s) => s.hoursBudget);
   const tokens = CAMPAIGN_STAGE_SLOTS.map((s) => s.startTokens);
-  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 19], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
-  assert.equal(budgets.reduce((a, b) => a + b, 0), 98, 'CAMPAIGN_STAGE_SLOTS total budget must be 98h');
+  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 16], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
+  assert.equal(budgets.reduce((a, b) => a + b, 0), 95, 'CAMPAIGN_STAGE_SLOTS total budget must be 95h');
   assert.deepEqual(tokens, [24, 26, 86, 96, 80, 76, 76, 78, 98, 96], 'CAMPAIGN_STAGE_SLOTS startTokens must match §6.5');
 
   // 2. Existing roguelite_v1 STAGE_SLOTS remains completely unchanged (92h curated / original slot defaults)
@@ -1502,9 +1514,9 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   assert.equal(m9.hoursBudget, 12);
   assert.deepEqual(m9.startStack.map((b) => [b.tokensK, b.noise, b.jargon]), [[64, true, false], [18, true, true], [16, false, false]]);
 
-  // Stage 10: 19h, 96k, spec destination, 3 milestones
+  // Stage 10: 16h (tightened Friday climax), 96k, spec destination, 3 milestones
   const m10 = buildCampaignStage(CAMPAIGN_STAGE_SLOTS[9], byId.get('pay-friday-boss'), tierCfg, rng, { campaignRunCount: 0 });
-  assert.equal(m10.hoursBudget, 19);
+  assert.equal(m10.hoursBudget, 16);
   assert.equal(m10.startTokens, 96);
   assert.equal(m10.wayfinderConfig.destination, 'spec');
   assert.equal(Array.isArray(m10.milestones) && m10.milestones.length, 3);
@@ -1568,7 +1580,7 @@ test('Ship Week v2 Ticket 02 (Slice 1): ship_week_v2 disables Rank/Score, Lena C
 });
 
 test('Ship Week v2 Ticket 02 (Slice 2): 10-stage 99h CAMPAIGN_STAGE_SLOTS, 4 token calibrations, Stage 2 contrast, 0k campaign jitter, VariedEnv bounded jitter & RL verify', () => {
-  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 19];
+  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 16];
   const expectedStarts = [24, 26, 86, 96, 80, 76, 76, 78, 98, 96];
 
   // 1. Campaign & replays (campaignRunCount = 0..5): exact 99h budgets, strictly 0k tokenJitter, Stage 5 always offRepo
@@ -1879,8 +1891,8 @@ test('Ship Week v2 Ticket 02 (Slice 3): 100/100 Stage 4 GLOSSARY non-inversion, 
     const s10 = GAME_RULES.makeLevelState(1000, 9, { rand: () => 0.5 });
     s10.trail.unresolvedDebt = 1;
     const m10Copy = JSON.parse(JSON.stringify(s10.mission));
-    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=19 and bugActive=false
-    assert.equal(m10Copy.hoursBudget, 19);
+    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=16 and bugActive=false
+    assert.equal(m10Copy.hoursBudget, 16);
     assert.equal(m10Copy.bugActive, false);
   }
 });
@@ -2235,12 +2247,12 @@ test('Ship Week v2 T04 (Slice 2): focused ViewModel, direct /wayfinder branch ca
     assert.equal(vmM2.mission.stage10Milestones.steps[0].done, true);
     assert.equal(vmM2.mission.stage10Milestones.steps[1].done, false);
 
-    // Chart wayfinder -> /clear -> direct branch cards appear in focused row
+    // Chart wayfinder -> /clear -> direct branch card appears in focused row (visibility auto-resolved on chart)
     api.step({ id: 'wayfinder' });
     api.step({ id: 'clear' });
     const vm10Wf = getViewModel(api.state(), 'ru');
     const wfBranchIds = vm10Wf.actions.focused.map((a) => a.id).filter((id) => id.startsWith('wayfinder_pick_')).sort();
-    assert.equal(wfBranchIds.length, 2);
+    assert.equal(wfBranchIds.length, 1);
   }
 });
 
@@ -3257,8 +3269,9 @@ test('Ship Week v2 T05 (Slice 4): mode-aware Skill Codex (32k vs 42k /handoff, 2
     assert.match(bnd(cV2, 'handoff').whenYes, /32k/);
     assert.match(bnd(cRg, 'handoff').whenYes, /42k/);
 
-    // 2-step /diagnosing-bugs in ship_week_v2
-    assert.match(card(cV2, 'diagnose').shelfEffect, /2[\s\u00a0]шаг|Шаг\s*1|2-step|Step\s*1/i);
+    // Single-window /diagnosing-bugs loop in ship_week_v3 (no stale 2-step claim)
+    assert.equal(/2[\s\u00a0]шаг|Шаг\s*1|2-step|Step\s*1/i.test(card(cV2, 'diagnose').shelfEffect), false);
+    assert.match(card(cV2, 'diagnose').shelfEffect, /\/regression-test/);
 
     // K7 /implement-spec in ship_week_v2 (clean fan-out vs compromised spec, no Repo Health)
     const implV2 = `${card(cV2, 'implement-spec').shelfEffect} ${card(cV2, 'implement-spec').avoidWhen}`;

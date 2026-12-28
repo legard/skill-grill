@@ -1,6 +1,6 @@
 // Thursday's incoming work belongs to the project. Only the unfinished
 // discussion of project-specific roles lives exclusively in Bot's session.
-import { appendMaterial, archiveScene } from './project.js';
+import { appendMaterial, archiveScene, PROJECT_RIGHTS } from './project.js';
 
 export function enterThursday(S) {
   const m = S.mission;
@@ -81,16 +81,23 @@ export function recordAudit(S,m,id) {
   return true;
 }
 
-export function agreePolicy(S) {
+export function agreePolicy(S, target = 'AccessGuard') {
   const m = S.mission;
+  const exception = target === 'allow_b';
   m.grillSource = 'shelf';
+  m.auth.exception = exception;
   const terms = appendMaterial(S,m,{
     name:'GLOSSARY.md',author:'lena',status:'agreed',location:'repo',
     source:m.auth.research,detailKey:'authTerms',
   });
   const adr = appendMaterial(S,m,{
-    name:'ADR-'+String(S.shelf.adrCount).padStart(3,'0'),author:'lena',status:'agreed',location:'repo',
-    source:m.auth.report,terms:terms.id,detailKey:'authADR',tokensK:4,
+    name:'ADR-'+String(S.shelf.adrCount).padStart(3,'0'),author:exception ? 'denis' : 'lena',
+    status:exception ? 'proposed' : 'agreed',location:'repo',
+    source:m.auth.report,terms:terms.id,
+    detailKey:exception ? 'authADRException' : 'authADR',
+    policy:exception ? 'local' : 'AccessGuard',
+    limits:exception ? ['authExceptionRisk'] : [],
+    tokensK:4,
   });
   m.auth.adr = adr.id;
   m.intro.textKey = adr.detailKey;
@@ -99,19 +106,14 @@ export function agreePolicy(S) {
 
 // This same capability matrix drives both console paths. Always resolve the
 // role for the selected project before looking up the requested capability.
-export const rights = {
-  admin:   {settings:true, report:true, discount:true, launch:true, customers:true},
-  staff:   {settings:true, report:true, discount:true, launch:false,customers:true},
-  guest:   {settings:true, report:true, discount:false,launch:false,customers:false},
-  outsider:{settings:false,report:false,discount:false,launch:false,customers:false},
-};
+export const rights = PROJECT_RIGHTS;
 
 export function verifyGuest(S) {
   const m = S.mission;
-  const policy = m.archRefactored ? 'AccessGuard' : 'local';
+  const policy = m.archRefactored && !m.auth?.exception ? 'AccessGuard' : 'local';
   const access = appendMaterial(S,m,{
     name:'AUTH-42 · v2',status:'verified',source:m.auth.adr || m.auth.research,
-    detailKey:m.archRefactored ? 'authResultShared' : 'authResultLocal',
+    detailKey:policy === 'AccessGuard' ? 'authResultShared' : 'authResultLocal',
     checks:['/tdd','/code-review','A / B / C'],policy,sites,adr:m.auth.adr || null,
   });
   S.project.access = {id:access.id,policy,sites,rights,adr:access.adr};
@@ -225,7 +227,7 @@ function refreshMap(S) {
 }
 
 export const billingOptions = {
-    wayfinder:['audit'], 'to-spec':['spec'], wayfinder_pick_lag:['quarter'],
+    wayfinder:['audit'], 'to-spec':['spec'], wayfinder_pick_lag:['quarter','instant','daily'],
     wayfinder_pick_scope:['recent','archive'], wayfinder_pick_sync:['poll','stream'],
     wayfinder_pick_boundary:['date'],wayfinder_pick_batch:['throttle'],
     wayfinder_pick_reconcile:['compare'],wayfinder_pick_isolation:['tenant'],
@@ -239,6 +241,7 @@ export function answerBilling(S,id,target) {
   const m = S.mission, b = m.billing;
   const name = id.slice('wayfinder_pick_'.length);
   const question = questions(b).find(x => x.action === id);
+  if (name === 'lag') b.lagMinutes = target === 'instant' ? 0 : target === 'daily' ? 1440 : 15;
   if (name === 'scope') b.history = target;
   if (name === 'sync') b.sync = target;
   const answerKey = 'billA_'+target;
@@ -262,9 +265,10 @@ export function answerBilling(S,id,target) {
 export function writeBillingPlan(S) {
   const m = S.mission, b = m.billing;
   const decisions = Object.values(b.answers);
+  const lagMinutes = Number.isFinite(b.lagMinutes) ? b.lagMinutes : 15;
   const plan = appendMaterial(S,m,{
     name:'SPEC.md',status:'agreed',source:b.map,location:'repo',detailKey:'billResult',
-    history:b.history,lagMinutes:15,sync:b.sync,isolation:b.answers.isolation.source,
+    history:b.history,lagMinutes,sync:b.sync,isolation:b.answers.isolation.source,
     answers:decisions.map(x => x.answerKey),references:decisions.map(x => x.source),
     limits:['billDeferred'],
   });
@@ -297,22 +301,30 @@ export function reportInputs(S,id) {
   return [{materialId:ref,tokensK:source.tokensK,msgKey:source.detailKey}];
 }
 
-function calculate({base,cancelled,restored}) {
-  const lost = cancelled-restored;
-  return {base,lost,percent:100*lost/base};
+function calculate({base,cancelled,restored,newCustomers = 0}, formula = 'cohort') {
+  const lost = formula === 'gross' ? cancelled : (cancelled - restored);
+  const denom = formula === 'new' ? (base + newCustomers) : base;
+  return {base:denom,lost,percent:Math.round((10000*lost)/denom)/100,formula};
 }
 
-export function defineChurn(S) {
+export function defineChurn(S, target = 'cohort') {
   const m = S.mission;
+  const formula = ['cohort','gross','new'].includes(target) ? target : 'cohort';
   const answer = S.project.materials.find(x => x.id === m.questionnaire.answer);
+  const detailKey = formula === 'gross' ? 'churnGrossFormula' : formula === 'new' ? 'churnNewFormula' : 'churnFormula';
   const definition = appendMaterial(S,m,{
-    name:'GLOSSARY.md',author:'irina',location:'repo',source:answer.id,status:'agreed',
-    detailKey:'churnFormula',period:'calendar-month',exclude:['trials','new','restored'],
-    example:answer.example,calculation:calculate(answer.example),
+    name:'GLOSSARY.md',author:formula === 'cohort' ? 'irina' : 'denis',location:'repo',
+    source:answer.id,status:formula === 'cohort' ? 'agreed' : 'proposed',
+    detailKey,period:'calendar-month',
+    exclude:formula === 'cohort' ? ['trials','new','restored'] : formula === 'gross' ? ['trials','new'] : ['trials'],
+    example:answer.example,calculation:calculate(answer.example,formula),formula,
+    limits:formula === 'gross' ? ['churnGrossRisk'] : formula === 'new' ? ['churnNewRisk'] : [],
   });
   m.grilled = true;
   m.grillSource = 'shelf';
   m.definition = definition.id;
+  m.churnFormula = formula;
+  m.churnReviewRisk = formula === 'gross' ? 100 : formula === 'new' ? 45 : 0;
   m.intro.textKey = 'churnNeed';
   S.shelf.glossary = true;
 }
@@ -322,10 +334,11 @@ export const reportParts = ['task','answer','formula','example','connection'];
 export function transferReport(S) {
   const m = S.mission;
   const definition = S.project.materials.find(x => x.id === m.definition);
+  const formula = m.churnFormula || definition.formula || 'cohort';
   const packet = appendMaterial(S,m,{
     name:'handoff.md',status:'agreed',source:m.definition,recipient:'denis',parts:reportParts,
     references:[m.analyticsTask,m.questionnaire.answer,m.definition,S.project.analyticsAccess.id],
-    example:definition.example,detailKey:'churnPacket',tokensK:32,
+    example:definition.example,detailKey:'churnPacket',tokensK:32,formula,
   });
   m.packet = packet.id;
   m.handoffExternalDone = true;
@@ -334,13 +347,13 @@ export function transferReport(S) {
   S.lastHandoffDir = 'external';
   S.stack = [{id:packet.id,materialId:packet.id,kind:'handoff',tokensK:packet.tokensK,
     noise:false,ephemeral:true,jargon:false,compacted:false,clarified:false,msgKey:'churnPacket'}];
-  packet.calculation = calculate(packet.example);
+  packet.calculation = calculate(packet.example,formula);
   archiveScene(S,'denis-fraction',[
     {author:'denis',key:'churnGot'},{author:'irina',key:'churnShow'},{author:'denis',key:'churnFlip'},
   ],{shown:true});
 }
 
-export function verifyReport(S) {
+export function verifyReport(S, { fixedReview = false } = {}) {
   const m = S.mission;
   const packet = S.project.materials.find(x => x.id === m.packet);
   const {access,billing,analyticsAccess} = S.project;
@@ -348,10 +361,13 @@ export function verifyReport(S) {
   const isolation = reused ? billing.isolation : appendMaterial(S,m,{
     name:'ANALYTICS-108 · A/B',status:'verified',source:access?.id || analyticsAccess.id,detailKey:'churnCheck',
   }).id;
+  const finalCalc = fixedReview && packet.calculation?.formula !== 'cohort'
+    ? calculate(packet.example, 'cohort')
+    : packet.calculation;
   const record = appendMaterial(S,m,{
-    name:'ANALYTICS-108 · 4%',status:'verified',source:packet.id,detailKey:'churnResult',
+    name:`ANALYTICS-108 · ${finalCalc.percent}%`,status:'verified',source:packet.id,detailKey:'churnResult',
     checks:['/tdd','/code-review','A / B'],isolation,connection:analyticsAccess.id,
-    calculation:packet.calculation,
+    calculation:finalCalc,
   });
   if (!access) S.project.reportAccess = {rights};
   S.project.churn = {id:record.id,...record.calculation,environment:analyticsAccess.environment,

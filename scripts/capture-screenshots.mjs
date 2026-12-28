@@ -33,8 +33,6 @@ function optimizePng(rawPath, outPath, tmpDir) {
 
 async function dismissOverlays(page) {
   await page.evaluate(() => {
-    const bridge = document.getElementById('side-mode-bridge-modal');
-    if (bridge && !bridge.hidden) document.getElementById('side-mode-bridge-go')?.click();
     const comic = document.getElementById('comic-overlay');
     if (comic && !comic.hidden) document.getElementById('comic-skip')?.click();
   });
@@ -56,7 +54,6 @@ async function seedDefaults(page) {
   await page.addInitScript(() => {
     localStorage.setItem('skill_grill_tour_seen_v1', '1');
     localStorage.setItem('skill-grill-meta-v1', JSON.stringify({
-      seenSideModeBridge: ['run', 'daily', 'boss'],
       trophies: [],
     }));
   });

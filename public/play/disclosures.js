@@ -21,6 +21,7 @@ import GAME_RULES, {
   getCompactMinK,
   getModePolicy,
   getViewModel,
+  requestHint,
   resolveLearnCopyKey,
 } from './rules.js';
 import {
@@ -34,7 +35,9 @@ import {
 import {
   escapeHtml,
   illustratedNotes,
+  isTouchPrimaryViewport,
   shelfArtwork,
+  stripTouchHotkeyHints,
 } from './ui-shared.js';
 
 export const VALID_JIT_CUES = new Set([
@@ -67,7 +70,10 @@ export const MATT_POKE_LOOP_START = 25;
 
 export const TOUR_TARGETS = ['#mission-callout', '#bot-world', '#shelf-space', '#objects'];
 
-export const DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES = new Set(['stack-block', 'stat', 'phase-tree']);
+export const DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES = new Set([
+  'stack-block', 'stat', 'phase-tree',
+  'run-map-persona', 'run-map-files', 'run-map-guardrails',
+]);
 
 export const DESKTOP_FLOAT_NEAR_PILL_TYPES = new Set([
   'scale', 'brief', 'check-shift', 'persona', 'rank', 'caprice',
@@ -166,65 +172,19 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     }
   }
 
+  function hasSeenTour() {
+    try {
+      return localStorage.getItem(coord.TOUR_SEEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   function markTourSeen() {
     if (coord.isResetGenerationStale()) return;
     try {
       localStorage.setItem(coord.TOUR_SEEN_KEY, '1');
     } catch { /* ignore */ }
-  }
-
-  function hasSeenSideModeBridge(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return true;
-    if (appState.seenSideModeBridge.has(modeId)) return true;
-    const fresh = coord.loadMetaFromStorage();
-    for (const m of fresh.seenSideModeBridge) appState.seenSideModeBridge.add(m);
-    return appState.seenSideModeBridge.has(modeId);
-  }
-
-  function markSideModeBridgeSeen(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return;
-    if (!appState.seenSideModeBridge.has(modeId)) {
-      appState.seenSideModeBridge.add(modeId);
-      if (coord.canRecordPersonalProfile()) coord.saveMeta({ seenSideModeBridge: [...appState.seenSideModeBridge] });
-    }
-  }
-
-  function renderSideModeBridgeModal() {
-    if (!ui.sideModeBridgeModal || !appState.activeSideModeBridgeMode) return;
-    const m = appState.activeSideModeBridgeMode;
-    const isBossMode = m === 'boss';
-    const titleKey = isBossMode
-      ? 'sideModeBridgeBossTitle'
-      : (m === 'daily' ? 'sideModeBridgeDailyTitle' : 'sideModeBridgeRunTitle');
-    const leadKey = isBossMode
-      ? 'sideModeBridgeBossLead'
-      : (m === 'daily' ? 'sideModeBridgeDailyLead' : 'sideModeBridgeRunLead');
-    const bulletsKey = isBossMode ? 'sideModeBridgeBossBullets' : 'sideModeBridgeRogueliteBullets';
-    const bullets = getLocaleEntry(appState.currentLocale, bulletsKey);
-
-    ui.sideModeBridgeModal.dataset.bridgeMode = m;
-    if (ui.sideModeBridgeBadge) ui.sideModeBridgeBadge.textContent = t('sideModeBridgeBadge');
-    if (ui.sideModeBridgeTitle) ui.sideModeBridgeTitle.textContent = t(titleKey);
-    if (ui.sideModeBridgeLead) ui.sideModeBridgeLead.textContent = t(leadKey);
-    if (ui.sideModeBridgeList) {
-      const rawItems = Array.isArray(bullets) ? bullets : [];
-      const items = (!isBossMode && coord.isMobileM2Viewport() && rawItems.length > 1)
-        ? rawItems.map((line, idx) => (idx === 1 ? t('sideModeBridgeRogueliteBoundaryBulletMobile') : line))
-        : rawItems;
-      ui.sideModeBridgeList.innerHTML = items.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
-    }
-    if (ui.sideModeBridgeGo) ui.sideModeBridgeGo.textContent = t('sideModeBridgeGo');
-  }
-
-  function maybeOpenSideModeBridge(modeId) {
-    if (!coord.VALID_SIDE_BRIDGE_MODES.includes(modeId)) return false;
-    if (appState.fastMode || appState.activeDuelChallenge) return false;
-    if (appState.query.has('challenge') || appState.query.get('codex') === '1') return false;
-    if (hasSeenSideModeBridge(modeId)) return false;
-    appState.activeSideModeBridgeMode = modeId;
-    renderSideModeBridgeModal();
-    coord.setModal('side-mode-bridge');
-    return true;
   }
 
   function getMattPokeStage(idx) {
@@ -272,9 +232,27 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function shouldAutoStartSpotlightTour() {
-    // ADR 0010: Play-first onboarding — 4-step Spotlight Tour never auto-starts after strip_act1_open;
-    // remains available on demand from Rules (#guide-tour-btn) in both ship_week_v2 and roguelite_v1.
+    // ADR 0010: Play-first onboarding — 4-step Spotlight Tour never auto-starts silently after strip_act1_open;
+    // instead, a non-blocking tour choice prompt is offered after closing the opening comic, and the tour
+    // remains available on demand from Rules (#guide-tour-btn) in all modes.
     return false;
+  }
+
+  function shouldOfferTourChoice(stripId, wasRewatch, fromGallery, view) {
+    if (stripId !== 'strip_act1_open' || wasRewatch || fromGallery) return false;
+    if (appState.fastMode || appState.activeTour || appState.activeModal) return false;
+    if (hasSeenTour()) return false;
+    return canRunBoardTour(view);
+  }
+
+  function showTourChoiceBar() {
+    if (!ui.tourChoiceBar) return;
+    ui.tourChoiceBar.hidden = false;
+  }
+
+  function hideTourChoiceBar() {
+    if (!ui.tourChoiceBar) return;
+    ui.tourChoiceBar.hidden = true;
   }
 
   function canRunBoardTour(view) {
@@ -285,13 +263,16 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     return true;
   }
 
-  function getTourSteps() {
-    const v2 = getLocaleEntry(appState.currentLocale, 'tourStepsV2');
-    if (Array.isArray(v2) && v2.length > 0) {
-      return v2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
+  function getTourSteps(view) {
+    const useRoguelite = Boolean(view && view.policy && !view.policy.focusedTable);
+    const key = useRoguelite ? 'tourStepsRoguelite' : 'tourStepsV2';
+    const localized = getLocaleEntry(appState.currentLocale, key);
+    if (Array.isArray(localized) && localized.length > 0) {
+      return localized.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }));
     }
-    return Array.isArray(appState.dict.tourStepsV2)
-      ? appState.dict.tourStepsV2.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }))
+    const fallback = appState.dict[key] || appState.dict.tourStepsV2;
+    return Array.isArray(fallback)
+      ? fallback.map((step, idx) => ({ ...step, target: step.target || TOUR_TARGETS[idx] || '#objects' }))
       : [];
   }
 
@@ -305,13 +286,14 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
 
   function resolveTourStepText(step) {
     if (!step) return '';
-    if (window.innerWidth <= 780 && typeof step.mobileText === 'string' && step.mobileText) {
-      return step.mobileText;
+    if ((window.innerWidth <= 780 || isTouchPrimaryViewport()) && typeof step.mobileText === 'string' && step.mobileText) {
+      return stripTouchHotkeyHints(step.mobileText);
     }
-    return step.text || '';
+    return stripTouchHotkeyHints(step.text || '');
   }
 
   function startSpotlightTour() {
+    hideTourChoiceBar();
     const view = kernel.S ? getViewModel(kernel.S, appState.currentLocale) : null;
     if (!canRunBoardTour(view)) return;
     const steps = getTourSteps(view).filter((step) => {
@@ -635,7 +617,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     const metaType = anchorMeta && anchorMeta.type;
     const floatRightOfStack = Boolean(metaType && DESKTOP_FLOAT_RIGHT_OF_STACK_TYPES.has(metaType));
     const floatNearPill = Boolean(metaType && DESKTOP_FLOAT_NEAR_PILL_TYPES.has(metaType));
-    const useDesktopFloat = isDesktopAnchoredInspector() && (floatRightOfStack || floatNearPill);
+    const isRunMapDesktop = Boolean(window.innerWidth > 780 && ui.runMapPanel && !ui.runMapPanel.hidden && !appState.activeModal);
+    const useDesktopFloat = (isDesktopAnchoredInspector() || isRunMapDesktop) && (floatRightOfStack || floatNearPill);
     ui.cardInfo.classList.toggle('is-stack-popover', metaType === 'stack-block');
 
     if (isDesktopAnchoredInspector() && !useDesktopFloat) {
@@ -644,15 +627,29 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       ui.cardInfo.style.left = '';
       ui.cardInfo.style.top = '';
       ui.cardInfo.style.maxWidth = '';
+      ui.cardInfo.style.maxHeight = '';
       if (!appState.infoPinned && ui.objects.contains(anchor) && window.innerHeight > 460) {
-        // Keep the hovered card and the More button reachable as the desk shrinks.
+        // Keep the hovered card, More button, and any open #more-drawer cards clear of #card-info.
         const card = anchor.getBoundingClientRect();
         const panel = ui.cardInfo.getBoundingClientRect();
-        const moreBottom = ui.moreToggleBtn.getBoundingClientRect().bottom;
-        if (panel.top < Math.max(card.bottom, moreBottom) && card.top > panel.height + 12) {
-          ui.cardInfo.classList.add('is-above-card');
-          const bottom = ui.inspectorAnchor.getBoundingClientRect().bottom;
-          ui.cardInfo.style.setProperty('--preview-offset', (bottom - anchor.getBoundingClientRect().top + 6) + 'px');
+        const drawerOpen = Boolean(appState.moreDrawerOpen && ui.moreDrawer && !ui.moreDrawer.hidden);
+        const insideDrawer = Boolean(drawerOpen && ui.moreDrawer.contains(anchor));
+        const drawerRect = drawerOpen ? ui.moreDrawer.getBoundingClientRect() : null;
+        const moreBottom = drawerRect
+          ? drawerRect.bottom
+          : (ui.moreToggleBtn ? ui.moreToggleBtn.getBoundingClientRect().bottom : 0);
+        const mastEl = document.getElementById('mast');
+        const mastBottom = mastEl ? mastEl.getBoundingClientRect().bottom : 0;
+        const overlapsCardOrDrawer = panel.top < Math.max(card.bottom, moreBottom);
+        if (overlapsCardOrDrawer) {
+          const clearanceTop = insideDrawer && drawerRect ? Math.min(card.top, drawerRect.top) : card.top;
+          if (clearanceTop - mastBottom > panel.height + 12) {
+            ui.cardInfo.classList.add('is-above-card');
+            const bottom = ui.inspectorAnchor.getBoundingClientRect().bottom;
+            const maxOffset = Math.max(0, bottom - (mastBottom + panel.height + 8));
+            const rawOffset = bottom - clearanceTop + 8;
+            ui.cardInfo.style.setProperty('--preview-offset', `${Math.round(Math.min(rawOffset, maxOffset))}px`);
+          }
         }
       }
       return;
@@ -692,16 +689,22 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       return;
     }
     ui.cardInfo.style.maxWidth = '';
+    ui.cardInfo.style.maxHeight = '';
+    const dock = ui.mobileConfirmDock;
+    const bottom = dock && !dock.hidden ? dock.getBoundingClientRect().top : window.innerHeight;
+    if (dock && !dock.hidden && bottom > 120) {
+      ui.cardInfo.style.maxHeight = `${Math.max(120, Math.floor(bottom - 16))}px`;
+    }
     // Measure at the full available width before centering a wrapped tooltip.
     ui.cardInfo.style.left = '8px';
     const realW = ui.cardInfo.offsetWidth;
     const realH = ui.cardInfo.offsetHeight || 100;
     let left = r.left + r.width / 2 - realW / 2;
     left = Math.max(8, Math.min(window.innerWidth - realW - 8, left));
-    const dock = ui.mobileConfirmDock;
-    const bottom = dock && !dock.hidden ? dock.getBoundingClientRect().top : window.innerHeight;
     const above = r.top - realH - 10;
-    const headerBottom = ui.localeBtn.getBoundingClientRect().bottom;
+    const localeBottom = ui.localeBtn ? ui.localeBtn.getBoundingClientRect().bottom : 0;
+    const mastEl = document.getElementById('mast');
+    const headerBottom = localeBottom > 0 ? localeBottom : (mastEl ? mastEl.getBoundingClientRect().bottom : 0);
     const minTop = Math.max(8, Math.min(headerBottom + 6, bottom - realH - 8));
     const top = Math.max(minTop, Math.min(bottom - realH - 8, above >= minTop ? above : r.bottom + 10));
     ui.cardInfo.style.left = `${Math.round(left)}px`;
@@ -764,10 +767,14 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function buildShelfChipDisclosurePayload(syn) {
+    const rows = [{ text: syn.effect }];
+    if (syn.ot6Shifted && syn.ot6EffectNote) {
+      rows.push({ label: t('discOt6ShiftLabel'), text: syn.ot6EffectNote });
+    }
     return {
       title: `★ ${syn.name}`,
       badge: getRetroChipRarityBadge(syn.rarity),
-      rows: [{ text: syn.effect }],
+      rows,
     };
   }
 
@@ -809,6 +816,9 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
           ? t('denisHackFinalStageDesc_jargon')
           : (riskPct === 25 ? t('denisHackFinalStageDesc') : t('denisHackFinalStageDesc_pct', { pct: riskPct })));
       rows.push({ label: t('denisHackFinalStageLabel'), text: finalDescText });
+    }
+    if (hack.canRehabilitate) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
     }
     rows.push({ label: t('cardInfoNot'), text: t('learn_denis_hack_not') });
     return {
@@ -852,7 +862,10 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { text: `${mark(sc.scoreOk)} ${t('discRankBossCheckRound', { round: bd.round || view.boss.round || 1 })}` },
         { text: `${mark(sc.noStageDirectHint)} ${t('discRankBossCheckHint')}` },
       ];
-      if (r.cappedByHint) {
+      if (view.run && view.run.active && (bd.denisHacks || 0) > 0) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
+    }
+    if (r.cappedByHint) {
         rows.push({ label: t('discRankCappedLabel'), text: t('discRankBossCappedText') });
       }
       return {
@@ -881,6 +894,9 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       { text: `${mark(sc.noDenisHacks !== false)} ${t('discRankCheckDenisHack', { n: bd.denisHacks || 0 })}` },
       { text: `${mark(sc.noStageDirectHint)} ${t('discRankCheckHint')}` },
     ];
+    if (view.run && view.run.active && (bd.denisHacks || 0) > 0) {
+      rows.push({ label: t('denisHackRehabLabel'), text: t('denisHackRehabDesc') });
+    }
     if (r.cappedByHint) {
       rows.push({ label: t('discRankCappedLabel'), text: t('discRankCappedText') });
     }
@@ -992,16 +1008,16 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function buildAskMattDisclosurePayload(view) {
-    const isCheckShift = Boolean(view && view.mission && view.mission.checkShift);
-    const hasRank = Boolean(view && view.policy && view.policy.hasRankAndScore);
-    return {
-      title: t('askMattBtn'),
-      badge: 'P',
-      rows: [
-        { text: t(hasRank ? 'discAskMattL1' : 'discAskMattL1V2') },
-        { text: t(isCheckShift ? 'discCheckShiftL2' : (hasRank ? 'discAskMattL2' : 'discAskMattL2V2')) },
-      ],
-    };
+    const isMap = Boolean(view?.run?.active && view.run.phase === 'map');
+    const isCheckShift = Boolean(view?.mission?.checkShift);
+    const hasRank = Boolean(view?.policy?.hasRankAndScore);
+    const rows = isMap
+      ? [{ text: t('hintBtnTitleMap') }]
+      : [
+          { text: t(hasRank ? 'discAskMattL1' : 'discAskMattL1V2') },
+          { text: t(isCheckShift ? 'discCheckShiftL2' : (hasRank ? 'discAskMattL2' : 'discAskMattL2V2')) },
+        ];
+    return { title: t('askMattBtn'), badge: 'P', rows };
   }
 
   function buildCleanRunDisclosurePayload() {
@@ -1330,17 +1346,20 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       return blk && anchor ? { anchor, payload: buildStackBlockDisclosurePayload(blk) } : null;
     },
     'run-map-persona': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="persona"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="persona"]');
       if (!anchor || ui.runMapPanel.hidden) return null;
       const payload = buildPersonaDisclosurePayload(view);
       return payload ? { anchor, payload } : null;
     },
     'run-map-files': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="files"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="files"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapFilesDisclosurePayload(view) } : null;
     },
     'run-map-guardrails': (_meta, view) => {
-      const anchor = ui.runMapBuildBar && ui.runMapBuildBar.querySelector('[data-run-build="guardrails"]');
+      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const anchor = root && root.querySelector('[data-run-build="guardrails"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapGuardrailsDisclosurePayload(view) } : null;
     },
     'move-history': (_meta, view) => {
@@ -1570,6 +1589,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     clearTimeout(appState.mobileToastTimer);
     if (ui.mobileToast) {
       delete ui.mobileToast.dataset.systemNotice;
+      delete ui.mobileToast.dataset.edge;
+      delete ui.mobileToast.dataset.persistent;
       ui.mobileToast.hidden = true;
       ui.mobileToast.innerHTML = '';
     }
@@ -1586,6 +1607,8 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
 
   function showNoticeToast(stamp, text, { tone = 'danger', stats = '', durationMs = 4200 } = {}) {
     if (!ui.mobileToast) return;
+    delete ui.mobileToast.dataset.edge;
+    delete ui.mobileToast.dataset.persistent;
     ui.mobileToast.dataset.tone = tone;
     ui.mobileToast.dataset.systemNotice = '1';
     ui.mobileToast.innerHTML =
@@ -1597,6 +1620,46 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     ui.mobileToast.hidden = false;
     clearTimeout(appState.mobileToastTimer);
     appState.mobileToastTimer = setTimeout(() => { hideMobileToast(); }, durationMs);
+  }
+
+  function showLazyLoadErrorToast(onRetry = null) {
+    if (!ui.mobileToast) return;
+    const stamp = t('noticeLazyLoadStamp');
+    const msg = t('noticeLazyLoadText');
+    const retryText = t('noticeLazyLoadRetryBtn');
+    const dismissAria = t('toastDismissAria');
+    ui.mobileToast.dataset.tone = 'danger';
+    ui.mobileToast.dataset.systemNotice = '1';
+    ui.mobileToast.dataset.edge = 'bottom';
+    ui.mobileToast.dataset.persistent = '1';
+    ui.mobileToast.innerHTML =
+      `<div class="mtoast-head">`
+      + `<span class="mtoast-stamp">${escapeHtml(stamp)}</span>`
+      + `<div class="mtoast-actions">`
+      + (typeof onRetry === 'function'
+        ? `<button type="button" id="lazy-load-retry-btn" class="ga-button tab-btn">${escapeHtml(retryText)}</button>`
+        : '')
+      + `<button type="button" id="lazy-load-dismiss-btn" class="ga-button tab-btn mtoast-dismiss-btn" aria-label="${escapeHtml(dismissAria)}">×</button>`
+      + `</div>`
+      + `</div>`
+      + `<p class="mtoast-text">${escapeHtml(msg)}</p>`;
+    ui.mobileToast.hidden = false;
+    clearTimeout(appState.mobileToastTimer);
+    const retryBtn = ui.mobileToast.querySelector('#lazy-load-retry-btn');
+    if (retryBtn && typeof onRetry === 'function') {
+      retryBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMobileToast();
+        onRetry();
+      });
+    }
+    const dismissBtn = ui.mobileToast.querySelector('#lazy-load-dismiss-btn');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMobileToast();
+      });
+    }
   }
 
   function showTrophyToast(trophyId) {
@@ -1636,6 +1699,20 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       });
       ui.hintBtn.addEventListener('blur', () => {
         if (!appState.infoPinned && appState.infoOwner === ui.hintBtn) hideCardInfo();
+      });
+    }
+    if (ui.tourChoiceStart) {
+      ui.tourChoiceStart.addEventListener('click', () => {
+        soundEngine.playClick();
+        hideTourChoiceBar();
+        startSpotlightTour();
+      });
+    }
+    if (ui.tourChoicePlay) {
+      ui.tourChoicePlay.addEventListener('click', () => {
+        soundEngine.playClick();
+        hideTourChoiceBar();
+        markTourSeen();
       });
     }
     if (ui.hintInfoBtn) {
@@ -1689,8 +1766,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { type },
       );
     }
-    if (ui.sideModeBridgeClose) ui.sideModeBridgeClose.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(null); });
-    if (ui.sideModeBridgeGo) ui.sideModeBridgeGo.addEventListener('click', () => { soundEngine.playClick(); coord.setModal(null); });
     ui.tourPrev.addEventListener('click', () => advanceTourStep(-1));
     ui.tourNext.addEventListener('click', () => advanceTourStep(1));
     ui.tourSkip.addEventListener('click', () => { soundEngine.playClick(); closeSpotlightTour(); });
@@ -1706,7 +1781,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         positionTourElements();
       }
       if (appState.activeModal === 'guide') coord.updateGuideScrollHint();
-      if (appState.activeModal === 'side-mode-bridge' && appState.activeSideModeBridgeMode) renderSideModeBridgeModal();
       const nowMobile = window.innerWidth <= 780;
       if (nowMobile !== appState.lastWasMobileViewport) {
         appState.lastWasMobileViewport = nowMobile;
@@ -1751,7 +1825,10 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         { type: 'stat', id: 'zone' },
       );
     }
-    ui.mobileToast.addEventListener('click', hideMobileToast);
+    ui.mobileToast.addEventListener('click', () => {
+      if (ui.mobileToast.dataset.persistent === '1') return;
+      hideMobileToast();
+    });
     if (ui.cardInfo) {
       ui.cardInfo.addEventListener('focusout', (e) => {
         if (!appState.infoPinned || ui.cardInfo.hidden || appState.pointerDownInCardInfo) return;
@@ -1763,6 +1840,111 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         if (activeSheet && activeSheet.contains(nextTarget)) return;
         hideCardInfo({ restoreFocus: false });
       });
+    }
+  }
+
+  function isInFreeRunMap() {
+    return Boolean(kernel.S && kernel.S.run && kernel.S.run.active && kernel.S.run.phase === 'map');
+  }
+
+  function toggleAskMatt() {
+    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || coord.hasBlockingModalOpen()) return;
+    if (isInFreeRunMap()) {
+      hideCardInfo();
+      appState.hintData = appState.hintData && appState.hintData.isMapHint ? null : { isMapHint: true };
+      if (appState.hintData) soundEngine.playCue('good');
+      else soundEngine.playClick();
+      coord.syncDOM();
+      return;
+    }
+    appState.activeMattPokeIndex = null;
+    const isBossActive = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
+
+    if (isBossActive) {
+      if (!appState.hintData) {
+        const hint = requestHint(kernel.S, appState.currentLocale, {
+          level: 1,
+          record: !appState.hintCountedThisTurn,
+          allowHijack: true,
+        });
+        appState.hintData = hint;
+        if (hint && hint.isHijack) {
+          soundEngine.playCue('bad');
+        } else {
+          if (!appState.hintCountedThisTurn) {
+            appState.hintsUsed += 1;
+            appState.runHintsUsed += 1;
+            appState.hintCountedThisTurn = true;
+          }
+          soundEngine.playCue('good');
+        }
+      } else if (appState.hintData.level === 1 && !appState.hintData.isHijack) {
+        appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
+        appState.directHintCountedThisTurn = true;
+        soundEngine.playCue('good');
+      } else {
+        appState.hintData = null;
+        soundEngine.playClick();
+      }
+      coord.syncDOM();
+      return;
+    }
+
+    if (!appState.hintData) {
+      appState.hintData = requestHint(kernel.S, appState.currentLocale, { level: 1, record: !appState.hintCountedThisTurn });
+      if (!appState.hintCountedThisTurn) {
+        appState.hintsUsed += 1;
+        appState.runHintsUsed += 1;
+        appState.hintCountedThisTurn = true;
+        coord.persistActiveState();
+      }
+      soundEngine.playCue('good');
+    } else if (appState.hintData.level === 1 && !appState.hintData.checkShiftBlocked) {
+      const nextHint = requestHint(kernel.S, appState.currentLocale, { level: 2, record: !appState.directHintCountedThisTurn });
+      appState.hintData = nextHint;
+      if (nextHint.actionId && nextHint.level === 2 && !nextHint.checkShiftBlocked) {
+        appState.directHintCountedThisTurn = true;
+        coord.persistActiveState();
+        soundEngine.playCue('good');
+      } else {
+        soundEngine.playClick();
+      }
+    } else {
+      appState.hintData = null;
+      soundEngine.playClick();
+    }
+    coord.syncDOM();
+    if (appState.hintData) coord.triggerOverlayAnim(ui.newsStamp, 'is-reviewed', 660);
+  }
+
+  function restorePinnedInfoAfterLocaleSwitch(prevPinnedInfo) {
+    if (!prevPinnedInfo || appState.activeModal || appState.activeComic || appState.activeTour) return;
+    if (prevPinnedInfo.actId) {
+      let refreshedAnchor = null;
+      if (prevPinnedInfo.anchorMeta.type === 'cascade') {
+        if (ui.newsCascade && !ui.newsCascade.hidden) {
+          refreshedAnchor = [...ui.newsCascade.querySelectorAll('button[data-cascade-id]')]
+            .find((b) => b.dataset.cascadeId === prevPinnedInfo.anchorMeta.id) || null;
+        }
+      } else if (prevPinnedInfo.anchorMeta.type === 'mobile-dock-info' && ui.mobileConfirmInfo && !ui.mobileConfirmDock.hidden) {
+        refreshedAnchor = ui.mobileConfirmInfo;
+      } else if (prevPinnedInfo.anchorMeta.type === 'card-trigger') {
+        const cardBtn = [
+          ...ui.handCards.querySelectorAll('[data-ga-action]'),
+          ...ui.boundaryControls.querySelectorAll('[data-ga-action]'),
+        ].find((b) => b.dataset.gaAction === prevPinnedInfo.anchorMeta.id);
+        refreshedAnchor = cardBtn && cardBtn.parentElement
+          ? cardBtn.parentElement.querySelector('.c-info-trigger')
+          : null;
+      }
+      if (refreshedAnchor) {
+        showCardInfo(prevPinnedInfo.actId, refreshedAnchor, { pin: true });
+      }
+    } else if (kernel.S) {
+      const refreshed = resolveCustomDisclosureFromMeta(prevPinnedInfo.anchorMeta, getViewModel(kernel.S, appState.currentLocale));
+      if (refreshed) {
+        showCustomInfo(refreshed.payload, refreshed.anchor, { pin: true, anchorMeta: prevPinnedInfo.anchorMeta });
+      }
     }
   }
 
@@ -1802,11 +1984,11 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     handleMattPortraitPoke,
     hideCardInfo,
     hideMobileToast,
+    hideTourChoiceBar,
     isDesktopAnchoredInspector,
+    isInFreeRunMap,
     isInfoToggleTrigger,
     isTouchPrimary,
-    markSideModeBridgeSeen,
-    maybeOpenSideModeBridge,
     maybeReleaseSuppressHover,
     maybeShowMobileToast,
     positionCardInfo,
@@ -1816,17 +1998,21 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     renderCascadeChips,
     renderClearSummary,
     renderMattPokeIntoNews,
-    renderSideModeBridgeModal,
     renderTourStep,
     resolveCustomDisclosureFromMeta,
+    restorePinnedInfoAfterLocaleSwitch,
     restoreTourMobileShelf,
     shouldAutoStartSpotlightTour,
+    shouldOfferTourChoice,
     showCardInfo,
     showCustomInfo,
+    showLazyLoadErrorToast,
     showNoticeToast,
+    showTourChoiceBar,
     showTrophyToast,
     startSpotlightTour,
     syncJitCuesOnView,
+    toggleAskMatt,
     toggleCustomInfo,
     bindListeners,
   };

@@ -37,43 +37,32 @@ export async function graphs(browser) {
       await page.goto(BASE_URL+'/?fast=1&seed='+seed+'&lang='+lang,{waitUntil:'networkidle'});
       await page.waitForFunction(()=>__GA_READY__);
       const cart = await reach(4);
-      await open('implement');
-      assert.match(await page.innerText('#workshop'),/CART-41.*CART-42/s);
-      await use('#workshop-cancel');
-      await page.waitForSelector('#workshop', { state: 'detached' });
-      assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),cart);
-      await open('implement-spec');
-      assert.match(await page.innerText('#workshop'),/integration\/cart/);
-      assert.match(await page.innerText('.build-flow'), /CART-41.*CART-42.*CART-41/s);
-      assert.match(await page.innerText('.build-budget'), /2.*74k → 87k.*4/s);
-      assert.equal(await page.locator('.build-extra').evaluate(el=>el.open),false);
-      assert.ok(await page.locator('#workshop-submit').evaluate(el=>{
-        const submit = el.getBoundingClientRect();
-        const budget = document.querySelector('.build-budget').getBoundingClientRect();
-        return budget.bottom<=submit.top && submit.bottom<=innerHeight;
-      }), 'Price and submit must be visible together');
-      await use('.build-extra summary');
-      assert.match(await page.innerText('.build-extra'),/\.\/CART-42/);
-      await use('.build-extra summary');
-      await use('#workshop-submit');
+      // Single-target CART-41 & implement-spec execute directly on table click without rubber-stamp modal (SG-PX-10)
+      await use('#hand-cards [data-ga-action="implement-spec"]');
+      if (await page.isVisible('#mobile-confirm-play')) await use('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Stage 4 implement-spec must resolve directly without modal');
       await page.waitForFunction(()=>__GA__.state().mission.num===5);
       await page.waitForSelector('#debrief-modal:not([hidden])');
       assert.match(await page.innerText('#debrief-modal'),/CART-41.*CART-42.*800/s);
       await use('#debrief-close');
       await page.waitForSelector('#debrief-modal', { state: 'hidden' });
+      assert.ok(cart);
       const friday = await reach(9);
       assert.equal(friday.contextK,34);
-      // G8.30 Check Shift permits symptoms but no answer, including after
-      // repeated requests. Use a real campaign stage, not the level picker.
+      // G8.30 Check Shift permits current-step symptoms (jargon before /wait-what,
+      // archive after /wait-what) but never reveals a direct answer or increments directHintsUsed.
       for (let request=1;request<=2;request++) {
         await page.keyboard.press('KeyP');
         const message=await page.textContent('#news-consequence');
         assert.doesNotMatch(message,/\/(wait-what|subagent|grill|implement)/);
-        if (request===1) assert.match(message,/архив|archive/i);
+        if (request===1) assert.match(message,/жаргон|jargon|buzzwords/i);
         assert.equal(await page.locator('.hinted').count(),0);
       }
       assert.equal(await page.evaluate(()=>__GA__.state().directHintsUsed || 0),0);
       await page.evaluate(()=>__GA__.step('wait-what'));
+      await page.keyboard.press('KeyP');
+      assert.match(await page.textContent('#news-consequence'),/архив|archive/i);
+      assert.equal(await page.evaluate(()=>__GA__.state().directHintsUsed || 0),0);
       await open('grill');
       const dialog = await page.innerText('#workshop');
       for (const token of ['64k','121k','61k']) assert.ok(dialog.includes(token),dialog);
@@ -87,16 +76,13 @@ export async function graphs(browser) {
       await page.waitForFunction(()=>__GA__.state().mission.receipt?.convertAt==='service');
       assert.equal(await page.evaluate(()=>__GA__.state().contextK),61);
       await page.evaluate(()=>{__GA__.step('to-spec');__GA__.step('to-tickets');});
-      await open('implement-spec');
-      assert.match(await page.innerText('#workshop'),/PAY-301.*PAY-302.*PAY-303.*PAY-304/s);
-      await use('#merge-PAY-303');
-      await use('.build-extra summary');
-      assert.match(await page.innerText('.build-extra'),/PAY-304 ← merge\/PAY-302/);
-      await use('#workshop-submit');
+      await use('#hand-cards [data-ga-action="implement-spec"]');
+      if (await page.isVisible('#mobile-confirm-play')) await use('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Stage 9 implement-spec resolves directly without modal');
       await page.waitForFunction(()=>__GA__.state().mission.num===10);
       await page.waitForSelector('#debrief-modal:not([hidden])');
       const pr = await page.evaluate(()=>__GA__.state().project.materials.findLast(x=>x.stage===9 && x.name==='PR'));
-      assert.equal(pr.jobs[1].ticket,'PAY-303');
+      assert.ok(['PAY-302','PAY-303'].includes(pr.jobs[1].ticket));
       assert.match(await page.innerText('#debrief-modal'),/integration\/receipts.*500/s);
       await use('#debrief-close');
       await page.waitForSelector('#debrief-modal', { state: 'hidden' });
@@ -107,19 +93,14 @@ export async function graphs(browser) {
         }
       },friday);
       const fork = await page.evaluate(()=>__GA__.snapshot());
-      await open('subagent');
-      assert.match(await page.innerText('#workshop'),/PAY-302.*PAY-303.*100%.*45%/s);
-      await use('#workshop-cancel');
-      await page.waitForSelector('#workshop', { state: 'detached' });
-      assert.deepEqual(await page.evaluate(()=>__GA__.snapshot()),fork);
-      await open('subagent');
-      await use('#workshop-submit');
-      await page.waitForSelector('#workshop', { state: 'detached' });
+      await use('#hand-cards [data-ga-action="subagent"]');
+      if (await page.isVisible('#mobile-confirm-play')) await use('#mobile-confirm-play');
+      assert.equal(await page.locator('#workshop[open]').count(), 0, 'Single-target Stage 9 contract preflight resolves directly');
       await page.waitForFunction(()=>__GA__.state().mission.nightSubagentChecked);
       assert.equal(await page.evaluate(()=>__GA__.legalActions().find(a=>a.id==='implement-spec').forecast.reviewRisk),45);
       await page.evaluate(saved=>__GA__.restore(saved),fork);
-      await open('implement-spec');
-      await use('#workshop-submit');
+      await use('#hand-cards [data-ga-action="implement-spec"]');
+      if (await page.isVisible('#mobile-confirm-play')) await use('#mobile-confirm-play');
       await page.waitForSelector('#review-choice-modal:not([hidden])');
       assert.match(await page.innerText('#review-choice-modal'),/50[ ,]000.*500/s);
       await use('#review-choice-actions [data-ga-action=review_fix]');

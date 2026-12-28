@@ -2,6 +2,7 @@
 // Daily modifiers, date/seed utilities, 7-day Archive, stats, queue builder, and share strip.
 
 import { DEFAULT_LOCALE, ensureLocale, getLocaleEntry, t as i18nT } from './i18n/index.js';
+import { formatDate } from './i18n/plural.js';
 import { cloneData, computeRank, fnv1a32, makeDeterministicRand } from './domain-core.js';
 import { SCENARIO_POOL, STAGE_SLOTS, buildScenarioStage } from './scenarios.js';
 
@@ -238,6 +239,18 @@ function toSafeStatNum(val) {
 }
 
 const DAILY_RANK_WEIGHT = { S: 4, A: 3, B: 2, C: 1 };
+const VALID_MOVE_COLORS = new Set(['green', 'yellow', 'red']);
+
+function sanitizeDailyStageMoves(raw) {
+  if (!Array.isArray(raw)) return null;
+  const stages = raw.slice(0, 2).map((stageList) => (
+    Array.isArray(stageList)
+      ? stageList.filter((c) => typeof c === 'string' && VALID_MOVE_COLORS.has(c)).slice(0, 80)
+      : []
+  ));
+  while (stages.length < 2) stages.push([]);
+  return stages.some((arr) => arr.length > 0) ? stages : null;
+}
 
 function toSafeDailyRank(val) {
   if (typeof val !== 'string') return '';
@@ -260,10 +273,16 @@ export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()
     for (const [k, v] of Object.entries(playedDatesRaw)) {
       if (typeof k !== 'string' || parseStrictDailyDate(k) !== k || !v || typeof v !== 'object' || Array.isArray(v)) continue;
       const won = Boolean(v.won);
+      const info = getDailyInfo(k);
+      const stageMoves = sanitizeDailyStageMoves(v.stageMoves);
       cleanDates[k] = {
         won,
         liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
         moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
+        ...(stageMoves ? { stageMoves } : {}),
+        moves: Math.max(0, Math.round(toSafeStatNum(v.moves))),
+        dayNumber: info.dayNumber,
+        modifierId: info.modifier.id,
         peakContextK: toSafeStatNum(v.peakContextK),
         tornadoCount: toSafeStatNum(v.tornadoCount),
         repoHealth: toSafeStatNum(v.repoHealth),
@@ -314,6 +333,8 @@ export function applyDailyOutcome(playedDatesRaw, {
   won = false,
   startedAsLiveToday = false,
   moveStrip = '',
+  stageMoves = null,
+  moves = 0,
   peakContextK = 0,
   tornadoCount = 0,
   repoHealth = 0,
@@ -324,6 +345,7 @@ export function applyDailyOutcome(playedDatesRaw, {
   const base = recomputeDailyStats(playedDatesRaw, normToday);
   const canonicalDate = parseStrictDailyDate(dateStr);
   if (!canonicalDate) return base;
+  const info = getDailyInfo(canonicalDate);
   const prev = base.playedDates[canonicalDate];
   const prevWon = Boolean(prev && prev.won);
   const prevLiveWin = prevWon && prev.liveWin !== false;
@@ -337,6 +359,8 @@ export function applyDailyOutcome(playedDatesRaw, {
   const incomingScore = Math.max(0, Math.round(toSafeStatNum(score)));
   const incomingRank = won ? toSafeDailyRank(rank) : '';
   const incomingStrip = typeof moveStrip === 'string' ? moveStrip : '';
+  const incomingStageMoves = sanitizeDailyStageMoves(stageMoves);
+  const incomingMoves = Math.max(0, Math.round(toSafeStatNum(moves)));
   const incomingPeak = toSafeStatNum(peakContextK);
   const incomingTornado = toSafeStatNum(tornadoCount);
   const incomingHp = toSafeStatNum(repoHealth);
@@ -355,10 +379,17 @@ export function applyDailyOutcome(playedDatesRaw, {
     const isStrictlyBetter = incomingScore > prevBestScore
       || (incomingScore === prevBestScore && (DAILY_RANK_WEIGHT[incomingRank] || 0) > (DAILY_RANK_WEIGHT[prevBestRank] || 0))
       || (!prev.moveStrip && Boolean(incomingStrip));
+    const chosenStageMoves = isStrictlyBetter
+      ? (incomingStageMoves || prev.stageMoves || null)
+      : (prev.stageMoves || incomingStageMoves || null);
     nextEntry = {
       won: true,
       liveWin: nextLiveWin,
       moveStrip: isStrictlyBetter ? incomingStrip : prev.moveStrip,
+      ...(chosenStageMoves ? { stageMoves: chosenStageMoves } : {}),
+      moves: isStrictlyBetter ? incomingMoves : (prev.moves || incomingMoves),
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
       peakContextK: isStrictlyBetter ? incomingPeak : prev.peakContextK,
       tornadoCount: isStrictlyBetter ? incomingTornado : prev.tornadoCount,
       repoHealth: isStrictlyBetter ? incomingHp : prev.repoHealth,
@@ -370,6 +401,10 @@ export function applyDailyOutcome(playedDatesRaw, {
       won: true,
       liveWin: nextLiveWin,
       moveStrip: incomingStrip,
+      ...(incomingStageMoves ? { stageMoves: incomingStageMoves } : {}),
+      moves: incomingMoves,
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
       peakContextK: incomingPeak,
       tornadoCount: incomingTornado,
       repoHealth: incomingHp,
@@ -381,6 +416,10 @@ export function applyDailyOutcome(playedDatesRaw, {
       won: false,
       liveWin: false,
       moveStrip: incomingStrip,
+      ...(incomingStageMoves ? { stageMoves: incomingStageMoves } : {}),
+      moves: incomingMoves,
+      dayNumber: info.dayNumber,
+      modifierId: info.modifier.id,
       peakContextK: incomingPeak,
       tornadoCount: incomingTornado,
       repoHealth: incomingHp,
@@ -457,7 +496,13 @@ export function buildDailyQueue(dateStr, tierCfg) {
       }
       mission.startTokens = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
     } else if (mod.id === 'single_implement') {
-      // Disables /implement-spec with zero gift hours
+      // Disables /implement-spec; prototype_and_risk_zone has a 3h prototype detour + serial slices
+      // and can still hit mid-stage scope_creep / review rework, so scope to 2 slices +2h breathing room.
+      if (preview.archetype === 'prototype_and_risk_zone') {
+        mission.ticketsTotal = 2;
+        mission.ticketsRemaining = 2;
+        mission.hoursBudget += 2;
+      }
     } else if (mod.id === 'jargon_storm') {
       if (!mission.jargonFog && !mission.offRepo) {
         const currentK = mission.startStack.reduce((s, b) => s + b.tokensK, 0);
@@ -575,37 +620,130 @@ function inferDailyStatus(S) {
   return 'playing';
 }
 
-export function formatDailyMoveStrip(S, statusFn = null) {
-  const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
+export function formatDailyMoveLines(S, statusFn = null) {
   const toEmoji = (c) => (c === 'red' ? '🔴' : (c === 'yellow' ? '🟡' : '🟢'));
   const st = typeof statusFn === 'function' ? statusFn(S) : inferDailyStatus(S);
+  const stagesCleared = Math.max(0, Number(S && (S.stagesCleared ?? (S.daily && S.daily.stagesCleared))) || 0);
   const endEmoji = st === 'won' ? '✅' : (st === 'lost' ? '❌' : '⏳');
-  if (hist.length > 16) {
-    const omitted = hist.length - 16;
-    const head = hist.slice(0, 4).map(toEmoji).join('');
-    const tail = hist.slice(hist.length - 12).map(toEmoji).join('');
-    return `${head}…(+${omitted})…${tail}${endEmoji}`;
+  const stageMovesRaw = sanitizeDailyStageMoves(S && S.daily && S.daily.stageMoves);
+
+  let s1;
+  let s2 = [];
+  let hasStage2;
+
+  if (stageMovesRaw) {
+    s1 = stageMovesRaw[0];
+    s2 = stageMovesRaw[1];
+    hasStage2 = stagesCleared >= 1 || s2.length > 0;
+  } else {
+    const hist = Array.isArray(S && S.moveHistory) ? S.moveHistory : [];
+    if ((stagesCleared >= 2 || st === 'won') && hist.length >= 2) {
+      const mid = Math.ceil(hist.length / 2);
+      s1 = hist.slice(0, mid);
+      s2 = hist.slice(mid);
+      hasStage2 = true;
+    } else if (stagesCleared >= 1 && hist.length > 1) {
+      const mid = Math.ceil(hist.length / 2);
+      s1 = hist.slice(0, mid);
+      s2 = hist.slice(mid);
+      hasStage2 = true;
+    } else {
+      s1 = hist;
+      hasStage2 = stagesCleared >= 1;
+    }
   }
-  const body = hist.map(toEmoji).join('');
-  return `${body}${endEmoji}`;
+
+  const s1End = stagesCleared >= 1 ? '✅' : endEmoji;
+  const line1 = `1/2 ${s1.map(toEmoji).join('')}${s1End}`;
+  if (!hasStage2) return [line1];
+  const s2End = st === 'won' || stagesCleared >= 2 ? '✅' : endEmoji;
+  const line2 = `2/2 ${s2.map(toEmoji).join('')}${s2End}`;
+  return [line1, line2];
+}
+
+export function formatDailyMoveStrip(S, statusFn = null) {
+  return formatDailyMoveLines(S, statusFn).join('\n');
 }
 
 /**
- * Spoiler-free 3-line share card for Daily Grill (score + rank + Wordle strip + duel link).
+ * Reconstruct a deterministic shareable Daily Grill snapshot (compatible with buildDailyShareText,
+ * buildDuelUrl, buildDuelShareText, and buildReleasePassData) from a persisted playedDates entry.
+ */
+export function buildSavedDailyShareState(dateStr, entry, locale = DEFAULT_LOCALE) {
+  const canonicalDate = parseStrictDailyDate(dateStr);
+  if (!canonicalDate || !entry || typeof entry !== 'object' || !entry.won) return null;
+  const loc = ensureLocale(locale);
+  const info = getDailyInfo(canonicalDate, loc);
+  const stageMoves = sanitizeDailyStageMoves(entry.stageMoves);
+  const flatMoves = stageMoves ? [...stageMoves[0], ...stageMoves[1]] : [];
+  const score = Math.max(0, Math.round(toSafeStatNum(entry.bestScore ?? entry.score)));
+  const rank = toSafeDailyRank(entry.bestRank ?? entry.rank) || 'A';
+  const repoHealth = Math.max(0, Math.min(100, Math.round(toSafeStatNum(entry.repoHealth ?? 100))));
+  const peakContextK = Math.max(0, Math.round(toSafeStatNum(entry.peakContextK)));
+  const tornadoCount = Math.max(0, Math.round(toSafeStatNum(entry.tornadoCount)));
+  const moves = Math.max(flatMoves.length, Math.round(toSafeStatNum(entry.moves)));
+  const snapshot = {
+    locale: loc,
+    status: 'won',
+    seed: info.seed,
+    turn: moves,
+    score,
+    repoHealth,
+    peakTokens: peakContextK,
+    stagesCleared: 2,
+    totalStages: 2,
+    moveHistory: flatMoves,
+    trail: { tornadoHits: tornadoCount },
+    rank: { rank, score },
+    resources: { repoHealth },
+    campaign: { score, epilogue: null },
+    daily: {
+      active: true,
+      dateStr: canonicalDate,
+      dayNumber: info.dayNumber,
+      modifier: info.modifier,
+      stagesCleared: 2,
+      totalStages: 2,
+      peakContextK,
+      tornadoCount,
+      moves,
+      ...(stageMoves ? { stageMoves } : {}),
+      moveStrip: '',
+    },
+  };
+  snapshot.daily.moveStrip = stageMoves
+    ? formatDailyMoveStrip(snapshot, () => 'won')
+    : (typeof entry.moveStrip === 'string' && entry.moveStrip.trim()
+      ? entry.moveStrip.trim()
+      : '1/2 🟢✅\n2/2 🟢✅');
+  return snapshot;
+}
+
+/**
+ * Spoiler-free share card for Daily Grill (localized date + 2-stage Wordle lines + score + rank + duel link).
  */
 export function buildDailyShareText(S, shareUrl = '', locale = DEFAULT_LOCALE, statusFn = null) {
   const loc = ensureLocale(locale);
   const d = (S && S.daily) || { dayNumber: 1, dateStr: '2026-12-08', modifier: null };
   const localizedMod = d.modifier ? localizeDailyModifier(d.modifier, loc) : null;
   const modTitle = (localizedMod && localizedMod.title) || i18nT(loc, 'daily_share_fallback_mod');
-  const strip = formatDailyMoveStrip(S, statusFn);
-  const peak = Math.round((S && (S.peakTokens || S.contextK)) || 0);
-  const tornados = (S && S.trail && S.trail.tornadoHits) || 0;
-  const health = Math.round((S && S.repoHealth) ?? 100);
-  const rk = S ? computeRank(S, loc) : { rank: 'A', score: 0 };
+  const hasExplicitStageMoves = Boolean(sanitizeDailyStageMoves(d.stageMoves));
+  const hasRawHistory = Array.isArray(S && S.moveHistory) && S.moveHistory.length > 0;
+  const strip = (hasExplicitStageMoves || hasRawHistory)
+    ? formatDailyMoveLines(S, statusFn).join('\n')
+    : (typeof d.moveStrip === 'string' && d.moveStrip.trim()
+      ? d.moveStrip.trim()
+      : formatDailyMoveLines(S, statusFn).join('\n'));
+  const peak = Math.round((S && (S.peakTokens ?? d.peakContextK ?? S.contextK)) || 0);
+  const tornados = Math.round((S && S.trail && S.trail.tornadoHits) ?? d.tornadoCount ?? 0);
+  const health = Math.round((S && (S.repoHealth ?? (S.resources && S.resources.repoHealth))) ?? 100);
+  const rk = S && S.rank && typeof S.rank.rank === 'string' && !S.mission
+    ? S.rank
+    : (S ? computeRank(S, loc) : { rank: 'A', score: 0 });
   const score = Math.round(Number(rk && rk.score) || 0);
   const rank = (rk && rk.rank) || 'A';
-  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: d.dateStr, modTitle, score, rank });
+  const localizedDate = d.dateStr ? formatDate(loc, d.dateStr) : '';
+  const line1 = i18nT(loc, 'daily_share_line1', { dayNumber: d.dayNumber, dateStr: localizedDate, modTitle, score, rank });
   const line2 = i18nT(loc, 'daily_share_line2', { strip, peak, tornados, health });
   const line3 = shareUrl
     ? i18nT(loc, 'daily_share_line3_url', { shareUrl })
@@ -627,6 +765,8 @@ export default {
   buildDailyQueue,
   stripDailyModifierForState,
   localizeDailyModifier,
+  formatDailyMoveLines,
   formatDailyMoveStrip,
+  buildSavedDailyShareState,
   buildDailyShareText,
 };

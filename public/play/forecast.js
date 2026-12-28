@@ -670,14 +670,25 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     : t(loc, 'freeCost');
 
   let clearSummary = null;
-  if (actId === 'clear' && preview.declarative && !(S.mission && S.mission.retroWindow)) {
+  let clearLossWarning = '';
+  if (actId === 'clear' && !(S.mission && S.mission.retroWindow)) {
     const { mission, project, shelf, stack = [], hoursLeft = 0 } = S;
-    const checkout = Boolean(project && mission && mission.scenarioId === 'pay-checkout-setup' && mission.grilled && !mission.ticketsDone);
+    const clearData = preview.declarative
+      ? {
+        unsavedWorkingBlocks: preview.unsavedWorkingBlocks || [],
+        preservedFiles: preview.preservedFiles || [],
+      }
+      : (typeof rulesApi.getClearPreview === 'function'
+        ? rulesApi.getClearPreview(S, loc)
+        : { unsavedWorkingBlocks: [], preservedFiles: [] });
+    const rawUnsaved = Array.isArray(clearData.unsavedWorkingBlocks) ? clearData.unsavedWorkingBlocks : [];
+    const preservedFiles = Array.isArray(clearData.preservedFiles) ? clearData.preservedFiles : [];
+    const checkout = Boolean(preview.declarative && project && mission && mission.scenarioId === 'pay-checkout-setup' && mission.grilled && !mission.ticketsDone);
     const next = checkout && shelf && shelf.spec ? '/to-tickets' : '';
-    const brief = project && Array.isArray(project.materials)
+    const brief = preview.declarative && project && Array.isArray(project.materials)
       ? project.materials.find((item) => item.id === mission.briefId)
       : null;
-    const unsaved = (preview.unsavedWorkingBlocks || []).map(({ id, label }) => ({
+    const unsaved = rawUnsaved.map(({ id, label }) => ({
       label: stack.some((block) => block.id === id && block.kind === 'summary-triage')
         ? t(loc, 'inboxSummary')
         : (label.length > 48 ? label.split(' · ', 1)[0] : label),
@@ -686,21 +697,29 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     if (noise) unsaved.push({ label: `${t(loc, 'stackTagNoise')} ${formatTokens(noise)}` });
     const left = f
       ? formatCampaignBudgetForecastText(loc, f, skillsConfig)
-      : t(loc, 'workAfter', { left: formatUnit(loc, 'hour', hoursLeft - preview.hourCost) });
+      : t(loc, 'workAfter', { left: formatUnit(loc, 'hour', Math.max(0, hoursLeft - preview.hourCost)) });
     let note = '';
     if (checkout) note = next ? t(loc, 'clearNext') : t(loc, 'payLost');
-    else if (project && mission && mission.tutorial && brief?.tokensK) note = t(loc, 'clearReadBrief', { k: brief.tokensK });
-    else if (project) note = getSessionNote('clear');
+    else if (preview.declarative && project && mission && mission.tutorial && brief?.tokensK) note = t(loc, 'clearReadBrief', { k: brief.tokensK });
+    else if (preview.declarative && project) note = getSessionNote('clear');
     clearSummary = {
       curK: preview.curK,
       nextK: preview.nextK,
       price: hoursPart,
       left,
       unsaved,
-      files: preview.preservedFiles || [],
+      files: preservedFiles,
       next,
       note,
     };
+    clearLossWarning = [
+      rawUnsaved.length && t(loc, 'forecastClearWipesBlocks', { blocks: rawUnsaved.map((b) => b.label).join(', ') }),
+      preservedFiles.length > 5
+        ? t(loc, 'forecastClearRepoStays')
+        : (preservedFiles.length
+          ? t(loc, preservedFiles.length === 1 ? 'forecastClearSavedOne' : 'forecastClearSaved', { files: preservedFiles.join(', ') })
+          : t(loc, 'forecastClearRepoEmpty')),
+    ].filter(Boolean).join(' ');
   }
 
   if (f) {
@@ -763,21 +782,11 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
       : '';
 
     if (actId === 'clear') {
-      const unsaved = Array.isArray(preview.unsavedWorkingBlocks) ? preview.unsavedWorkingBlocks : [];
-      const files = preview.preservedFiles || [];
-      const lossWarning = [
-        unsaved.length && t(loc, 'forecastClearWipesBlocks', { blocks: unsaved.map((b) => b.label).join(', ') }),
-        files.length > 5
-          ? t(loc, 'forecastClearRepoStays')
-          : (files.length
-            ? t(loc, files.length === 1 ? 'forecastClearSavedOne' : 'forecastClearSaved', { files: files.join(', ') })
-            : t(loc, 'forecastClearRepoEmpty')),
-      ].filter(Boolean).join(' ');
       tooltip = {
         zone: 'neutral',
         clearSummary,
         text: `${preview.curK}k → 0k · ${hoursPart}`,
-        lossWarning,
+        lossWarning: clearLossWarning,
         guardrailNote,
       };
     } else if (actId === 'compact') {
@@ -846,19 +855,19 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
     }
   } else if (actId === 'clear' && preview.clearStatus) {
     if (preview.rolledBack) {
-      tooltip = { zone: 'risk', text: t(loc, 'forecastClearShielded', { curK: preview.curK }), lossWarning: '', guardrailNote: '', clearSummary: null };
+      tooltip = { zone: 'risk', text: t(loc, 'forecastClearShielded', { curK: preview.curK }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
     } else {
       const hp = preview.clearHpLoss || preview.guaranteedHpLoss || 0;
       if (preview.clearStatus === 'wipes_grill_me') {
-        tooltip = { zone: 'dumb', text: t(loc, 'forecastClearWipesGrillMe', { hours: hoursPart, hp }), lossWarning: '', guardrailNote: '', clearSummary: null };
+        tooltip = { zone: 'dumb', text: t(loc, 'forecastClearWipesGrillMe', { hours: hoursPart, hp }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
       } else if (preview.clearStatus === 'rollback_before_spec') {
-        tooltip = { zone: 'dumb', text: t(loc, 'forecastClearRollbackSpec', { hours: hoursPart, hp }), lossWarning: '', guardrailNote: '', clearSummary: null };
+        tooltip = { zone: 'dumb', text: t(loc, 'forecastClearRollbackSpec', { hours: hoursPart, hp }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
       } else if (preview.clearStatus === 'lost_thread') {
-        tooltip = { zone: 'risk', text: t(loc, 'forecastClearLostThread', { hours: hoursPart, hp }), lossWarning: '', guardrailNote: '', clearSummary: null };
+        tooltip = { zone: 'risk', text: t(loc, 'forecastClearLostThread', { hours: hoursPart, hp }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
       } else if (preview.clearStatus === 'unneeded') {
-        tooltip = { zone: 'risk', text: t(loc, 'forecastClearUnneeded', { hours: hoursPart, hp }), lossWarning: '', guardrailNote: '', clearSummary: null };
+        tooltip = { zone: 'risk', text: t(loc, 'forecastClearUnneeded', { hours: hoursPart, hp }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
       } else {
-        tooltip = { zone: 'smart', text: t(loc, 'forecastClearSafe', { hours: hoursPart }), lossWarning: '', guardrailNote: '', clearSummary: null };
+        tooltip = { zone: 'smart', text: t(loc, 'forecastClearSafe', { hours: hoursPart }), lossWarning: clearLossWarning, guardrailNote: '', clearSummary };
       }
     }
   } else if (preview.rolledBack) {

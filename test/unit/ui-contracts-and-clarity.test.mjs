@@ -562,7 +562,7 @@ test('Side Modes T01 (Slice 2): nextOvertimePreview in overtime_choice matches e
   const expectedByOtDay = [
     { otDay: 1, day: 6, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk'], jitterK: 8, smartK: 90, ruMust: ['−1\u00A0ч', 'ЧП', '+8k', '90k', '×1.15'], enMust: ['−1h', 'Stage Incident', '+8k', '90k', '×1.15'] },
     { otDay: 2, day: 7, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk'], jitterK: 14, smartK: 80, ruMust: ['−2\u00A0ч', '+14k', '80k', '×1.3'], enMust: ['−2h', '+14k', '80k', '×1.3'] },
-    { otDay: 3, day: 8, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk', 'ot_mod_free_cap_1'], jitterK: 20, smartK: 75, ruMust: ['+20k', '75k', '×1.5', '+30%'], enMust: ['+20k', '75k', '×1.5', '+30%'] },
+    { otDay: 3, day: 8, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk', 'ot_mod_free_cap_1', 'ot_twist_audit_crunch_mod'], jitterK: 20, smartK: 75, ruMust: ['+20k', '75k', '×1.5', '+30%'], enMust: ['+20k', '75k', '×1.5', '+30%'] },
     { otDay: 4, day: 9, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk', 'ot_mod_free_cap_1', 'ot_mod_heal_half'], jitterK: 26, smartK: 70, ruMust: ['−3\u00A0ч', '+26k', '70k', '×1.75', '×0.5'], enMust: ['−3h', '+26k', '70k', '×1.75', '×0.5'] },
     { otDay: 5, day: 10, keys: ['ot_mod_budget', 'ot_mod_jitter', 'ot_mod_smart_cap', 'ot_mod_risk', 'ot_mod_free_cap_1', 'ot_mod_heal_half', 'ot_mod_max_events'], jitterK: 30, smartK: 65, ruMust: ['−3\u00A0ч', '+30k', '65k', '×2', '+50%'], enMust: ['−3h', '+30k', '65k', '×2', '+50%'] },
   ];
@@ -2253,7 +2253,7 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.equal(en.wf_type_prototype, 'prototype');
   assert.equal(en.wf_type_task, 'task');
 
-  assert.equal(ru.wf_badge_fog, 'Туман войны: {n}');
+  assert.equal(ru.wf_badge_fog, 'Не уточнено: {n}');
   assert.equal(ru.wf_badge_oos, 'Вне рамок: {n}');
   assert.equal(ru.wf_badge_oos_saved, 'Вне рамок: {n} (+{saved})');
   assert.equal(ru.wf_choice_fog_hint, 'Рассеивает Туман войны (+1\u00A0ч)');

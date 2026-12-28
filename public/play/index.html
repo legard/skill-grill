@@ -147,6 +147,8 @@
           <p class="phase-tree" id="phase-tree" data-i18n="phaseTreeHint">Continue (card) → /clear → /handoff → Subagent → /compact</p>
           <div class="boundary-controls" id="boundary-controls"></div>
         </div>
+
+        <section id="run-build-summary" class="run-build-summary" hidden data-i18n-aria="runBuildSummaryAria" aria-label="Run Build Summary"></section>
       </aside>
 
       <div id="desk-world" class="desk-world">
@@ -158,7 +160,6 @@
             <div class="brand-title-row">
               <h1 data-ga-copy="title" data-i18n="title">Skill Grill</h1>
               <span class="shift-pill" id="shift-pill">☀ Day Shift</span>
-              <span class="archive-day-pill" id="archive-day-pill" hidden></span>
               <button type="button" class="clean-run-pill info-disclosure-btn" id="clean-run-pill" hidden aria-expanded="false" aria-controls="card-info"></button>
             </div>
           </div>
@@ -203,11 +204,6 @@
             <div class="retro-header-actions" id="retro-header-actions" hidden>
               <button type="button" class="ga-button tab-btn retro-debrief-btn" id="retro-debrief-btn"></button>
             </div>
-            <div class="mission-edge-chips">
-              <div class="jit-cue-banner" id="jit-cue-banner" hidden></div>
-              <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
-              <div class="mid-event-banner" id="mid-event-banner" hidden></div>
-            </div>
             <div class="mission-symptoms" id="mission-symptoms" hidden></div>
             <div class="mission-notes" id="mission-notes" hidden></div>
           </div>
@@ -234,6 +230,16 @@
         </aside>
       </section>
 
+      <section id="mode-strip" class="mode-strip" hidden data-i18n-aria="modeStripAria" aria-label="Active mode rules and alerts">
+        <div class="daily-mod-row" id="daily-mod-row" hidden>
+          <span class="archive-day-pill" id="archive-day-pill" hidden></span>
+          <div class="daily-mod-banner" id="daily-mod-banner" hidden></div>
+        </div>
+        <div class="overtime-mod-banner" id="overtime-mod-banner" hidden></div>
+        <div class="mid-event-banner" id="mid-event-banner" hidden></div>
+        <div class="jit-cue-banner" id="jit-cue-banner" hidden></div>
+      </section>
+
       <!-- Round 06: 5-Day Branching Free Run Map (shown when run.phase === 'map') -->
       <section id="run-map-panel" class="run-map-panel" hidden data-i18n-aria="runMapAria" aria-label="Free Run map">
         <div class="run-map-head">
@@ -246,8 +252,9 @@
           <div class="run-days-track" id="run-days-track" data-i18n-aria="runDaysTrackAria" aria-label="Free Run days"></div>
         </div>
         <div class="run-map-overtime-strip" id="run-map-overtime-strip" hidden></div>
+        <div class="run-map-hint-banner" id="run-map-hint-banner" hidden role="status"></div>
         <div class="run-fork-grid" id="run-fork-grid"></div>
-        <div class="run-map-build-bar" id="run-map-build-bar"></div>
+        <div class="run-map-build-bar" id="run-map-build-bar" hidden></div>
       </section>
 
       <!-- Round 08 + Ticket 10: Secret Arcade Fighting-Game Boss Arena (Dark Matt · The Rulemaker) -->
@@ -286,10 +293,12 @@
             </div>
             <div class="hp-track"><div class="hp-fill is-boss" id="boss-enemy-hp-fill"></div></div>
             <div class="boss-phase-row">
+              <span class="boss-pattern-pill" id="boss-pattern-pill" hidden></span>
               <span class="boss-phase-pill" id="boss-phase-pill">PHASE 1 · THE RULEMAKER</span>
             </div>
           </div>
         </div>
+        <div class="boss-mastery-row" id="boss-mastery-row" hidden></div>
 
         <div class="boss-stage" id="boss-stage">
           <div class="fighter-unit is-player" id="fighter-player">
@@ -327,7 +336,7 @@
 
       <section id="board" class="spaces-grid" data-i18n-aria="boardAria" aria-label="Bot's Context and Repo Files">
         <article id="shelf-space" class="space-panel shelf-panel">
-          <div class="review-scanner" id="review-scanner" aria-hidden="true"><span>STANDARDS</span><span>SPEC</span></div>
+          <div class="review-scanner" id="review-scanner" aria-hidden="true"><span data-i18n="reviewScannerStandards">STANDARDS</span><span data-i18n="reviewScannerSpec">SPEC</span></div>
           <button type="button" class="mobile-shelf-toggle" id="mobile-shelf-toggle" hidden aria-expanded="false"></button>
           <div class="space-header shelf-space-header">
             <div class="space-heading">
@@ -349,6 +358,7 @@
                 <div class="shelf-chips" id="shelf-chips"></div>
               </div>
               <div id="retro-cursed-banner" class="retro-cursed-banner" hidden></div>
+              <div id="retro-pitstop-banner" class="retro-pitstop-banner" hidden></div>
               <div id="retro-salvage-bar" class="retro-salvage-bar" hidden></div>
             </div>
           </div>
@@ -365,12 +375,12 @@
           <button type="button" class="mobile-phase-trigger" id="mobile-phase-trigger" hidden aria-expanded="false" aria-controls="phase-tray">⚡ Phase Boundary (4) ▾</button>
         </div>
         <p id="hand-skill-intro" class="hand-skill-intro" hidden></p>
-        <aside id="hand-feedback" class="hand-feedback" data-tone="neutral" data-rolled-back="false" hidden>
-          <div class="hf-head">
-            <span class="hf-stamp" id="hand-feedback-stamp"></span>
+        <aside id="tour-choice-bar" class="tour-choice-bar" role="region" data-i18n-aria="tourChoiceAria" aria-label="Quick board tour option" hidden>
+          <span class="tour-choice-text" data-i18n="tourChoiceText">First time at the table? Take a quick 4-step tour or jump right in.</span>
+          <div class="tour-choice-actions">
+            <button type="button" class="ga-button tab-btn tour-choice-start" id="tour-choice-start" data-primary data-i18n="tourChoiceStartBtn">Start 4-step tour</button>
+            <button type="button" class="ga-button tab-btn tour-choice-play" id="tour-choice-play" data-i18n="tourChoicePlayBtn">Play now</button>
           </div>
-          <p class="hf-text" id="hand-feedback-text"></p>
-          <div class="hf-cascade" id="hand-feedback-cascade" hidden></div>
         </aside>
         <div class="hand-row-shell">
           <div class="hand-cards" id="hand-cards"></div>
@@ -407,7 +417,7 @@
         <p class="mcd-desc" id="mcd-desc"></p>
         <div class="mcd-actions">
           <button type="button" class="ga-button mcd-play-btn" id="mobile-confirm-play" data-primary></button>
-          <button type="button" class="mcd-cancel-btn" id="mobile-confirm-cancel" hidden data-i18n="mobileConfirmCancel">Cancel</button>
+          <button type="button" class="mcd-cancel-btn" id="mobile-confirm-cancel" hidden data-i18n-aria="mobileConfirmCancel" data-i18n-title="mobileConfirmCancel" aria-label="Cancel" title="Cancel">✕</button>
           <button type="button" class="mcd-info-btn info-disclosure-btn" id="mobile-confirm-info" aria-expanded="false" aria-controls="card-info" data-i18n="mobileConfirmInfo">Info ⓘ</button>
         </div>
       </div>
@@ -571,16 +581,15 @@
         <div class="end-col-stats">
           <p data-ga-cause id="end-cause"></p>
           <div id="end-duel-verdict" class="end-duel-verdict" hidden></div>
-          <div id="end-rank-breakdown" class="end-rank-breakdown" hidden></div>
-          <ul class="end-facts" id="end-facts" hidden></ul>
-          <button type="button" class="ga-button desk-open" id="end-desk" aria-haspopup="dialog" data-i18n="deskTitle" hidden>My desk</button>
-          <div id="end-trophies-box" class="end-trophies-box" hidden></div>
-          <div id="next-modes" hidden></div>
-          <div id="end-team-fates" class="end-team-fates" hidden></div>
-          <div id="tally" class="end-tally"></div>
           <div id="end-viral-bar" class="end-viral-bar" hidden>
-            <button type="button" class="ga-button" id="end-share-png-btn" data-i18n="sharePngBtn">📸 Release Pass PNG</button>
-            <button type="button" class="ga-button" id="end-duel-btn" hidden data-i18n="duelChallengeBtn">⚔️ Challenge a peer</button>
+            <div class="end-duel-nick-row" id="end-duel-nick-row" hidden>
+              <label class="end-duel-nick-label" for="end-duel-nick-input" data-i18n="duelNickLabel">Duel nickname (optional)</label>
+              <input type="text" id="end-duel-nick-input" class="end-duel-nick-input" maxlength="24" autocomplete="nickname" placeholder="e.g. Alex">
+            </div>
+            <div class="end-viral-btns">
+              <button type="button" class="ga-button" id="end-share-png-btn" data-i18n="sharePngBtn">📸 Release Pass PNG</button>
+              <button type="button" class="ga-button" id="end-duel-btn" hidden data-i18n="duelChallengeBtn">⚔️ Challenge a peer</button>
+            </div>
           </div>
           <div id="daily-share-box" class="daily-share-box" hidden>
             <div class="daily-share-head">
@@ -592,6 +601,14 @@
               <button type="button" class="ga-button" data-primary id="daily-share-copy-btn" data-i18n="dailyShareCopyBtn">Copy result</button>
             </div>
           </div>
+          <div id="end-rank-breakdown" class="end-rank-breakdown" hidden></div>
+          <div id="tally" class="end-tally"></div>
+          <ul class="end-facts" id="end-facts" hidden></ul>
+          <button type="button" class="ga-button desk-open" id="end-desk" aria-haspopup="dialog" data-i18n="deskTitle" hidden>My desk</button>
+          <div id="end-trophies-box" class="end-trophies-box" hidden></div>
+          <div id="next-modes" hidden></div>
+          <div id="end-team-fates" class="end-team-fates" hidden></div>
+          <div id="end-workflow-box" class="end-workflow-box" hidden></div>
           <div id="end-debrief" class="debrief end-debrief" data-i18n-aria="endDebriefAria" aria-label="Stage debrief"></div>
         </div>
       </div>
@@ -609,6 +626,7 @@
           <button type="button" class="ga-button" id="end-resume-campaign" hidden>Back to Ship Week</button>
           <button type="button" class="ga-button" id="retry-level" hidden>Retry stage</button>
           <button type="button" class="ga-button boss-cta-btn" id="end-boss-btn" hidden data-i18n="bossModeBtn">🥊 Dark Matt · The Rulemaker</button>
+          <button type="button" class="ga-button boss-cta-btn" id="end-boss-hardcore-btn" hidden data-i18n="bossEndHardcoreRematchBtn">🔥 Rematch: Hardcore (Clean Run)</button>
           <button type="button" class="ga-button" data-primary data-ga-ui="restart" id="restart" data-i18n="startCampaignBtn">New Ship Week (Stage 1)</button>
         </div>
       </div>
@@ -640,6 +658,10 @@
       <button class="ga-button tab-btn" type="button" id="copy-diagnostics" data-i18n="diagnosticCopy">Copy game details</button>
       <output id="diagnostic-result"></output>
       <div class="menu-settings-block">
+        <div class="menu-mute-banner" id="menu-mute-banner" role="status" hidden>
+          <span class="menu-mute-banner-text" id="menu-mute-banner-text" data-i18n="menuMuteActiveBanner">Master mute is active (M) — drag a slider or turn on SFX/Music to unmute</span>
+          <button type="button" class="ga-button tab-btn menu-unmute-btn" id="menu-unmute-btn" data-i18n="menuUnmuteBtn">Unmute</button>
+        </div>
         <div class="menu-settings-row audio-row">
           <button type="button" class="ga-button tab-btn" id="sound">SFX: ON</button>
           <button type="button" class="ga-button tab-btn" id="music">Music: ON</button>
@@ -714,11 +736,16 @@
       <div class="codex-filters">
         <input type="search" id="codex-search" data-i18n-aria="codexSearch" autocomplete="off" aria-controls="codex-grid">
         <span id="codex-count" role="status"></span>
+        <div id="codex-format-toggle" class="codex-format-toggle" role="group" data-i18n-aria="codexFormatAria" aria-label="Prompt format">
+          <button type="button" class="codex-format-btn" data-prompt-format="plain" aria-pressed="true" data-i18n="codexFormatPlain">Plain chat prompt</button>
+          <button type="button" class="codex-format-btn" data-prompt-format="slash" aria-pressed="false" data-i18n="codexFormatSlash">mattpocock/skills /cmd</button>
+        </div>
         <label class="codex-show-all" for="codex-show-all">
           <input type="checkbox" id="codex-show-all">
           <span data-i18n="codexShowAll">Show all 25</span>
         </label>
       </div>
+      <div id="codex-symptom-chips" class="codex-symptom-chips" role="group" data-i18n-aria="codexSymptomsAria" aria-label="Filter by everyday symptom"></div>
       <div class="codex-scroll" id="codex-scroll">
         <div id="book-tools" class="book-actions"></div>
         <div id="book-page"></div>
@@ -744,7 +771,7 @@
           <button type="button" class="ga-button tab-btn" id="trophies-close" data-i18n="closeBtn">Close</button>
         </div>
       </div>
-      <p class="levels-sub" id="trophies-sub" data-i18n="trophiesSub">Achievements save locally and unlock Persona Lena, the Golden Bot skin, and the 7-Day Daily Archive.</p>
+      <p class="levels-sub" id="trophies-sub" data-i18n="trophiesSub">Achievements save locally and unlock Persona Lena, the Golden Bot skin, and Release Pass titles and stickers.</p>
       <div id="trophies-rewards-bar" class="trophies-rewards-bar"></div>
       <div id="trophies-grid" class="trophies-grid"></div>
     </section>
@@ -796,22 +823,6 @@
       <div class="menu-actions">
         <button type="button" class="ga-button" data-primary id="confirm-no" data-i18n="confirmNo">Stay in campaign</button>
         <button type="button" class="ga-button" id="confirm-yes" data-i18n="confirmYes">Start over</button>
-      </div>
-    </section>
-
-    <!-- One-time Side-Mode Bridge Modal (Free Run / Daily Grill / Dark Matt) -->
-    <section id="side-mode-bridge-modal" class="ga-menu modal-card side-mode-bridge-modal" hidden role="dialog" aria-modal="true" aria-labelledby="side-mode-bridge-title">
-      <div class="guide-header">
-        <div class="side-mode-bridge-head">
-          <span class="side-mode-bridge-badge" id="side-mode-bridge-badge" data-i18n="sideModeBridgeBadge">Side Mode · Roguelite</span>
-          <h2 id="side-mode-bridge-title"></h2>
-        </div>
-        <button type="button" class="ga-button tab-btn" id="side-mode-bridge-close" data-i18n="closeBtn">Close</button>
-      </div>
-      <p class="side-mode-bridge-lead" id="side-mode-bridge-lead"></p>
-      <ul class="side-mode-bridge-list" id="side-mode-bridge-list"></ul>
-      <div class="menu-actions">
-        <button type="button" class="ga-button" data-primary id="side-mode-bridge-go" data-i18n="sideModeBridgeGo">Got it · Play</button>
       </div>
     </section>
 
@@ -922,30 +933,30 @@
             </summary>
             <div class="guide-ref-body">
               <h4 data-i18n="guideRulesH1">What survives /clear?</h4>
-              <ul>
+              <ul class="guide-ref-cards">
                 <li data-i18n-html="guideRulesS1Li1"><b>The Stack</b> holds your conversation with the Bot, measured in tokens. <code>/clear</code> erases anything left only in chat.</li>
                 <li data-i18n-html="guideRulesS1Li2"><b>Repo Files</b> survive a reset. After <code>/clear</code> the Bot can read the glossary <code>GLOSSARY.md</code>, plan <code>SPEC.md</code> and task list <code>TICKETS</code> again.</li>
                 <li data-i18n-html="guideRulesS1Li3"><b>Day Shift</b> is for clarifying scope and writing the plan. On <b>Night Shift</b>, build with <code>/implement</code> or <code>/implement-spec</code>.</li>
               </ul>
               <h4 data-i18n="guideRulesH2">Hours, context and Repo Health</h4>
-              <ul>
+              <ul class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRulesS2Li4"><b>Hours to Ship</b> reset each stage. You can finish the task in the last hour. Open work at zero means a missed deadline.</li>
                 <li id="guide-res-health-li" data-i18n-html="guideRulesS2Li5"><b>Repo Health (0–100%):</b> codebase integrity across the whole run. Drops on Tactical Tornado, pushed PR defects, and wrong moves; at <code>0%</code> the release fails.</li>
-                <li data-i18n-html="guideRulesS2Li1"><b>Smart Zone (0–100k tokens; 80k with Daily's “Narrow Smart Zone: 80k” modifier, down to 50k in Overtime, and −15k to a 45k floor with Async Senior):</b> clean Stack — Bot reasons cleanly and follows domain rules.</li>
-                <li data-i18n-html="guideRulesS2Li2"><b>Risk Zone (above Smart Zone up to 145k tokens):</b> building here always costs <code>−5%</code> Repo Health (<code>−10%</code> with YOLO Deploy), and <code>/code-review</code> bounce risk rises from exceeding Smart Zone, <code>/compact</code>, missing <code>GLOSSARY.md</code>, Debt Tax, and <code>Repo Health &lt; 60%</code> (on fan-out) — gamble to save hours, or clear/compact the Stack.</li>
-                <li data-i18n-html="guideRulesS2Li3"><b>Dumb Zone (&gt;145k tokens):</b> Tactical Tornado — the work fails, the hour is spent, Tornado noise stays in Stack, and <b>Repo Health</b> takes a hit while Repo Files survive (only Stage 1 Tutorial Shield rolls back a mistake).</li>
+                <li data-i18n-html="guideRulesS2Li1"><b>Smart Zone (0–100k tokens; 80k in Daily “Narrow Smart Zone: 80k”, down to 50k in Overtime, −15k to 45k floor with Async Senior):</b> clean Stack, reliable reasoning.</li>
+                <li data-i18n-html="guideRulesS2Li2"><b>Risk Zone (above Smart Zone to 145k tokens):</b> builds always cost <code>−5%</code> Repo Health (<code>−10%</code> with YOLO Deploy); review bounce risk rises with overflow, <code>/compact</code>, missing <code>GLOSSARY.md</code>, Debt Tax, and fan-out at <code>Repo Health &lt; 60%</code>.</li>
+                <li data-i18n-html="guideRulesS2Li3"><b>Dumb Zone (&gt;145k tokens):</b> Tactical Tornado — work fails, hour is spent, Tornado noise stays in Stack, and <b>Repo Health</b> takes a hit while Repo Files survive.</li>
                 <li data-i18n-html="guideQuickGlossaryDiscount"><b><code>GLOSSARY.md</code> discount:</b> writing domain terms via <code>/grill-with-docs</code> cuts later skill token costs by <code>−25%</code>.</li>
               </ul>
               <h4 data-i18n="guideRulesH5">Five ways to continue</h4>
-              <ol>
+              <ol class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRulesS5Li1"><b>Continue:</b> simply play the next card in the same window.</li>
-                <li data-i18n-html="guideRulesS5Li2"><code>/clear</code> (<code>1h</code>) — reset Stack to <code>0k</code> once a phase is ready in Repo Files (after <code>TICKETS</code> at <code>&gt; 45k</code>, between <code>/implement</code> tickets, between <code>/wayfinder</code> branches, or after single-ticket prep from <code>30k</code> — even lower if build would exceed Smart Zone or the window was compacted). When premature (phase not ready), <code>&lt; 50k</code> is a needless clear and <code>≥ 50k</code> loses the thread (before <code>/to-spec</code> wipes grilling).</li>
-                <li data-i18n-html="guideRulesS5Li3"><code>/handoff</code> — pass context via a handoff file into a clean session (≤ 42k) in 3 cases: separate directory for <code>/prototype</code> (and returning findings), handing to a colleague, or switching harness/fork. Blocked by Jargon Fog — run <code>/wait-what</code> first.</li>
+                <li data-i18n-html="guideRulesS5Li2"><code>/clear</code> (<code>1h</code>) — resets Stack to <code>0k</code> once artifacts are saved in Repo Files (after <code>TICKETS</code> at <code>&gt; 45k</code>, between <code>/implement</code> tickets or <code>/wayfinder</code> branches, or after single-ticket prep from <code>30k</code>). Premature clear loses chat work.</li>
+                <li data-i18n-html="guideRulesS5Li3"><code>/handoff</code> — pass context via a handoff file into a clean session (≤ 42k) in 4 cases: separate directory for <code>/prototype</code> (and returning findings), handing to a colleague, switching harnesses, or forking a task. Blocked by Jargon Fog — run <code>/wait-what</code> first.</li>
                 <li data-i18n-html="guideRulesS5Li4"><code>Subagent</code> — useful in two cases: offloads the 1 heaviest noise block <code>≥ 18k</code> (<code>+4k</code> summary), OR runs an isolated review cutting <code>/code-review</code> bounce risk by <code>−45%</code> (<code>×0.55</code>, even without an <code>≥ 18k</code> block). A wasted call costs <code>−1h</code>, <code>−6%</code> Repo Health, and <code>+4k</code> noise.</li>
-                <li data-i18n-html="guideRulesS5Li5"><code>/compact</code> — squash the Stack into a Compacted Summary mid-phase (threshold <code>max(55k, Smart Zone − 25k)</code>: <code>75k</code> at <code>100k</code> base, down to a <code>55k</code> floor): adds <code>+16%</code> <code>/implement</code> risk (or <code>+25%</code> on <code>/implement-spec</code> if compacted before <code>/to-spec</code>, surviving <code>/clear</code>), costs <code>−4%</code> Repo Health on stage close while still compacted (<code>0%</code> with Smart <code>/compact</code> or Iron Lint), and raises serial review fix cost to <code>2h</code> while the current window stays compacted (normal <code>1h</code> after <code>/clear</code>, no last-hour discount).</li>
+                <li data-i18n-html="guideRulesS5Li5"><code>/compact</code> — squashes Stack mid-phase (threshold <code>75k</code> at 100k base, down to <code>55k</code> floor): adds <code>+16%</code> <code>/implement</code> risk (<code>+25%</code> on <code>/implement-spec</code> before spec), costs <code>−4%</code> Repo Health on close while compacted, and raises serial fix to <code>2h</code> until <code>/clear</code>.</li>
               </ol>
               <h4 data-i18n="guideRef1BlocksH">Stack Block Types</h4>
-              <ul>
+              <ul class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRef1BlockWork"><b>Working block:</b> normal session progress; disappears on <code>/clear</code> (keep durable files in Repo Files).</li>
                 <li data-i18n-html="guideRulesS3Li2"><b>Noise</b> — stray logs and scraps in Bot's Context: they don't enter the <code>/code-review</code> formula directly, but burn tokens pushing the Stack into the Risk Zone; <code>Subagent</code> offloads a heavy <code>≥ 18k</code> noise block.</li>
                 <li data-i18n-html="guideRef1BlockJargon"><b>Jargon → Clarified:</b> Jargon Fog blocks builds and <code>/handoff</code>; <code>/wait-what</code> (+6k) turns it into a clean Clarified block (also cleared by <code>/clear</code>).</li>
@@ -960,14 +971,14 @@
               <span><strong data-i18n="guideRef2Title">How do I pass review?</strong><small data-i18n="guideRef2Topics">Fix costs · Noisy Spec · GLOSSARY.md · Parallel builds</small></span>
             </summary>
             <div class="guide-ref-body">
-              <ul>
-                <li data-i18n-html="guideRef2Review"><b><code>/code-review</code> rules:</b> at most <b>1 bounce per stage</b>. Fix costs <code>1h</code> normally, or <code>2h</code> in a compacted window or on <code>/implement-spec</code>. On fan-out, <code>Repo Health &lt; 60%</code> adds <code>+18%</code> risk. Guaranteed Risk Zone (<code>−5%/−10%</code>) and compacted-close (<code>−4%</code>) Repo Health costs still apply on Fix.</li>
+              <ul class="guide-ref-cards guide-ref-cards-2col">
+                <li data-i18n-html="guideRef2Review"><b><code>/code-review</code>:</b> max <b>1 bounce/stage</b>. Fix takes <code>1h</code> (<code>2h</code> if compacted or <code>/implement-spec</code>). Fan-out at <code>Repo Health &lt; 60%</code> adds <code>+18%</code> risk. Guaranteed Risk Zone (<code>−5%/−10%</code>) and compacted-close (<code>−4%</code>) Repo Health costs still apply on Fix.</li>
                 <li data-i18n-html="guideRef2NoisySpec"><b>Noisy Spec:</b> triggered when grilling, <code>/to-spec</code>, or <code>/to-tickets</code> ends inside the Risk Zone (or via Denis's shortcut). Survives <code>/clear</code> and adds <code>+15%</code> risk to <code>/implement</code> and <code>+25%</code> to <code>/implement-spec</code>.</li>
-                <li id="guide-conflict" data-i18n-html="guideConflict"><b>Conflict on /implement-spec.</b> A noisy spec, compression before writing the spec, a missing glossary, a chat-only plan or debt triggers a conflict. A Night Shift <code>Subagent</code> check cuts the risk from 100% to 45%. The main chat's Risk Zone alone has no effect on parallel work.</li>
+                <li id="guide-conflict" data-i18n-html="guideConflict"><b>Conflict on /implement-spec.</b> A noisy spec, compaction before writing the spec, a missing glossary, a chat-only plan or debt triggers a conflict. A Night Shift <code>Subagent</code> check cuts the risk from 100% to 45%. The main chat's Risk Zone alone has no effect on parallel work.</li>
                 <li data-i18n-html="guideRef2Glossary"><b><code>GLOSSARY.md</code> choice:</b> free (<code>0h</code>, <code>0k</code>) wording check tested after your next <code>/clear</code> — precise wording grants <code>+10</code> score on build, while vague wording triggers a review mismatch.</li>
               </ul>
               <h4 data-i18n="guideRulesH4">Choosing your next move</h4>
-              <ol>
+              <ol class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRulesS4Li1">Inside a repo, <code>/grill-with-docs</code> saves terms and decisions to files. Outside a repo, <code>/grill-me</code> keeps answers in chat until <code>/clear</code>.</li>
                 <li data-i18n-html="guideRulesS4Li2">Use <code>/clear</code> before a risky build when the plan is on disk. If you still need the conversation, <code>/compact</code> keeps a summary but loses detail.</li>
                 <li data-i18n-html="guideRulesS4Li3">For a Ball of Mud, use <code>/improve-codebase-architecture</code> to find a weak module, then plan and build the fix to remove Debt Tax.</li>
@@ -982,12 +993,12 @@
               <span><strong data-i18n="guideRef3Title">What carries over between stages?</strong><small data-i18n="guideRef3Topics">Debt · /retro · Blockers and clues · Glossary</small></span>
             </summary>
             <div class="guide-ref-body">
-              <ul>
+              <ul class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRef3Carry"><b>Cross-stage carryover:</b> skipping <code>GLOSSARY.md</code> adds <code>+14k</code> drift on later stages; <b>Denis's Time Bomb</b> persists across the run; unresolved tech debt leaves a <b>Debt Tax</b> trail; clean <code>/retro</code> grants a <code>−4k</code> start bonus.</li>
                 <li data-i18n-html="guideRef3DebtBug"><b>Ball of Mud &amp; Echo-Bug:</b> clear tech debt in 3 steps (<code>Survey → /grill-with-docs → build</code>) or pay recurring token/risk tax; skipping bugs or dirty fixes can trigger an echo-bug later.</li>
                 <li data-i18n-html="guideRef3Events"><b>Challenges, Shortcuts, Events &amp; Check Shift:</b> Lena's Challenges give bonus rewards (forfeited if you use Denis's Shortcut); Mid-Stage Events can add OAuth walls or jargon bursts; <b>Check Shift</b> keeps Level 1 cues free while locking Level 2 direct spoilers.</li>
-                <li data-i18n-html="guideRef3Retro"><b>Double <code>/clear</code> &amp; <code>/retro</code> slots:</b> inside <code>/retro</code>, 1st <code>/clear</code> drops to a 1-card session-log pick, 2nd skips. Slots hold 4 guardrails (5 for Lena); full slots unlock <b>Replace</b> or <b>Salvage</b> (<code>+1h</code> or <code>+15%</code> / <code>+8%</code> in Overtime). Risky Guardrails cannot be removed until all slots are full.</li>
-                <li data-i18n-html="guideRef3Order"><b>Blocker order &amp; Tutorial Shield:</b> Jargon Fog → Triage → Bug → Research/Questionnaire → Wayfinder → Prototype → Human Wall. Stage 1 <b>Tutorial Shield</b> rolls back the first mistake of each type with 0 loss.</li>
+                <li data-i18n-html="guideRef3Retro"><b><code>/retro</code> slots &amp; Salvage:</b> pick a guardrail or click <b>Skip /retro</b> (clearing context via <code>/clear</code> inside <code>/retro</code> drops live picks to 1 session-log card). Slots hold 4 guardrails (5 for Lena); full slots unlock <b>Replace</b> or <b>Salvage</b> (<code>+1h</code>, or <code>+15%</code> / <code>+8%</code> Repo Health in Overtime — also defusing 1 Time Bomb). Risky Guardrails stay locked until all slots are full.</li>
+                <li data-i18n-html="guideRef3Order"><b>Blocker order:</b> Jargon Fog → Triage → Bug → Research/Questionnaire → Wayfinder → Prototype → Human Wall. (In Ship Week Stage 1, <b>Tutorial Shield</b> rolls back the first mistake of each type with 0 loss.)</li>
               </ul>
               <h4 data-i18n="guideRulesH3">Quick Glossary</h4>
               <ul class="glossary-compact">
@@ -1012,10 +1023,10 @@
               <span><strong data-i18n="guideRef4Title">What determines my rank?</strong><small data-i18n="guideRef4Topics">Score · S/A/B/C ranks · Damage · Retries</small></span>
             </summary>
             <div class="guide-ref-body">
-              <ul>
+              <ul class="guide-ref-cards">
                 <li data-i18n-html="guideRef4Score"><b>Score &amp; Ranks:</b> total = base move/stage score + <code>Repo Health × 2</code>. <b>S</b>: score <code>≥ 180×N + 160</code>, <code>Repo Health ≥ 85%</code>, <code>0</code> Tornadoes, <code>0</code> Denis's Shortcuts, within mistake limit (<code>≤ 1</code>, Daily <code>0</code>), and <code>0</code> Level 2 Ask Matt reveals. <b>A</b>: <code>0</code> Tornadoes, <code>Repo Health ≥ 65%</code>, score <code>≥ 130×N + 130</code> (or S capped by L2/Shortcut). <b>B</b>: <code>Repo Health ≥ 40%</code>. <b>C</b>: <code>&lt; 40%</code>.</li>
-                <li data-i18n-html="guideRef4Damage"><b>Damage scaling:</b> Stage 1 mistakes deal <code>×0.5</code> damage; Stages 2–3 deal <code>×1.0</code>; Stages 4–10, Free Run, and Daily Grill deal <code>×1.25</code> (Overtime and YOLO Deploy scale further).</li>
-                <li data-i18n-html="guideRef4Retry"><b>Retry rules:</b> retrying a stage resets that stage's board and hours, but run-wide flags persist — a Level 2 Ask Matt reveal keeps the run capped at <code>A</code>, and forfeiting Clean Run stays forfeited.</li>
+                <li data-i18n-html="guideRef4Damage"><b>Damage scaling:</b> Free Run and Daily Grill mistakes deal <code>×1.25</code> Repo Health damage (Overtime and YOLO Deploy scale further).</li>
+                <li data-i18n-html="guideRef4Retry"><b>Rank caps &amp; recovery:</b> a Level 2 Ask Matt reveal caps the run at <code>A</code>. In Free Run, Denis's Shortcut leaves a Time Bomb, which you can defuse via a clean <code>/improve-codebase-architecture</code> stage or <code>/retro</code> Salvage (+Repo Health) to restore <code>S</code>-rank eligibility.</li>
               </ul>
             </div>
           </details>
@@ -1071,7 +1082,10 @@
       <header>
         <h2 id="desk-title" data-i18n="deskTitle">My desk</h2>
         <span id="desk-position"></span>
-        <button type="button" id="desk-close" data-i18n="closeBtn" autofocus>Close</button>
+        <div class="desk-head-actions">
+          <button type="button" class="ga-button tab-btn tool-lang desk-locale-btn" id="desk-locale-btn" data-i18n-title="langSwitchTitle" data-i18n-aria="langSwitchAria" title="Switch language (EN / ZH / RU)" aria-label="Switch language: currently English"><span class="lang-opt is-active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中文</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="ru">RU</span></button>
+          <button type="button" id="desk-close" data-i18n="closeBtn" autofocus>Close</button>
+        </div>
       </header>
       <nav data-i18n-aria="deskDays"></nav>
       <div class="week-panel">

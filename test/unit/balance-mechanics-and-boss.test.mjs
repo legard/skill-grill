@@ -346,15 +346,23 @@ test('Balance T01 Slice 2: noisySpec survives /clear, skill costs, getCompactMin
     S.repoHealth = 55; // < 60% -> +18% on /implement-spec
     // !glossary (28) + HP<60 (18) + grillSource==='stack' on multiTicket (10) = 56
     assert.equal(getReviewRisk(S, 'implement-spec'), 56, '/implement-spec: !glossary(28) + HP<60(18) + grill-me multiTicket(10) = 56%');
-    // strict_review: 56 * 1.5 = 84%
+    // strict_review: unreviewed /implement-spec is deterministic 100%; with /subagent pre-check, nonzero risk multiplies by 1.5 (cap 90%)
     S.mission.strictReview = true;
-    assert.equal(getReviewRisk(S, 'implement-spec'), 84, 'strict_review must multiply nonzero risk by 1.5 (56 -> 84)');
-    // cap 90% under strict_review
-    S.mission.noisySpec = true; // (56 + 25) = 81 -> 81 * 1.5 = 122 -> capped at 90%
-    assert.equal(getReviewRisk(S, 'implement-spec'), 90, 'strict_review cap must be 90%');
-    S.mission.strictReview = false;
-    S.mission.mudDebt = true; // +22% -> 103 -> capped at 85%
+    assert.equal(getReviewRisk(S, 'implement-spec'), 100, 'strict_review: unchecked /implement-spec must deterministically trigger review (100%)');
+    S.mission.subagentReviewed = true;
+    // 56 * 0.55 = 31 -> strict_review * 1.5 = 47
+    assert.equal(getReviewRisk(S, 'implement-spec'), 47, 'strict_review must multiply nonzero pre-checked risk by 1.5 (31 -> 47)');
+    // Single /implement nonzero risk: !glossary (12) + noisySpec (25) = 37 -> *1.5 = 56; with mudDebt (+22) = 59 -> *1.5 = 89; with contextK risk -> capped at 90%
+    S.mission.subagentReviewed = false;
+    S.mission.noisySpec = true;
+    assert.equal(getReviewRisk(S, 'implement'), 56, 'strict_review must multiply nonzero /implement risk by 1.5 (37 -> 56)');
+    S.mission.mudDebt = true;
     S.mission.archRefactored = false;
+    S.contextK = 95;
+    assert.equal(getReviewRisk(S, 'implement'), 90, 'strict_review cap for scaled nonzero risk must be 90%');
+    S.contextK = 0;
+    S.mission.strictReview = false;
+    S.mission.noisySpec = true;
     assert.equal(getReviewRisk(S, 'implement-spec'), 85, 'normal review risk cap must be 85%');
   }
 
@@ -1104,7 +1112,7 @@ test('Balance T02 (Slice 5): Dark Matt 7-point CI gate (>=50 seeds × Normal & C
   const boardSrc = readFileSync(new URL('../../public/play/board-ui.js', import.meta.url), 'utf8');
   const modalsSrc = readFileSync(new URL('../../public/play/modals-ui.js', import.meta.url), 'utf8');
   const endModalUiSrc = readFileSync(new URL('../../public/play/end-modal-ui.js', import.meta.url), 'utf8');
-  assert.ok(endModalUiSrc.includes("t('boss_tally_rank')"), 'end-modal-ui.js must render boss_tally_rank on boss end screen');
+  assert.ok(endModalUiSrc.includes("t('boss_tally_score')") && endModalUiSrc.includes('rankGlyph: bossRank'), 'end-modal-ui.js must render boss rank stamp and 4-tile 2x2 boss tally');
   assert.ok(disclosuresSrc.includes("t('discRankBossFormulaText'"), 'disclosures.js must render boss rank formula in disclosure popover');
   assert.ok(boardSrc.includes("t('bossAskBotRevealBtn')"), 'board-ui.js must render L1->L2 reveal label on boss hint button');
   assert.ok(modalsSrc.includes("t('boss_move_phase2_lock_sub', { hp:"), 'modals-ui.js must pass dynamic phase2Threshold to boss_move_phase2_lock_sub');
@@ -1115,13 +1123,13 @@ test('Balance T03 (Slice 1): Ship Week 99h curated budget curve (ship_week_v2), 
   const stdTier = { totalStages: 10, extraHours: 0, tokenJitter: 0 };
   const curatedQueue = buildCampaignQueue(stdTier, () => 0.5, { campaignRunCount: 0 });
   assert.equal(curatedQueue.length, 10, 'Ship Week must keep all 10 stages');
-  const expectedCuratedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 19];
+  const expectedCuratedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 16];
   const actualCuratedBudgets = curatedQueue.map((m) => m.hoursBudget);
   assert.deepEqual(actualCuratedBudgets, expectedCuratedBudgets, 'Curated Ship Week v2 hoursBudget curve must match calibrated curve');
   assert.equal(
     actualCuratedBudgets.reduce((a, b) => a + b, 0),
-    98,
-    'Curated Ship Week v2 total hoursBudget must be exactly 98h',
+    95,
+    'Curated Ship Week v2 total hoursBudget must be exactly 95h',
   );
 
   // Slot defaults (non-offRepo Stage 5 = 12h, non-inplace Stage 7 = 12h, non-handoffExt Stage 8 = 7h)
@@ -2170,7 +2178,12 @@ test('Balance T06 (Slice 1): 8-day Daily rotation without 7-day repeats, 8 modif
         assert.notEqual(baseStages[i].arch, 'arch_debt_dilemma');
         assert.notEqual(baseStages[i].arch, 'human_blockers');
         assert.notEqual(baseStages[i].scDef.wayfinder && baseStages[i].scDef.wayfinder.destination, 'inplace');
-        assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours, `${dateStr} single_implement must have +0h gift`);
+        if (baseStages[i].arch === 'prototype_and_risk_zone') {
+          assert.equal(queue[i].ticketsTotal, 2, `${dateStr} single_implement prototype_and_risk_zone must scope to 2 serial tickets`);
+          assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours + 2, `${dateStr} single_implement prototype_and_risk_zone gets +2h calibration`);
+        } else {
+          assert.equal(queue[i].hoursBudget, baseStages[i].expectedBaseHours, `${dateStr} single_implement must have +0h gift on non-prototype stages`);
+        }
       }
     } else if (expectedModId === 'no_compact') {
       for (let i = 0; i < 2; i++) {

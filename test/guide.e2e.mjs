@@ -148,7 +148,6 @@ export async function interactiveGuide(browser) {
       await page.click('#codex-done-btn');
       await step(['clear']);
       await page.click('.playing-card[data-ga-action="implement"]');
-      await page.click('#workshop-submit');
       await page.click('#retro-debrief-btn');
       assert.ok(await page.isVisible('#debrief-body .book-review summary'));
       await page.click('#debrief-close');
@@ -167,6 +166,29 @@ export async function interactiveGuide(browser) {
       assert.equal(await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1')), null);
       await page.goto(`${BASE_URL}/?codex=1&lang=${locale}&fast=1`);
       await page.waitForFunction(() => window.__GA_READY__);
+      // ?codex=1 opens immediately with all 25 cards visible and "Start Ship Week" CTA
+      assert.equal(await page.isChecked('#codex-show-all'), true);
+      assert.equal(await page.locator('#codex-grid .codex-card').count(), 25);
+      assert.match(await page.innerText('#codex-done-btn'), locale === 'ru' ? /Неделю до прода/ : /Start Ship Week/);
+      // Synonym search (refactor / memory) and clickable symptom chips
+      await page.fill('#codex-search', locale === 'ru' ? 'рефакторинг' : 'refactor');
+      assert.ok(await page.locator('#codex-grid [data-codex-id="arch"]').count() === 1);
+      await page.fill('#codex-search', locale === 'ru' ? 'память' : 'memory');
+      assert.ok(await page.locator('#codex-grid [data-codex-id="clear"]').count() === 1);
+      await page.fill('#codex-search', '');
+      assert.equal(await page.locator('#codex-symptom-chips .codex-symptom-chip').count(), 6);
+      await page.click('#codex-symptom-chips .codex-symptom-chip:first-child');
+      assert.ok(await page.locator('#codex-grid .codex-card').count() >= 4);
+      await page.click('#codex-symptom-chips .codex-symptom-chip:first-child');
+      assert.equal(await page.locator('#codex-grid .codex-card').count(), 25);
+      // Prompt format toggle: Plain chat prompt vs mattpocock/skills slash command
+      await page.click('[data-codex-id="grill"] .codex-example summary');
+      const plainGrillPrompt = await page.textContent('[data-codex-id="grill"] .codex-prompt');
+      assert.equal(plainGrillPrompt.startsWith('/grill-with-docs'), false);
+      await page.click('#codex-format-toggle [data-prompt-format="slash"]');
+      const slashGrillPrompt = await page.textContent('[data-codex-id="grill"] .codex-prompt');
+      assert.ok(slashGrillPrompt.startsWith('/grill-with-docs'));
+      await page.click('#codex-format-toggle [data-prompt-format="plain"]');
       await open('gallery');
       await open('lesson/coupon');
       await open('card/grill');
@@ -204,13 +226,13 @@ export async function skillComics(browser) {
       const before = await snapshot();
       await page.click('#codex-btn');
       await page.click(gallery);
-      assert.equal(await page.locator('.lesson-tile').count(), 12);
+      assert.equal(await page.locator('.lesson-tile').count(), 17);
       assert.equal(await page.locator('[data-book="lesson/coupon"]').count(), 0);
       await page.click('[data-viewed="read"]');
       assert.equal(await page.locator('.lesson-tile').count(), 0);
       await back();
       await page.check('#codex-show-all');
-      assert.equal(await page.locator('#codex-grid .lesson-open').count(), 13);
+      assert.equal(await page.locator('#codex-grid .lesson-open').count(), 18);
       await page.click('[data-codex-id="prototype"] .lesson-open');
       assert.ok(await page.isVisible('.lesson-summary [data-book="card/handoff"]'));
       assert.ok(await page.isVisible('.lesson-summary [data-book="card/prototype"]'));
@@ -230,10 +252,10 @@ export async function skillComics(browser) {
       assert.equal(await page.locator('.lesson-tile').count(), 1);
       await page.click('[data-viewed="all"]');
       const tiles = page.locator('.lesson-tile');
-      assert.equal(await tiles.count(), 13);
+      assert.equal(await tiles.count(), 18);
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.evaluate(() => document.fonts.ready);
-      for (let i = 0; i < 13; i++) {
+      for (let i = 0; i < 18; i++) {
         const id = (await tiles.nth(i).getAttribute('data-book')).split('/')[1];
         await tiles.nth(i).click();
         assert.equal(await page.locator('.book-comic article').count(), 3);
@@ -265,7 +287,7 @@ export async function skillComics(browser) {
         await back();
         assert.ok(await tiles.nth(i).evaluate(el => el === document.activeElement));
       }
-      assert.equal(await page.locator('.lesson-tick').count(), 13);
+      assert.equal(await page.locator('.lesson-tick').count(), 18);
       assert.match(await page.textContent('#codex-progress'), /0\/25/);
       await page.click('[data-viewed="read"]');
       await tiles.first().click();
