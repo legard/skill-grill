@@ -41,6 +41,7 @@
     "test:e2e:daily": "node test/daily.e2e.mjs",
     "test:e2e:boss": "node test/boss.e2e.mjs",
     "test:e2e": "npm run test:e2e:campaign && npm run test:e2e:run && npm run test:e2e:daily && npm run test:e2e:boss",
+    "test:e2e:parallel": "node scripts/run-e2e-parallel.mjs",
     "test:smoke": "node test/browser.e2e.mjs --group=smoke",
     "test:visual": "node scripts/capture-roguelite-screenshots.mjs --check",
     "check": "npm run lint && npm run preflight && npm test && npm run test:smoke",

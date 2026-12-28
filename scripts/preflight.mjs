@@ -1148,6 +1148,22 @@ export function verifyBuildVersion(rootDir) {
   } else if (buildId !== pkgVersion) {
     errors.push(`version sync: BUILD_ID (${buildId}) does not match package.json version (${pkgVersion})`);
   }
+  const lockPath = path.join(rootDir, 'package-lock.json');
+  if (fs.existsSync(lockPath)) {
+    try {
+      const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      const lockRoot = String(lock?.version || '').trim();
+      const lockPkg = String(lock?.packages?.['']?.version || '').trim();
+      if (lockRoot !== pkgVersion) {
+        errors.push(`version sync: package-lock.json version (${lockRoot || 'missing'}) does not match package.json (${pkgVersion}) — sync package-lock.json`);
+      }
+      if (lockPkg !== pkgVersion) {
+        errors.push(`version sync: package-lock.json packages[""].version (${lockPkg || 'missing'}) does not match package.json (${pkgVersion}) — sync package-lock.json`);
+      }
+    } catch (err) {
+      errors.push(`version sync: failed to parse package-lock.json: ${err?.message || err}`);
+    }
+  }
   return { ok: errors.length === 0, skipped: false, errors, pkgVersion, buildId };
 }
 
