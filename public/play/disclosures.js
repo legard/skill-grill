@@ -181,7 +181,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
   }
 
   function markTourSeen() {
-    if (coord.isResetGenerationStale()) return;
+    if (appState.staleSession || coord.isResetGenerationStale() || !coord.canRecordPersonalProfile()) return;
     try {
       localStorage.setItem(coord.TOUR_SEEN_KEY, '1');
     } catch { /* ignore */ }

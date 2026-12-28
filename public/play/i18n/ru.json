@@ -6013,5 +6013,10 @@
   "synergy_blitz_grill_benefit": "/grill-with-docs стоит 1 ч (−6k в OT6+), /grill-me −4k, /to-spec — 0 ч",
   "synergy_blitz_grill_tradeoff": "0 ч /to-spec добавляет +10k в Стек",
   "synergy_glass_cannon_tdd_benefit": "/diagnose 1 ч, /implement и /diagnose −8k, /implement −12% риска ревью",
-  "synergy_glass_cannon_tdd_tradeoff": "правка ревью +1 ч, а пуш +10% урона репо"
+  "synergy_glass_cannon_tdd_tradeoff": "правка ревью +1 ч, а пуш +10% урона репо",
+  "confirmOverwriteOtherTabCampaign": "В другой вкладке есть более свежий прогресс Недели до прода (Этап {n}). Новая неделя в этой вкладке перезапишет его.",
+  "confirmBossTitle": "Начать новый бой с Тёмным Мэттом?",
+  "confirmNewBoss": "Бой с Тёмным Мэттом идёт на раунде {n}. Новый бой сотрёт текущий прогресс.",
+  "confirmOverwriteOtherTabBoss": "В другой вкладке идёт бой с Тёмным Мэттом (раунд {n}). Новый бой в этой вкладке перезапишет его.",
+  "confirmOvernightDaily": "Вчерашний Гриль дня (этап {n}/2) ещё можно продолжить. Запуск сегодняшнего Гриля перезапишет незавершённую попытку."
 }

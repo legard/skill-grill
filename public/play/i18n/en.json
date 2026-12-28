@@ -6013,5 +6013,10 @@
   "synergy_blitz_grill_benefit": "/grill-with-docs 1h (−6k in OT6+), /grill-me −4k, /to-spec 0h",
   "synergy_blitz_grill_tradeoff": "0h /to-spec adds +10k to the Context Stack",
   "synergy_glass_cannon_tdd_benefit": "/diagnose 1h, /implement & /diagnose −8k, /implement −12% review risk",
-  "synergy_glass_cannon_tdd_tradeoff": "review fixes cost +1h and pushing costs +10% Repo Health"
+  "synergy_glass_cannon_tdd_tradeoff": "review fixes cost +1h and pushing costs +10% Repo Health",
+  "confirmOverwriteOtherTabCampaign": "Another tab has newer Ship Week progress (Stage {n}). Starting a new week here overwrites that progress.",
+  "confirmBossTitle": "Start a new fight vs Dark Matt?",
+  "confirmNewBoss": "Round {n} against Dark Matt is still in progress. Starting a new fight wipes that progress.",
+  "confirmOverwriteOtherTabBoss": "Another tab has an active fight against Dark Matt (Round {n}). Starting a new fight here overwrites that progress.",
+  "confirmOvernightDaily": "Yesterday's Daily Grill (Stage {n}/2) is still resumable. Starting today's Daily overwrites that unfinished attempt."
 }

@@ -1,0 +1,539 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  BOSS_SAVE_KEY,
+  CAMPAIGN_SAVE_KEY,
+  CODEX_SEEN_KEY,
+  DAILY_HISTORY_KEY,
+  DAILY_SAVE_KEY,
+  LESSONS_KEY,
+  MASTERY_KEY,
+  META_KEY,
+  REPLAY_KEY,
+  RUN_RECORD_KEY,
+  RUN_SAVE_KEY,
+  SEEN_STRIPS_KEY,
+  TAB_WRITER_ID,
+  UNLOCKED_STRIPS_KEY,
+  createStorageController,
+} from '../../public/play/storage.js';
+import GAME_RULES from '../../public/play/rules.js';
+import { getTodayDateStr, makeRng } from '../../public/play/ui-shared.js';
+import { loadKernel, startBoss, startDaily, startRun } from './_helpers.mjs';
+
+function createMemoryStorage({ throwOnKeys = new Set() } = {}) {
+  const map = new Map();
+  return {
+    map,
+    throwOnKeys,
+    getItem(k) {
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem(k, v) {
+      if (throwOnKeys.has(k)) {
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      map.set(k, String(v));
+    },
+    removeItem(k) {
+      map.delete(k);
+    },
+    clear() {
+      map.clear();
+    },
+  };
+}
+
+function createHarness({ initialUrl = 'https://example.test/play/?lang=en', throwOnKeys = new Set() } = {}) {
+  const store = createMemoryStorage({ throwOnKeys });
+  const prevLocalStorage = globalThis.localStorage;
+  const prevWindow = globalThis.window;
+  const prevLocation = globalThis.location;
+  const prevHistory = globalThis.history;
+  const prevDocument = globalThis.document;
+
+  let currentUrl = initialUrl;
+  const listeners = new Map();
+  const openDialogs = [];
+  const toasts = [];
+  const confirmCalls = [];
+  const startCalls = [];
+
+  globalThis.localStorage = store;
+  globalThis.window = {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+  };
+  globalThis.location = {
+    get href() {
+      return currentUrl;
+    },
+    get search() {
+      return new URL(currentUrl).search;
+    },
+  };
+  globalThis.history = {
+    state: null,
+    replaceState(_st, _title, nextPath) {
+      currentUrl = new URL(nextPath, currentUrl).href;
+    },
+  };
+  globalThis.document = {
+    querySelectorAll(sel) {
+      if (sel === 'dialog[open]') return openDialogs.filter((d) => d.open);
+      return [];
+    },
+  };
+
+  const { kernel, api: G } = loadKernel();
+  const ui = {
+    mobileToast: {
+      hidden: true,
+      dataset: {},
+      innerHTML: '',
+      querySelector() { return null; },
+    },
+    comicOverlay: { hidden: true },
+    tourOverlay: { hidden: true },
+    codexShowAll: { checked: false },
+    toggleHideBadges: { checked: false },
+    runMapPanel: { hidden: true },
+    end: { hidden: true },
+    endDebrief: { querySelector() { return null; } },
+  };
+  const appState = {
+    query: new URL(currentUrl).searchParams,
+    hasSeedParam: new URL(currentUrl).searchParams.has('seed'),
+    initialSeed: 1,
+    isBooting: false,
+    currentLocale: 'en',
+    sessionScope: 'personal',
+    isolatedSession: false,
+    campaignAutosaveBlocked: false,
+    localResetGeneration: 0,
+    activeSessionId: null,
+    activeSessionRev: 0,
+    activeSessionBaselineKey: null,
+    activeSessionBaselineRaw: null,
+    staleSession: false,
+    storageSaveWarning: false,
+    outcomePersistenceFailed: false,
+    fridayMilestoneRecorded: false,
+    overtime8MilestoneRecorded: false,
+    levelEntrySnapshot: null,
+    victoryRecordedForRun: false,
+    lastRunEarnedTrophies: [],
+    pendingTurnTrophyIds: [],
+    lastRecordedMasteryLogSeq: 0,
+    activeDuelChallenge: null,
+    bossRematchCount: 0,
+    lastBossPattern: null,
+    hintsUsed: 0,
+    runHintsUsed: 0,
+    activeModal: null,
+    standaloneCodex: false,
+    activeComic: null,
+    activeSceneState: null,
+    pendingConfirm: null,
+    journalMode: null,
+    journalOpener: null,
+    activeTour: null,
+    bookHistory: [],
+    bookPage: 'catalog',
+    codexActiveCategory: 'all',
+    pendingPersonaId: null,
+    pendingRetroReplaceChoice: null,
+    mobileShelfExpanded: false,
+    tourSavedMobileShelfOpen: null,
+    mobileFocusedAction: null,
+    mobileCommitInFlight: false,
+    mobileToastTimer: null,
+    stage1FirstFileId: null,
+    activeJitCues: [],
+    meta: null,
+    runRecord: null,
+    dailyHistory: null,
+    mastery: { generation: 0, skills: {} },
+    codexSeen: new Set(),
+    clearedStages: new Set(),
+    seenCues: new Set(),
+    seenStrips: new Set(),
+    unlockedStrips: new Set(['strip_act1_open']),
+    viewedLessons: new Set(),
+  };
+
+  const coord = {
+    showNoticeToast(stamp, text, opts) { toasts.push({ stamp, text, opts }); },
+    showTrophyToast(id) { toasts.push({ trophy: id }); },
+    syncUnseenTrophiesUI() {},
+    hideMobileToast() { ui.mobileToast.hidden = true; },
+    hideCardInfo() {},
+    closeMobileSheet() {},
+    restoreTourMobileShelf() {},
+    resetRunUIState(h = 0, rh = h) { appState.hintsUsed = h; appState.runHintsUsed = rh; },
+    syncDOM() {},
+    syncAudioButtonsUI() {},
+    setModal(m) { appState.activeModal = m; },
+    renderModesModal() {},
+    renderRunMap() {},
+    renderEndModal() {},
+    renderCodexModal() {},
+    renderComicsModal() {},
+    renderTrophiesModal() {},
+    addStageReview() {},
+    maybeOpenStripForCurrentState() {},
+    shouldAutoStartSpotlightTour() { return false; },
+    startSpotlightTour() {},
+    getExplicitUrlLocale() { return null; },
+    switchLocale() {},
+    openConfirmModal(cfg) { confirmCalls.push(cfg); },
+    startFreshCampaign(seed, opts) {
+      startCalls.push({ fn: 'campaign', seed, opts });
+      appState.staleSession = false;
+    },
+    startFreeRun(seed, personaId, opts) {
+      startCalls.push({ fn: 'run', seed, personaId, opts });
+      appState.staleSession = false;
+    },
+    startDailyGrill(dateStr, opts) {
+      startCalls.push({ fn: 'daily', dateStr, opts });
+      appState.staleSession = false;
+    },
+    startBossFight(seed, opts) {
+      startCalls.push({ fn: 'boss', seed, opts });
+      appState.staleSession = false;
+    },
+  };
+
+  const t = (key, vars = {}) => {
+    const suffix = Object.keys(vars).length ? `:${JSON.stringify(vars)}` : '';
+    return `${key}${suffix}`;
+  };
+
+  const storage = createStorageController({ ui, appState, kernel, G, t, coord });
+  appState.meta = storage.loadMetaFromStorage();
+  appState.runRecord = storage.loadRunRecordFromStorage();
+  appState.dailyHistory = storage.loadDailyHistoryFromStorage();
+  appState.codexSeen = new Set(storage.loadCodexSeenFromStorage());
+  appState.viewedLessons = new Set(storage.loadViewedLessons());
+
+  return {
+    store,
+    kernel,
+    G,
+    ui,
+    appState,
+    coord,
+    storage,
+    toasts,
+    confirmCalls,
+    startCalls,
+    openDialogs,
+    getUrl: () => currentUrl,
+    dispatchStorage(ev) {
+      for (const fn of listeners.get('storage') || []) fn(ev);
+    },
+    cleanup() {
+      globalThis.localStorage = prevLocalStorage;
+      globalThis.window = prevWindow;
+      globalThis.location = prevLocation;
+      globalThis.history = prevHistory;
+      globalThis.document = prevDocument;
+    },
+  };
+}
+
+test('Issue #30: sessionScope blocks seeded/duel writes while allowing explicit guest duelNickname and compatible duel_challenger without leaking seenCues', () => {
+  const h = createHarness();
+  try {
+    // Seed existing personal meta with clean baseline
+    h.store.setItem(META_KEY, JSON.stringify({
+      trophies: ['zen_master'],
+      unseenTrophies: ['zen_master'],
+      clearedStages: [1, 2],
+      seenCues: ['first_night_shift'],
+      deskNewItems: 2,
+      hideBadgesFromAct1: false,
+      duelNickname: 'Host',
+    }));
+    h.appState.meta = h.storage.loadMetaFromStorage();
+    h.appState.clearedStages = new Set(h.appState.meta.clearedStages);
+    h.appState.seenCues = new Set(h.appState.meta.seenCues);
+
+    for (const scope of ['seeded', 'duel']) {
+      h.storage.setSessionScope(scope);
+      // Simulate isolated in-memory cue & stage activity
+      h.appState.seenCues.add(`isolated_cue_${scope}`);
+
+      // Blocked personal writes
+      assert.equal(h.storage.saveMeta({ deskNewItems: 0 }), false, `${scope}: deskNewItems write must be blocked`);
+      assert.equal(h.storage.saveMeta({ unseenTrophies: [] }), false, `${scope}: unseenTrophies write must be blocked`);
+      assert.equal(h.storage.saveMeta({ hideBadgesFromAct1: true }), false, `${scope}: hideBadgesFromAct1 write must be blocked`);
+      assert.equal(h.storage.saveMeta({ bossDefeated: true, bossUnlocked: true }), false, `${scope}: boss unlocks must be blocked`);
+      assert.equal(h.storage.unlockTrophy('boss_ko'), false, `${scope}: boss_ko unlock must be blocked`);
+      h.storage.markStageCleared(9);
+      h.storage.markLessonViewed('clear');
+      h.storage.rememberReplay('s1/grill', 'choiceA');
+      h.storage.markStripSeen('strip_act2_open');
+      h.storage.unlockStrip('strip_act3_open');
+      h.storage.recordPlayedScenarios(['sc_extra']);
+      h.storage.recordCodexFromStep({
+        turn: 1,
+        mission: { num: 1, scenarioId: 'pay-checkout-setup' },
+        runLog: [{ logSeq: 1, action: 'clear', ok: true, masteryStage: 's1' }],
+      }, 'clear');
+
+      assert.equal(h.store.getItem(MASTERY_KEY), null, `${scope}: MASTERY_KEY must not be written`);
+      assert.equal(h.store.getItem(LESSONS_KEY), null, `${scope}: LESSONS_KEY must not be written`);
+      assert.equal(h.store.getItem(REPLAY_KEY), null, `${scope}: REPLAY_KEY must not be written`);
+      assert.equal(h.store.getItem(CODEX_SEEN_KEY), null, `${scope}: CODEX_SEEN_KEY must not be written`);
+      assert.equal(h.store.getItem(SEEN_STRIPS_KEY), null, `${scope}: SEEN_STRIPS_KEY must not be written`);
+      assert.equal(h.store.getItem(UNLOCKED_STRIPS_KEY), null, `${scope}: UNLOCKED_STRIPS_KEY must not be written`);
+
+      // Explicit guest duelNickname edit IS allowed and must NOT leak isolated seenCues or mutate other personal fields
+      assert.equal(
+        h.storage.saveMeta({ duelNickname: `Guest_${scope}` }, { allowIsolated: true }),
+        true,
+        `${scope}: explicit duelNickname edit must succeed`,
+      );
+      const savedMeta = JSON.parse(h.store.getItem(META_KEY));
+      assert.equal(savedMeta.duelNickname, `Guest_${scope}`);
+      assert.deepEqual(savedMeta.seenCues, ['first_night_shift'], `${scope}: isolated seenCues must NOT leak via duelNickname save`);
+      assert.deepEqual(savedMeta.clearedStages, [1, 2], `${scope}: clearedStages must remain intact`);
+      assert.equal(savedMeta.deskNewItems, 2, `${scope}: deskNewItems must remain intact`);
+      assert.deepEqual(savedMeta.unseenTrophies, ['zen_master'], `${scope}: unseenTrophies must remain intact`);
+      assert.equal(savedMeta.hideBadgesFromAct1, false, `${scope}: hideBadgesFromAct1 must remain intact`);
+    }
+
+    // Compatible duel may unlock duel_challenger without leaking isolated seenCues
+    h.storage.setSessionScope('duel');
+    h.appState.activeDuelChallenge = { mode: 'run', seed: 1 };
+    assert.equal(h.storage.unlockTrophy('duel_challenger'), true);
+    h.appState.activeDuelChallenge = null;
+    const afterDuelTrophy = JSON.parse(h.store.getItem(META_KEY));
+    assert.ok(afterDuelTrophy.trophies.includes('duel_challenger'));
+    assert.deepEqual(afterDuelTrophy.seenCues, ['first_night_shift'], 'duel_challenger save must NOT leak isolated seenCues');
+
+    // Fresh profile boss unlock check
+    h.store.clear();
+    h.appState.meta = h.storage.loadMetaFromStorage();
+    assert.equal(h.storage.isPersonalBossUnlocked(), false, 'Fresh profile must NOT have personal boss unlocked');
+    h.appState.meta.campaignRunCount = 1;
+    assert.equal(h.storage.isPersonalBossUnlocked(), true, 'Completed Ship Week unlocks personal boss');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Issue #30: partial QuotaExceededError on META_KEY/DAILY_HISTORY_KEY/RUN_RECORD_KEY prevents falsely persisted trophies/stats and reports storage warning', () => {
+  const h = createHarness({ throwOnKeys: new Set([META_KEY, DAILY_HISTORY_KEY, RUN_RECORD_KEY]) });
+  try {
+    h.storage.setSessionScope('personal');
+    const unlocked = h.storage.unlockTrophy('run_winner');
+    assert.equal(unlocked, false, 'unlockTrophy must return false when META_KEY throws QuotaExceededError');
+    assert.equal(h.storage.hasTrophy('run_winner'), false, 'Failed META_KEY write must NOT mutate in-memory trophies');
+    assert.equal(h.appState.outcomePersistenceFailed, true, 'Failed trophy write must mark outcomePersistenceFailed');
+    assert.equal(h.appState.storageSaveWarning, true, 'Failed trophy write must arm storageSaveWarning');
+    assert.ok(
+      h.toasts.some((item) => item.stamp === 'noticeStorageQuotaStamp'),
+      'Failed META_KEY write must surface storage quota warning toast',
+    );
+    assert.equal(h.store.getItem(DAILY_HISTORY_KEY), null);
+    assert.equal(h.store.getItem(RUN_RECORD_KEY), null);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Issue #30: syntactically corrupt JSON in all 4 mode slots triggers corrupt-save notice and clears poison', () => {
+  const h = createHarness();
+  try {
+    const cases = [
+      ['campaign', CAMPAIGN_SAVE_KEY, () => h.storage.loadSavedCampaign()],
+      ['run', RUN_SAVE_KEY, () => h.storage.loadSavedFreeRun()],
+      ['daily', DAILY_SAVE_KEY, () => h.storage.loadSavedDaily(getTodayDateStr(), { allowMidnightLive: true })],
+      ['boss', BOSS_SAVE_KEY, () => h.storage.loadSavedBoss()],
+    ];
+    for (const [mode, key, loader] of cases) {
+      h.toasts.length = 0;
+      h.store.setItem(key, '{broken-json');
+      const res = loader();
+      assert.equal(res, null, `${mode}: broken JSON must return null`);
+      assert.equal(h.store.getItem(key), null, `${mode}: broken JSON must be removed`);
+      assert.ok(
+        h.toasts.some((item) => item.stamp === 'noticeCorruptSaveStamp' && item.text === `noticeCorruptSaveText_${mode}`),
+        `${mode}: syntactically corrupt JSON must surface noticeCorruptSaveText_${mode}, got ${JSON.stringify(h.toasts)}`,
+      );
+    }
+
+    // Valid expired non-live Daily must NOT emit corrupt notice or be deleted when pruneExpired=false
+    h.toasts.length = 0;
+    const rng = makeRng(42);
+    const oldDailyState = {
+      _rng: rng.state,
+      seed: 42,
+      turn: 0,
+      log: [],
+      ...GAME_RULES.makeDailyState('2025-01-01', { rand: () => rng.rand() }, { startedAsLiveToday: false }),
+    };
+    const oldPayload = JSON.stringify({
+      version: 1,
+      dateStr: '2025-01-01',
+      startedAsLiveToday: false,
+      state: oldDailyState,
+    });
+    h.store.setItem(DAILY_SAVE_KEY, oldPayload);
+    assert.equal(h.storage.loadSavedDaily(getTodayDateStr(), { allowMidnightLive: false }), null);
+    assert.equal(h.toasts.length, 0, 'Valid expired Daily must NOT emit corrupt-save notice');
+    assert.equal(h.store.getItem(DAILY_SAVE_KEY), oldPayload, 'Valid expired Daily must NOT be silently deleted');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Issue #30: clearOneShotUrlParams strips codex/gallery and syncSeededUrlParams preserves reproducible mode+seed(+date)', () => {
+  const h = createHarness({ initialUrl: 'https://example.test/play/?codex=1&gallery=1&mode=run&seed=42&lang=ru&fast=1' });
+  try {
+    h.storage.clearOneShotUrlParams();
+    const afterClear = new URL(h.getUrl());
+    assert.equal(afterClear.searchParams.has('codex'), false, 'codex must be stripped');
+    assert.equal(afterClear.searchParams.has('gallery'), false, 'gallery must be stripped');
+    assert.equal(afterClear.searchParams.has('mode'), false, 'mode must be stripped');
+    assert.equal(afterClear.searchParams.has('seed'), false, 'seed must be stripped');
+    assert.equal(afterClear.searchParams.get('lang'), 'ru', 'lang must be preserved');
+    assert.equal(afterClear.searchParams.get('fast'), '1', 'fast must be preserved');
+
+    h.storage.syncSeededUrlParams({ mode: 'run', seed: 777 });
+    const afterRun = new URL(h.getUrl());
+    assert.equal(afterRun.searchParams.get('mode'), 'run');
+    assert.equal(afterRun.searchParams.get('seed'), '777');
+    assert.equal(afterRun.searchParams.get('lang'), 'ru');
+
+    h.storage.syncSeededUrlParams({ mode: 'daily', seed: 99, date: '2026-01-05' });
+    const afterDaily = new URL(h.getUrl());
+    assert.equal(afterDaily.searchParams.get('mode'), 'daily');
+    assert.equal(afterDaily.searchParams.get('seed'), '99');
+    assert.equal(afterDaily.searchParams.get('date'), '2026-01-05');
+
+    h.storage.syncSeededUrlParams({ mode: 'boss', seed: 55 });
+    const afterBoss = new URL(h.getUrl());
+    assert.equal(afterBoss.searchParams.get('mode'), 'boss');
+    assert.equal(afterBoss.searchParams.get('seed'), '55');
+    assert.equal(afterBoss.searchParams.has('date'), false, 'date must be cleared when switching to boss');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Issue #30: reloadLatestFromStorage recovers out of staleSession when slot is cleared, and cross-tab reset closes native dialogs and strips ?challenge=', () => {
+  const h = createHarness({ initialUrl: 'https://example.test/play/?challenge=abc123&codex=1&lang=en' });
+  try {
+    // Stale boss tab after localStorage.clear() -> boss no longer unlocked -> falls back cleanly to fresh campaign without resurrecting trophies
+    h.appState.meta.trophies = ['boss_ko'];
+    h.appState.meta.bossUnlocked = true;
+    h.appState.staleSession = true;
+    h.storage.reloadLatestFromStorage('boss');
+    assert.equal(h.appState.staleSession, false, 'reloadLatestFromStorage must clear staleSession');
+    assert.deepEqual(h.appState.meta.trophies, [], 'Cleared trophies must not be resurrected');
+    assert.equal(h.startCalls.at(-1)?.fn, 'campaign', 'Locked boss after clear must recover to fresh campaign');
+
+    // Stale run tab after localStorage.clear() -> starts fresh run cleanly
+    h.appState.staleSession = true;
+    h.storage.reloadLatestFromStorage('run');
+    assert.equal(h.appState.staleSession, false);
+    assert.equal(h.startCalls.at(-1)?.fn, 'run');
+
+    // Global reset in another tab closes open native <dialog> elements & strips ?challenge= / ?codex=
+    const fakeDialog = { open: true, closed: false, close() { this.open = false; this.closed = true; } };
+    h.openDialogs.push(fakeDialog);
+    h.store.setItem('skill-grill-reset-gen-v1', '2');
+    assert.equal(h.storage.isResetGenerationStale(), true);
+    assert.equal(fakeDialog.closed, true, 'Cross-tab global reset must close open native <dialog> elements');
+    const urlAfterReset = new URL(h.getUrl());
+    assert.equal(urlAfterReset.searchParams.has('challenge'), false, 'Cross-tab global reset must clear ?challenge=');
+    assert.equal(urlAfterReset.searchParams.has('codex'), false, 'Cross-tab global reset must clear ?codex=');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('Issue #30: live overwrite guards detect foreign-tab saves on #end and midnight-resumable Daily saves across modes', () => {
+  const h = createHarness();
+  try {
+    // 1. Foreign-tab Boss save detected by requestStartNewBoss even when current tab is not playing Boss
+    startBoss(h.G, 55);
+    const bossSnap = h.G.snapshot();
+    bossSnap.turn = 1;
+    h.store.setItem(BOSS_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-boss',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      state: bossSnap,
+    }));
+    // Put current tab in finished state (simulating #end)
+    const endedBoss = h.G.snapshot();
+    endedBoss.boss.bossHp = 0;
+    h.G.restore(endedBoss);
+    assert.equal(h.storage.isRemoteSaveFresher('boss'), true);
+    h.storage.requestStartNewBoss();
+    assert.equal(h.confirmCalls.length, 1, 'requestStartNewBoss must prompt when another tab has active BOSS_SAVE_KEY');
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOverwriteOtherTabBoss');
+
+    // 2. Foreign-tab Run save detected by requestStartNewFreeRun when current tab is on Run #end
+    h.confirmCalls.length = 0;
+    startRun(h.G, 77);
+    const runSnap = h.G.snapshot();
+    h.store.setItem(RUN_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-run',
+      writerId: 'other-tab-writer',
+      rev: 1,
+      state: runSnap,
+    }));
+    const endedRun = h.G.snapshot();
+    endedRun.run.phase = 'finished';
+    endedRun.run.bossDefeated = true;
+    h.G.restore(endedRun);
+    assert.equal(h.storage.isRemoteSaveFresher('run'), true);
+    h.storage.requestStartNewFreeRun();
+    assert.equal(h.confirmCalls.length, 1, 'requestStartNewFreeRun must prompt when another tab saved RUN_SAVE_KEY');
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOverwriteOtherTabRun');
+
+    // 3. Midnight-resumable yesterday Daily detected in Modes & guest-to-own-Daily while currently in Campaign
+    h.confirmCalls.length = 0;
+    const today = getTodayDateStr();
+    const yesterdayDate = new Date(`${today}T12:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+    startDaily(h.G, yesterday, { startedAsLiveToday: true });
+    const overnightSnap = h.G.snapshot();
+    overnightSnap.turn = 1;
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'self-daily',
+      writerId: TAB_WRITER_ID,
+      rev: 2,
+      dateStr: yesterday,
+      startedAsLiveToday: true,
+      state: overnightSnap,
+    }));
+    // Switch kernel back to Campaign
+    h.G.reset(1);
+    h.storage.requestPlayDailyFromModes(today);
+    assert.equal(h.confirmCalls.length, 1, 'Modes Play Daily after midnight must prompt before overwriting yesterday resumable Daily');
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOvernightDaily');
+
+    h.confirmCalls.length = 0;
+    h.storage.requestPlayOwnDailyForStreak();
+    assert.equal(h.confirmCalls.length, 1, 'Guest-to-own-Daily after midnight must prompt before overwriting yesterday resumable Daily');
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOvernightDaily');
+  } finally {
+    h.cleanup();
+  }
+});
