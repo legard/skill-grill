@@ -8,6 +8,7 @@ import {
   checkNodeVersion,
   runPreflight,
   verifyAssetManifest,
+  verifyBuildVersion,
   verifyI18nHtmlTags,
   verifyLandingHtmlAlignment,
   verifyLocalLinks,
@@ -15,6 +16,7 @@ import {
   verifyPlayJsI18nKeys,
   verifyPlaySlashCommands,
 } from '../../scripts/preflight.mjs';
+import { DEFAULT_E2E_SHARDS, parseParallelE2eArgs } from '../../scripts/run-e2e-parallel.mjs';
 import { matchesTerm } from '../lib/i18n-check.mjs';
 
 const REQUIRED_LANDING = [
@@ -720,5 +722,42 @@ describe('preflight checks', () => {
     assert.ok(failRes.errors.some((e) => /mode_free_run en \/unmappedLeak.*Forbidden Mode/.test(e)), `Expected EN global avoid error, got: ${failRes.errors.join('; ')}`);
     assert.ok(failRes.errors.some((e) => /mode_free_run zh \/unmappedLeak.*接缝/.test(e)), `Expected ZH global avoid error, got: ${failRes.errors.join('; ')}`);
     assert.ok(failRes.errors.some((e) => /mode_free_run ru \/unmappedLeak.*перк/.test(e)), `Expected RU global avoid error, got: ${failRes.errors.join('; ')}`);
+  });
+
+  test('verifyBuildVersion catches package-lock.json root/package version drift and passes when synchronized', (t) => {
+    const dir = createValidFixture(t);
+    writeFile(dir, 'package.json', JSON.stringify({ name: 'skill-grill', version: '1.1.0' }, null, 2));
+    writeFile(dir, 'public/play/ui-shared.js', "export const BUILD_ID = '1.1.0';\n");
+    writeFile(dir, 'package-lock.json', JSON.stringify({
+      name: 'skill-grill',
+      version: '1.0.0',
+      packages: { '': { name: 'skill-grill', version: '1.0.0' } },
+    }, null, 2));
+
+    const drifted = verifyBuildVersion(dir);
+    assert.equal(drifted.ok, false);
+    assert.ok(drifted.errors.some((e) => /package-lock\.json version \(1\.0\.0\)/.test(e)), `Expected lock root error, got: ${drifted.errors.join('; ')}`);
+    assert.ok(drifted.errors.some((e) => /packages\[""\]\.version \(1\.0\.0\)/.test(e)), `Expected lock root package error, got: ${drifted.errors.join('; ')}`);
+
+    writeFile(dir, 'package-lock.json', JSON.stringify({
+      name: 'skill-grill',
+      version: '1.1.0',
+      packages: { '': { name: 'skill-grill', version: '1.1.0' } },
+    }, null, 2));
+    const synced = verifyBuildVersion(dir);
+    assert.equal(synced.ok, true, `Expected synced versions to pass, got: ${synced.errors.join('; ')}`);
+  });
+
+  test('run-e2e-parallel shards match package.json scripts and validate CLI args', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+    assert.equal(pkg.scripts['test:e2e:parallel'], 'node scripts/run-e2e-parallel.mjs');
+    for (const shard of DEFAULT_E2E_SHARDS) {
+      assert.equal(typeof pkg.scripts[shard.script], 'string', `Missing package.json script ${shard.script}`);
+    }
+    const parsed = parseParallelE2eArgs(['--concurrency=2', '--shards=boss,run'], 8);
+    assert.equal(parsed.concurrency, 2);
+    assert.deepEqual(parsed.shards.map((s) => s.id), ['boss', 'run']);
+    assert.throws(() => parseParallelE2eArgs(['--shards=unknown']), /Unknown E2E shard/);
+    assert.throws(() => parseParallelE2eArgs(['--concurrency=0']), /Invalid --concurrency/);
   });
 });
