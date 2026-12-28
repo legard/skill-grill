@@ -1029,7 +1029,7 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
   const triggeredStage = (S.synergyState && S.synergyState.triggeredThisStage) || [];
   const isOt6OrPre = Boolean(
     S.run && S.run.active
-    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild)),
+    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild) || (S.mission && S.mission.freeActionsCap === 0)),
   );
   return owned.map((id) => {
     const def = RETRO_UPGRADES.find((u) => u.id === id);
@@ -1096,7 +1096,16 @@ function resolveLearnCopyKey(S, actId, field, loc = 'en') {
     return null;
   }
 
+  if (field === 'when' && S && getModePolicy(S).projectHistory) {
+    if ((S.mission?.billing || S.mission?.release) && (rawId === 'wayfinder' || isWfPick)) {
+      return 'billWayfinderWhen';
+    }
+  }
+
   if (field === 'not' && S && getModePolicy(S).projectHistory) {
+    if ((S.mission?.billing || S.mission?.release) && (rawId === 'wayfinder' || isWfPick)) {
+      return 'billWayfinderNot';
+    }
     if (S.mission?.release) {
       const relNot = releaseLesson(rawId, 'not');
       if (relNot) return relNot;
@@ -1156,7 +1165,6 @@ const STAGE_CARD_EFFECT_KEYS = {
     questionnaire: 'cardStageFx_s10_questionnaire',
     'await-reply': 'cardStageFx_s10_await',
     wayfinder: 'cardStageFx_s10_wayfinder',
-    wayfinder_pick_visibility: 'cardStageFx_s10_wf_visibility',
     wayfinder_pick_confirmation: 'cardStageFx_s10_wf_confirmation',
     wayfinder_pick_audience: 'cardStageFx_s10_wf_audience',
     prototype: 'cardStageFx_s10_prototype',
@@ -2463,6 +2471,8 @@ function observe(S) {
     stage: S.stage,
     ...(isAnalytics(S) && {analytics:true}),
     ...(m.release && {release:true}),
+    ...(m.release?.savedDemo && {releaseSavedDemo:true}),
+    ...(m.release?.candidate && {releaseHasCandidate:true}),
     ...(m.billing && {billing:true}),
     levelNum: m.num,
     act: m.act,
@@ -3429,7 +3439,6 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       stagesCleared: S.stagesCleared,
       startStage: S.campaignStart || 1,
       campaignRunCount: S.campaignRunCount,
-      rotateFinale: Boolean(S.rotateFinale),
       showSymptomBadges: S.showSymptomBadges,
       hideBadgesFromAct1: Boolean(mode === 'boss' && S.settings && S.settings.hideBadgesFromAct1),
       hardcoreQualified: false,
@@ -3554,6 +3563,9 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
         const rawAtk = S.boss.currentAttack || BOSS_ATTACKS.find((a) => a.id === S.boss.currentAttackId);
         const isFeintSurge = S.boss.pattern === 'feint_surge';
         const feintActive = Boolean(rawAtk && rawAtk.isFeint);
+        const isBossCombatHardcore = S.boss.combatHardMode !== undefined
+          ? Boolean(S.boss.combatHardMode)
+          : isBossHardcore;
         const list = ['boss_clear', 'boss_wait_what', 'boss_grill', 'boss_subagent', 'boss_wizard', 'boss_guard', 'boss_ex', 'boss_vibecode'];
         if (S.boss.superCharge >= 100) list.push('boss_super');
         return list.map((id) => {
@@ -3563,6 +3575,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
             feintSurge: isFeintSurge,
             feintActive,
             hideSpoilerBadges: isBossHardcore,
+            combatHardMode: isBossCombatHardcore,
           });
           if (!localized) return null;
           const exCharging = Boolean(id === 'boss_ex' && S.boss.superCharge < 50);
@@ -3619,7 +3632,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       bugOnly: Boolean(m.bugOnly),
       publishPr: m.publishPr,
       noisySpec: Boolean(m.noisySpec),
-      caprice: (policy.hasLenaCaprices && m.caprice) ? localizeCaprice(m.caprice, loc, { grantsRetroBonus: capriceGrantsRetroBonus(S), hoursLimit: S.hoursLimit }) : null,
+      caprice: (policy.hasLenaCaprices && m.caprice) ? localizeCaprice(m.caprice, loc, { grantsRetroBonus: capriceGrantsRetroBonus(S), hoursLimit: S.hoursLimit, mission: m }) : null,
       capriceDone: Boolean(policy.hasLenaCaprices && m.capriceDone),
       complications: (m.complications || []).map((c) => ({
         ...c,

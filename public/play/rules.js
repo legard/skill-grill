@@ -68,6 +68,7 @@ import {
   getOvertimeDayLabel,
   getOvertimeMilestoneTwist,
   getOvertimeSmartMax,
+  getSpareCapriceThreshold,
   isFreeRunVictoryLocked,
   makeRunMapMission,
   maybeTriggerMidStageEvent as maybeTriggerMidStageEventCore,
@@ -313,7 +314,7 @@ export const RETRO_UPGRADES = [
   {
     id: 'deep_modules',
     name: 'Глубокие модули /codebase-design',
-    effect: 'Режет налог, риск и урон Кома грязи вдвое, 1-й /improve-codebase-architecture за 0 ч и +4% репо на старте',
+    effect: 'Режет налог, риск и урон Кома грязи вдвое, 1-й /improve-codebase-architecture за 0 ч (0k в OT6+) и +4% репо за чистый /improve-codebase-architecture',
     rarity: 'rare',
     perStageUses: 1,
     bark: { speaker: 'matt', emotion: 'approve', text: 'Глубокие модули держат репо крепко.' },
@@ -563,7 +564,7 @@ export function getEffectiveSmartMax(S) {
     maxK = Math.min(ZONE_THRESHOLDS.SMART_MAX, maxK + Number(S.persona.smartZoneBonusK));
   }
   if (S && hasChip(S, 'async_senior')) {
-    const shrinkK = (S.mission && S.mission.freeActionsCap === 0) ? 8 : 15;
+    const shrinkK = isOt6ZeroHourLocked(S) ? 8 : 15;
     maxK = Math.max(45, maxK - shrinkK);
   }
   if (S && S.mission && S.mission.contextDriftPenaltyK > 0) {
@@ -574,7 +575,7 @@ export function getEffectiveSmartMax(S) {
 
 export function getHandoffCapK(S) {
   if (getModePolicy(S).focusedTable) return 32;
-  if (S && hasChip(S, 'handoff_relay')) return canUseFreeAction(S) ? 30 : 24;
+  if (S && hasChip(S, 'handoff_relay')) return isOt6ZeroHourLocked(S) ? 24 : 30;
   return 42;
 }
 
@@ -635,6 +636,10 @@ function canUseFreeAction(S) {
   if (!m) return true;
   const cap = Number.isFinite(m.freeActionsCap) ? m.freeActionsCap : Infinity;
   return (m.freeActionsUsed || 0) < cap;
+}
+
+function isOt6ZeroHourLocked(S) {
+  return Boolean(S && S.mission && S.mission.freeActionsCap === 0);
 }
 
 export function getContextZone(contextK, smartMax = ZONE_THRESHOLDS.SMART_MAX, locale = DEFAULT_LOCALE) {
@@ -825,6 +830,8 @@ function stripPersonaForState(p) {
     ...(p.standardsRiskPenalty ? { standardsRiskPenalty: p.standardsRiskPenalty } : {}),
     ...(Number.isFinite(p.healMult) ? { healMult: p.healMult } : {}),
     ...(p.smartZoneBonusK ? { smartZoneBonusK: p.smartZoneBonusK } : {}),
+    ...(p.ot6FloorProtected ? { ot6FloorProtected: true } : {}),
+    ...(p.overtimeGlossaryDiscountK ? { overtimeGlossaryDiscountK: p.overtimeGlossaryDiscountK } : {}),
     ...(p.retroOnAllRunDays ? { retroOnAllRunDays: true } : {}),
     ...(p.fastGrill ? { fastGrill: true } : {}),
     ...(p.noDenisHacks ? { noDenisHacks: true } : {}),
@@ -1152,9 +1159,30 @@ function requiredInputs(S,id) {
   return projectInputs(S,id);
 }
 
-export function tokenCost(S, actionId) {
+function targetAdjustedWorkTokens(S, actionId, target, base) {
+  const m = S && S.mission;
+  if (!m || !target) return base;
+  if (m.auth && actionId === 'grill' && target === 'allow_b') return Math.max(4, base - 6);
+  if (m.billing && actionId === 'wayfinder_pick_lag') {
+    if (target === 'daily') return Math.max(2, base - 4);
+    if (target === 'instant') return base + 12;
+  }
+  if (isAnalytics(S) && actionId === 'questionnaire') {
+    if (target === 'irina-brief') return Math.max(4, base - 4);
+    if (target === 'denis') return Math.max(4, base - 4) + 14;
+  }
+  if (isAnalytics(S) && actionId === 'grill' && (target === 'gross' || target === 'new')) {
+    return Math.max(4, base - 4);
+  }
+  if (m.release && actionId === 'prototype' && target === 'short-path') {
+    return Math.max(4, base - 6);
+  }
+  return base;
+}
+
+export function tokenCost(S, actionId, target = undefined) {
   if (isPitch(S) && actionId === 'grill') return 8;
-  const base = workTokens(S,actionId);
+  const base = targetAdjustedWorkTokens(S, actionId, target, workTokens(S, actionId));
   if (!getModePolicy(S).projectHistory) return base;
   return requiredInputs(S, actionId).reduce((sum, input) => sum + input.tokensK, base);
 }
@@ -1204,8 +1232,9 @@ function workTokens(S, actionId) {
     if (hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0) return 0;
     return base; // Unified +4k everywhere!
   }
-  // OT6+ (freeActionsCap exhausted): auto_wizard converts 1st /wizard per stage into a 0k action!
-  if (!isCampaignRetroMode(S) && actionId === 'wizard' && hasChip(S, 'auto_wizard') && getSynergyUsesLeft(S, 'auto_wizard') > 0 && !canUseFreeAction(S)) {
+  // OT6+ (freeActionsCap === 0): auto_wizard converts 1st /wizard per stage into a 0k action!
+  const ot6Locked = isOt6ZeroHourLocked(S);
+  if (!isCampaignRetroMode(S) && actionId === 'wizard' && hasChip(S, 'auto_wizard') && getSynergyUsesLeft(S, 'auto_wizard') > 0 && ot6Locked) {
     return 0;
   }
 
@@ -1215,25 +1244,27 @@ function workTokens(S, actionId) {
   let flat = -projectSavings(S,actionId);
   const freeOk = canUseFreeAction(S);
   const smartMaxNow = getEffectiveSmartMax(S);
-  if (!isCampaignRetroMode(S) && actionId === 'implement' && hasChip(S, 'tdd_seams')) flat -= 6;
+  if (!isCampaignRetroMode(S) && (actionId === 'implement' || actionId === 'diagnose') && hasChip(S, 'tdd_seams')) flat -= 6;
+  if (!isCampaignRetroMode(S) && actionId === 'arch' && hasChip(S, 'deep_modules') && getSynergyUsesLeft(S, 'deep_modules') > 0 && ot6Locked) flat -= 8;
   if (!isCampaignRetroMode(S) && (actionId === 'implement' || actionId === 'diagnose') && hasChip(S, 'glass_cannon_tdd')) flat -= 8;
   if (!isCampaignRetroMode(S) && actionId === 'implement-spec' && hasChip(S, 'spec_fanout')) flat -= 8;
   if (!isCampaignRetroMode(S) && actionId === 'to-tickets' && hasChip(S, 'spec_fanout')) flat -= 6;
+  if (!isCampaignRetroMode(S) && actionId === 'implement' && S.shelf && S.shelf.spec && hasChip(S, 'spec_fanout')) flat -= 4;
   if (!isCampaignRetroMode(S) && hasChip(S, 'handoff_relay')) {
     if (actionId === 'prototype' || actionId === 'wayfinder') flat -= 6;
-    else if (!freeOk && (actionId === 'grill' || actionId === 'to-spec')) flat -= 6;
+    else if (ot6Locked && (actionId === 'grill' || actionId === 'to-spec')) flat -= 6;
   }
   if (!isCampaignRetroMode(S) && hasChip(S, 'auto_wizard') && (actionId === 'research' || actionId === 'questionnaire')) {
     flat -= 4;
   }
-  if (!isCampaignRetroMode(S) && actionId === 'research' && hasChip(S, 'async_senior') && !freeOk) {
+  if (!isCampaignRetroMode(S) && actionId === 'research' && hasChip(S, 'async_senior') && ot6Locked) {
     flat -= 10;
   }
   if (!isCampaignRetroMode(S) && ['grill', 'grill-me', 'to-spec', 'to-tickets', 'diagnose', 'arch'].includes(actionId) && hasChip(S, 'prompt_cache') && getSynergyUsesLeft(S, 'prompt_cache') > 0) {
     flat -= 8;
   }
   if (hasChip(S, 'monorepo_steroids')) {
-    if (freeOk) {
+    if (!ot6Locked) {
       if (actionId === 'implement-spec') flat += 8;
       else if (actionId === 'to-tickets') flat -= 6;
     } else if (actionId === 'implement-spec' || actionId === 'implement') {
@@ -1242,12 +1273,12 @@ function workTokens(S, actionId) {
   }
   if (hasChip(S, 'blitz_grill')) {
     if (actionId === 'to-spec' && freeOk) flat += 10;
-    else if (actionId === 'grill' && !freeOk) flat -= 6;
+    else if (actionId === 'grill' && ot6Locked) flat -= 6;
     else if (actionId === 'grill-me') flat -= 4;
   }
   if (hasChip(S, 'yolo_deploy')) {
     if (S.contextK > smartMaxNow) flat -= 6;
-    else if (['implement', 'implement-spec', 'diagnose'].includes(actionId)) flat -= 4;
+    else if (['implement', 'implement-spec', 'diagnose'].includes(actionId)) flat -= 6;
   }
   if (!isCampaignRetroMode(S) && S.mission && (S.mission.quickClearDiscountK || 0) > 0) {
     flat -= S.mission.quickClearDiscountK;
@@ -1264,12 +1295,12 @@ function workTokens(S, actionId) {
     flat -= S.mission.overtimeMilestoneTwist.skillDiscountK;
   }
   if (
-    S.persona && S.persona.id === 'matt'
+    S.persona && S.persona.overtimeGlossaryDiscountK > 0
     && S.run && S.run.active && (S.run.overtimeDay || 0) >= 1
     && S.shelf && S.shelf.glossary
     && ['diagnose', 'arch', 'implement', 'implement-spec'].includes(actionId)
   ) {
-    flat -= 4;
+    flat -= Number(S.persona.overtimeGlossaryDiscountK);
   }
 
   // Tech debt tax (halved by deep_modules synergy, zeroed permanently by archDebtCleared!)
@@ -1399,7 +1430,7 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
       const baseDebtRisk = debtCount >= 2 ? 28 : 18;
       standardsRisk += deepMod ? Math.round(baseDebtRisk * 0.5) : baseDebtRisk;
     }
-    if (m.specDone && !m.noisySpec && !m.specCompacted && hasActiveChip('prompt_cache')) {
+    if (!m.noisySpec && !m.specCompacted && hasActiveChip('prompt_cache')) {
       specRisk = Math.max(0, specRisk - 6);
     }
   } else if (actionId === 'implement-spec') {
@@ -1420,9 +1451,9 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
       const baseDebtRisk = debtCount >= 2 ? 34 : 22;
       standardsRisk += deepMod ? Math.round(baseDebtRisk * 0.5) : baseDebtRisk;
     }
-    if (hasActiveChip('monorepo_steroids')) specRisk += canUseFreeAction(S) ? 12 : 6;
+    if (hasActiveChip('monorepo_steroids')) specRisk += isOt6ZeroHourLocked(S) ? 6 : 12;
     if (hasActiveChip('spec_fanout')) specRisk = Math.max(0, specRisk - 10);
-    if (m.specDone && !m.noisySpec && !m.specCompacted && hasActiveChip('prompt_cache')) {
+    if (!m.noisySpec && !m.specCompacted && hasActiveChip('prompt_cache')) {
       specRisk = Math.max(0, specRisk - 6);
     }
   }
@@ -1438,8 +1469,6 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   }
   if (S.persona && S.persona.standardsRiskPenalty && S.run && S.run.active) {
     standardsRisk += Number(S.persona.standardsRiskPenalty);
-    if ((m.overtimeDay || 0) >= 4) standardsRisk += 15;
-    if ((m.overtimeDay || 0) >= 6) standardsRisk += 15;
   }
   if (S.shelf && S.shelf.glossary && hasActiveChip('fresh_glossary')) {
     standardsRisk = Math.max(0, standardsRisk - 8);
@@ -1449,6 +1478,9 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   if (actionId === 'implement' && hasActiveChip('glass_cannon_tdd')) {
     risk = Math.max(0, risk - 12);
   }
+  if (yoloMod && afterK <= smartMax) {
+    risk = Math.max(0, risk - 10);
+  }
   if ((m.quickClearRiskCut || 0) > 0) {
     risk = Math.max(0, risk - m.quickClearRiskCut);
   }
@@ -1457,7 +1489,7 @@ function getUnderlyingReviewRisk(S, actionId, opts = {}) {
   }
 
   if (m.subagentReviewed) {
-    const ot6SubagentBoost = !canUseFreeAction(S) && (hasActiveChip('subagent_pool') || hasActiveChip('async_senior'));
+    const ot6SubagentBoost = isOt6ZeroHourLocked(S) && (hasActiveChip('subagent_pool') || hasActiveChip('async_senior'));
     risk = Math.round(risk * (ot6SubagentBoost ? 0.45 : 0.55));
   }
   if (S.shelf && S.shelf.glossary && hasActiveChip('double_review')) {
@@ -1548,13 +1580,13 @@ export function getReviewRisk(S, actionId, opts = {}) {
   return getUnderlyingReviewRisk(S, actionId, opts);
 }
 
-function damageAmount(S, raw) {
+function damageAmount(S, raw, { skipYoloMult = false } = {}) {
   if (!getModePolicy(S).hasRepoHealth) return 0;
   const inSideMode = Boolean((S.run && S.run.active) || (S.daily && S.daily.active));
   if (S.stage === 0 && !inSideMode) return Math.max(4, Math.round(raw * 0.5));
   let mult = (inSideMode || S.stage >= 3) ? 1.25 : 1;
   if (S.mission && S.mission.overtimeDmgMult) mult *= S.mission.overtimeDmgMult;
-  if (hasChip(S, 'yolo_deploy')) mult *= 1.5;
+  if (!skipYoloMult && hasChip(S, 'yolo_deploy')) mult *= 1.5;
   return Math.max(4, Math.round(raw * mult));
 }
 
@@ -1989,7 +2021,9 @@ export function getSubagentNetAfterK(S) {
 
 export function getCompactAfterK(S) {
   const prevK = S ? (S.contextK || 0) : 0;
-  const ratio = !isCampaignRetroMode(S) && hasChip(S, 'smart_compact') ? 0.34 : 0.45;
+  const hasSmart = !isCampaignRetroMode(S) && hasChip(S, 'smart_compact');
+  const ot6FirstClean = hasSmart && isOt6ZeroHourLocked(S) && getSynergyUsesLeft(S, 'smart_compact') > 0;
+  const ratio = hasSmart ? (ot6FirstClean ? 0.28 : 0.34) : 0.45;
   return Math.max(8, Math.round(prevK * ratio));
 }
 
@@ -2006,7 +2040,7 @@ export function syncHandSlots(S) {
 export function campaignForecast(S, id, target) {
   const m = S.mission;
   const hours = hourCost(S, id);
-  const cost = tokenCost(S, id);
+  const cost = tokenCost(S, id, target);
   const nextK = id === 'clear' ? 0 : id === 'compact' ? getCompactAfterK(S)
     : id === 'handoff' ? getHandoffPreview(S,target).nextK : id === 'subagent' ? getSubagentNetAfterK(S)
     : S.contextK + cost;
@@ -2063,8 +2097,8 @@ export function legalActionIds(S) {
 function getDebtSettlementHpLoss(S) {
   const m = S && S.mission;
   if (!m || !m.mudDebt || m.archRefactored || m.archPlanned) return 0;
-  const baseDebt = hasChip(S, 'deep_modules') ? 9 : 18;
-  return damageAmount(S, baseDebt);
+  const baseDebt = hasChip(S, 'deep_modules') ? 14 : 18;
+  return damageAmount(S, baseDebt, { skipYoloMult: true });
 }
 
 export function getGuaranteedActionHpLoss(S, actionId) {
@@ -2386,15 +2420,6 @@ function applyWeeklyTrailToStage(S, nextMission) {
       msgKey: halved ? 'core_trail_debt_tax_halved' : 'core_trail_debt_tax',
       msgParams: { taxK, riskAdd },
     });
-    if (!isV2 && nextMission.num === 10 && !nextMission.bugActive && !nextMission.offRepo && !(S.run && S.run.active) && !(S.daily && S.daily.active)) {
-      nextMission.bugActive = true;
-      nextMission.bugFixed = false;
-      nextMission.redLoopBuilt = false;
-      nextMission.trailEffects.push({
-        id: 'debt-echo-bug',
-        msgKey: 'core_trail_debt_echo_bug',
-      });
-    }
   }
   if (Array.isArray(nextMission.overtimeModifiers) && nextMission.overtimeModifiers.length > 0) {
     nextMission.trailEffects.push({
@@ -2491,14 +2516,15 @@ function enterMissionStage(S, nextMission, tookRetro) {
     ? Math.max(baseMinH, 16)
     : baseMinH;
   const baseBudgetWithoutCarry = nextMission.hoursBudget - (nextMission.bonusHoursCarry || 0);
-  // In OT6+, when a node is already clamped to the Overtime floor (4h), positive personaHours (+1h Denis)
-  // and hotfix_gremlin (+1h) do NOT bypass the Overtime floor (SG-AUD-08).
-  // SG-PX-11: Denis's +1h clamps on OT6 floored nodes and all OT7+ nodes so unlockable Matt & Lena shine in deep Overtime.
+  // In OT6+, hotfix_gremlin (+1h) does NOT bypass the Overtime floor (SG-AUD-08).
+  // Persona rules are 100% transparent: Matt's ot6FloorProtected protects him from -1h on OT6+ floor-budget nodes; no hidden Denis overrides.
   const ot6Floored = Boolean(
     nextMission.overtimeDay >= 6
     && (nextMission.overtimeFloored || baseBudgetWithoutCarry <= baseMinH),
   );
-  const effectivePersonaHours = ((ot6Floored || (nextMission.overtimeDay || 0) >= 7) && personaHours > 0) ? 0 : personaHours;
+  const effectivePersonaHours = (ot6Floored && personaHours < 0 && S.persona && S.persona.ot6FloorProtected)
+    ? 0
+    : personaHours;
   const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
   S.hoursLimit = Math.max(minH, nextMission.hoursBudget + carryBonus + effectivePersonaHours + effectiveGremlinHours + forcePushBombHours);
   S.hoursLeft = S.hoursLimit;
@@ -2508,10 +2534,6 @@ function enterMissionStage(S, nextMission, tookRetro) {
   }
   if (hasChip(S, 'async_senior')) {
     markSynergyTriggered(S, 'async_senior');
-  }
-  if (hasChip(S, 'deep_modules')) {
-    applyHeal(S, 4);
-    markSynergyTriggered(S, 'deep_modules');
   }
 
   S.stack = clone(nextMission.startStack || []);
@@ -2650,6 +2672,7 @@ function enterMissionStage(S, nextMission, tookRetro) {
   nextMission.contextDriftPenaltyK = 0;
   nextMission.denisHackUsedThisStage = false;
   nextMission.capriceDone = false;
+  nextMission.spareCapriceBlockerHours = 0;
   if (getModePolicy(S).hasLenaCaprices && !nextMission.tutorial && (nextMission.act >= 2 || (S.run && S.run.active) || (S.daily && S.daily.active))) {
     const dailyModId = nextMission.dailyModifierId || (S.daily && S.daily.active && S.daily.modifier ? S.daily.modifier.id : null);
     const excludeIds = getCapriceExcludeIds(nextMission, {
@@ -2922,6 +2945,10 @@ function completeMissionRelease(S, actionId, {
       S.trail.archRefactors += 1;
       S.trail.unresolvedDebt = 0;
       applyHeal(S, m.runNodeType === 'debt_audit' ? 15 : 10);
+      if (hasChip(S, 'deep_modules')) {
+        applyHeal(S, 4);
+        markSynergyTriggered(S, 'deep_modules');
+      }
       if (getModePolicy(S).hasRankAndScore) S.score += 30;
       debtOutcome = 'cleared';
       // SG-AUD-08: In Free Run, clean /improve-codebase-architecture defuses 1 Denis Time Bomb
@@ -2943,11 +2970,13 @@ function completeMissionRelease(S, actionId, {
           };
         }
       }
-      // Ticket 05: Clean debt_audit entry with 0 prior debt grants 1 repo guardrail (or +1h if all 4 owned or slots full)
+      // Clean debt_audit entry with 0 prior debt grants 1 shuffled repo guardrail (never guaranteed #1 deep_modules!) or +1h if slots full
       if (m.debtAuditCleanEntry && S.run && S.run.active) {
-        const repoPool = ['deep_modules', 'tdd_seams', 'double_review', 'clean_pr'];
+        const repoPool = ['tdd_seams', 'double_review', 'clean_pr', 'prompt_cache', 'deep_modules'];
         const owned = new Set(S.shelf.retroChips || []);
-        const grantId = repoPool.find((cid) => !owned.has(cid));
+        const unowned = repoPool.filter((cid) => !owned.has(cid));
+        const shuffled = shuffleDeterministic(unowned, S.seed, (S.stage + 1) * 37 + (S.run.day || 1) * 19);
+        const grantId = shuffled[0] || null;
         if (grantId && S.shelf.retroChips.length < getMaxRetroSlots(S)) {
           S.shelf.retroChips.push(grantId);
           if (!Array.isArray(S.shelf.collectedRetroChips)) S.shelf.collectedRetroChips = [];
@@ -3037,7 +3066,7 @@ function completeMissionRelease(S, actionId, {
   let capriceCompletedId = null;
   if (getModePolicy(S).hasLenaCaprices && m.caprice && !m.denisHackUsedThisStage) {
     const cid = m.caprice.id;
-    const spareThreshold = Math.max(2, Math.round((S.hoursLimit || 8) * 0.25));
+    const spareThreshold = getSpareCapriceThreshold(S.hoursLimit || 8, m);
     const met = (cid === 'no_compact' && !m.stageCompacted && !m.noisySpec)
       || (cid === 'spare_4h' && S.hoursLeft >= spareThreshold)
       || (cid === 'clean_smart' && !m.stageExceededSmart)
@@ -3064,14 +3093,19 @@ function completeMissionRelease(S, actionId, {
     }
     if (reviewClean && S.shelf.glossary && hasChip(S, 'double_review')) {
       markSynergyTriggered(S, 'double_review');
+      if (!m.stageReviewBounced && !m.denisHackUsedThisStage && m.publishPr) {
+        applyHeal(S, 4);
+      }
       synBark = barkDesc('matt', 'approve', 'synergy_double_review_bark');
     }
     if (reviewClean && S.shelf.glossary && hasChip(S, 'fresh_glossary')) {
       markSynergyTriggered(S, 'fresh_glossary');
     }
-    if (reviewClean && !m.denisHackUsedThisStage && hasChip(S, 'clean_pr') && (m.publishPr || m.bugOnly)) {
+    if (reviewClean && !m.denisHackUsedThisStage && hasChip(S, 'clean_pr') && (m.publishPr || m.bugOnly || (m.runNodeType === 'debt_audit' && m.archRefactored))) {
       markSynergyTriggered(S, 'clean_pr');
-      if (m.publishPr) S.nextStageBonusHours = (S.nextStageBonusHours || 0) + 1;
+      if (m.publishPr || (m.runNodeType === 'debt_audit' && m.archRefactored)) {
+        S.nextStageBonusHours = (S.nextStageBonusHours || 0) + 1;
+      }
       applyHeal(S, 4);
       synBark = barkDesc('lena', 'happy', 'synergy_clean_pr_bark');
     }
@@ -3083,21 +3117,27 @@ function completeMissionRelease(S, actionId, {
       markSynergyTriggered(S, 'auto_wizard');
       applyHeal(S, 4);
     }
-    if (reviewClean && onTheEdge && !m.denisHackUsedThisStage && hasChip(S, 'yolo_deploy')) {
-      markSynergyTriggered(S, 'yolo_deploy');
-      if (!S.run || !S.run.active || (S.run.overtimeDay || 0) <= 6) {
+    if (reviewClean && !m.denisHackUsedThisStage && hasChip(S, 'yolo_deploy')) {
+      if (onTheEdge) {
+        markSynergyTriggered(S, 'yolo_deploy');
         S.nextStageBonusHours = (S.nextStageBonusHours || 0) + 1;
+      } else if (!riskyBuild && !m.riskyBuild && (m.publishPr || m.bugOnly || (m.runNodeType === 'debt_audit' && m.archRefactored))) {
+        markSynergyTriggered(S, 'yolo_deploy');
+        applyHeal(S, 4);
       }
     }
   }
 
-  // SG-PX-11: Rotating Overtime milestone twist rewards on clean milestone completion (OT3, OT6, OT9, ...).
+  // SG-PX-11 / SG-A3-10: Rotating Overtime milestone twist rewards strictly on clean day completion (0 mistakes, 0 review bounces, 0 shortcuts, 0 tornadoes).
+  const milestoneClean = (m.stageMistakes || 0) === 0
+    && !m.stageReviewBounced
+    && reviewClean
+    && !m.denisHackUsedThisStage
+    && (m.stageTornadoHits || 0) === 0;
   if (
     S.run && S.run.active
     && m.overtimeMilestoneTwist
-    && reviewClean
-    && !m.denisHackUsedThisStage
-    && (m.stageTornadoHits || 0) === 0
+    && milestoneClean
   ) {
     const tw = m.overtimeMilestoneTwist;
     if (tw.cleanRewardHours > 0) S.nextStageBonusHours = (S.nextStageBonusHours || 0) + tw.cleanRewardHours;
@@ -3444,10 +3484,11 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
         campaignRunCount,
         recentScenarios,
         replaySameProject: Boolean(options.replaySameProject),
-        rotateFinale: Boolean(options.rotateFinale),
+        replayLineup: Array.isArray(options.replayLineup) ? options.replayLineup : [],
       });
 
   const idx = clamp(startStageIndex, 0, queue.length - 1);
+  const campaignLineup = queue.map((mission) => mission.scenarioId);
   queue.forEach(prepareSources);
   const current = queue[idx];
   // Campaign stages do not use Lena Caprices.
@@ -3473,7 +3514,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
     stage: idx,
     campaignStart: idx + 1,
     campaignRunCount,
-    rotateFinale: Boolean(options.rotateFinale),
+    campaignLineup,
     persona: stripPersonaForState(PERSONAS[0]),
     totalStages: queue.length - idx,
     campaignTotal: queue.length,
@@ -3753,8 +3794,7 @@ function applyWithTeachingInner(S, act, tools = null) {
     act = {...act,target:assignmentOptions(S)[0]?.target};
   }
   const forecast = getModePolicy(S).projectHistory ? campaignForecast(S, rawActId, act.target) : null;
-  const legal = legalActionIds(S);
-  const rec = recommendAction(S, legal);
+  const rec = S._forecastNoRng ? null : recommendAction(S, legalActionIds(S));
   const shieldedNotices = Array.isArray(m && m.tutorialShieldedNotices)
     ? m.tutorialShieldedNotices
     : [];
@@ -3813,6 +3853,9 @@ function applyWithTeachingInner(S, act, tools = null) {
   if (status(S) === 'playing') {
     syncHandSlots(S);
   }
+  if (S._forecastNoRng) {
+    return;
+  }
 
   if (
     inMapOrOvertime
@@ -3843,11 +3886,11 @@ function applyWithTeachingInner(S, act, tools = null) {
       Math.max(0, Number(S.mission && S.mission.dailyStageIndex !== undefined ? S.mission.dailyStageIndex : S.stagesCleared) || 0),
     );
     while (S.daily.stageMoves.length <= dailyStageIdx) S.daily.stageMoves.push([]);
+    if (!Array.isArray(S.daily.stageMoves[dailyStageIdx])) S.daily.stageMoves[dailyStageIdx] = [];
     S.daily.stageMoves[dailyStageIdx].push(moveColor);
     if (S.daily.stageMoves[dailyStageIdx].length > 80) S.daily.stageMoves[dailyStageIdx].shift();
   }
 
-  if (inRetro && S.mission.num !== levelNum) return;
   const hoursLost = (!S.ok && !S.rolledBack)
     ? Math.max(0, beforeHours - Number(S.hoursLeft || 0))
     : 0;
@@ -4513,10 +4556,10 @@ function applyPrePaymentAction(S, id, m, tools) {
 }
 
 function chargeActionHoursAndSynergies(S, id, m, hCost) {
-  // Consume synergy uses for 0-hour boundary / wizard effects
-  // Consume synergy uses & track freeActionsUsed (OT3+ freeActionsCap) and all Risky Guardrails
+  // Consume synergy uses & track freeActionsUsed (OT3+ freeActionsCap) and all Risky Guardrails.
+  // OT6+ conversions trigger strictly under freeActionsCap === 0 (ot6Locked), never prematurely on OT3-OT5!
   const baseHoursMeta = (SKILLS[id] && SKILLS[id].hours) ?? 1;
-  const freeOk = canUseFreeAction(S);
+  const ot6Locked = isOt6ZeroHourLocked(S);
   const isTokenSkill = Boolean(SKILLS[id] && SKILLS[id].baseTokens > 0 && id !== 'wait-what' && id !== 'subagent');
   if (isTokenSkill && (m.quickClearDiscountK || 0) > 0) {
     m.quickClearDiscountK = 0;
@@ -4529,7 +4572,7 @@ function chargeActionHoursAndSynergies(S, id, m, hCost) {
   if (id === 'clear' && hasChip(S, 'quick_clear') && getSynergyUsesLeft(S, 'quick_clear') > 0) {
     if (hCost === 0 || ((hasChip(S, 'iron_lint') || m.clearTax) && !needsWayfinderClear(S) && hCost === 1)) {
       consumeSynergyUse(S, 'quick_clear');
-    } else if (!freeOk) {
+    } else if (ot6Locked) {
       // OT6+ conversion: 1st /clear grants -10k on next skill & -8% review risk in the clean window!
       consumeSynergyUse(S, 'quick_clear');
       m.quickClearDiscountK = 10;
@@ -4539,17 +4582,17 @@ function chargeActionHoursAndSynergies(S, id, m, hCost) {
   if (id === 'clear' && hasChip(S, 'iron_lint') && !needsWayfinderClear(S)) {
     markSynergyTriggered(S, 'iron_lint');
   }
-  if (id === 'subagent' && hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0 && (hCost === 0 || !freeOk)) {
+  if (id === 'subagent' && hasChip(S, 'subagent_pool') && getSynergyUsesLeft(S, 'subagent_pool') > 0 && (hCost === 0 || ot6Locked)) {
     consumeSynergyUse(S, 'subagent_pool');
-    if (!freeOk) m.subagentPoolDiscountK = 6;
+    if (ot6Locked) m.subagentPoolDiscountK = 6;
   }
-  if ((id === 'subagent' || id === 'research') && (hCost === 0 || !freeOk) && hasChip(S, 'async_senior')) {
+  if (hasChip(S, 'async_senior') && (id === 'subagent' || (id === 'research' && (hCost === 0 || ot6Locked)))) {
     markSynergyTriggered(S, 'async_senior');
   }
   if (id === 'wizard' && hasChip(S, 'auto_wizard') && getSynergyUsesLeft(S, 'auto_wizard') > 0) {
     if (hCost === 0) {
       consumeSynergyUse(S, 'auto_wizard');
-    } else if (!freeOk) {
+    } else if (ot6Locked) {
       // OT6+ conversion: 1st /wizard costs 0k tokens and cuts stage review risk by -8%!
       consumeSynergyUse(S, 'auto_wizard');
       m.autoWizardRiskCut = 8;
@@ -4558,28 +4601,38 @@ function chargeActionHoursAndSynergies(S, id, m, hCost) {
   if (!isCampaignRetroMode(S) && (id === 'research' || id === 'questionnaire') && hasChip(S, 'auto_wizard')) {
     markSynergyTriggered(S, 'auto_wizard');
   }
-  if (id === 'arch' && hCost === 0 && hasChip(S, 'deep_modules')) {
+  if (id === 'arch' && hasChip(S, 'deep_modules') && getSynergyUsesLeft(S, 'deep_modules') > 0 && (hCost === 0 || ot6Locked)) {
     consumeSynergyUse(S, 'deep_modules');
   }
-  if (!isCampaignRetroMode(S) && id === 'compact' && hasChip(S, 'smart_compact') && getSynergyUsesLeft(S, 'smart_compact') > 0) {
-    if (hCost === 0) {
-      consumeSynergyUse(S, 'smart_compact');
-    } else if (!freeOk) {
-      consumeSynergyUse(S, 'smart_compact');
-      m.smartCompactOt6Clean = true;
+  if (isTokenSkill && id !== 'arch' && !(m && m.offRepo) && hasChip(S, 'deep_modules') && getDebtTaxK(S) > 0) {
+    markSynergyTriggered(S, 'deep_modules');
+  }
+  if (!isCampaignRetroMode(S) && id === 'compact' && hasChip(S, 'smart_compact')) {
+    if (getSynergyUsesLeft(S, 'smart_compact') > 0) {
+      if (hCost === 0) {
+        consumeSynergyUse(S, 'smart_compact');
+        m.smartCompactOt6Clean = false;
+      } else if (ot6Locked) {
+        consumeSynergyUse(S, 'smart_compact');
+        m.smartCompactOt6Clean = true;
+      } else {
+        m.smartCompactOt6Clean = false;
+      }
+    } else {
+      m.smartCompactOt6Clean = false;
     }
   }
   if (!isCampaignRetroMode(S) && id === 'handoff' && hasChip(S, 'handoff_relay')) {
     if (hCost === 0 && getSynergyUsesLeft(S, 'handoff_relay') > 0) {
       consumeSynergyUse(S, 'handoff_relay');
-    } else if (!freeOk) {
+    } else if (ot6Locked) {
       markSynergyTriggered(S, 'handoff_relay');
     }
   }
   if (!isCampaignRetroMode(S) && hasChip(S, 'handoff_relay')) {
     if (id === 'prototype' || id === 'wayfinder' || String(id).startsWith('wayfinder_pick_')) {
       markSynergyTriggered(S, 'handoff_relay');
-    } else if (!freeOk && (id === 'grill' || id === 'to-spec')) {
+    } else if (ot6Locked && (id === 'grill' || id === 'to-spec')) {
       markSynergyTriggered(S, 'handoff_relay');
     }
   }
@@ -4589,13 +4642,13 @@ function chargeActionHoursAndSynergies(S, id, m, hCost) {
   if ((id === 'grill' || id === 'grill-me' || (id === 'to-spec' && hCost === 0)) && hasChip(S, 'blitz_grill')) {
     markSynergyTriggered(S, 'blitz_grill');
   }
-  if (!isCampaignRetroMode(S) && id === 'implement' && hasChip(S, 'tdd_seams')) {
+  if (!isCampaignRetroMode(S) && (id === 'implement' || id === 'diagnose') && hasChip(S, 'tdd_seams')) {
     markSynergyTriggered(S, 'tdd_seams');
   }
   if (!isCampaignRetroMode(S) && (id === 'implement' || id === 'diagnose') && hasChip(S, 'glass_cannon_tdd')) {
     markSynergyTriggered(S, 'glass_cannon_tdd');
   }
-  if ((id === 'implement-spec' || id === 'to-tickets' || (!freeOk && id === 'implement')) && hasChip(S, 'monorepo_steroids')) {
+  if ((id === 'implement-spec' || id === 'to-tickets' || (ot6Locked && id === 'implement')) && hasChip(S, 'monorepo_steroids')) {
     markSynergyTriggered(S, 'monorepo_steroids');
   }
   if (!isCampaignRetroMode(S) && id === 'to-tickets' && hasChip(S, 'spec_fanout')) {
@@ -4669,6 +4722,7 @@ function applyBoundaryOrWaitAction(S, act, id, m, cost, hCost) {
     m.planningInWindow = false;
     m.implementDirtyInWindow = false;
     m.windowCompacted = false;
+    m.smartCompactOt6Clean = false;
     m.wayfinderJustWorkedInWindow = false;
     if (m.glossaryWordingAwaitingClear) {
       m.glossaryWordingAwaitingClear = false;
@@ -5185,7 +5239,7 @@ function applyReleaseSkillAction(S, act, id, m, cost) {
   return false;
 }
 
-function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools) {
+function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools, preReviewRisk = null) {
   // --- /triage (including Denis decoy trap on own /to-tickets!) ---
   if (id === 'triage') {
     if (m.backlogChaos && !m.triaged) {
@@ -5229,7 +5283,7 @@ function applyOnrampSkillAction(S, act, id, m, cost, hCost, tools) {
       const preDiagK = S.contextK;
       const diagRisky = preDiagK + cost > getEffectiveSmartMax(S);
       if (getModePolicy(S).projectHistory) {
-        const diagRisk = getReviewRisk(S, 'diagnose');
+        const diagRisk = preReviewRisk !== null ? preReviewRisk : getReviewRisk(S, 'diagnose');
         const diagAfterK = preDiagK + Math.max(0, Math.round(cost));
         const diagRoll = deterministicFloat(S.seed, S.stage, S.turn, diagAfterK);
         const diagInterceptChip = (diagRisk === 0 || diagRoll >= diagRisk / 100)
@@ -5915,7 +5969,7 @@ function applyBlockerGate(S, id, m, cost, hCost) {
   return false;
 }
 
-function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
+function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReviewRisk = null) {
   // --- /to-spec & /to-tickets ---
   if (id === 'to-spec') {
     if (isCart(S) && m.cart?.rule && !m.specDone) {
@@ -6065,9 +6119,11 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
 
     const preBuildContextK = S.contextK;
     const isIndependentGlossary = getModePolicy(S).independentGlossaryCheck;
-    const risk = isIndependentGlossary
-      ? getReviewRisk(S, id, { ignoreGlossaryMismatch: true })
-      : getReviewRisk(S, id);
+    const risk = preReviewRisk !== null
+      ? preReviewRisk
+      : (isIndependentGlossary
+        ? getReviewRisk(S, id, { ignoreGlossaryMismatch: true })
+        : getReviewRisk(S, id));
     const afterBuildK = preBuildContextK + Math.max(0, Math.round(cost));
     const rollTurn = isIndependentGlossary ? (S.turn - (m.glossaryFixTurnShift || 0)) : S.turn;
     const reviewRoll = deterministicFloat(S.seed, S.stage, rollTurn, afterBuildK);
@@ -6131,21 +6187,6 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
       return;
     }
 
-    let glossaryProofClean = false;
-    if (m.glossaryWordingReadyForProof) {
-      m.glossaryWordingReadyForProof = false;
-      if (S.shelf.glossaryWording === 'vague' && !m.reviewBouncedOnce) {
-        m.glossaryProofResult = 'mismatch';
-        openGlossaryMismatchChoice(S, id, buildMeta);
-        return;
-      }
-      if (S.shelf.glossaryWording === 'precise') {
-        m.glossaryProofResult = 'clean';
-        glossaryProofClean = true;
-        if (getModePolicy(S).hasRankAndScore) S.score += 10;
-      }
-    }
-
     if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
@@ -6155,9 +6196,7 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
       ...buildMeta,
       reviewClean: true,
     });
-    if (glossaryProofClean) {
-      S.lastConsequence = msg(getModePolicy(S).hasRankAndScore ? 'notice_glossary_proof_clean' : 'notice_glossary_proof_clean_v2');
-    } else if (interceptedReviewChip) {
+    if (interceptedReviewChip) {
       S.lastConsequence = guardrailInterceptMsg(S, interceptedReviewChip, 'notice_guardrail_intercept_review', S.lastConsequence);
     }
     checkLossCause(S);
@@ -6201,9 +6240,11 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
 
     const preBuildContextK = S.contextK;
     const isIndependentGlossary = getModePolicy(S).independentGlossaryCheck;
-    const risk = isIndependentGlossary
-      ? getReviewRisk(S, id, { ignoreGlossaryMismatch: true })
-      : getReviewRisk(S, id);
+    const risk = preReviewRisk !== null
+      ? preReviewRisk
+      : (isIndependentGlossary
+        ? getReviewRisk(S, id, { ignoreGlossaryMismatch: true })
+        : getReviewRisk(S, id));
     const afterBuildK = preBuildContextK + Math.max(0, Math.round(cost));
     const rollTurn = isIndependentGlossary ? (S.turn - (m.glossaryFixTurnShift || 0)) : S.turn;
     const reviewRoll = deterministicFloat(S.seed, S.stage, rollTurn, afterBuildK);
@@ -6263,21 +6304,6 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
       return;
     }
 
-    let glossaryProofClean = false;
-    if (m.glossaryWordingReadyForProof) {
-      m.glossaryWordingReadyForProof = false;
-      if (S.shelf.glossaryWording === 'vague' && !m.reviewBouncedOnce) {
-        m.glossaryProofResult = 'mismatch';
-        openGlossaryMismatchChoice(S, id, buildMeta);
-        return;
-      }
-      if (S.shelf.glossaryWording === 'precise') {
-        m.glossaryProofResult = 'clean';
-        glossaryProofClean = true;
-        if (getModePolicy(S).hasRankAndScore) S.score += 10;
-      }
-    }
-
     if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
@@ -6285,13 +6311,10 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools) {
 
     finishPendingBuild(S, id, buildMeta, {
       reviewClean: true,
-      overrideConsequence: !glossaryProofClean && interceptedReviewChip
+      overrideConsequence: interceptedReviewChip
         ? guardrailInterceptMsg(S, interceptedReviewChip, 'notice_guardrail_intercept_review', null)
         : null,
     });
-    if (glossaryProofClean) {
-      S.lastConsequence = msg(getModePolicy(S).hasRankAndScore ? 'notice_glossary_proof_clean' : 'notice_glossary_proof_clean_v2');
-    }
     checkLossCause(S);
   }
 }
@@ -6309,19 +6332,23 @@ function applyAction(S, act, tools = null) {
     return;
   }
 
-  // Phase 2: Affordability check, synergy/free-action accounting, and stage hour deduction
+  // Phase 2: Affordability check, pre-consumption review risk snapshot, synergy/free-action accounting, and stage hour deduction
   let cost = tokenCost(S, id);
   const hCost = hourCost(S, id);
   if (hCost > S.hoursLeft) return;
+  const preReviewRisk = (id === 'implement' || id === 'implement-spec' || id === 'diagnose')
+    ? getReviewRisk(S, id, getModePolicy(S).independentGlossaryCheck ? { ignoreGlossaryMismatch: true } : {})
+    : null;
   chargeActionHoursAndSynergies(S, id, m, hCost);
 
   // Phase 3: Wait, phase boundaries (/clear, /compact, /handoff, Subagent), and /wait-what
   if (applyBoundaryOrWaitAction(S, act, id, m, cost, hCost)) return;
 
   // Phase 4: Dumb Zone / Tactical Tornado guard (checked BEFORE landing any repo skill)
-  if (S.contextK + cost > ZONE_THRESHOLDS.RISK_MAX) {
+  const targetCheckCost = act.target ? tokenCost(S, id, act.target) : cost;
+  if (S.contextK + targetCheckCost > ZONE_THRESHOLDS.RISK_MAX) {
     if (tryCampaignTddSeamsIntercept(S, id, hCost, 'dumb')) return;
-    triggerTacticalTornado(S, id, cost);
+    triggerTacticalTornado(S, id, targetCheckCost);
     return;
   }
 
@@ -6339,14 +6366,14 @@ function applyAction(S, act, tools = null) {
   if (m.release && applyReleaseSkillAction(S, act, id, m, cost)) return;
 
   // Phase 7: On-ramp skills (/triage, /diagnose, /arch, /research, /questionnaire, /wizard, /wayfinder)
-  if (applyOnrampSkillAction(S, act, id, m, cost, hCost, tools)) return;
+  if (applyOnrampSkillAction(S, act, id, m, cost, hCost, tools, preReviewRisk)) return;
 
   // Phase 8: Grilling & Prototype skills (/grill, /grill-me, /prototype)
   if (applyGrillOrPrototypeAction(S, act, id, m, cost, tools)) return;
 
   // Phase 9: Planning & Build blocker gate + execution (/to-spec, /to-tickets, /implement-spec, /implement)
   if (applyBlockerGate(S, id, m, cost, hCost)) return;
-  applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools);
+  applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReviewRisk);
 }
 
 function handleUnfixableReviewDeadline(S, actionId, fixHours) {
@@ -7083,7 +7110,8 @@ function normalizeCampaignStateV5(rawState) {
   if (!Array.isArray(st.retriedStages)) st.retriedStages = [];
   if (!Array.isArray(st.failedAttemptPatterns)) st.failedAttemptPatterns = [];
   if (typeof st.stepSeq !== 'number') st.stepSeq = 0;
-  st.rotateFinale = Boolean(st.rotateFinale);
+  delete st.rotateFinale;
+  if (!Array.isArray(st.campaignLineup)) st.campaignLineup = [];
   if (st.peakContextStage === undefined) st.peakContextStage = null;
   if (st.trail && typeof st.trail === 'object') {
     if (typeof st.trail.riskZoneEntries !== 'number') st.trail.riskZoneEntries = 0;

@@ -23,6 +23,8 @@ const ZERO_HOUR_ONLY_CHIPS = new Set([
   'subagent_pool',
   'handoff_relay',
   'smart_compact',
+  'blitz_grill',
+  'deep_modules',
 ]);
 
 function getObsPolicy(O) {
@@ -172,21 +174,16 @@ export function chooseBossOptimalAction(O, legal) {
 
   if (has(legalIds, 'boss_super') && b.superCharge >= 100) {
     const feintBaited = isFeintSurge && inferred.isFeint;
-    const lethal = feintBaited
-      ? (b.bossHp <= 20 && b.playerHp > 20)
-      : b.bossHp <= 50;
+    const lethal = !feintBaited && b.bossHp <= 50;
     const cdExhausted = (b.cdConflictsDone || 0) >= (b.cdMax || 2);
     const lowHp = b.playerHp <= 70;
     if (!feintBaited && (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp)))) {
       return 'boss_super';
     }
-    if (feintBaited && lethal) {
-      return 'boss_super';
-    }
   }
   // EX Break (50% Charge): tactical spend on CD-trap (preserves combo + 0 HP taken) or lethal finish (never into a Feint!)
   if (has(legalIds, 'boss_ex') && b.superCharge >= 50 && atk && !inferred.isFeint) {
-    const exLethal = b.bossHp <= 28 + comboBonus;
+    const exLethal = b.bossHp <= 20 + comboBonus;
     if (exLethal || (cdTrap && b.superCharge < 100)) {
       return 'boss_ex';
     }
@@ -210,30 +207,31 @@ function scoreRunMapNode(O, c) {
 
   if (c.type === 'debt_audit') {
     if ((O.denisBombsCount || 0) > 0 || (O.unrehabilitatedHacks || 0) > 0) sc += 140;
-    else if ((O.unresolvedDebt || 0) > 0) sc += 125;
-    else if (hp <= 82) sc += 110;
-    else if (ot >= 3 && hp <= 92) sc += 98;
-    else if (ot === 0 && needChips) sc += 96;
+    else if ((O.unresolvedDebt || 0) > 0) sc += 130;
+    else if (ot === 0 && hp < 90) sc += 128;
+    else if (ot >= 1 && hp <= 88) sc += 112;
+    else if (ot >= 3 && hp <= 95) sc += 102;
+    else if (ot === 0 && needChips) sc += 84;
     else sc += 74;
   } else if (c.type === 'prod_bug') {
     if (ot >= 2) sc += 98;
     else if (O.runDay === 4) sc += (O.personaId === 'lena' && needChips ? 72 : 120);
     else if (ot === 1) sc += 84;
     else if (O.personaId === 'matt' || (O.personaId === 'lena' && needChips)) sc += (needChips ? 70 : 95);
-    else sc += (O.runDay === 1 ? 82 : (needChips ? 88 : 102));
+    else sc += (O.runDay === 1 ? 82 : (needChips ? 80 : 102));
   } else if (c.type === 'product_feature') {
     if (ot >= 4) sc += 45;
     else if (ot >= 1) sc += 64;
     else if (O.personaId === 'matt' || (O.personaId === 'lena' && needChips)) sc += (needChips ? 96 : 60);
-    else sc += (!O.glossary && (O.runDay || 1) === 1 ? 99 : (needChips ? 78 : 55));
+    else sc += (!O.glossary && (O.runDay || 1) === 1 ? 99 : (needChips ? 88 : 55));
     if (hasHaz('uiFog') && !hasChip(O, 'handoff_relay') && ot >= 2) sc -= 18;
     if (hasHaz('humanWall') && !hasChip(O, 'auto_wizard') && ot >= 3) sc -= 12;
   } else if (c.type === 'wayfinder_epic') {
     if (ot >= 2) sc += 10;
     else if (ot === 1) sc += 32;
     else if (O.personaId === 'matt') sc += 45;
-    else if (O.runDay === 4) sc += (hp >= 90 && (c.hoursBudget || 12) >= 12 ? 72 : 40);
-    else sc += (needChips && hp >= 85 ? 98 : 52);
+    else if (O.runDay === 4) sc += (hp >= 90 && (c.hoursBudget || 12) >= 12 ? 94 : 40);
+    else sc += (hp >= 90 ? 105 : 52);
   } else {
     sc += 30;
   }
@@ -303,10 +301,12 @@ function chooseWorkshopSpecialAction(O, legalIds, opts, pick) {
     return ['questionnaire', 'wizard', 'await-reply', 'grill', 'handoff', 'implement'].find((id) => has(legalIds, id)) || pick('clear');
   }
   if (O.release && has(legalIds, 'setup')) return 'setup';
-  if (has(legalIds, 'begin-demo')) return 'begin-demo';
+  if (has(legalIds, 'begin-demo') && (!O.releaseSavedDemo || O.hoursLeft <= 0)) return 'begin-demo';
   if (O.release && O.specDone) {
     const next = ['to-tickets', 'wizard', opts.d4Force === 'implement' ? 'implement' : 'implement-spec', 'implement'].find((id) => has(legalIds, id));
-    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && O.hoursLeft > metaOf(O, next).hourCost) return pick('clear');
+    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && O.hoursLeft > metaOf(O, next).hourCost + (O.releaseSavedDemo ? 1 : 0)) return pick('clear');
+    if (next && O.hoursLeft >= metaOf(O, next).hourCost) return pick(next);
+    if (has(legalIds, 'begin-demo')) return 'begin-demo';
     return pick(next);
   }
   if (O.release && (!O.questionnaireDone || !O.researched)) {
@@ -314,7 +314,9 @@ function chooseWorkshopSpecialAction(O, legalIds, opts, pick) {
   }
   if (O.release && !O.specDone) {
     const next = legalIds.find((id) => id === 'to-spec') || legalIds.find((id) => id.startsWith('wayfinder'));
-    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && has(legalIds, 'clear')) return 'clear';
+    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && has(legalIds, 'clear') && O.hoursLeft > metaOf(O, next).hourCost + (O.releaseSavedDemo ? 2 : 0)) return 'clear';
+    if (next && O.hoursLeft >= metaOf(O, next).hourCost) return pick(next);
+    if (has(legalIds, 'begin-demo')) return 'begin-demo';
     return pick(next);
   }
   if (O.billing) {
@@ -363,6 +365,7 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
     if (cid === 'monorepo_steroids') {
       if (O.dailyModifierId === 'single_implement') return -50;
       if (preOt6) return (hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) ? 42 : 28;
+      if (otDay === 0) return (O.glossary && (hasChip(O, 'double_review') || hasChip(O, 'spec_fanout'))) ? 40 : 30;
       if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'spec_fanout') || hasChip(O, 'iron_lint')) return 46;
       return mode === 'risky' ? 42 : 34;
     }
@@ -382,6 +385,7 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
     }
     if (cid === 'glass_cannon_tdd') {
       if (O.dailyModifierId === 'strict_review') return -30;
+      if (otDay === 0) return (hasChip(O, 'double_review') || hasChip(O, 'iron_lint')) ? 42 : 30;
       if (O.glossary || hasChip(O, 'double_review') || hasChip(O, 'iron_lint') || preOt6) return 48;
       return mode === 'risky' ? 42 : 38;
     }
@@ -389,25 +393,25 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
   }
   const hasGloss = Boolean(O.glossary || O.personaId === 'matt');
   const weights = {
-    deep_modules: preOt6 ? 52 : 41,
-    clean_pr: preOt6 ? 50 : 42,
-    double_review: preOt6 ? 52 : 45,
-    tdd_seams: preOt6 ? 50 : 40,
+    deep_modules: preOt6 ? 46 : (O.dailyModifierId === 'denis_mud' ? 58 : 44),
+    clean_pr: preOt6 ? 56 : 50,
+    double_review: preOt6 ? 56 : 49,
+    tdd_seams: preOt6 ? 54 : 47,
     spec_fanout: preOt6 ? 48 : 44,
-    prompt_cache: preOt6 ? 48 : 41,
+    prompt_cache: preOt6 ? 48 : 43,
     fresh_glossary: preOt6 ? (hasGloss ? 48 : 30) : (hasGloss ? 44 : 28),
-    quick_clear: preOt6 ? 32 : (O.dailyModifierId === 'clear_tax' ? 56 : 49),
-    subagent_pool: preOt6 ? 34 : (O.dailyModifierId === 'heavy_logs' ? 58 : 47),
+    quick_clear: preOt6 ? 32 : (O.dailyModifierId === 'clear_tax' ? 56 : 53),
+    subagent_pool: preOt6 ? 34 : (O.dailyModifierId === 'heavy_logs' ? 58 : 52),
     smart_compact: preOt6 ? 34 : ((O.dailyModifierId === 'no_subagent' || O.dailyModifierId === 'clear_tax') ? 45 : 36),
     handoff_relay: preOt6 ? 30 : 36,
-    auto_wizard: preOt6 ? 28 : 34,
+    auto_wizard: preOt6 ? 28 : 38,
   };
   return weights[cid] ?? 20;
 }
 
 function chooseRetroAction(O, legalIds, policy, mode, opts, pick) {
+  if (opts.skipRetro && has(legalIds, 'retro_skip')) return 'retro_skip';
   if (policy.retroMode === 'campaign_interceptors') {
-    if (opts.skipRetro && has(legalIds, 'retro_skip')) return 'retro_skip';
     if (O.retroCleared) return pick(has(legalIds, 'retro-log') ? 'retro-log' : 'retro_skip');
     if (has(legalIds, 'retro-a')) return 'retro-a';
     if (has(legalIds, 'retro-b')) return 'retro-b';
@@ -482,7 +486,9 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
       ? ((O.stage * 3 + (O.runDay || 0) * 5 + Math.floor(contextK / 7)) % 10 !== 0)
       : ((O.stage * 3 + (O.runDay || 0) * 5 + Math.floor(contextK / 7)) % 3 !== 0)
   );
-  const clearSafe = O.runActive ? true : (O.clearReady !== false);
+  const clearSafe = O.runActive
+    ? ((O.overtimeDay || 0) > 0 || !O.mudDebt || O.archPlanned || O.archRefactored)
+    : (O.clearReady !== false);
   const isPlanningStep = (id) => ['grill', 'grill-me', 'to-spec', 'to-tickets'].includes(id);
 
   const safeExec = (id) => {
@@ -504,7 +510,8 @@ function buildStageSolverContext(O, legalIds, policy, mode, opts, pick) {
 
     // 2. Proactive Day Shift protection against noisySpec & jargon_storm (> safePlanMax)
     const compactMargin = O.dailyModifierId === 'single_implement' ? 2 : 0;
-    if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax && !hasChip(O, 'yolo_deploy')) {
+    const yoloWantsSafePlan = hasChip(O, 'yolo_deploy') && (O.repoHealth ?? 100) <= 70;
+    if (isPlanningStep(id) && !O.offRepo && nextK > safePlanMax && !realisticLax && (!hasChip(O, 'yolo_deploy') || yoloWantsSafePlan)) {
       const capriceNoCompact = O.caprice && O.caprice.id === 'no_compact';
       if (canSubOffload && subAfterK + cK <= safePlanMax && hrsLeft >= subH + estRemH + compactMargin) {
         return 'subagent';
@@ -588,8 +595,23 @@ function chooseEmergencyOrModeSlipAction(O, legalIds, ctx) {
     if (has(legalIds, 'clear')) return 'clear';
   }
 
-  // Multi-session /wayfinder requires /clear between charting and branches
+  // Multi-session /wayfinder requires /clear between charting and branches.
+  // In Daily Grill, piggyback an affordable Smart-Zone /arch + /grill right before that mandatory /clear
+  // so the reset clears both the arch/grill tokens and unlocks the next /wayfinder branch in one hour.
   if (O.epicScale && O.wayfinderCharted && !O.wayfound && O.wayfinderJustWorkedInWindow && has(legalIds, 'clear')) {
+    if (O.dailyActive && mode !== 'realistic') {
+      const { costK, costH, clearH } = ctx;
+      if (O.archSurveyed && !O.archPlanned && has(legalIds, 'grill') && contextK + (costK('grill') || 22) <= smartMax) {
+        return 'grill';
+      }
+      if (
+        O.mudDebt && !O.archRefactored && !O.archSurveyed && has(legalIds, 'arch')
+        && contextK + costK('arch') + (costK('grill') || 22) <= smartMax
+        && hrsLeft >= estRemH + clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + (costH('arch') > 0 ? 1 : 0)
+      ) {
+        return 'arch';
+      }
+    }
     return 'clear';
   }
 
@@ -602,8 +624,8 @@ function chooseEmergencyOrModeSlipAction(O, legalIds, ctx) {
       return 'denis_hack';
     }
     const waitThresh = O.personaId === 'matt'
-      ? ((O.runDay || 0) === 4 ? 86 : 87)
-      : (O.personaId === 'lena' ? 87 : (O.personaId === 'denis' ? 93 : 95));
+      ? ((O.runDay || 0) === 4 ? 85 : 86)
+      : (O.personaId === 'lena' ? 86 : (O.personaId === 'denis' ? 93 : 95));
     if (
       O.runActive
       && has(legalIds, 'wait')
@@ -651,6 +673,19 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
       return 'clear';
     }
     if (
+      O.dailyActive
+      && onlyJargonBlocksNight
+      && O.mudDebt
+      && !O.archRefactored
+      && !O.archSurveyed
+      && has(legalIds, 'clear')
+      && clearH <= 1
+      && hrsLeft >= clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + Math.max(1, estRemH - 1)
+      && (contextK + costK('arch') + (costK('grill') || 22) > safePlanMax)
+    ) {
+      return 'clear';
+    }
+    if (
       (O.overtimeDay || 0) > 0
       && contextK >= 120
       && !O.grilled
@@ -684,8 +719,24 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     canSubOffload
     && !O.offRepo
     && !O.subagentReviewed
-    && !(O.uiFog && !O.prototyped && !O.handoffReady)
+    && !(
+      O.uiFog
+      && !O.prototyped
+      && !O.handoffReady
+      && !(O.humanWall && !O.wizardDone && subH === 0 && contextK + costK('wizard') > RISK_MAX && subAfterK + costK('wizard') <= RISK_MAX)
+    )
     && !(O.dailyActive && O.multiTicket && O.ticketsDone && O.windowCompacted && clearSafe)
+    && !(
+      O.dailyActive
+      && clearSafe
+      && O.mudDebt
+      && !O.archRefactored
+      && !O.archSurveyed
+      && has(legalIds, 'clear')
+      && clearH <= 1
+      && contextK >= smartMax
+      && hrsLeft >= clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + estRemH
+    )
     && hrsLeft > subH
     && (
       (O.dailyModifierId === 'no_compact' && contextK >= 68)
@@ -726,7 +777,58 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     const estGrillK = costK('grill') || 22;
     const estPostPlanK = postArchK + estGrillK + (O.humanWall && !O.wizardDone ? costK('wizard') : 0);
     const needClearForArch = postArchK >= smartMax || estPostPlanK > safePlanMax;
-    const riskBuf = needClearForArch ? (O.clearTax ? clearH + 1 : Math.max(2, clearH)) : 1;
+    const noClearNeededForArch = O.runActive
+      && (O.overtimeDay || 0) > 0
+      && !needClearForArch
+      && !O.multiTicket
+      && !(O.humanWall && !O.wizardDone)
+      && (estPostPlanK + costK('implement') <= smartMax);
+    let riskBuf = needClearForArch
+      ? (O.clearTax ? clearH + 1 : Math.max(2, clearH))
+      : (noClearNeededForArch ? 0 : 1);
+    let dailyClearBeforeArch = false;
+    let dailyHandoffBeforeArch = false;
+    if (O.dailyActive) {
+      const hasHandoffReset = Boolean(
+        (O.uiFog && !O.prototypeReturned)
+        || (O.handoffExternal && !O.handoffExternalDone),
+      );
+      const estBuildK = O.multiTicket ? (costK('implement-spec') || 27) : (costK('implement') || 24);
+      const estMultiPlanK = O.multiTicket ? ((costK('to-spec') || 24) + (costK('to-tickets') || 17)) : 0;
+      const estAfterAllK = estPostPlanK + estMultiPlanK + estBuildK;
+      const safeBuildCap = O.multiTicket ? smartMax : (RISK_MAX - 17);
+      if (hasHandoffReset) {
+        if (O.handoffExternal && !O.handoffExternalDone && !O.uiFog && contextK > 42 && has(legalIds, 'handoff')) {
+          dailyHandoffBeforeArch = true;
+          riskBuf = 0;
+        } else if (O.multiTicket) {
+          // Multi-ticket prototype stages still need a clean /clear before /implement-spec after returning from handoff
+          riskBuf = clearH;
+        } else {
+          riskBuf = (postArchK > RISK_MAX || estPostPlanK > RISK_MAX) ? clearH : 0;
+        }
+      } else if (postArchK < smartMax && estPostPlanK <= safePlanMax && estAfterAllK <= safeBuildCap) {
+        riskBuf = 0;
+      } else if (clearSafe && has(legalIds, 'clear') && contextK > 0) {
+        const mustClearForTornado = postArchK > RISK_MAX || estPostPlanK > RISK_MAX || estAfterAllK > (RISK_MAX - 17);
+        const canAffordClearWithMargin = hrsLeft >= estRemH + archH + extraGrillH + clearH + 1;
+        if (mustClearForTornado) {
+          // Reserve clearH + 1h mid-stage buffer when pre-arch /clear is mandatory to avoid Tornado
+          riskBuf = clearH + 1;
+          dailyClearBeforeArch = true;
+        } else if (canAffordClearWithMargin) {
+          riskBuf = clearH;
+          dailyClearBeforeArch = true;
+        } else {
+          riskBuf = O.multiTicket ? clearH : 0;
+        }
+      } else if (postArchK <= RISK_MAX && estPostPlanK <= RISK_MAX) {
+        const needReset = estAfterAllK > safeBuildCap || (O.multiTicket && estPostPlanK > safePlanMax);
+        riskBuf = needReset ? clearH : (estPostPlanK > smartMax ? 1 : 0);
+      } else {
+        riskBuf = clearH;
+      }
+    }
     const minNeededForArch = estRemH + archH + extraGrillH + riskBuf;
     const shouldArch = d3Force === 'arch'
       ? hrsLeft >= (estRemH + archH + extraGrillH)
@@ -737,8 +839,10 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
             ? hrsLeft >= minNeededForArch
             : mode === 'realistic'
               ? (hrsLeft >= minNeededForArch && (realisticRoll >= (hrsLeft >= 6 ? 65 : 25) || (O.repoHealth ?? 100) <= 50))
-              : (hrsLeft >= minNeededForArch && ((O.overtimeDay || 0) === 0 || (O.repoHealth ?? 100) <= 85 || archH === 0))
+              : (hrsLeft >= minNeededForArch && ((O.overtimeDay || 0) === 0 || (O.repoHealth ?? 100) <= 95 || archH === 0))
         );
+    if (shouldArch && dailyHandoffBeforeArch && mode !== 'realistic') return 'handoff';
+    if (shouldArch && dailyClearBeforeArch && mode !== 'realistic' && hrsLeft >= estRemH + archH + extraGrillH + clearH) return 'clear';
     if (shouldArch && policy.projectHistory && O.scenarioId === 'auth-middleware-debt'
       && mode === 'optimal' && postArchK > smartMax && has(legalIds, 'clear')
       && hrsLeft >= clearH + archH + costH('grill') + costH('implement')) return 'clear';
@@ -891,7 +995,9 @@ function chooseMultiTicketBuildAction(O, legalIds, ctx) {
       if (has(legalIds, 'clear') && hrsLeft >= clearH + minAfterClear) return 'clear';
       if (has(legalIds, 'compact') && hrsLeft >= compactH + minAfterClear) return 'compact';
     }
-    const fanSubThreshold = O.strictReview ? 12 : 25;
+    const fanSubThreshold = O.strictReview
+      ? 12
+      : ((O.runActive && ((O.runDay || 0) === 5 || hrsLeft <= Math.max(1, fanH) + 2)) ? 10 : 25);
     if (!isV2 && riskOf('implement-spec') >= fanSubThreshold && !O.subagentReviewed && has(legalIds, 'subagent') && hrsLeft >= subH + minAfterClear + 1 && !realisticLax) {
       return 'subagent';
     }

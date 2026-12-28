@@ -227,15 +227,15 @@ export const PERSONAS = [
     unlockedByDefault: true,
     unlockHint: 'Открыт со старта',
     bonus: '+1 ч каждый день и стартовая защита «Веер /implement-spec».',
-    tradeoff: 'Старт на 85% Здоровья репо, постоянные +10% к риску /code-review [Стандарты] и лечение репо ×0.25.',
+    tradeoff: 'Старт на 80% Здоровья репо, постоянные +15% к риску /code-review [Стандарты] и лечение репо ×0.25.',
     retroSlots: 4,
     retroOptions: 2,
     hoursDelta: 1,
-    startHealth: 85,
+    startHealth: 80,
     startGlossary: false,
     startDebt: false,
     startChips: ['spec_fanout'],
-    standardsRiskPenalty: 10,
+    standardsRiskPenalty: 15,
     healMult: 0.25,
     curseMult: 1,
   },
@@ -247,11 +247,13 @@ export const PERSONAS = [
     emotion: 'explain',
     unlockedByDefault: false,
     unlockHint: 'Открой за любое прохождение «Недели до прода»',
-    bonus: 'Старт с GLOSSARY.md + ADR + «Двойной /code-review», /grill-with-docs за 1 ч и +15k к сжатой Умной зоне в Овертайме (до 100k).',
-    tradeoff: '−1 ч бюджета каждый день и Хаки Дениса отключены.',
+    bonus: 'Старт с GLOSSARY.md + ADR + «Двойной /code-review», /grill-with-docs за 1 ч; в Овертайме +15k к сжатой Умной зоне (до 100k) и −4k на сборках и диагностике с GLOSSARY.md.',
+    tradeoff: '−1 ч бюджета каждый день (в OT6+ не режет узлы на полу бюджета) и Хаки Дениса отключены.',
     retroSlots: 4,
     retroOptions: 2,
     hoursDelta: -1,
+    ot6FloorProtected: true,
+    overtimeGlossaryDiscountK: 4,
     startHealth: 100,
     startGlossary: true,
     startDebt: false,
@@ -331,14 +333,14 @@ export const TROPHIES = [
     id: 's_rank',
     icon: '🏆',
     title: 'S-класс релиза',
-    desc: 'Получить итоговый Ранг S в «Свободном забеге» или «Гриле дня» (без L2-подсказок и Хаков Дениса).',
+    desc: 'Получить итоговый Ранг S в «Свободном забеге» или «Гриле дня» (без L2-подсказок и нереабилитированных Хаков Дениса).',
     reward: 'Титул «S-класс релиза» на Доске трофеев',
   },
   {
     id: 'king_duct_tape',
     icon: '🩹',
     title: 'Король костылей',
-    desc: 'Закрыть все 5\u00a0дней «Свободного забега», применив ≥ 2\u00a0Хака Дениса.',
+    desc: 'Закрыть все 5\u00a0дней «Свободного забега», применив ≥ 2\u00a0Хака Дениса (даже если позже их удалось реабилитировать).',
     reward: 'Титул «Король костылей» на Доске трофеев',
   },
   {
@@ -1761,7 +1763,7 @@ function buildCampaignSlotQueue(tierCfg, random, {
   variedEnv = false,
   recentScenarios = [],
   replaySameProject = false,
-  rotateFinale = false,
+  replayLineup = [],
 } = {}) {
   const usedInRun = new Set();
   return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
@@ -1771,7 +1773,7 @@ function buildCampaignSlotQueue(tierCfg, random, {
       recentScenarios,
       usedInRun,
       replaySameProject,
-      rotateFinale,
+      replayLineup,
     });
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
@@ -1785,14 +1787,14 @@ export function buildCampaignQueue(tierCfg, random, {
   campaignRunCount = 0,
   recentScenarios = [],
   replaySameProject = false,
-  rotateFinale = false,
+  replayLineup = [],
 } = {}) {
   return buildCampaignSlotQueue(tierCfg, random, {
     campaignRunCount,
     variedEnv: false,
     recentScenarios,
     replaySameProject,
-    rotateFinale,
+    replayLineup,
   });
 }
 
@@ -1802,7 +1804,6 @@ export function buildVariedEnvQueue(tierCfg, random, { recentScenarios = [] } = 
     variedEnv: true,
     recentScenarios,
     replaySameProject: false,
-    rotateFinale: true,
   });
 }
 
@@ -2194,7 +2195,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     publishPr: true,
     wayfinderDestination: 'spec',
     startTokens: 96,
-    hoursBudget: 16,
+    hoursBudget: 15,
     stripBefore: 'strip_friday_boss',
     focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],
@@ -2293,13 +2294,20 @@ export function pickCampaignScenarioForSlot(slot, random, opts = {}) {
   if (slot && slot.fixedScenarioId) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || SCENARIO_POOL[0];
   }
-  if (opts && opts.replaySameProject && slot && slot.curatedScenarioId) {
-    return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+  if (opts && opts.replaySameProject) {
+    const lineupId = Array.isArray(opts.replayLineup) ? opts.replayLineup[(slot?.num || 1) - 1] : null;
+    if (lineupId) {
+      const pinned = SCENARIO_POOL.find((sc) => sc.id === lineupId && sc.archetype === slot.archetype);
+      if (pinned) return pinned;
+    }
+    if (slot && slot.curatedScenarioId) {
+      return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+    }
   }
   if (
     slot
     && slot.anchorProjectScenarioId
-    && !(opts && (opts.variedEnv || opts.rotateFinale))
+    && !(opts && opts.variedEnv)
   ) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.anchorProjectScenarioId) || SCENARIO_POOL[0];
   }

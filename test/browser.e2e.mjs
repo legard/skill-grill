@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { encodeDuelPayload } from '../public/play/rules.js';
+import { decodeDuelPayload, encodeDuelPayload } from '../public/play/rules.js';
 
 import { actOne } from './act-one.e2e.mjs';
 import { bossSmoke } from './boss.e2e.mjs';
@@ -23,11 +23,18 @@ import {
 } from './e2e-helper.mjs';
 import { graphs } from './graph.e2e.mjs';
 import { interactiveGuide, skillComics } from './guide.e2e.mjs';
+import { issue29UiContrastE2e } from './issue29-ui-contrast.e2e.mjs';
+import { issue30SaveIsolationE2e } from './issue30-save-isolation.e2e.mjs';
+import { issue31LazyDuelsE2e } from './issue31-lazy-duels.e2e.mjs';
+import { issue35UxPolishE2e } from './issue35-ux-polish.e2e.mjs';
+import { issue38GuideAndTourColdStart } from './issue38-guide-i18n.e2e.mjs';
+import { issue39Pr26DomBehaviorE2e } from './issue39-pr26-dom-behavior.e2e.mjs';
 import { partner } from './partner.e2e.mjs';
 import { perf0010ColdStartAndRuntime } from './perf-0010.e2e.mjs';
 import { projectWeek, reviewWeek } from './project.e2e.mjs';
 import { releaseHints, releaseScreens } from './release.e2e.mjs';
 import { runSmoke } from './run.e2e.mjs';
+import { seamsFixIssue17E2e } from './seams-fix-issue17.e2e.mjs';
 import { stageClarity } from './stage-clarity.e2e.mjs';
 import { stageEntry } from './stage-entry.e2e.mjs';
 import { thursday } from './thursday.e2e.mjs';
@@ -833,13 +840,68 @@ export async function stability0005PersistenceAndIsolation(browser) {
       assert.equal((afterLenaDuel.meta.trophies || []).includes('run_winner'), false, 'Guest duel must NOT unlock run_winner / Lena');
       assert.deepEqual(afterLenaDuel.meta.trophies || [], ['duel_challenger'], 'Compatible guest duel may ONLY award duel_challenger');
 
-      // Incompatible ruleset: 1 duel must NOT write MASTERY_KEY or award duel_challenger
+      // Valid v3 daily tuple (positive control) vs identical v3 tuple with ONLY ruleset slot [1] downgraded (2 -> 1)
       await page.evaluate(() => localStorage.clear());
-      const oldDuel = Buffer.from(JSON.stringify({
-        v: 3, ruleset: 1, mode: 'daily', date: '2026-01-06', dayNumber: 6, modifierId: 'strict_review', score: 400, rank: 'A', hp: 90,
-      })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const validDailyDuel = encodeDuelPayload({
+        mode: 'daily', date: '2026-01-06', score: 400, rank: 'A', hp: 90, moves: 12,
+      });
+      assert.ok(decodeDuelPayload(validDailyDuel), 'Positive control: valid v3 daily duel tuple must decode cleanly');
+      const paddedDuel = validDailyDuel.replace(/-/g, '+').replace(/_/g, '/');
+      const validTuple = JSON.parse(
+        Buffer.from(paddedDuel + '='.repeat((4 - (paddedDuel.length % 4)) % 4), 'base64').toString('utf8'),
+      );
+      assert.equal(Array.isArray(validTuple), true, 'Encoded v3 duel must be a compact JSON array tuple');
+      assert.equal(validTuple[0], 3, 'v3 duel tuple slot [0] must be payload version 3');
+      assert.equal(validTuple[1], 2, 'v3 duel tuple slot [1] must be ruleset version 2');
+      assert.equal(validTuple[2], 'd', 'Daily v3 duel tuple slot [2] must be mode tag "d"');
+
+      await page.goto(`${BASE_URL}/?challenge=${validDailyDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true);
+      assert.equal(
+        await page.evaluate(() => !document.getElementById('duel-challenge-banner')?.hidden),
+        true,
+        'Positive control: valid v3 daily duel must show #duel-challenge-banner',
+      );
+      await page.evaluate(() => {
+        const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+        window.__GA__.step(legal[0]);
+        const s = window.__GA__.snapshot();
+        s.stagesCleared = s.totalStages;
+        window.__GA__.restore(s);
+      });
+      await page.waitForSelector('#end:not([hidden])');
+      const afterValidDailyDuel = await page.evaluate(() => ({
+        dailyHistory: localStorage.getItem('skill-grill-daily-history-v1'),
+        mastery: localStorage.getItem('skill-grill-mastery-v1'),
+        codexSeen: localStorage.getItem('skill-grill-codex-seen-v1'),
+        meta: JSON.parse(localStorage.getItem('skill-grill-meta-v1') || '{}'),
+      }));
+      assert.equal(afterValidDailyDuel.dailyHistory, null, 'Valid guest daily duel must NOT write DAILY_HISTORY_KEY');
+      assert.equal(afterValidDailyDuel.mastery, null, 'Valid guest daily duel must NOT write MASTERY_KEY');
+      assert.equal(afterValidDailyDuel.codexSeen, null, 'Valid guest daily duel must NOT write CODEX_SEEN_KEY');
+      assert.deepEqual(
+        afterValidDailyDuel.meta.trophies || [],
+        ['duel_challenger'],
+        'Positive control: valid v3 daily duel must award duel_challenger',
+      );
+
+      // Incompatible ruleset: mutate ONLY tuple slot [1] (ruleset: 2 -> 1) on the same real v3 tuple
+      await page.evaluate(() => localStorage.clear());
+      const oldTuple = validTuple.slice();
+      oldTuple[1] = 1;
+      const oldDuel = Buffer.from(JSON.stringify(oldTuple))
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+      assert.equal(decodeDuelPayload(oldDuel), null, 'v3 tuple with ruleset=1 must be rejected by decodeDuelPayload');
       await page.goto(`${BASE_URL}/?challenge=${oldDuel}&lang=en&fast=1`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
+      assert.equal(
+        await page.evaluate(() => Boolean(document.getElementById('duel-challenge-banner')?.hidden)),
+        true,
+        'Incompatible ruleset v3 tuple must keep #duel-challenge-banner hidden',
+      );
       await page.evaluate(() => {
         const legal = window.__GA__.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
         window.__GA__.step(legal[0]);
@@ -1221,42 +1283,106 @@ async function security0004CspAndStorageXss(browser) {
 }
 
 // Explicit suite registry — zero silently filtered dead suites
+export const CAMPAIGN_SHARDS = ['campaign-1', 'campaign-2', 'campaign-3'];
+
 export const SUITE_REGISTRY = [
-  { id: 'G2 act-one', groups: ['campaign'], fn: actOne },
-  { id: 'G1 project-week', groups: ['campaign'], fn: projectWeek },
-  { id: 'review-week', groups: ['campaign'], fn: reviewWeek },
-  { id: 'G5 graphs', groups: ['campaign'], fn: graphs },
-  { id: 'G6 partner', groups: ['campaign'], fn: partner },
-  { id: 'G4 thursday', groups: ['campaign'], fn: thursday },
-  { id: 'G3 workshops', groups: ['campaign'], fn: workshops },
-  { id: 'stage-entry', groups: ['campaign'], fn: stageEntry },
-  { id: 'T00 desktop-smoke', groups: ['campaign', 'smoke'], fn: desktopSmoke },
-  { id: '1. F1 & F11 shelf-picker-and-practice-rank', groups: ['campaign'], fn: regressionF1AndF11 },
-  { id: '2. F4 duel-guest-persona', groups: ['campaign'], fn: regressionF4 },
-  { id: '3. F5 corrupted-save-recovery', groups: ['campaign'], fn: regressionF5 },
-  { id: '4. F7 trophies-focus-trap', groups: ['campaign'], fn: regressionF7 },
-  { id: '5. F15 live-mobile-breakpoint', groups: ['campaign'], fn: regressionF15 },
-  { id: '6. F17 & F18 multitab-goldenbot-and-share-abort', groups: ['campaign'], fn: regressionF17AndF18 },
-  { id: '7. F16 king-of-duct-tape-artwork', groups: ['campaign'], fn: regressionF16 },
-  { id: 'skill-comics', groups: ['campaign'], fn: skillComics },
-  { id: 'interactive-guide', groups: ['campaign'], fn: interactiveGuide },
-  { id: 'release-screens', groups: ['campaign'], fn: releaseScreens },
-  { id: 'release-hints', groups: ['campaign'], fn: releaseHints },
-  { id: 'campaign-desk', groups: ['campaign'], fn: campaignDesk },
-  { id: 'stage-clarity', groups: ['campaign'], fn: stageClarity },
-  { id: 'storage-resilience', groups: ['campaign'], fn: storageResilience },
-  { id: 'stability-0005-persistence-and-isolation', groups: ['campaign'], fn: stability0005PersistenceAndIsolation },
-  { id: 'security-0004-csp-and-storage-xss', groups: ['campaign'], fn: security0004CspAndStorageXss },
-  { id: 'ux-0009-mobile-a11y-audio-i18n', groups: ['campaign'], fn: ux0009MobileA11yAudioI18n },
-  { id: 'perf-0010-cold-start-and-runtime', groups: ['campaign'], fn: perf0010ColdStartAndRuntime },
-  { id: 'mobile-campaign-zh', groups: ['campaign'], fn: mobileCampaignZh },
-  { id: 'subpath-hosting', groups: ['campaign'], fn: subpathHosting },
+  { id: 'G2 act-one', groups: ['campaign', 'campaign-3'], fn: actOne },
+  { id: 'G1 project-week', groups: ['campaign', 'campaign-1'], fn: projectWeek },
+  { id: 'review-week', groups: ['campaign', 'campaign-1'], fn: reviewWeek },
+  { id: 'G5 graphs', groups: ['campaign', 'campaign-2'], fn: graphs },
+  { id: 'G6 partner', groups: ['campaign', 'campaign-1'], fn: partner },
+  { id: 'G4 thursday', groups: ['campaign', 'campaign-2'], fn: thursday },
+  { id: 'G3 workshops', groups: ['campaign', 'campaign-2'], fn: workshops },
+  { id: 'stage-entry', groups: ['campaign', 'campaign-1'], fn: stageEntry },
+  { id: 'T00 desktop-smoke', groups: ['campaign', 'campaign-1', 'smoke'], fn: desktopSmoke },
+  { id: '1. F1 & F11 shelf-picker-and-practice-rank', groups: ['campaign', 'campaign-1'], fn: regressionF1AndF11 },
+  { id: '2. F4 duel-guest-persona', groups: ['campaign', 'campaign-1'], fn: regressionF4 },
+  { id: '3. F5 corrupted-save-recovery', groups: ['campaign', 'campaign-1'], fn: regressionF5 },
+  { id: '4. F7 trophies-focus-trap', groups: ['campaign', 'campaign-2'], fn: regressionF7 },
+  { id: '5. F15 live-mobile-breakpoint', groups: ['campaign', 'campaign-2'], fn: regressionF15 },
+  { id: '6. F17 & F18 multitab-goldenbot-and-share-abort', groups: ['campaign', 'campaign-2'], fn: regressionF17AndF18 },
+  { id: '7. F16 king-of-duct-tape-artwork', groups: ['campaign', 'campaign-2'], fn: regressionF16 },
+  { id: 'skill-comics', groups: ['campaign', 'campaign-2'], fn: skillComics },
+  { id: 'interactive-guide', groups: ['campaign', 'campaign-2'], fn: interactiveGuide },
+  { id: 'release-screens', groups: ['campaign', 'campaign-2'], fn: releaseScreens },
+  { id: 'release-hints', groups: ['campaign', 'campaign-2'], fn: releaseHints },
+  { id: 'campaign-desk', groups: ['campaign', 'campaign-2'], fn: campaignDesk },
+  { id: 'stage-clarity', groups: ['campaign', 'campaign-3'], fn: stageClarity },
+  { id: 'storage-resilience', groups: ['campaign', 'campaign-3'], fn: storageResilience },
+  { id: 'stability-0005-persistence-and-isolation', groups: ['campaign', 'campaign-3'], fn: stability0005PersistenceAndIsolation },
+  { id: 'security-0004-csp-and-storage-xss', groups: ['campaign', 'campaign-3'], fn: security0004CspAndStorageXss },
+  { id: 'ux-0009-mobile-a11y-audio-i18n', groups: ['campaign', 'campaign-3'], fn: ux0009MobileA11yAudioI18n },
+  { id: 'perf-0010-cold-start-and-runtime', groups: ['campaign', 'campaign-3'], fn: perf0010ColdStartAndRuntime },
+  { id: 'mobile-campaign-zh', groups: ['campaign', 'campaign-3', 'smoke'], fn: mobileCampaignZh },
+  { id: 'subpath-hosting', groups: ['campaign', 'campaign-3'], fn: subpathHosting },
+  { id: 'seams-fix-issue17', groups: ['campaign', 'campaign-3'], fn: seamsFixIssue17E2e },
+  { id: 'issue29-ui-contrast', groups: ['campaign', 'campaign-1'], fn: issue29UiContrastE2e },
+  { id: 'issue30-save-isolation', groups: ['campaign', 'campaign-3'], fn: issue30SaveIsolationE2e },
+  { id: 'issue31-lazy-duels', groups: ['campaign', 'campaign-1'], fn: issue31LazyDuelsE2e },
+  { id: 'issue35-ux-polish', groups: ['campaign', 'campaign-1'], fn: issue35UxPolishE2e },
+  { id: 'issue38-guide-i18n', groups: ['campaign', 'campaign-3'], fn: issue38GuideAndTourColdStart },
+  { id: 'issue39-pr26-dom-behavior', groups: ['campaign', 'campaign-2'], fn: issue39Pr26DomBehaviorE2e },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },
   { id: 'daily-smoke', groups: ['smoke'], fn: dailySmoke },
   { id: 'boss-smoke', groups: ['smoke'], fn: bossSmoke },
 ];
 
+export function validateSuiteRegistry(registry = SUITE_REGISTRY, shards = CAMPAIGN_SHARDS) {
+  const seenIds = new Set();
+  const shardSet = new Set(shards);
+  const shardCounts = Object.fromEntries(shards.map((s) => [s, 0]));
+  const campaignIds = [];
+  const shardedIds = [];
+
+  for (const entry of registry) {
+    if (!entry || typeof entry.id !== 'string' || !entry.id.trim()) {
+      throw new Error('SUITE_REGISTRY entry must have a non-empty string id');
+    }
+    if (seenIds.has(entry.id)) {
+      throw new Error(`Duplicate SUITE_REGISTRY id: "${entry.id}"`);
+    }
+    seenIds.add(entry.id);
+    if (!Array.isArray(entry.groups) || entry.groups.length === 0) {
+      throw new Error(`SUITE_REGISTRY entry "${entry.id}" must declare at least one group`);
+    }
+    if (typeof entry.fn !== 'function') {
+      throw new Error(`SUITE_REGISTRY entry "${entry.id}" must declare a suite function`);
+    }
+
+    const assignedShards = entry.groups.filter((g) => shardSet.has(g));
+    const inCampaign = entry.groups.includes('campaign');
+    if (assignedShards.length > 1) {
+      throw new Error(`SUITE_REGISTRY entry "${entry.id}" is assigned to multiple campaign shards: ${assignedShards.join(', ')}`);
+    }
+    if (inCampaign && assignedShards.length !== 1) {
+      throw new Error(`Campaign suite "${entry.id}" must belong to exactly one shard in [${shards.join(', ')}]`);
+    }
+    if (!inCampaign && assignedShards.length > 0) {
+      throw new Error(`Suite "${entry.id}" belongs to shard "${assignedShards[0]}" without being in group "campaign"`);
+    }
+    if (inCampaign) {
+      campaignIds.push(entry.id);
+      shardedIds.push(entry.id);
+      shardCounts[assignedShards[0]] += 1;
+    }
+  }
+
+  for (const shard of shards) {
+    if (shardCounts[shard] === 0) {
+      throw new Error(`Campaign shard "${shard}" has 0 registered suites`);
+    }
+  }
+
+  return {
+    totalSuites: registry.length,
+    campaignCount: campaignIds.length,
+    shardedCount: shardedIds.length,
+    shardCounts,
+  };
+}
+
 export async function run(options = parseE2eArgs()) {
+  validateSuiteRegistry();
   const { filter = '', group = '', smokeOnly = false } = options || {};
   const effectiveGroup = smokeOnly ? 'smoke' : group;
   const filterLower = filter.toLowerCase();

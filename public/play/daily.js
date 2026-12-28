@@ -258,12 +258,50 @@ function toSafeDailyRank(val) {
   return Object.prototype.hasOwnProperty.call(DAILY_RANK_WEIGHT, norm) ? norm : '';
 }
 
-function maxDailyRank(a, b) {
-  const ra = toSafeDailyRank(a);
-  const rb = toSafeDailyRank(b);
-  if (!rb) return ra;
-  if (!ra) return rb;
-  return DAILY_RANK_WEIGHT[ra] >= DAILY_RANK_WEIGHT[rb] ? ra : rb;
+/**
+ * Compare two winning Daily Grill attempts using the exact Duels v3 verdict ladder:
+ * score (higher) -> rank (S>A>B>C) -> repoHealth (higher) -> moves (fewer when both > 0).
+ */
+export function compareDailyAttempts(a, b) {
+  if (!a && !b) return 0;
+  if (!b) return 1;
+  if (!a) return -1;
+  const scoreA = Math.max(0, Math.round(toSafeStatNum(a.score ?? a.bestScore)));
+  const scoreB = Math.max(0, Math.round(toSafeStatNum(b.score ?? b.bestScore)));
+  if (scoreA !== scoreB) return scoreA - scoreB;
+  const rankA = DAILY_RANK_WEIGHT[toSafeDailyRank(a.rank ?? a.bestRank)] || 0;
+  const rankB = DAILY_RANK_WEIGHT[toSafeDailyRank(b.rank ?? b.bestRank)] || 0;
+  if (rankA !== rankB) return rankA - rankB;
+  const hpA = Math.max(0, Math.min(100, Math.round(toSafeStatNum(a.repoHealth ?? a.hp))));
+  const hpB = Math.max(0, Math.min(100, Math.round(toSafeStatNum(b.repoHealth ?? b.hp))));
+  if (hpA !== hpB) return hpA - hpB;
+  const movesA = Math.max(0, Math.round(toSafeStatNum(a.moves)));
+  const movesB = Math.max(0, Math.round(toSafeStatNum(b.moves)));
+  if (movesA > 0 && movesB > 0 && movesA !== movesB) return movesB - movesA;
+  return 0;
+}
+
+function sanitizeDailyBestAttempt(raw, fallback = null) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : fallback;
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
+  const stageMoves = sanitizeDailyStageMoves(src.stageMoves);
+  const score = Math.max(0, Math.round(toSafeStatNum(src.score ?? src.bestScore)));
+  const rank = toSafeDailyRank(src.rank ?? src.bestRank);
+  const repoHealth = Math.max(0, Math.min(100, Math.round(toSafeStatNum(src.repoHealth ?? src.hp))));
+  const moves = Math.max(0, Math.round(toSafeStatNum(src.moves)));
+  const peakContextK = Math.max(0, Math.round(toSafeStatNum(src.peakContextK)));
+  const tornadoCount = Math.max(0, Math.round(toSafeStatNum(src.tornadoCount)));
+  const moveStrip = typeof src.moveStrip === 'string' ? src.moveStrip : '';
+  return {
+    score,
+    rank,
+    repoHealth,
+    moves,
+    peakContextK,
+    tornadoCount,
+    moveStrip,
+    ...(stageMoves ? { stageMoves } : {}),
+  };
 }
 
 export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()) {
@@ -272,23 +310,42 @@ export function recomputeDailyStats(playedDatesRaw, todayIso = defaultTodayIso()
   if (playedDatesRaw && typeof playedDatesRaw === 'object' && !Array.isArray(playedDatesRaw)) {
     for (const [k, v] of Object.entries(playedDatesRaw)) {
       if (typeof k !== 'string' || parseStrictDailyDate(k) !== k || !v || typeof v !== 'object' || Array.isArray(v)) continue;
-      const won = Boolean(v.won);
+      const won = v.won === true;
       const info = getDailyInfo(k);
-      const stageMoves = sanitizeDailyStageMoves(v.stageMoves);
-      cleanDates[k] = {
-        won,
-        liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
-        moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
-        ...(stageMoves ? { stageMoves } : {}),
-        moves: Math.max(0, Math.round(toSafeStatNum(v.moves))),
-        dayNumber: info.dayNumber,
-        modifierId: info.modifier.id,
-        peakContextK: toSafeStatNum(v.peakContextK),
-        tornadoCount: toSafeStatNum(v.tornadoCount),
-        repoHealth: toSafeStatNum(v.repoHealth),
-        bestScore: Math.max(0, Math.round(toSafeStatNum(v.bestScore ?? v.score))),
-        bestRank: won ? toSafeDailyRank(v.bestRank ?? v.rank) : '',
-      };
+      if (won) {
+        const bestAttempt = sanitizeDailyBestAttempt(v.bestAttempt, v);
+        cleanDates[k] = {
+          won: true,
+          liveWin: typeof v.liveWin === 'boolean' ? v.liveWin : true,
+          moveStrip: bestAttempt.moveStrip,
+          ...(bestAttempt.stageMoves ? { stageMoves: bestAttempt.stageMoves } : {}),
+          moves: bestAttempt.moves,
+          dayNumber: info.dayNumber,
+          modifierId: info.modifier.id,
+          peakContextK: bestAttempt.peakContextK,
+          tornadoCount: bestAttempt.tornadoCount,
+          repoHealth: bestAttempt.repoHealth,
+          bestScore: bestAttempt.score,
+          bestRank: bestAttempt.rank,
+          bestAttempt,
+        };
+      } else {
+        const stageMoves = sanitizeDailyStageMoves(v.stageMoves);
+        cleanDates[k] = {
+          won: false,
+          liveWin: false,
+          moveStrip: typeof v.moveStrip === 'string' ? v.moveStrip : '',
+          ...(stageMoves ? { stageMoves } : {}),
+          moves: Math.max(0, Math.round(toSafeStatNum(v.moves))),
+          dayNumber: info.dayNumber,
+          modifierId: info.modifier.id,
+          peakContextK: Math.max(0, Math.round(toSafeStatNum(v.peakContextK))),
+          tornadoCount: Math.max(0, Math.round(toSafeStatNum(v.tornadoCount))),
+          repoHealth: Math.max(0, Math.min(100, Math.round(toSafeStatNum(v.repoHealth)))),
+          bestScore: Math.max(0, Math.round(toSafeStatNum(v.bestScore ?? v.score))),
+          bestRank: '',
+        };
+      }
     }
   }
 
@@ -365,6 +422,17 @@ export function applyDailyOutcome(playedDatesRaw, {
   const incomingTornado = toSafeStatNum(tornadoCount);
   const incomingHp = toSafeStatNum(repoHealth);
 
+  const incomingAttempt = {
+    score: incomingScore,
+    rank: incomingRank,
+    repoHealth: Math.max(0, Math.min(100, Math.round(incomingHp))),
+    moves: incomingMoves,
+    peakContextK: Math.max(0, Math.round(incomingPeak)),
+    tornadoCount: Math.max(0, Math.round(incomingTornado)),
+    moveStrip: incomingStrip,
+    ...(incomingStageMoves ? { stageMoves: incomingStageMoves } : {}),
+  };
+
   let nextEntry;
   if (prevWon && !won) {
     // SG-AUD-16: A later defeat on an already-won day MUST NOT overwrite winning telemetry or best score/rank.
@@ -374,42 +442,40 @@ export function applyDailyOutcome(playedDatesRaw, {
       liveWin: nextLiveWin,
     };
   } else if (won && prevWon) {
-    const prevBestScore = Math.max(0, Math.round(toSafeStatNum(prev.bestScore)));
-    const prevBestRank = toSafeDailyRank(prev.bestRank);
-    const isStrictlyBetter = incomingScore > prevBestScore
-      || (incomingScore === prevBestScore && (DAILY_RANK_WEIGHT[incomingRank] || 0) > (DAILY_RANK_WEIGHT[prevBestRank] || 0))
-      || (!prev.moveStrip && Boolean(incomingStrip));
-    const chosenStageMoves = isStrictlyBetter
-      ? (incomingStageMoves || prev.stageMoves || null)
-      : (prev.stageMoves || incomingStageMoves || null);
+    const prevAttempt = sanitizeDailyBestAttempt(prev.bestAttempt, prev);
+    const cmp = compareDailyAttempts(incomingAttempt, prevAttempt);
+    const useIncoming = cmp > 0 || (cmp === 0 && !prevAttempt.moveStrip && Boolean(incomingAttempt.moveStrip));
+    const chosen = useIncoming ? incomingAttempt : prevAttempt;
     nextEntry = {
       won: true,
       liveWin: nextLiveWin,
-      moveStrip: isStrictlyBetter ? incomingStrip : prev.moveStrip,
-      ...(chosenStageMoves ? { stageMoves: chosenStageMoves } : {}),
-      moves: isStrictlyBetter ? incomingMoves : (prev.moves || incomingMoves),
+      moveStrip: chosen.moveStrip,
+      ...(chosen.stageMoves ? { stageMoves: chosen.stageMoves } : {}),
+      moves: chosen.moves,
       dayNumber: info.dayNumber,
       modifierId: info.modifier.id,
-      peakContextK: isStrictlyBetter ? incomingPeak : prev.peakContextK,
-      tornadoCount: isStrictlyBetter ? incomingTornado : prev.tornadoCount,
-      repoHealth: isStrictlyBetter ? incomingHp : prev.repoHealth,
-      bestScore: Math.max(prevBestScore, incomingScore),
-      bestRank: maxDailyRank(prevBestRank, incomingRank),
+      peakContextK: chosen.peakContextK,
+      tornadoCount: chosen.tornadoCount,
+      repoHealth: chosen.repoHealth,
+      bestScore: chosen.score,
+      bestRank: chosen.rank,
+      bestAttempt: chosen,
     };
   } else if (won) {
     nextEntry = {
       won: true,
       liveWin: nextLiveWin,
-      moveStrip: incomingStrip,
-      ...(incomingStageMoves ? { stageMoves: incomingStageMoves } : {}),
-      moves: incomingMoves,
+      moveStrip: incomingAttempt.moveStrip,
+      ...(incomingAttempt.stageMoves ? { stageMoves: incomingAttempt.stageMoves } : {}),
+      moves: incomingAttempt.moves,
       dayNumber: info.dayNumber,
       modifierId: info.modifier.id,
-      peakContextK: incomingPeak,
-      tornadoCount: incomingTornado,
-      repoHealth: incomingHp,
-      bestScore: incomingScore,
-      bestRank: incomingRank,
+      peakContextK: incomingAttempt.peakContextK,
+      tornadoCount: incomingAttempt.tornadoCount,
+      repoHealth: incomingAttempt.repoHealth,
+      bestScore: incomingAttempt.score,
+      bestRank: incomingAttempt.rank,
+      bestAttempt: incomingAttempt,
     };
   } else {
     nextEntry = {
@@ -674,14 +740,15 @@ export function buildSavedDailyShareState(dateStr, entry, locale = DEFAULT_LOCAL
   if (!canonicalDate || !entry || typeof entry !== 'object' || !entry.won) return null;
   const loc = ensureLocale(locale);
   const info = getDailyInfo(canonicalDate, loc);
-  const stageMoves = sanitizeDailyStageMoves(entry.stageMoves);
+  const src = sanitizeDailyBestAttempt(entry.bestAttempt, entry);
+  const stageMoves = src.stageMoves || null;
   const flatMoves = stageMoves ? [...stageMoves[0], ...stageMoves[1]] : [];
-  const score = Math.max(0, Math.round(toSafeStatNum(entry.bestScore ?? entry.score)));
-  const rank = toSafeDailyRank(entry.bestRank ?? entry.rank) || 'A';
-  const repoHealth = Math.max(0, Math.min(100, Math.round(toSafeStatNum(entry.repoHealth ?? 100))));
-  const peakContextK = Math.max(0, Math.round(toSafeStatNum(entry.peakContextK)));
-  const tornadoCount = Math.max(0, Math.round(toSafeStatNum(entry.tornadoCount)));
-  const moves = Math.max(flatMoves.length, Math.round(toSafeStatNum(entry.moves)));
+  const score = src.score;
+  const rank = src.rank || 'A';
+  const repoHealth = src.repoHealth;
+  const peakContextK = src.peakContextK;
+  const tornadoCount = src.tornadoCount;
+  const moves = Math.max(flatMoves.length, src.moves);
   const snapshot = {
     locale: loc,
     status: 'won',
@@ -713,8 +780,8 @@ export function buildSavedDailyShareState(dateStr, entry, locale = DEFAULT_LOCAL
   };
   snapshot.daily.moveStrip = stageMoves
     ? formatDailyMoveStrip(snapshot, () => 'won')
-    : (typeof entry.moveStrip === 'string' && entry.moveStrip.trim()
-      ? entry.moveStrip.trim()
+    : (src.moveStrip && src.moveStrip.trim()
+      ? src.moveStrip.trim()
       : '1/2 🟢✅\n2/2 🟢✅');
   return snapshot;
 }
@@ -760,6 +827,7 @@ export default {
   dateToDailySeed,
   getDailyInfo,
   buildDailyArchiveEntries,
+  compareDailyAttempts,
   recomputeDailyStats,
   applyDailyOutcome,
   buildDailyQueue,

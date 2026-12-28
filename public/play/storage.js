@@ -4,8 +4,15 @@
 import {
   applyDailyOutcome,
   normalizeDailyDate,
+  parseStrictDailyDate,
   recomputeDailyStats,
 } from './daily.js';
+import {
+  BOSS_ATTACKS,
+  BOSS_MOVES,
+  BOSS_REMATCH_PATTERNS,
+} from './boss.js';
+import { PERSONAS, TROPHIES } from './scenarios.js';
 import { sanitizeDuelNickname } from './duels.js';
 import GAME_RULES, {
   buildDuelVerdictData,
@@ -40,7 +47,6 @@ import {
   isMainCampaignState,
   isPlainObject,
   makeRng,
-  normalizeLegacySavedStatePortraits,
   safeNonNegNumber,
   sanitizeNumberArray,
   sanitizeStringArray,
@@ -108,11 +114,20 @@ export function readResetGeneration() {
   }
 }
 
+const VALID_TROPHY_IDS = new Set(TROPHIES.map((tr) => tr.id));
+const VALID_STICKER_IDS = new Set(['zen_master', 'run_winner', 'king_duct_tape', 'survived_vibecode']);
+const VALID_PERSONA_IDS = new Set(PERSONAS.map((p) => p.id));
+const BOSS_ATTACK_BY_ID = new Map(BOSS_ATTACKS.map((a) => [a.id, a]));
+const VALID_BOSS_PATTERN_IDS = new Set(BOSS_REMATCH_PATTERNS);
+const VALID_MOVE_COLORS = new Set(['green', 'yellow', 'red']);
+
 export function sanitizeEquippedBadge(raw, unlockedTrophies = []) {
   if (!isPlainObject(raw)) return null;
   const kind = raw.kind === 'sticker' ? 'sticker' : (raw.kind === 'trophy' ? 'trophy' : '');
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   if (!kind || !id) return null;
+  if (kind === 'trophy' && !VALID_TROPHY_IDS.has(id)) return null;
+  if (kind === 'sticker' && !VALID_STICKER_IDS.has(id)) return null;
   if (Array.isArray(unlockedTrophies) && !unlockedTrophies.includes(id)) return null;
   return { kind, id };
 }
@@ -129,7 +144,7 @@ export function validateAndMigrateSavedState(st) {
   ) {
     return null;
   }
-  if (typeof st.turn !== 'number' || !Number.isInteger(st.turn) || st.turn < 0) return null;
+  if (typeof st.turn !== 'number' || !Number.isInteger(st.turn) || st.turn < 0 || st.turn > 5000) return null;
   if (st._rng !== undefined && (typeof st._rng !== 'number' || !Number.isFinite(st._rng))) return null;
   if (st._rng === undefined) st._rng = Math.imul((Number(st.seed) >>> 0) || 1, 2654435761) >>> 0;
   const numFields = [
@@ -138,7 +153,12 @@ export function validateAndMigrateSavedState(st) {
     st.contextK, st.score, st.mission.num, st.mission.act, st.mission.difficulty,
   ];
   if (!numFields.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (!Number.isInteger(st.stage) || st.stage < 0 || st.stage > 50) return null;
+  if (!Number.isInteger(st.stagesCleared) || st.stagesCleared < 0 || st.stagesCleared > 50) return null;
+  if (st.hoursLeft < 0 || st.hoursLeft > 200 || st.hoursLimit < 0 || st.hoursLimit > 200) return null;
+  if (st.contextK < 0 || st.contextK > 2000 || st.score < -100000 || st.score > 1000000) return null;
   if (!Array.isArray(st.shelf.retroChips) || !Array.isArray(st.future)) return null;
+  if (st.stack.length > 200 || st.future.length > 20 || st.shelf.retroChips.length > 12) return null;
   if (!st.shelf.retroChips.every((cid) => typeof cid === 'string' && cid.length > 0)) return null;
   if (st.mission.midEventsFired !== undefined && !Array.isArray(st.mission.midEventsFired)) return null;
   st.mission.midEventsFired = Array.isArray(st.mission.midEventsFired)
@@ -148,13 +168,13 @@ export function validateAndMigrateSavedState(st) {
     if (
       !isPlainObject(fm)
       || typeof fm.num !== 'number' || !Number.isFinite(fm.num)
-      || typeof fm.hoursBudget !== 'number' || !Number.isFinite(fm.hoursBudget)
-      || !Array.isArray(fm.startStack)
+      || typeof fm.hoursBudget !== 'number' || !Number.isFinite(fm.hoursBudget) || fm.hoursBudget < 0 || fm.hoursBudget > 200
+      || !Array.isArray(fm.startStack) || fm.startStack.length > 200
     ) {
       return null;
     }
     for (const blk of fm.startStack) {
-      if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK)) return null;
+      if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK) || blk.tokensK < 0 || blk.tokensK > 500) return null;
     }
     if (fm.midEventsFired !== undefined && !Array.isArray(fm.midEventsFired)) return null;
     fm.midEventsFired = Array.isArray(fm.midEventsFired)
@@ -162,7 +182,23 @@ export function validateAndMigrateSavedState(st) {
       : [];
   }
   for (const blk of st.stack) {
-    if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK)) return null;
+    if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK) || blk.tokensK < 0 || blk.tokensK > 500) return null;
+  }
+  if (st.daily && st.daily.active) {
+    if (!isPlainObject(st.daily) || !parseStrictDailyDate(st.daily.dateStr)) return null;
+    if (st.daily.stageMoves !== undefined) {
+      if (
+        !Array.isArray(st.daily.stageMoves)
+        || st.daily.stageMoves.length > 2
+        || st.daily.stageMoves.some((row) => !Array.isArray(row))
+      ) {
+        return null;
+      }
+      st.daily.stageMoves = st.daily.stageMoves.map((row) => (
+        row.filter((c) => typeof c === 'string' && VALID_MOVE_COLORS.has(c)).slice(-80)
+      ));
+      while (st.daily.stageMoves.length < 2) st.daily.stageMoves.push([]);
+    }
   }
   if (st.run && st.run.active) {
     const validPhases = new Set(['map', 'stage', 'overtime_choice', 'finished']);
@@ -170,6 +206,7 @@ export function validateAndMigrateSavedState(st) {
     if (!Array.isArray(st.run.usedScenarioIds) || !Array.isArray(st.run.completedNodes) || !Array.isArray(st.run.mapDays)) {
       return null;
     }
+    if (st.run.usedScenarioIds.length > 400 || st.run.completedNodes.length > 400 || st.run.mapDays.length > 400) return null;
     if (!st.run.usedScenarioIds.every((id) => typeof id === 'string')) return null;
     if (!st.run.completedNodes.every(isPlainObject) || !st.run.mapDays.every(isPlainObject)) return null;
     if (st.run.phase === 'map') {
@@ -182,11 +219,34 @@ export function validateAndMigrateSavedState(st) {
   if (st.boss && st.boss.active) {
     if (!isPlainObject(st.boss) || !isPlainObject(st.boss.currentAttack)) return null;
     const bossNums = [st.boss.bossHp, st.boss.bossMaxHp, st.boss.playerHp, st.boss.playerMaxHp, st.boss.round, st.boss.phase];
-    if (!bossNums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
-    if (!Array.isArray(st.boss.attackBag)) st.boss.attackBag = [];
+    if (!bossNums.every((n) => typeof n === 'number' && Number.isInteger(n))) return null;
+    if (st.boss.bossMaxHp < 1 || st.boss.bossMaxHp > 1000) return null;
+    if (st.boss.bossHp < 1 || st.boss.bossHp > st.boss.bossMaxHp) return null;
+    if (st.boss.playerMaxHp < 1 || st.boss.playerMaxHp > 500) return null;
+    if (st.boss.playerHp < 1 || st.boss.playerHp > st.boss.playerMaxHp) return null;
+    if (st.boss.round < 1 || st.boss.round > 500) return null;
+    if (st.boss.phase !== 1 && st.boss.phase !== 2) return null;
+    const catAtk = typeof st.boss.currentAttack.id === 'string' ? BOSS_ATTACK_BY_ID.get(st.boss.currentAttack.id) : null;
+    if (!catAtk || st.boss.currentAttack.counterId !== catAtk.counterId || st.boss.currentAttack.dmg !== catAtk.dmg) return null;
+    st.boss.currentAttack = {
+      ...catAtk,
+      ...(st.boss.currentAttack.isCdTrap ? { isCdTrap: true } : {}),
+    };
+    if (st.boss.lockedMoveId != null && (typeof st.boss.lockedMoveId !== 'string' || !Object.hasOwn(BOSS_MOVES, st.boss.lockedMoveId))) {
+      return null;
+    }
+    if (st.boss.pattern !== undefined && (typeof st.boss.pattern !== 'string' || !VALID_BOSS_PATTERN_IDS.has(st.boss.pattern))) {
+      return null;
+    }
+    st.boss.attackBag = Array.isArray(st.boss.attackBag)
+      ? st.boss.attackBag.filter((id) => typeof id === 'string' && BOSS_ATTACK_BY_ID.has(id)).slice(0, 50)
+      : [];
+    st.boss.superCharge = Math.min(100, toSafeNonNegInt(st.boss.superCharge));
+    st.boss.combo = Math.min(500, toSafeNonNegInt(st.boss.combo));
+    st.boss.maxCombo = Math.min(500, Math.max(st.boss.combo, toSafeNonNegInt(st.boss.maxCombo)));
   }
   // Normalize numeric counters (guards against malformed localStorage strings/HTML)
-  st.peakTokens = toSafeNonNegInt(st.peakTokens);
+  st.peakTokens = Math.min(2000, toSafeNonNegInt(st.peakTokens));
   st.trail.tornadoHits = toSafeNonNegInt(st.trail.tornadoHits);
   st.trail.unresolvedDebt = toSafeNonNegInt(st.trail.unresolvedDebt);
   st.trail.denisHacksUsed = toSafeNonNegInt(st.trail.denisHacksUsed);
@@ -211,7 +271,7 @@ export function validateAndMigrateSavedState(st) {
   } else {
     st.peakContextStage = null;
   }
-  // Safe migration defaults for optional/newer fields
+  // Safe migration defaults & size bounds for optional/newer fields
   if (!Array.isArray(st.lastCascade)) st.lastCascade = [];
   if (!Array.isArray(st.playedScenarios)) st.playedScenarios = [];
   if (!Array.isArray(st.playedSkills)) st.playedSkills = [];
@@ -219,6 +279,12 @@ export function validateAndMigrateSavedState(st) {
   if (!Array.isArray(st.runLog)) st.runLog = [];
   if (!Array.isArray(st.moveHistory)) st.moveHistory = [];
   if (!Array.isArray(st.handSlots)) st.handSlots = [];
+  if (st.levelLog.length > 2000 || st.runLog.length > 5000 || st.handSlots.length > 30) return null;
+  st.levelLog = st.levelLog.slice(-500);
+  st.runLog = st.runLog.slice(-2000);
+  st.moveHistory = st.moveHistory.slice(-80);
+  st.playedScenarios = st.playedScenarios.slice(-200);
+  st.playedSkills = st.playedSkills.slice(-100);
   if (!Array.isArray(st.shelf.denisBombs)) st.shelf.denisBombs = [];
   if (!Array.isArray(st.shelf.archCandidates)) st.shelf.archCandidates = [];
   if (!Array.isArray(st.shelf.collectedRetroChips)) st.shelf.collectedRetroChips = st.shelf.retroChips.slice();
@@ -246,26 +312,11 @@ export function validateAndMigrateSavedState(st) {
     );
     if (!allOptionsValid) return null;
   }
-  const patchLegacyMsgDesc = (desc) => {
-    if (!isPlainObject(desc) || typeof desc.key !== 'string') return;
-    if (desc.key === 'notice_clear_lost_compact' || desc.key === 'notice_compact_early') {
-      const hasAsyncSenior = Array.isArray(st.shelf.retroChips) && st.shelf.retroChips.includes('async_senior');
-      const smartMax = Math.min((st.mission && st.mission.smartZoneOverride) || 100, hasAsyncSenior ? 85 : 100);
-      const fallbackMinK = Math.min(85, Math.max(60, smartMax - 5));
-      if (!isPlainObject(desc.params)) desc.params = {};
-      if (desc.params.minK === undefined) desc.params.minK = fallbackMinK;
-    }
-  };
-  patchLegacyMsgDesc(st.lastConsequence);
-  if (Array.isArray(st.events)) {
-    for (const ev of st.events) {
-      if (isPlainObject(ev)) patchLegacyMsgDesc(ev.consequence);
-    }
-  }
   if (!isPlainObject(st.synergyState)) st.synergyState = { usesThisStage: {}, triggeredThisStep: [] };
   if (!isPlainObject(st.settings)) st.settings = { hideBadgesFromAct1: false };
+  st.settings.hideBadgesFromAct1 = st.settings.hideBadgesFromAct1 === true;
   if (typeof st.hardcoreQualified !== 'boolean') {
-    st.hardcoreQualified = Boolean(st.settings.hideBadgesFromAct1);
+    st.hardcoreQualified = st.settings.hideBadgesFromAct1;
   }
   st.totalStages = Math.max(1, Math.min(20, Math.round(st.totalStages)));
   st.shelf.ticketsTotal = Math.min(20, toSafeNonNegInt(st.shelf.ticketsTotal));
@@ -305,7 +356,6 @@ export function validateAndMigrateSavedState(st) {
     if (typeof GAME_RULES.reconcileSavedPersona === 'function') {
       GAME_RULES.reconcileSavedPersona(st);
     }
-    normalizeLegacySavedStatePortraits(st);
     if (GAME_RULES.status(st) !== 'playing') return null;
     if (st.handSlots.length === 0 && typeof GAME_RULES.syncHandSlots === 'function') {
       GAME_RULES.syncHandSlots(st);
@@ -347,22 +397,26 @@ export function isValidLevelEntrySnapshotFor(entry, state) {
 
 export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
-  function loadJson(key, fallback) {
+  function loadJsonWithStatus(key, fallback) {
     let raw;
     try {
       raw = localStorage.getItem(key);
     } catch {
-      return fallback;
+      return { value: fallback, present: false, syntaxError: false };
     }
-    if (raw === null) return fallback;
+    if (raw === null) return { value: fallback, present: false, syntaxError: false };
     try {
-      return JSON.parse(raw);
+      return { value: JSON.parse(raw), present: true, syntaxError: false };
     } catch {
       try {
         localStorage.removeItem(key);
       } catch { /* ignore */ }
-      return fallback;
+      return { value: fallback, present: true, syntaxError: true };
     }
+  }
+
+  function loadJson(key, fallback) {
+    return loadJsonWithStatus(key, fallback).value;
   }
 
   function saveJson(key, value) {
@@ -413,28 +467,33 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function loadMetaFromStorage() {
     const raw = loadPlainObject(META_KEY);
-    const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies));
+    const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies)).filter((id) => VALID_TROPHY_IDS.has(id));
+    const unseenTrophies = migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)).filter((id) => VALID_TROPHY_IDS.has(id));
+    const clearedStages = [...new Set(sanitizeNumberArray(raw.clearedStages).filter((n) => n >= 1 && n <= 10))].sort((a, b) => a - b);
+    const selectedPersona = typeof raw.selectedPersona === 'string' && VALID_PERSONA_IDS.has(raw.selectedPersona)
+      ? raw.selectedPersona
+      : 'default';
     return {
-      campaignRunCount: safeNonNegNumber(raw.campaignRunCount, 0),
-      rotateFinale: Boolean(raw.rotateFinale),
+      campaignRunCount: Math.min(100000, safeNonNegNumber(raw.campaignRunCount, 0)),
+      lastCompletedCampaignLineup: sanitizeStringArray(raw.lastCompletedCampaignLineup).slice(0, 10),
       recentScenarios: sanitizeStringArray(raw.recentScenarios).slice(-18),
-      hideBadgesFromAct1: Boolean(raw.hideBadgesFromAct1),
-      clearedStages: sanitizeNumberArray(raw.clearedStages),
-      seenCues: sanitizeStringArray(raw.seenCues),
-      bossUnlocked: Boolean(raw.bossUnlocked),
-      bossDefeated: Boolean(raw.bossDefeated),
+      hideBadgesFromAct1: raw.hideBadgesFromAct1 === true,
+      clearedStages,
+      seenCues: sanitizeStringArray(raw.seenCues).slice(-100),
+      bossUnlocked: raw.bossUnlocked === true,
+      bossDefeated: raw.bossDefeated === true,
       bossCertificateJson: typeof raw.bossCertificateJson === 'string' ? raw.bossCertificateJson : '',
-      bossRematchCount: safeNonNegNumber(raw.bossRematchCount, 0),
-      lastBossPattern: typeof raw.lastBossPattern === 'string' && raw.lastBossPattern ? raw.lastBossPattern : null,
+      bossRematchCount: Math.min(100000, safeNonNegNumber(raw.bossRematchCount, 0)),
+      lastBossPattern: typeof raw.lastBossPattern === 'string' && VALID_BOSS_PATTERN_IDS.has(raw.lastBossPattern) ? raw.lastBossPattern : null,
       trophies,
-      unseenTrophies: migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)),
+      unseenTrophies,
       equippedBadge: sanitizeEquippedBadge(raw.equippedBadge, trophies),
       duelNickname: sanitizeDuelNickname(raw.duelNickname),
-      goldenBot: Boolean(raw.goldenBot),
-      deskNewItems: safeNonNegNumber(raw.deskNewItems, 0),
-      bestCleanBoundaryStreak: safeNonNegNumber(raw.bestCleanBoundaryStreak, 0),
-      bestRunDenisHacks: safeNonNegNumber(raw.bestRunDenisHacks, 0),
-      selectedPersona: typeof raw.selectedPersona === 'string' ? raw.selectedPersona : 'default',
+      goldenBot: raw.goldenBot === true,
+      deskNewItems: Math.min(100, safeNonNegNumber(raw.deskNewItems, 0)),
+      bestCleanBoundaryStreak: Math.min(1000, safeNonNegNumber(raw.bestCleanBoundaryStreak, 0)),
+      bestRunDenisHacks: Math.min(1000, safeNonNegNumber(raw.bestRunDenisHacks, 0)),
+      selectedPersona,
       lastCampaignSummary: isPlainObject(raw.lastCampaignSummary) ? raw.lastCampaignSummary : null,
     };
   }
@@ -453,7 +512,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function markLessonViewed(id) {
-    if (appState.viewedLessons.has(id) || appState.staleSession || isResetGenerationStale()) return;
+    if (appState.viewedLessons.has(id) || appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return;
     for (const other of loadViewedLessons()) appState.viewedLessons.add(other);
     appState.viewedLessons.add(id);
     saveJson(LESSONS_KEY, [...appState.viewedLessons]);
@@ -468,11 +527,15 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function canRecordMastery() {
-    return appState.sessionScope !== 'duel';
+    return canRecordPersonalProfile();
   }
 
   function canRecordCodexSeen() {
     return appState.sessionScope === 'personal' || appState.sessionScope === 'archive';
+  }
+
+  function isPersonalBossUnlocked() {
+    return Boolean(appState.meta.bossUnlocked || appState.meta.campaignRunCount > 0 || appState.meta.bossDefeated);
   }
 
   function setSessionScope(scope, { forceIsolated = false } = {}) {
@@ -501,7 +564,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function recordDailyOutcome(daily, won, repoHealth, rankObj = null) {
     if (!daily || !daily.active || !daily.dateStr) return true;
-    if (isResetGenerationStale() || !canRecordPersonalProfile()) return true;
+    if (appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return true;
     const todayIso = getTodayDateStr();
     // Read-merge-write so concurrent tabs never erase each other's wins (F10 + F18)
     const fresh = loadDailyHistoryFromStorage();
@@ -520,12 +583,13 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       score: rankObj ? rankObj.score : 0,
       rank: rankObj ? rankObj.rank : '',
     });
+    if (!saveJson(DAILY_HISTORY_KEY, next)) return false;
     Object.assign(appState.dailyHistory, next);
-    return saveJson(DAILY_HISTORY_KEY, next);
+    return true;
   }
 
   function markCodexSeen(ids) {
-    if (isResetGenerationStale() || !canRecordCodexSeen()) return;
+    if (appState.staleSession || isResetGenerationStale() || !canRecordCodexSeen()) return;
     const cleanIncoming = sanitizeCodexSeen(ids);
     let changed = false;
     for (const id of cleanIncoming) {
@@ -543,7 +607,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function updateRunRecord(run, won, { countRunFinish = won, minDays = 0 } = {}) {
     if (!run || !run.active) return true;
-    if (isResetGenerationStale() || !canRecordPersonalProfile()) return true;
+    if (appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return true;
     const fresh = loadRunRecordFromStorage();
     const completed = Math.max((run.completedNodes || []).length, Number(minDays) || 0);
     const otCleared = typeof run.overtimeCleared === 'number' && Number.isFinite(run.overtimeCleared)
@@ -566,32 +630,61 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       merged.runsFinished += 1;
       changed = true;
     }
+    if (changed && !saveJson(RUN_RECORD_KEY, merged)) return false;
     Object.assign(appState.runRecord, merged);
-    if (changed) return saveJson(RUN_RECORD_KEY, merged);
     return true;
   }
 
-  function saveMeta(patch = {}) {
+  function saveMeta(patch = {}, { allowIsolated = false, allowWhenStale = false } = {}) {
     if (isResetGenerationStale()) return false;
+    if (appState.staleSession && !allowWhenStale) return false;
+    const personalAllowed = canRecordPersonalProfile();
+    if (!personalAllowed && !allowIsolated) return false;
     const fresh = loadMetaFromStorage();
-    for (const n of fresh.clearedStages) appState.clearedStages.add(n);
+    if (!personalAllowed && allowIsolated) {
+      const nextTrophies = Array.isArray(patch.trophies)
+        ? migrateTrophyIds([...(fresh.trophies || []), ...patch.trophies])
+        : (fresh.trophies || []).slice();
+      const nextUnseenTrophies = Array.isArray(patch.unseenTrophies)
+        ? migrateTrophyIds([...(fresh.unseenTrophies || []), ...patch.unseenTrophies])
+        : (fresh.unseenTrophies || []).slice();
+      const nextDuelNick = Object.hasOwn(patch, 'duelNickname')
+        ? sanitizeDuelNickname(patch.duelNickname)
+        : sanitizeDuelNickname(fresh.duelNickname || appState.meta.duelNickname);
+      const next = {
+        ...fresh,
+        trophies: nextTrophies,
+        unseenTrophies: nextUnseenTrophies,
+        equippedBadge: sanitizeEquippedBadge(fresh.equippedBadge, nextTrophies),
+        duelNickname: nextDuelNick,
+      };
+      if (!saveJson(META_KEY, next)) {
+        notifyStorageSaveFailureOnce();
+        return false;
+      }
+      appState.meta.trophies = next.trophies.slice();
+      appState.meta.unseenTrophies = next.unseenTrophies.slice();
+      appState.meta.equippedBadge = next.equippedBadge;
+      appState.meta.duelNickname = next.duelNickname;
+      return true;
+    }
+    const mergedCleared = new Set([...(fresh.clearedStages || []), ...appState.clearedStages]);
     const mergedSeenCues = new Set([
       ...(fresh.seenCues || []),
       ...(appState.meta.seenCues || []),
       ...appState.seenCues,
       ...(Array.isArray(patch.seenCues) ? patch.seenCues : []),
     ]);
-    for (const c of mergedSeenCues) appState.seenCues.add(c);
     const mergedTrophies = migrateTrophyIds([
       ...(fresh.trophies || []),
       ...(appState.meta.trophies || []),
       ...(Array.isArray(patch.trophies) ? patch.trophies : []),
-    ]);
+    ]).filter((id) => VALID_TROPHY_IDS.has(id));
     const nextUnseenTrophies = migrateTrophyIds(
       Array.isArray(patch.unseenTrophies)
         ? patch.unseenTrophies
         : [...(fresh.unseenTrophies || []), ...(appState.meta.unseenTrophies || [])],
-    );
+    ).filter((id) => VALID_TROPHY_IDS.has(id));
     const nextEquippedRaw = Object.hasOwn(patch, 'equippedBadge')
       ? patch.equippedBadge
       : (fresh.equippedBadge ?? appState.meta.equippedBadge);
@@ -623,9 +716,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       ),
       seenCues: [...mergedSeenCues],
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
-      rotateFinale: Object.hasOwn(patch, 'rotateFinale')
-        ? Boolean(patch.rotateFinale)
-        : Boolean(fresh.rotateFinale),
+      lastCompletedCampaignLineup: Array.isArray(patch.lastCompletedCampaignLineup)
+        ? sanitizeStringArray(patch.lastCompletedCampaignLineup).slice(0, 10)
+        : (Array.isArray(fresh.lastCompletedCampaignLineup) ? fresh.lastCompletedCampaignLineup.slice(0, 10) : []),
       bossUnlocked: Boolean(fresh.bossUnlocked || appState.meta.bossUnlocked || patch.bossUnlocked),
       bossDefeated: Boolean(fresh.bossDefeated || appState.meta.bossDefeated || patch.bossDefeated),
       bossRematchCount: Math.max(
@@ -635,11 +728,17 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       lastBossPattern: (typeof patch.lastBossPattern === 'string' && patch.lastBossPattern)
         ? patch.lastBossPattern
         : (appState.meta.lastBossPattern || fresh.lastBossPattern || null),
-      clearedStages: [...appState.clearedStages].sort((a, b) => a - b),
+      clearedStages: [...mergedCleared].sort((a, b) => a - b),
       recentScenarios: Array.isArray(patch.recentScenarios) ? patch.recentScenarios : fresh.recentScenarios,
     };
+    if (!saveJson(META_KEY, next)) {
+      notifyStorageSaveFailureOnce();
+      return false;
+    }
+    for (const n of mergedCleared) appState.clearedStages.add(n);
+    for (const c of mergedSeenCues) appState.seenCues.add(c);
     Object.assign(appState.meta, next);
-    return saveJson(META_KEY, appState.meta);
+    return true;
   }
 
   function hasTrophy(id) {
@@ -648,10 +747,18 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function unlockTrophy(id) {
     if (!id || hasTrophy(id)) return false;
+    if (appState.staleSession || isResetGenerationStale()) return false;
+    const allowIsolated = Boolean(id === 'duel_challenger' && appState.sessionScope === 'duel' && appState.activeDuelChallenge);
+    if (!canRecordPersonalProfile() && !allowIsolated) return false;
     const nextUnseen = [...new Set([...(appState.meta.unseenTrophies || []), id])];
     const patch = { trophies: [id], unseenTrophies: nextUnseen };
     if (id === 'survived_vibecode') patch.goldenBot = true;
-    saveMeta(patch);
+    const ok = saveMeta(patch, { allowIsolated });
+    if (!ok) {
+      appState.outcomePersistenceFailed = true;
+      notifyStorageSaveFailureOnce();
+      return false;
+    }
     return true;
   }
 
@@ -663,9 +770,11 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function markStageCleared(stageNum) {
-    if (!stageNum || appState.clearedStages.has(stageNum) || !canRecordPersonalProfile()) return;
+    if (!stageNum || appState.clearedStages.has(stageNum) || appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return;
     appState.clearedStages.add(stageNum);
-    saveMeta();
+    if (!saveMeta()) {
+      appState.clearedStages.delete(stageNum);
+    }
   }
 
   function markStripSeen(stripId) {
@@ -673,7 +782,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     if (isResetGenerationStale()) return;
     appState.seenStrips.add(stripId);
     appState.unlockedStrips.add(stripId);
-    if (!canRecordPersonalProfile()) return;
+    if (appState.staleSession || !canRecordPersonalProfile()) return;
     const freshSeen = loadStringArray(SEEN_STRIPS_KEY, []);
     for (const id of freshSeen) appState.seenStrips.add(id);
     const freshUnlocked = loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open']);
@@ -686,14 +795,14 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     if (!stripId) return;
     if (isResetGenerationStale()) return;
     appState.unlockedStrips.add(stripId);
-    if (!canRecordPersonalProfile()) return;
+    if (appState.staleSession || !canRecordPersonalProfile()) return;
     const freshUnlocked = loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open']);
     for (const id of freshUnlocked) appState.unlockedStrips.add(id);
     saveJson(UNLOCKED_STRIPS_KEY, [...appState.unlockedStrips]);
   }
 
   function recordPlayedScenarios(list) {
-    if (!Array.isArray(list) || !list.length || !canRecordPersonalProfile()) return;
+    if (!Array.isArray(list) || !list.length || appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return;
     const fresh = loadMetaFromStorage();
     const merged = [...fresh.recentScenarios];
     for (const sid of [...appState.meta.recentScenarios, ...list]) {
@@ -703,6 +812,41 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       merged.push(sid);
     }
     saveMeta({ recentScenarios: merged.slice(-18) });
+  }
+
+  function closeOpenNativeDialogs() {
+    if (typeof document === 'undefined') return;
+    for (const dlg of document.querySelectorAll('dialog[open]')) {
+      try {
+        dlg.close();
+      } catch { /* ignore */ }
+    }
+  }
+
+  function syncInMemoryProfileFromStorage() {
+    Object.assign(appState.meta, loadMetaFromStorage());
+    appState.bossRematchCount = appState.meta.bossRematchCount || 0;
+    appState.lastBossPattern = appState.meta.lastBossPattern || null;
+    Object.assign(appState.runRecord, loadRunRecordFromStorage());
+    Object.assign(appState.dailyHistory, loadDailyHistoryFromStorage());
+    appState.clearedStages.clear();
+    for (const n of appState.meta.clearedStages) appState.clearedStages.add(n);
+    appState.seenCues.clear();
+    for (const c of (appState.meta.seenCues || [])) appState.seenCues.add(c);
+    appState.activeJitCues = [];
+    appState.seenStrips.clear();
+    for (const id of loadStringArray(SEEN_STRIPS_KEY, [])) appState.seenStrips.add(id);
+    appState.unlockedStrips.clear();
+    appState.unlockedStrips.add('strip_act1_open');
+    for (const id of loadStringArray(UNLOCKED_STRIPS_KEY, ['strip_act1_open'])) appState.unlockedStrips.add(id);
+    appState.viewedLessons.clear();
+    for (const id of loadViewedLessons()) appState.viewedLessons.add(id);
+    appState.mastery = mergeMastery(appState.localResetGeneration, loadJson(MASTERY_KEY, null));
+    appState.codexSeen.clear();
+    for (const id of loadCodexSeenFromStorage()) appState.codexSeen.add(id);
+    if (typeof ui !== 'undefined' && ui.toggleHideBadges) {
+      ui.toggleHideBadges.checked = Boolean(appState.meta.hideBadgesFromAct1);
+    }
   }
 
   function applyCrossTabResetSync(newGen) {
@@ -741,12 +885,21 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     appState.fridayMilestoneRecorded = false;
     appState.overtime8MilestoneRecorded = false;
     appState.activeModal = null;
+    appState.standaloneCodex = false;
     appState.activeComic = null;
+    appState.activeSceneState = null;
+    appState.pendingConfirm = null;
+    appState.journalMode = null;
+    appState.journalOpener = null;
     appState.activeTour = null;
+    closeOpenNativeDialogs();
+    clearOneShotUrlParams();
     coord.restoreTourMobileShelf();
     if (typeof ui !== 'undefined') {
       if (ui.comicOverlay) ui.comicOverlay.hidden = true;
       if (ui.tourOverlay) ui.tourOverlay.hidden = true;
+      coord.hideCardInfo({ restoreFocus: false });
+      coord.closeMobileSheet({ clearRetro: true, restoreFocus: false });
       coord.hideMobileToast();
     }
     if (typeof kernel !== 'undefined' && kernel && kernel.S) {
@@ -785,7 +938,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         G.restore(next);
         appState.levelEntrySnapshot = G.snapshot();
       }
-      coord.syncDOM();
     }
   }
 
@@ -815,8 +967,17 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function loadSavedCampaign() {
-    const data = loadJson(CAMPAIGN_SAVE_KEY, null);
-    if (!isPlainObject(data) || data.version !== 5) return null;
+    const { value: data, present, syntaxError } = loadJsonWithStatus(CAMPAIGN_SAVE_KEY, null);
+    if (!present) return null;
+    if (syntaxError) {
+      showCorruptSaveNotice('campaign');
+      return null;
+    }
+    if (!isPlainObject(data) || data.version !== 5) {
+      clearSavedCampaign();
+      showCorruptSaveNotice('campaign');
+      return null;
+    }
     if (isPlainObject(data.state) && data.state.practiceMode) {
       clearSavedCampaign();
       return null;
@@ -826,11 +987,20 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       migrated = GAME_RULES.migrateSavedCampaign(data);
     } catch {
       clearSavedCampaign();
+      showCorruptSaveNotice('campaign');
       return null;
     }
-    if (!migrated) return null;
+    if (!migrated) {
+      clearSavedCampaign();
+      showCorruptSaveNotice('campaign');
+      return null;
+    }
     const validState = validateAndMigrateSavedState(migrated.state);
-    if (!validState) return null;
+    if (!validState) {
+      clearSavedCampaign();
+      showCorruptSaveNotice('campaign');
+      return null;
+    }
     const candidateEntry = migrated.levelEntrySnapshot ? validateAndMigrateSavedState(migrated.levelEntrySnapshot) : null;
     const validEntry = candidateEntry && isValidLevelEntrySnapshotFor(candidateEntry, validState) ? candidateEntry : null;
     const entry = validEntry || JSON.parse(JSON.stringify(validState));
@@ -859,13 +1029,24 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   function saveActiveMode(mode) {
     if (!canAutosaveSlot() || appState.isolatedSession || (mode === 'campaign' && appState.campaignAutosaveBlocked)) return;
     if (mode !== 'campaign' && mode !== 'run' && mode !== 'daily' && mode !== 'boss') return;
-    saveJson(ACTIVE_MODE_KEY, mode);
+    if (!saveJson(ACTIVE_MODE_KEY, mode) && !isResetGenerationStale()) {
+      notifyStorageSaveFailureOnce();
+    }
   }
 
-  function clearOneShotUrlParams({ keepChallenge = false, keepSeed = false } = {}) {
-    const dropKeys = ['mode', 'date', 'level'];
+  function clearOneShotUrlParams({
+    keepChallenge = false,
+    keepSeed = false,
+    keepMode = false,
+    keepDate = false,
+    keepCodex = false,
+  } = {}) {
+    const dropKeys = ['level'];
+    if (!keepMode) dropKeys.push('mode');
+    if (!keepDate) dropKeys.push('date');
     if (!keepChallenge) dropKeys.push('challenge');
     if (!keepSeed) dropKeys.push('seed');
+    if (!keepCodex) dropKeys.push('codex', 'gallery');
     for (const k of dropKeys) appState.query.delete(k);
     if (!keepSeed) appState.hasSeedParam = false;
     try {
@@ -883,9 +1064,40 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     } catch { /* ignore history restrictions */ }
   }
 
+  function syncSeededUrlParams({ mode, seed = null, date = null } = {}) {
+    clearOneShotUrlParams({
+      keepChallenge: false,
+      keepSeed: true,
+      keepMode: Boolean(mode),
+      keepDate: Boolean(date),
+      keepCodex: false,
+    });
+    if (mode) appState.query.set('mode', mode);
+    else appState.query.delete('mode');
+    if (seed !== null && seed !== undefined) {
+      appState.query.set('seed', String(seed));
+      appState.hasSeedParam = true;
+    }
+    if (date) appState.query.set('date', date);
+    else appState.query.delete('date');
+    try {
+      const url = new URL(location.href);
+      if (mode) url.searchParams.set('mode', mode);
+      else url.searchParams.delete('mode');
+      if (seed !== null && seed !== undefined) url.searchParams.set('seed', String(seed));
+      if (date) url.searchParams.set('date', date);
+      else url.searchParams.delete('date');
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch { /* ignore history restrictions */ }
+  }
+
   function loadSavedBoss() {
-    const data = loadJson(BOSS_SAVE_KEY, null);
-    if (data === null) return null;
+    const { value: data, present, syntaxError } = loadJsonWithStatus(BOSS_SAVE_KEY, null);
+    if (!present) return null;
+    if (syntaxError) {
+      showCorruptSaveNotice('boss');
+      return null;
+    }
     if (!isPlainObject(data) || data.version !== 1 || !isPlainObject(data.state) || !data.state.boss || !data.state.boss.active) {
       clearSavedBoss();
       showCorruptSaveNotice('boss');
@@ -910,8 +1122,12 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
   }
 
   function loadSavedFreeRun() {
-    const data = loadJson(RUN_SAVE_KEY, null);
-    if (data === null) return null;
+    const { value: data, present, syntaxError } = loadJsonWithStatus(RUN_SAVE_KEY, null);
+    if (!present) return null;
+    if (syntaxError) {
+      showCorruptSaveNotice('run');
+      return null;
+    }
     if (!isPlainObject(data) || data.version !== 1 || !isPlainObject(data.state) || !data.state.run || !data.state.run.active) {
       clearSavedFreeRun();
       showCorruptSaveNotice('run');
@@ -998,16 +1214,61 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     return true;
   }
 
-  function isRemoteSaveFresher(mode) {
-    const key = mode === 'run'
+  function slotKeyForMode(mode) {
+    return mode === 'run'
       ? RUN_SAVE_KEY
       : (mode === 'daily' ? DAILY_SAVE_KEY : (mode === 'boss' ? BOSS_SAVE_KEY : CAMPAIGN_SAVE_KEY));
+  }
+
+  function captureSlotSnapshot(mode) {
+    const key = slotKeyForMode(mode);
+    const raw = readRawStorage(key);
+    if (!raw) {
+      return { present: false, raw: null, sessionId: null, rev: null, writerId: null, dateStr: null };
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!isPlainObject(parsed)) {
+        return { present: true, raw, sessionId: null, rev: null, writerId: null, dateStr: null };
+      }
+      const sessionId = typeof parsed.sessionId === 'string' ? parsed.sessionId : null;
+      const rev = Number.isFinite(Number(parsed.rev)) ? Number(parsed.rev) : null;
+      const writerId = typeof parsed.writerId === 'string' ? parsed.writerId : null;
+      const rawDate = typeof parsed.dateStr === 'string'
+        ? parsed.dateStr
+        : (isPlainObject(parsed.state?.daily) && typeof parsed.state.daily.dateStr === 'string' ? parsed.state.daily.dateStr : null);
+      const dateStr = rawDate ? (normalizeDailyDate(rawDate) || rawDate) : null;
+      return { present: true, raw, sessionId, rev, writerId, dateStr };
+    } catch {
+      return { present: true, raw, sessionId: null, rev: null, writerId: null, dateStr: null };
+    }
+  }
+
+  function hasSlotChangedSince(mode, snapshot) {
+    if (!snapshot) return false;
+    const live = captureSlotSnapshot(mode);
+    if (live.present !== snapshot.present) return true;
+    if (!live.present) return false;
+    if (
+      live.sessionId !== snapshot.sessionId
+      || live.rev !== snapshot.rev
+      || live.writerId !== snapshot.writerId
+      || live.dateStr !== snapshot.dateStr
+    ) {
+      return true;
+    }
+    return live.sessionId === null && live.rev === null && live.writerId === null && live.raw !== snapshot.raw;
+  }
+
+  function isRemoteSaveFresher(mode) {
+    const key = slotKeyForMode(mode);
     const raw = readRawStorage(key);
     if (!raw) return false;
     const inMatchingPersonalMode = Boolean(
       canAutosaveSlot()
       && !appState.isolatedSession
       && kernel.S
+      && G.status() === 'playing'
       && (
         (mode === 'run' && kernel.S.run && kernel.S.run.active)
         || (mode === 'daily' && kernel.S.daily && kernel.S.daily.active)
@@ -1015,37 +1276,60 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         || (mode === 'campaign' && isMainCampaignState(kernel.S))
       ),
     );
-    if (!inMatchingPersonalMode) return false;
-    return isCrossTabSaveConflict(raw, key);
+    if (inMatchingPersonalMode) return isCrossTabSaveConflict(raw, key);
+    try {
+      const incoming = JSON.parse(raw);
+      if (!isPlainObject(incoming) || !isPlainObject(incoming.state)) return false;
+      if (mode === 'daily') {
+        const today = getTodayDateStr();
+        const storedDate = typeof incoming.dateStr === 'string' ? normalizeDailyDate(incoming.dateStr) : '';
+        const startedLive = Boolean(incoming.startedAsLiveToday || incoming.state.daily?.startedAsLiveToday);
+        if (!storedDate || (storedDate !== today && !(startedLive && storedDate <= today))) return false;
+      }
+      return incoming.writerId !== TAB_WRITER_ID;
+    } catch {
+      return false;
+    }
   }
 
   function loadSavedDaily(todayIso = getTodayDateStr(), { pruneExpired = false, allowMidnightLive = false } = {}) {
-    const data = loadJson(DAILY_SAVE_KEY, null);
-    if (!isPlainObject(data) || data.version !== 1) return null;
-    const actualToday = getTodayDateStr();
-    const storedDate = typeof data.dateStr === 'string' ? normalizeDailyDate(data.dateStr) : '';
-    const startedLive = Boolean(data.startedAsLiveToday || (isPlainObject(data.state?.daily) && data.state.daily.startedAsLiveToday));
-    const matchesTargetOrMidnight = Boolean(
-      storedDate
-      && (storedDate === todayIso || (allowMidnightLive && startedLive && storedDate <= actualToday)),
-    );
-    if (!matchesTargetOrMidnight) {
-      // SG-AUD-16: Never silently delete DAILY_SAVE_KEY during menu/read checks; only prune when explicitly requested.
-      if (pruneExpired && storedDate && storedDate < actualToday && !startedLive) clearSavedDaily();
+    const { value: data, present, syntaxError } = loadJsonWithStatus(DAILY_SAVE_KEY, null);
+    if (!present) return null;
+    if (syntaxError) {
+      showCorruptSaveNotice('daily');
       return null;
     }
-    if (!isPlainObject(data.state) || !data.state.daily || !data.state.daily.active) return null;
+    if (!isPlainObject(data) || data.version !== 1 || !isPlainObject(data.state) || !data.state.daily || !data.state.daily.active) {
+      clearSavedDaily();
+      showCorruptSaveNotice('daily');
+      return null;
+    }
+    const actualToday = getTodayDateStr();
+    const storedDate = typeof data.dateStr === 'string' ? normalizeDailyDate(data.dateStr) : '';
     const stateDate = normalizeDailyDate(data.state.daily.dateStr);
-    const stateMatches = Boolean(
-      stateDate
-      && (stateDate === todayIso || (allowMidnightLive && startedLive && stateDate <= actualToday)),
+    if (!storedDate || !stateDate) {
+      clearSavedDaily();
+      showCorruptSaveNotice('daily');
+      return null;
+    }
+    const startedLive = Boolean(data.startedAsLiveToday || (isPlainObject(data.state?.daily) && data.state.daily.startedAsLiveToday));
+    const matchesTargetOrMidnight = Boolean(
+      storedDate === todayIso || (allowMidnightLive && startedLive && storedDate <= actualToday),
     );
-    if (!stateMatches) {
-      if (pruneExpired && stateDate && stateDate < actualToday && !startedLive) clearSavedDaily();
+    const stateMatches = Boolean(
+      stateDate === todayIso || (allowMidnightLive && startedLive && stateDate <= actualToday),
+    );
+    if (!matchesTargetOrMidnight || !stateMatches) {
+      // SG-AUD-16: Never silently delete DAILY_SAVE_KEY during menu/read checks; only prune when explicitly requested.
+      if (pruneExpired && storedDate < actualToday && !startedLive) clearSavedDaily();
       return null;
     }
     const validState = validateAndMigrateSavedState(data.state);
-    if (!validState || !validState.daily || !validState.daily.active) return null;
+    if (!validState || !validState.daily || !validState.daily.active) {
+      clearSavedDaily();
+      showCorruptSaveNotice('daily');
+      return null;
+    }
     if (startedLive) validState.daily.startedAsLiveToday = true;
     return {
       ...data,
@@ -1079,6 +1363,29 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     coord.showNoticeToast(t('noticeCorruptSaveStamp'), t(textKey), { tone: 'tradeoff', durationMs: 5500 });
   }
 
+  function reloadLatestFromStorage(mode) {
+    if (isResetGenerationStale()) return true;
+    syncInMemoryProfileFromStorage();
+    if (mode === 'campaign' && resumeSavedCampaign()) return true;
+    if (mode === 'run' && resumeSavedFreeRun()) return true;
+    if (mode === 'daily' && resumeSavedDaily()) return true;
+    if (mode === 'boss' && resumeSavedBoss()) return true;
+    if (resumeLastActiveMode()) return true;
+    appState.staleSession = false;
+    appState.storageSaveWarning = false;
+    appState.outcomePersistenceFailed = false;
+    if (mode === 'run') {
+      coord.startFreeRun(undefined, null, { scope: 'personal' });
+    } else if (mode === 'daily') {
+      coord.startDailyGrill(getTodayDateStr(), { scope: 'personal' });
+    } else if (mode === 'boss' && isPersonalBossUnlocked()) {
+      coord.startBossFight(undefined, { scope: 'personal' });
+    } else {
+      coord.startFreshCampaign(appState.initialSeed, { skipRecordPlayed: true, scope: 'personal' });
+    }
+    return true;
+  }
+
   function showStaleSessionNotice(mode) {
     if (!ui.mobileToast) return;
     const stamp = t('noticeStaleSessionStamp');
@@ -1105,10 +1412,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       reloadBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         coord.hideMobileToast();
-        if (mode === 'campaign') resumeSavedCampaign();
-        else if (mode === 'run') resumeSavedFreeRun();
-        else if (mode === 'daily') resumeSavedDaily();
-        else if (mode === 'boss') resumeSavedBoss();
+        reloadLatestFromStorage(mode);
       });
     }
     const dismissBtn = ui.mobileToast.querySelector('#stale-session-dismiss-btn');
@@ -1339,19 +1643,12 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       G.restore(saved.state);
       if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode('campaign');
-      coord.syncDOM();
       if (
         isMainCampaignState(kernel.S)
         && kernel.S.mission && kernel.S.mission.num === 1
         && kernel.S.turn === 0
       ) {
         coord.maybeOpenStripForCurrentState();
-        if (!appState.activeComic && appState.seenStrips.has('strip_act1_open')) {
-          const view = getViewModel(kernel.S, appState.currentLocale);
-          if (coord.shouldAutoStartSpotlightTour('strip_act1_open', false, false, view)) {
-            coord.startSpotlightTour();
-          }
-        }
       }
       return true;
     } catch {
@@ -1385,7 +1682,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         Number(saved.hintsUsed) || 0,
         saved.runHintsUsed != null ? (Number(saved.runHintsUsed) || 0) : (Number(saved.hintsUsed) || 0),
       );
-      G.restore(saved.state);
       if (mode === 'run') {
         appState.lastRunEarnedTrophies = migrateTrophyIds(sanitizeStringArray(saved.earnedTrophies));
       } else if (mode === 'boss' && saved.state && saved.state.boss) {
@@ -1393,10 +1689,10 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         appState.lastBossPhase = saved.state.boss.phase || 1;
         appState.lastBossPattern = saved.state.boss.pattern || appState.lastBossPattern;
       }
+      G.restore(saved.state);
       appState.levelEntrySnapshot = G.snapshot();
       if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode(mode);
-      coord.syncDOM();
       return true;
     } catch {
       clearFn();
@@ -1476,6 +1772,331 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       || S.stagesCleared > 0
       || (S.run && S.run.active && (S.run.phase !== 'map' || (Array.isArray(S.run.completedNodes) && S.run.completedNodes.length > 0)))
     );
+  }
+
+  function stateHasRunProgress(st) {
+    if (!isPlainObject(st)) return false;
+    const dayNum = st.run ? (st.run.day || 1) : 1;
+    return Boolean(
+      st.turn > 0
+      || st.stagesCleared > 0
+      || dayNum > 1
+      || (st.run && (st.run.phase !== 'map' || (Array.isArray(st.run.completedNodes) && st.run.completedNodes.length > 0))),
+    );
+  }
+
+  function stateHasDailyProgress(st) {
+    return Boolean(isPlainObject(st) && (st.turn > 0 || st.stagesCleared > 0));
+  }
+
+  function stateHasBossProgress(st) {
+    return Boolean(
+      isPlainObject(st) && st.boss && st.boss.active
+      && (st.turn > 0 || (st.boss.round || 1) > 1 || st.boss.bossHp < st.boss.bossMaxHp || st.boss.playerHp < st.boss.playerMaxHp),
+    );
+  }
+
+  function requestStartNewFreeRun({
+    seed = null,
+    personaId = null,
+    allowDuelPersona = false,
+    keepDuel = false,
+    isolated = false,
+    scope = null,
+    skipIsolatedGuard = false,
+  } = {}) {
+    const effectiveScope = scope || (isolated ? 'seeded' : 'personal');
+    if (effectiveScope !== 'personal') {
+      coord.startFreeRun(seed, personaId, { allowDuelPersona, keepDuel, isolated, scope: effectiveScope });
+      return;
+    }
+    const inPersonalRun = Boolean(kernel.S && kernel.S.run && kernel.S.run.active && !appState.isolatedSession && G.status() === 'playing');
+    const liveSavedRun = loadSavedFreeRun();
+    const remoteFresher = Boolean((appState.staleSession && inPersonalRun) || isRemoteSaveFresher('run'));
+    const liveProgress = Boolean(
+      (inPersonalRun && stateHasRunProgress(kernel.S))
+      || (liveSavedRun && stateHasRunProgress(liveSavedRun.state)),
+    );
+    const liveDayNum = Math.max(
+      inPersonalRun && kernel.S && kernel.S.run ? (kernel.S.run.day || 1) : 1,
+      liveSavedRun && liveSavedRun.state && liveSavedRun.state.run ? (liveSavedRun.state.run.day || 1) : 1,
+    );
+    const confirmedSnapshot = captureSlotSnapshot('run');
+    const runStart = () => {
+      const finish = () => {
+        if (hasSlotChangedSince('run', confirmedSnapshot)) {
+          requestStartNewFreeRun({
+            seed,
+            personaId,
+            allowDuelPersona,
+            keepDuel,
+            isolated: false,
+            scope: 'personal',
+            skipIsolatedGuard: true,
+          });
+          return;
+        }
+        coord.startFreeRun(seed, personaId, { allowDuelPersona, keepDuel, isolated: false, scope: 'personal' });
+      };
+      if (skipIsolatedGuard) finish();
+      else guardIsolatedLeave(finish);
+    };
+    if (remoteFresher || liveProgress || (!inPersonalRun && liveSavedRun)) {
+      coord.openConfirmModal({
+        titleKey: 'confirmRunTitle',
+        textKey: remoteFresher ? 'confirmOverwriteOtherTabRun' : 'confirmNewRun',
+        textParams: { n: liveDayNum },
+        yesKey: 'confirmYes',
+        noKey: 'confirmStay',
+        run: runStart,
+      });
+      return;
+    }
+    runStart();
+  }
+
+  function requestStartNewDaily(targetDate = null, { expectedToday = null, skipIsolatedGuard = false } = {}) {
+    const liveToday = getTodayDateStr();
+    if (expectedToday && liveToday !== expectedToday) {
+      coord.renderModesModal(getViewModel(kernel.S, appState.currentLocale));
+      return;
+    }
+    const dateToStart = targetDate || liveToday;
+    const liveInPersonalDaily = Boolean(
+      kernel.S && kernel.S.daily && kernel.S.daily.active
+      && !appState.isolatedSession && G.status() === 'playing'
+      && (normalizeDailyDate(kernel.S.daily.dateStr) === liveToday || Boolean(kernel.S.daily.startedAsLiveToday)),
+    );
+    const liveSavedDaily = loadSavedDaily(liveToday, { allowMidnightLive: true });
+    const liveTodaySaved = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) === liveToday);
+    const liveOvernightInState = Boolean(liveInPersonalDaily && normalizeDailyDate(kernel.S.daily.dateStr) !== liveToday);
+    const liveOvernightInStorage = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) !== liveToday);
+    const remoteFresher = Boolean((appState.staleSession && liveInPersonalDaily) || isRemoteSaveFresher('daily'));
+    const liveProgress = Boolean(
+      (liveInPersonalDaily && stateHasDailyProgress(kernel.S))
+      || (liveSavedDaily && stateHasDailyProgress(liveSavedDaily.state)),
+    );
+    const liveStageNum = Math.max(
+      liveInPersonalDaily && kernel.S ? Math.min((kernel.S.stage || 0) + 1, kernel.S.totalStages || 2) : 1,
+      liveSavedDaily && liveSavedDaily.state ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
+    );
+    const confirmedSnapshot = captureSlotSnapshot('daily');
+    const runStart = () => {
+      const finish = () => {
+        const confirmToday = getTodayDateStr();
+        if (expectedToday && confirmToday !== expectedToday) {
+          coord.setModal('modes');
+          return;
+        }
+        if (hasSlotChangedSince('daily', confirmedSnapshot)) {
+          requestStartNewDaily(targetDate, { expectedToday: expectedToday ? confirmToday : null, skipIsolatedGuard: true });
+          return;
+        }
+        coord.startDailyGrill(expectedToday ? confirmToday : dateToStart, { keepDuel: false, isolated: false, scope: 'personal' });
+      };
+      if (skipIsolatedGuard) finish();
+      else guardIsolatedLeave(finish);
+    };
+    if (remoteFresher || liveOvernightInState || liveOvernightInStorage || liveProgress || (!liveInPersonalDaily && liveSavedDaily)) {
+      const textKey = remoteFresher
+        ? 'confirmOverwriteOtherTabDaily'
+        : ((!liveTodaySaved && (liveOvernightInState || liveOvernightInStorage)) ? 'confirmOvernightDaily' : 'confirmNewDaily');
+      coord.openConfirmModal({
+        titleKey: 'confirmDailyTitle',
+        textKey,
+        textParams: { n: liveStageNum },
+        yesKey: 'confirmYes',
+        noKey: 'confirmStay',
+        run: runStart,
+      });
+      return;
+    }
+    runStart();
+  }
+
+  function requestPlayDailyFromModes(expectedToday, { skipIsolatedGuard = false } = {}) {
+    const liveToday = getTodayDateStr();
+    if (liveToday !== expectedToday) {
+      coord.renderModesModal(getViewModel(kernel.S, appState.currentLocale));
+      return;
+    }
+    const runGuarded = (fn) => (skipIsolatedGuard ? fn() : guardIsolatedLeave(fn));
+    const liveInPersonalDaily = Boolean(
+      kernel.S && kernel.S.daily && kernel.S.daily.active
+      && !appState.isolatedSession && G.status() === 'playing'
+      && (normalizeDailyDate(kernel.S.daily.dateStr) === liveToday || Boolean(kernel.S.daily.startedAsLiveToday)),
+    );
+    const liveSavedDaily = loadSavedDaily(liveToday, { allowMidnightLive: true });
+    const liveTodaySaved = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) === liveToday);
+    const liveOvernightInState = Boolean(liveInPersonalDaily && normalizeDailyDate(kernel.S.daily.dateStr) !== liveToday);
+    const liveOvernightInStorage = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) !== liveToday);
+    if (!liveTodaySaved && (liveOvernightInState || liveOvernightInStorage)) {
+      const overnightStage = Math.max(
+        liveOvernightInState && kernel.S ? Math.min((kernel.S.stage || 0) + 1, kernel.S.totalStages || 2) : 1,
+        liveOvernightInStorage ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
+      );
+      const confirmedSnapshot = captureSlotSnapshot('daily');
+      coord.openConfirmModal({
+        titleKey: 'confirmDailyTitle',
+        textKey: 'confirmOvernightDaily',
+        textParams: { n: overnightStage },
+        yesKey: 'confirmYes',
+        noKey: 'confirmStay',
+        run: () => runGuarded(() => {
+          const confirmToday = getTodayDateStr();
+          if (confirmToday !== expectedToday) {
+            coord.setModal('modes');
+            return;
+          }
+          const latestSaved = loadSavedDaily(confirmToday, { allowMidnightLive: true });
+          if (latestSaved && normalizeDailyDate(latestSaved.state.daily.dateStr) === confirmToday) {
+            coord.setModal(null);
+            if (!resumeSavedDaily(confirmToday)) coord.startDailyGrill(confirmToday);
+            return;
+          }
+          if (hasSlotChangedSince('daily', confirmedSnapshot)) {
+            requestPlayDailyFromModes(confirmToday, { skipIsolatedGuard: true });
+            return;
+          }
+          coord.setModal(null);
+          coord.startDailyGrill(confirmToday);
+        }),
+      });
+      return;
+    }
+    if (liveInPersonalDaily && !liveOvernightInState && !appState.staleSession && !isRemoteSaveFresher('daily')) {
+      coord.setModal(null);
+      return;
+    }
+    runGuarded(() => {
+      const confirmToday = getTodayDateStr();
+      if (confirmToday !== expectedToday) {
+        coord.setModal('modes');
+        return;
+      }
+      const latestSaved = loadSavedDaily(confirmToday, { allowMidnightLive: true });
+      if (latestSaved) {
+        const latestDate = normalizeDailyDate(latestSaved.state.daily.dateStr);
+        if (latestDate !== confirmToday) {
+          requestPlayDailyFromModes(confirmToday, { skipIsolatedGuard: true });
+          return;
+        }
+        coord.setModal(null);
+        if (!resumeSavedDaily(confirmToday)) coord.startDailyGrill(confirmToday);
+        return;
+      }
+      coord.setModal(null);
+      coord.startDailyGrill(confirmToday);
+    });
+  }
+
+  function requestPlayOwnDailyForStreak() {
+    const today = getTodayDateStr();
+    const savedDaily = loadSavedDaily(today, { allowMidnightLive: true });
+    if (savedDaily) {
+      const savedDate = normalizeDailyDate(savedDaily.state.daily.dateStr);
+      if (savedDate === today) {
+        if (!resumeSavedDaily(today)) {
+          coord.startDailyGrill(today, { keepDuel: false, isolated: false, scope: 'personal' });
+        }
+        return;
+      }
+      const overnightStage = Math.min((savedDaily.state.stage || 0) + 1, savedDaily.state.totalStages || 2);
+      const confirmedSnapshot = captureSlotSnapshot('daily');
+      coord.openConfirmModal({
+        titleKey: 'confirmDailyTitle',
+        textKey: 'confirmOvernightDaily',
+        textParams: { n: overnightStage },
+        yesKey: 'confirmYes',
+        noKey: 'confirmStay',
+        run: () => {
+          const confirmToday = getTodayDateStr();
+          const latestSaved = loadSavedDaily(confirmToday, { allowMidnightLive: true });
+          if (latestSaved) {
+            const latestDate = normalizeDailyDate(latestSaved.state.daily.dateStr);
+            if (latestDate === confirmToday) {
+              if (!resumeSavedDaily(confirmToday)) {
+                coord.startDailyGrill(confirmToday, { keepDuel: false, isolated: false, scope: 'personal' });
+              }
+              return;
+            }
+          }
+          if (hasSlotChangedSince('daily', confirmedSnapshot)) {
+            requestPlayOwnDailyForStreak();
+            return;
+          }
+          coord.startDailyGrill(confirmToday, { keepDuel: false, isolated: false, scope: 'personal' });
+        },
+      });
+      return;
+    }
+    coord.startDailyGrill(today, { keepDuel: false, isolated: false, scope: 'personal' });
+  }
+
+  function requestStartNewBoss({
+    customSeed = null,
+    rematchCount = null,
+    prevPattern = null,
+    hideBadgesFromAct1 = null,
+    persistHardcoreMeta = false,
+    skipIsolatedGuard = false,
+  } = {}) {
+    const inPersonalBoss = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active && !appState.isolatedSession && G.status() === 'playing');
+    const liveSavedBoss = loadSavedBoss();
+    const remoteFresher = Boolean((appState.staleSession && inPersonalBoss) || isRemoteSaveFresher('boss'));
+    const liveProgress = Boolean(
+      (inPersonalBoss && stateHasBossProgress(kernel.S))
+      || (liveSavedBoss && stateHasBossProgress(liveSavedBoss.state)),
+    );
+    const liveRound = Math.max(
+      inPersonalBoss && kernel.S && kernel.S.boss ? (kernel.S.boss.round || 1) : 1,
+      liveSavedBoss && liveSavedBoss.state && liveSavedBoss.state.boss ? (liveSavedBoss.state.boss.round || 1) : 1,
+    );
+    const confirmedSnapshot = captureSlotSnapshot('boss');
+    const runStart = () => {
+      const finish = () => {
+        if (hasSlotChangedSince('boss', confirmedSnapshot)) {
+          requestStartNewBoss({
+            customSeed,
+            rematchCount,
+            prevPattern,
+            hideBadgesFromAct1,
+            persistHardcoreMeta,
+            skipIsolatedGuard: true,
+          });
+          return;
+        }
+        const nextRematch = rematchCount != null ? Math.max(0, Number(rematchCount) || 0) : appState.bossRematchCount;
+        appState.bossRematchCount = nextRematch;
+        if (persistHardcoreMeta) {
+          if (ui && ui.toggleHideBadges) ui.toggleHideBadges.checked = true;
+          saveMeta({
+            hideBadgesFromAct1: true,
+            bossRematchCount: nextRematch,
+          });
+        }
+        coord.startBossFight(customSeed, {
+          scope: 'personal',
+          rematchCount: nextRematch,
+          prevPattern,
+          hideBadgesFromAct1,
+        });
+      };
+      if (skipIsolatedGuard) finish();
+      else guardIsolatedLeave(finish);
+    };
+    if (remoteFresher || liveProgress || (!inPersonalBoss && liveSavedBoss)) {
+      coord.openConfirmModal({
+        titleKey: 'confirmBossTitle',
+        textKey: remoteFresher ? 'confirmOverwriteOtherTabBoss' : 'confirmNewBoss',
+        textParams: { n: liveRound },
+        yesKey: 'confirmYes',
+        noKey: 'confirmStay',
+        run: runStart,
+      });
+      return;
+    }
+    runStart();
   }
 
   function guardIsolatedLeave(action) {
@@ -1605,12 +2226,17 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       const runClean = safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0);
       const runHacks = safeNonNegNumber(view.trail?.denisHacksUsed, 0);
       if (runClean > (appState.meta.bestCleanBoundaryStreak || 0) || runHacks > (appState.meta.bestRunDenisHacks || 0)) {
-        saveMeta({ bestCleanBoundaryStreak: runClean, bestRunDenisHacks: runHacks });
+        if (!saveMeta({ bestCleanBoundaryStreak: runClean, bestRunDenisHacks: runHacks })) savedOutcomeOk = false;
       }
     } else if (view.status === 'won') {
       markStageCleared(view.campaign.stageNum);
       if (view.campaign.startStage === 1) {
         recordPlayedScenarios((kernel.S && kernel.S.playedScenarios) || []);
+        const completedLineup = Array.isArray(kernel.S?.campaignLineup) && kernel.S.campaignLineup.length === 10
+          ? kernel.S.campaignLineup.slice()
+          : (Array.isArray(kernel.S?.playedScenarios) && kernel.S.playedScenarios.length === 10
+            ? kernel.S.playedScenarios.slice()
+            : []);
         const nextSummary = {
           archetypeId: view.campaign.epilogue ? view.campaign.epilogue.id : 'architect',
           archetypeTitle: view.campaign.epilogue ? view.campaign.epilogue.title : t('epilogue_architect_title'),
@@ -1619,6 +2245,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         };
         if (!saveMeta({
           campaignRunCount: (Number(appState.meta.campaignRunCount) || 0) + 1,
+          ...(completedLineup.length === 10 ? { lastCompletedCampaignLineup: completedLineup } : {}),
           bossUnlocked: true,
           bestCleanBoundaryStreak: safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0),
           lastCampaignSummary: nextSummary,
@@ -1629,7 +2256,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     } else {
       const campClean = safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0);
       if (campClean > (appState.meta.bestCleanBoundaryStreak || 0)) {
-        saveMeta({ bestCleanBoundaryStreak: campClean });
+        if (!saveMeta({ bestCleanBoundaryStreak: campClean })) savedOutcomeOk = false;
       }
     }
     if (!savedOutcomeOk) {
@@ -1661,8 +2288,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     if (unlocked.length > 0) markCodexSeen(unlocked);
   }
 
-  function rememberReplay(key,value) {
-    saveJson(REPLAY_KEY,{...loadPlainObject(REPLAY_KEY),[key]:value});
+  function rememberReplay(key, value) {
+    if (appState.staleSession || isResetGenerationStale() || !canRecordPersonalProfile()) return;
+    saveJson(REPLAY_KEY, { ...loadPlainObject(REPLAY_KEY), [key]: value });
   }
 
   function syncResetAllBtn() {
@@ -1741,7 +2369,14 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     appState.tourSavedMobileShelfOpen = null;
     appState.activeTour = null;
     appState.activeComic = null;
+    appState.activeSceneState = null;
+    appState.pendingConfirm = null;
+    appState.journalMode = null;
+    appState.journalOpener = null;
+    appState.standaloneCodex = false;
     appState.activeModal = null;
+    closeOpenNativeDialogs();
+    clearOneShotUrlParams();
     if (ui.tourOverlay) ui.tourOverlay.hidden = true;
     if (ui.comicOverlay) ui.comicOverlay.hidden = true;
     coord.hideCardInfo();
@@ -1852,7 +2487,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         if (isResetGenerationStale()) return;
         const stored = loadJson(MASTERY_KEY, null);
         appState.mastery = mergeMastery(appState.localResetGeneration, stored, stored && appState.mastery);
-        if (stored?.generation === appState.localResetGeneration && JSON.stringify(appState.mastery) !== JSON.stringify(stored)) {
+        if (canRecordMastery() && !appState.staleSession && stored?.generation === appState.localResetGeneration && JSON.stringify(appState.mastery) !== JSON.stringify(stored)) {
           saveJson(MASTERY_KEY, appState.mastery);
         }
         if (appState.activeModal === 'codex') coord.renderCodexModal();
@@ -1996,6 +2631,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     captureSessionBaseline,
     clearOneShotUrlParams,
     clearSavedBoss,
+    captureSlotSnapshot,
     clearSavedCampaign,
     clearSavedDaily,
     clearSavedFreeRun,
@@ -2005,10 +2641,12 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     getCampaignProtectionInfo,
     guardIsolatedLeave,
     hasCampaignProgressState,
+    hasSlotChangedSince,
     hasTrophy,
     hasUnsavedIsolatedProgress,
     hasUnsavedStorageMoves,
     isCrossTabSaveConflict,
+    isPersonalBossUnlocked,
     isPersonaUnlocked,
     isRemoteSaveFresher,
     isResetGenerationStale,
@@ -2033,7 +2671,13 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     recordCodexFromStep,
     recordPlayedScenarios,
     refreshDailyStreakForToday,
+    reloadLatestFromStorage,
     rememberReplay,
+    requestPlayDailyFromModes,
+    requestPlayOwnDailyForStreak,
+    requestStartNewBoss,
+    requestStartNewDaily,
+    requestStartNewFreeRun,
     resetAllProgress,
     restoreSavedSession,
     resumeLastActiveMode,
@@ -2049,6 +2693,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     syncMilestoneRecords,
     syncOutcomeRecords,
     syncResetAllBtn,
+    syncSeededUrlParams,
     unlockStrip,
     unlockTrophy,
     bindListeners,

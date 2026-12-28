@@ -40,8 +40,11 @@ function isInsideRoot(rootReal, targetReal) {
   return targetReal === rootReal || targetReal.startsWith(`${rootReal}${path.sep}`);
 }
 
-export function resolveSafeFilePath(urlPath, publicDir = PUBLIC_DIR) {
-  const rawPathname = String(urlPath || '/').split('?')[0];
+function resolveSafeRequest(urlPath, publicDir = PUBLIC_DIR) {
+  const rawUrl = String(urlPath || '/');
+  const qIdx = rawUrl.indexOf('?');
+  const rawPathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+  const rawQuery = qIdx >= 0 ? rawUrl.slice(qIdx) : '';
   const decoded = decodeURIComponent(rawPathname);
   if (decoded.includes('\0') || decoded.includes('\\')) {
     return null;
@@ -65,9 +68,13 @@ export function resolveSafeFilePath(urlPath, publicDir = PUBLIC_DIR) {
   }
 
   let resolvedTarget = candidate;
+  let needsTrailingSlashRedirect = false;
   try {
     if (!existsSync(resolvedTarget)) return null;
     if (statSync(resolvedTarget).isDirectory()) {
+      if (rawPathname !== '/' && !rawPathname.endsWith('/')) {
+        needsTrailingSlashRedirect = true;
+      }
       resolvedTarget = path.join(resolvedTarget, 'index.html');
       if (!existsSync(resolvedTarget)) return null;
     }
@@ -79,10 +86,20 @@ export function resolveSafeFilePath(urlPath, publicDir = PUBLIC_DIR) {
     if (!relReal || hasDotSegment(relReal)) {
       return null;
     }
-    return statSync(realFile).isFile() ? realFile : null;
+    if (!statSync(realFile).isFile()) return null;
+    if (needsTrailingSlashRedirect) {
+      const canonicalDir = `/${rel.replace(/\/+$/, '')}/`;
+      return { filePath: realFile, redirectLocation: `${canonicalDir}${rawQuery}` };
+    }
+    return { filePath: realFile, redirectLocation: null };
   } catch {
     return null;
   }
+}
+
+export function resolveSafeFilePath(urlPath, publicDir = PUBLIC_DIR) {
+  const resolved = resolveSafeRequest(urlPath, publicDir);
+  return resolved ? resolved.filePath : null;
 }
 
 export function createDevServer({ publicDir = PUBLIC_DIR } = {}) {
@@ -96,9 +113,9 @@ export function createDevServer({ publicDir = PUBLIC_DIR } = {}) {
       return;
     }
 
-    let filePath;
+    let resolved;
     try {
-      filePath = resolveSafeFilePath(req.url, publicDir);
+      resolved = resolveSafeRequest(req.url, publicDir);
     } catch {
       res.writeHead(400, {
         ...SECURITY_HEADERS,
@@ -108,7 +125,7 @@ export function createDevServer({ publicDir = PUBLIC_DIR } = {}) {
       return;
     }
 
-    if (!filePath) {
+    if (!resolved) {
       res.writeHead(404, {
         ...SECURITY_HEADERS,
         'Content-Type': 'text/plain; charset=utf-8',
@@ -116,6 +133,18 @@ export function createDevServer({ publicDir = PUBLIC_DIR } = {}) {
       res.end('Not Found');
       return;
     }
+
+    if (resolved.redirectLocation) {
+      res.writeHead(301, {
+        ...SECURITY_HEADERS,
+        Location: resolved.redirectLocation,
+        'Cache-Control': 'no-cache',
+      });
+      res.end();
+      return;
+    }
+
+    const filePath = resolved.filePath;
 
     const ext = path.extname(filePath).toLowerCase();
     const headers = {

@@ -355,7 +355,7 @@ test('SG-AUD-12: glass_cannon_tdd reduces total review risk (including Standards
   for (const loc of ['en', 'ru', 'zh']) {
     const pack = JSON.parse(readFileSync(new URL(`../../public/play/i18n/${loc}.json`, import.meta.url), 'utf8'));
     const effect = pack.synergy_glass_cannon_tdd_effect;
-    assert.ok(effect.includes('/implement') && effect.includes('/diagnose'), `${loc}: effect must mention both commands`);
+    assert.ok(effect.includes('/implement') && effect.includes('/diagnosing-bugs'), `${loc}: effect must mention both commands`);
     assert.ok(effect.includes('−8k') && effect.includes('−12%'), `${loc}: effect must preserve −8k and −12%`);
     if (loc === 'zh') {
       assert.ok(effect.includes('，但'), 'zh risky guardrail must preserve ，但 trade-off phrasing');

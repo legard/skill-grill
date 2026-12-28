@@ -1123,13 +1123,13 @@ test('Balance T03 (Slice 1): Ship Week 99h curated budget curve (ship_week_v2), 
   const stdTier = { totalStages: 10, extraHours: 0, tokenJitter: 0 };
   const curatedQueue = buildCampaignQueue(stdTier, () => 0.5, { campaignRunCount: 0 });
   assert.equal(curatedQueue.length, 10, 'Ship Week must keep all 10 stages');
-  const expectedCuratedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 16];
+  const expectedCuratedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 15];
   const actualCuratedBudgets = curatedQueue.map((m) => m.hoursBudget);
   assert.deepEqual(actualCuratedBudgets, expectedCuratedBudgets, 'Curated Ship Week v2 hoursBudget curve must match calibrated curve');
   assert.equal(
     actualCuratedBudgets.reduce((a, b) => a + b, 0),
-    95,
-    'Curated Ship Week v2 total hoursBudget must be exactly 95h',
+    94,
+    'Curated Ship Week v2 total hoursBudget must be exactly 94h',
   );
 
   // Slot defaults (non-offRepo Stage 5 = 12h, non-inplace Stage 7 = 12h, non-handoffExt Stage 8 = 7h)
@@ -2640,9 +2640,11 @@ test('Balance T05 (Slice 1): RUN_NODE_TYPES budgets, maxComplications=1 in Days 
     assert.equal(kernel.S.turn, 5, 'GAKernel must increment turn on every accepted step');
     assert.deepEqual(kernel.S.mission.midEventsFired, [], 'seed=103 debt_audit clean path must have 0 mid-stage incidents');
     assert.equal(kernel.S.repoHealth, 85, 'debt_audit clean completion heals +15% HP (70 -> 85)');
+    const cleanRepoPool = ['tdd_seams', 'double_review', 'clean_pr', 'prompt_cache', 'deep_modules'];
+    assert.equal(kernel.S.shelf.retroChips.length, 1, `debt_audit clean entry must grant 1 repo guardrail (got ${JSON.stringify(kernel.S.shelf.retroChips)})`);
     assert.ok(
-      kernel.S.shelf.retroChips.includes('deep_modules'),
-      `debt_audit clean entry must grant first uncollected repo guardrail (got ${JSON.stringify(kernel.S.shelf.retroChips)})`,
+      cleanRepoPool.includes(kernel.S.shelf.retroChips[0]),
+      `debt_audit clean entry must grant a guardrail from the repo pool (got ${JSON.stringify(kernel.S.shelf.retroChips)})`,
     );
   }
 
@@ -2679,7 +2681,7 @@ test('Balance T05 (Slice 1): RUN_NODE_TYPES budgets, maxComplications=1 in Days 
     const { kernel, api } = loadKernel();
     startRun(api, 103, { personaId: 'default' });
     const init = api.state();
-    init.shelf.retroChips = ['deep_modules', 'tdd_seams', 'double_review', 'clean_pr'];
+    init.shelf.retroChips = ['deep_modules', 'tdd_seams', 'double_review', 'prompt_cache'];
     init.shelf.collectedRetroChips = init.shelf.retroChips.slice();
     init.run.currentChoices = [{
       nodeId: 'd1-audit-full',
@@ -2711,10 +2713,10 @@ test('Balance T05 (Slice 2): 4 Personas, stripPersonaForState serialization, and
   assert.equal(byId.default.startHealth, 100);
 
   assert.equal(byId.denis.hoursDelta, 1);
-  assert.equal(byId.denis.startHealth, 85);
+  assert.equal(byId.denis.startHealth, 80);
   assert.equal(byId.denis.startDebt, false);
   assert.deepEqual(byId.denis.startChips, ['spec_fanout']);
-  assert.equal(byId.denis.standardsRiskPenalty, 10);
+  assert.equal(byId.denis.standardsRiskPenalty, 15);
 
   assert.equal(byId.matt.hoursDelta, -1);
   assert.equal(byId.matt.startHealth, 100);
@@ -2722,6 +2724,8 @@ test('Balance T05 (Slice 2): 4 Personas, stripPersonaForState serialization, and
   assert.deepEqual(byId.matt.startChips, ['double_review']);
   assert.equal(byId.matt.fastGrill, true);
   assert.equal(byId.matt.noDenisHacks, true);
+  assert.equal(byId.matt.ot6FloorProtected, true);
+  assert.equal(byId.matt.overtimeGlossaryDiscountK, 4);
 
   assert.equal(byId.lena.retroSlots, 5);
   assert.equal(byId.lena.retroOptions, 3);
@@ -2729,17 +2733,19 @@ test('Balance T05 (Slice 2): 4 Personas, stripPersonaForState serialization, and
   assert.equal(byId.lena.curseMult, 1);
   assert.equal(byId.lena.startScopeBloatedK, 12);
 
-  // 2. stripPersonaForState preserves all 4 new fields across JSON serialization
+  // 2. stripPersonaForState preserves all persona fields across JSON serialization
   const sDenis = JSON.parse(JSON.stringify(GAME_RULES.makeRunState(201, {}, { personaId: 'denis' })));
   const sMatt = JSON.parse(JSON.stringify(GAME_RULES.makeRunState(202, {}, { personaId: 'matt' })));
   const sLena = JSON.parse(JSON.stringify(GAME_RULES.makeRunState(203, {}, { personaId: 'lena' })));
-  assert.equal(sDenis.persona.standardsRiskPenalty, 10, 'denis standardsRiskPenalty survives serialization');
+  assert.equal(sDenis.persona.standardsRiskPenalty, 15, 'denis standardsRiskPenalty survives serialization');
   assert.equal(sMatt.persona.fastGrill, true, 'matt fastGrill survives serialization');
   assert.equal(sMatt.persona.noDenisHacks, true, 'matt noDenisHacks survives serialization');
+  assert.equal(sMatt.persona.ot6FloorProtected, true, 'matt ot6FloorProtected survives serialization');
+  assert.equal(sMatt.persona.overtimeGlossaryDiscountK, 4, 'matt overtimeGlossaryDiscountK survives serialization');
   assert.equal(sLena.persona.startScopeBloatedK, 12, 'lena startScopeBloatedK survives serialization');
 
-  // 3. Denis: 85% HP, 0 debt, +1h/day, permanent +10% [Standards] risk scaled by overtimeRiskMult
-  assert.equal(sDenis.repoHealth, 85);
+  // 3. Denis: 80% HP, 0 debt, +1h/day, permanent +15% [Standards] risk scaled by overtimeRiskMult
+  assert.equal(sDenis.repoHealth, 80);
   assert.equal(sDenis.trail.unresolvedDebt, 0);
   assert.deepEqual(sDenis.shelf.retroChips, ['spec_fanout']);
   sDenis.run.currentChoices = [{
@@ -2783,9 +2789,9 @@ test('Balance T05 (Slice 2): 4 Personas, stripPersonaForState serialization, and
   sDenis.mission.mudDebt = false;
   sDenis.stack = [];
   sDenis.contextK = 0;
-  assert.equal(getReviewRisk(sDenis, 'implement'), 10, 'Denis adds permanent +10% [Standards] risk on /implement');
+  assert.equal(getReviewRisk(sDenis, 'implement'), 15, 'Denis adds permanent +15% [Standards] risk on /implement');
   sDenis.mission.overtimeRiskMult = 1.5;
-  assert.equal(getReviewRisk(sDenis, 'implement'), 15, 'Denis +10% [Standards] risk scales with overtimeRiskMult (10 * 1.5 = 15)');
+  assert.equal(getReviewRisk(sDenis, 'implement'), 23, 'Denis +15% [Standards] risk scales with overtimeRiskMult (round(15 * 1.5) = 23)');
 
   // 4. Matt: GLOSSARY + ADR + double_review, /grill-with-docs costs 1h, -1h/day, Denis Shortcuts disabled
   assert.equal(sMatt.shelf.glossary, true);
@@ -2938,7 +2944,7 @@ test('Balance T05 (Slice 4): OT1-OT7+ escalation, OT6+ Denis 4h clamp, 138k star
     assert.equal(esc.guaranteedEvent, true, `OT${row.ot} guaranteedEvent`);
   }
 
-  // 2. OT6+ Denis +1h clamp on nodes already at 4h floor (prod_bug: max(4, 5-4)=4 -> Denis stays 4h)
+  // 2. OT6+ honest persona hours: Denis honestly keeps +1h (no hidden clamp), while Matt's documented ot6FloorProtected protects him from -1h on floored nodes
   const sDenisOt6Bug = GAME_RULES.makeRunState(401, {}, { personaId: 'denis' });
   sDenisOt6Bug.run.day = 11;
   sDenisOt6Bug.run.overtimeDay = 6;
@@ -2957,14 +2963,15 @@ test('Balance T05 (Slice 4): OT1-OT7+ escalation, OT6+ Denis 4h clamp, 138k star
   }];
   GAME_RULES.apply(sDenisOt6Bug, { id: 'choose_node_0' });
   assert.equal(sDenisOt6Bug.mission.overtimeFloored, true, 'OT6 prod_bug is flagged overtimeFloored');
-  assert.equal(sDenisOt6Bug.hoursLimit, sDenisOt6Bug.mission.hoursBudget, 'OT6 Denis adds 0h (does NOT lift floored prod_bug)');
+  assert.equal(sDenisOt6Bug.hoursLimit, sDenisOt6Bug.mission.hoursBudget + 1, 'OT6 Denis honestly keeps +1h (no undocumented OT clamp)');
 
-  // Also compare Denis vs Default on same OT6 prod_bug seed: identical hoursLimit (0h Denis bonus)
+  // Compare Matt vs Default on same OT6 floored prod_bug with +1h carry: Matt's ot6FloorProtected preserves full carry without -1h deduction
   const sDefOt6Bug = GAME_RULES.makeRunState(401, {}, { personaId: 'default' });
   sDefOt6Bug.run.day = 11;
   sDefOt6Bug.run.overtimeDay = 6;
   sDefOt6Bug.run.isOvertime = true;
   sDefOt6Bug.run.bossDefeated = true;
+  sDefOt6Bug.run.bonusHoursCarry = 1;
   sDefOt6Bug.run.currentChoices = [{
     nodeId: 'ot6-bug',
     choiceIndex: 0,
@@ -2977,7 +2984,26 @@ test('Balance T05 (Slice 4): OT1-OT7+ escalation, OT6+ Denis 4h clamp, 138k star
     emotion: 'strained',
   }];
   GAME_RULES.apply(sDefOt6Bug, { id: 'choose_node_0' });
-  assert.equal(sDenisOt6Bug.hoursLimit, sDefOt6Bug.hoursLimit, 'OT6 Denis and Default get identical hoursLimit on floored prod_bug');
+
+  const sMattOt6Bug = GAME_RULES.makeRunState(401, {}, { personaId: 'matt' });
+  sMattOt6Bug.run.day = 11;
+  sMattOt6Bug.run.overtimeDay = 6;
+  sMattOt6Bug.run.isOvertime = true;
+  sMattOt6Bug.run.bossDefeated = true;
+  sMattOt6Bug.run.bonusHoursCarry = 1;
+  sMattOt6Bug.run.currentChoices = [{
+    nodeId: 'ot6-bug',
+    choiceIndex: 0,
+    day: 11,
+    overtimeDay: 6,
+    type: 'prod_bug',
+    scenarioId: 'pay-double-charge',
+    domain: 'payments',
+    speaker: 'bot',
+    emotion: 'strained',
+  }];
+  GAME_RULES.apply(sMattOt6Bug, { id: 'choose_node_0' });
+  assert.equal(sMattOt6Bug.hoursLimit, sDefOt6Bug.hoursLimit, 'OT6 Matt ot6FloorProtected must match Default on floored nodes with carry');
 
   // OT6 Denis on node above 4h floor (product_feature: 11-4=7 > 4) still gets +1h
   const sDenisOt6Feat = GAME_RULES.makeRunState(402, {}, { personaId: 'denis' });
@@ -3064,8 +3090,8 @@ test('Balance T05 (Slice 4): OT1-OT7+ escalation, OT6+ Denis 4h clamp, 138k star
   // 5. RU/EN copy sync for Personas, debt_spike, stack_lena_scope, and debt_audit reward
   const ru = JSON.parse(readFileSync(new URL('../../public/play/i18n/ru.json', import.meta.url), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('../../public/play/i18n/en.json', import.meta.url), 'utf8'));
-  assert.ok(ru.persona_denis_bonus.includes('+1') && ru.persona_denis_tradeoff.includes('85%') && ru.persona_denis_tradeoff.includes('+10%'));
-  assert.ok(en.persona_denis_bonus.includes('+1') && en.persona_denis_tradeoff.includes('85%') && en.persona_denis_tradeoff.includes('+10%'));
+  assert.ok(ru.persona_denis_bonus.includes('+1') && ru.persona_denis_tradeoff.includes('80%') && ru.persona_denis_tradeoff.includes('+15%'));
+  assert.ok(en.persona_denis_bonus.includes('+1') && en.persona_denis_tradeoff.includes('80%') && en.persona_denis_tradeoff.includes('+15%'));
   assert.ok(ru.persona_matt_bonus.includes('1') && ru.persona_matt_tradeoff.includes('−1'));
   assert.ok(en.persona_matt_bonus.includes('1') && en.persona_matt_tradeoff.includes('−1'));
   assert.ok(ru.persona_lena_tradeoff.includes('+12k'));

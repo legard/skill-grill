@@ -323,8 +323,33 @@ export function createHintsSubsystem(deps) {
   }
 
   function evaluateMovePenalty(S, actId) {
-    if (!S || !actId || S._hintSimulating || (S.boss && S.boss.active) || (S.run && S.run.active && S.run.phase !== 'stage')) {
+    if (!S || !actId || S._hintSimulating || (S.run && S.run.active && S.run.phase !== 'stage')) {
       return { hardPenalty: false, hpLoss: 0, sStripped: false, fatal: false };
+    }
+    if (S.boss && S.boss.active) {
+      const sim = clone(S);
+      sim._forecastNoRng = true;
+      sim._hintSimulating = true;
+      const beforeBad = Number(S.badMoves || 0);
+      const beforeHp = Number(S.boss.playerHp ?? 100);
+      const beforeFeintHits = Number(S.boss.feintHitsTaken || 0);
+      const beforeVibe = Boolean(S.boss.vibecodeTriggered);
+      deps.applyAction(sim, { id: actId });
+      const notOk = sim.ok === false;
+      const bad = Number(sim.badMoves || 0) > beforeBad;
+      const feintHit = Number(sim.boss?.feintHitsTaken || 0) > beforeFeintHits;
+      const vibeHit = !beforeVibe && Boolean(sim.boss?.vibecodeTriggered);
+      const fatal = deps.status(sim) === 'lost';
+      const afterHp = Number(sim.boss?.playerHp ?? beforeHp);
+      const hpLoss = Math.max(0, beforeHp - afterHp);
+      const sStripped = Boolean(bad || feintHit || vibeHit || (beforeHp >= 85 && afterHp < 85));
+      return {
+        hardPenalty: Boolean(notOk || bad || feintHit || vibeHit || fatal),
+        hpLoss,
+        sStripped,
+        fatal,
+        feintHit,
+      };
     }
     if (actId === 'clear' && wouldClearPenalizeNow(S)) {
       return { hardPenalty: true, hpLoss: 10, sStripped: true, fatal: false };
@@ -368,19 +393,51 @@ export function createHintsSubsystem(deps) {
       return observation.buildDeadline.rescueAction;
     }
     const picked = chooseOptimalAction(observation, legalList, { mode: 'optimal' });
-    if (!picked || S._hintSimulating || (S.boss && S.boss.active) || (S.run && S.run.active && S.run.phase !== 'stage')) {
+    if (!picked || S._hintSimulating || (S.run && S.run.active && S.run.phase !== 'stage')) {
       return picked;
     }
 
     const pickedEval = evaluateMovePenalty(S, picked);
+    if (S.boss && S.boss.active) {
+      if (!pickedEval.hardPenalty && pickedEval.hpLoss === 0) return picked;
+      const bossSafePool = [];
+      for (const id of legalIds) {
+        if (id === picked) continue;
+        const ev = evaluateMovePenalty(S, id);
+        if (!ev.hardPenalty) bossSafePool.push({ id, ev });
+      }
+      if (!pickedEval.hardPenalty) {
+        const strictlyBetterHp = bossSafePool.filter((x) => x.ev.hpLoss < pickedEval.hpLoss && !x.ev.sStripped);
+        if (strictlyBetterHp.length === 0) return picked;
+        const ids = strictlyBetterHp.map((x) => x.id);
+        const alt = chooseOptimalAction(observation, ids, { mode: 'optimal' });
+        return (alt && ids.includes(alt)) ? alt : ids[0];
+      }
+      if (bossSafePool.length > 0) {
+        const zeroHpClean = bossSafePool.filter((x) => x.ev.hpLoss === 0 && !x.ev.sStripped).map((x) => x.id);
+        const zeroHp = bossSafePool.filter((x) => x.ev.hpLoss === 0).map((x) => x.id);
+        const clean = bossSafePool.filter((x) => !x.ev.sStripped).map((x) => x.id);
+        const candidates = zeroHpClean.length > 0
+          ? zeroHpClean
+          : (zeroHp.length > 0 ? zeroHp : (clean.length > 0 ? clean : bossSafePool.map((x) => x.id)));
+        const alt = chooseOptimalAction(observation, candidates, { mode: 'optimal' });
+        if (alt && candidates.includes(alt)) return alt;
+        return candidates[0];
+      }
+      return picked;
+    }
+
     if (!pickedEval.hardPenalty) return picked;
 
     // Generalized safety check: reject ANY penalizing recommendation (!sim.ok, compactEarly,
     // tacticalTornado, badMoves/HP/S-rank strip, or instant loss) whenever a non-penalizing legal move exists.
     const safePool = [];
+    let allFatal = Boolean(pickedEval.fatal);
     for (const id of legalIds) {
       if (id === picked) continue;
+      if (S.daily && S.daily.active && id === 'denis_hack') continue;
       const ev = evaluateMovePenalty(S, id);
+      if (!ev.fatal) allFatal = false;
       if (!ev.hardPenalty) {
         safePool.push({ id, ev });
       }
@@ -400,6 +457,9 @@ export function createHintsSubsystem(deps) {
       if (alt && candidates.includes(alt)) return alt;
       return candidates[0];
     }
+    if (S.daily && S.daily.active && allFatal) {
+      return null;
+    }
     return picked;
   }
 
@@ -418,7 +478,9 @@ export function createHintsSubsystem(deps) {
       const isFeint = Boolean(atk && atk.isFeint);
       const isFeintSurge = S.boss.pattern === 'feint_surge';
       const requestedLevel = opts && opts.level === 1 ? 1 : 2;
-      const isHardMode = Boolean(S.settings && S.settings.hideBadgesFromAct1);
+      const isHardMode = S.boss.combatHardMode !== undefined
+        ? Boolean(S.boss.combatHardMode)
+        : Boolean(S.settings && S.settings.hideBadgesFromAct1);
 
       if (requestedLevel === 1) {
         if (opts && opts.allowHijack && S.boss.whisperHijackPending && !S.boss.whisperHijackUsed && isFeint) {
@@ -490,7 +552,7 @@ export function createHintsSubsystem(deps) {
             })
           : isEx
             ? i18nT(loc, 'boss_hint_ex', {
-                dmg: BOSS_MOVES.boss_ex.exDmg || 28,
+                dmg: BOSS_MOVES.boss_ex.exDmg || 20,
               })
             : isGuard
               ? (isFeint
@@ -523,6 +585,22 @@ export function createHintsSubsystem(deps) {
         emotion: 'skeptic',
         bark: i18nT(loc, 'deadlineBark'),
         text: i18nT(loc, isCampaignRetroMode(S) ? 'deadlineHint' : 'deadlineRunHint', { need: requiredHours, left: remainingHours, n: S.mission.num }),
+      };
+    }
+
+    if (S.daily && S.daily.active && !actionId && !S.mission?.retroWindow && !S.mission?.pendingReviewChoice) {
+      return {
+        level: requestedLevel,
+        actionId: null,
+        remainingHours: S.hoursLeft,
+        deadline: true,
+        canRevealDirect: false,
+        checkShiftBlocked: false,
+        blocked: true,
+        speaker: 'matt',
+        emotion: 'skeptic',
+        bark: i18nT(loc, 'deadlineBark'),
+        text: i18nT(loc, 'deadlineDailyUnrecoverableHint', { left: S.hoursLeft }),
       };
     }
 
@@ -598,6 +676,8 @@ export function createHintsSubsystem(deps) {
 
     const hintKey = S.project && actionId === 'diagnose'
       ? 'raceHint'
+      : (S.mission.billing && actionId === 'wayfinder')
+        ? 'billWayfinderHint'
       : (S.mission.billing && S.mission.wayfound && actionId === 'to-spec')
         ? 'billHint'
         : isAnalytics(S) && actionId === 'wizard'

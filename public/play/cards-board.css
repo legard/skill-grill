@@ -194,8 +194,6 @@
 
 #stage[data-shift="night"] .phase-switch .p-forecast.is-dumb { color: #fca5a5; }
 
-.hand-feedback { display: none; }
-
 .stack-panel {
   background-color: #fff9e6;
   background-image: radial-gradient(rgba(36, 31, 58, 0.06) 1px, transparent 1px);
@@ -644,14 +642,17 @@
 
 .shelf-sticker img, .ci-file-art {
   display: block;
-  width: 100%;
-  height: 100%;
   object-fit: cover;
   border-radius: 6px;
   background: #fff8e3;
   border: 1.5px solid #211936;
   box-shadow: 0 0 0 1px #fff8e3;
   transform: rotate(-4deg);
+}
+
+.shelf-sticker img {
+  width: 100%;
+  height: 100%;
 }
 
 .ci-file-art {
@@ -825,6 +826,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 2px 7px;
   font-family: inherit;
   font-size: 11px;
@@ -835,6 +839,18 @@
   cursor: pointer;
   appearance: none;
   text-align: left;
+}
+
+.dilemma-banner .disc-label {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dilemma-banner .disc-cue {
+  flex: 0 0 auto;
 }
 
 .dilemma-banner[aria-expanded="true"] { outline: 2px solid var(--ga-ink); outline-offset: 1px; }
@@ -1326,8 +1342,6 @@
     rgba(255, 214, 210, 0.8) 4px 8px
   );
 }
-
-.shelf-card.status-bomb { background: #ffe0ec; border-color: #842950; }
 
 .syn-cursed-tag {
   margin-left: 4px;
@@ -1916,11 +1930,12 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
 }
 
 .shelf-card:hover, .shelf-card[aria-expanded="true"] {
-  background: #fff3c7;
   border-color: var(--ga-ink);
   transform: none;
   box-shadow: none;
 }
+
+.shelf-card:hover { background: #fff3c7; }
 
 .shelf-card[aria-expanded="true"] { background: var(--comic-gold); color: var(--ga-ink); }
 
@@ -2074,8 +2089,9 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
   color: #1d1730;
   border: 2px solid #842950;
   cursor: pointer;
-  box-shadow: 0 2px 0 rgba(36, 31, 58, 0.45);
 }
+
+.retro-chip-pill.is-replace-target { box-shadow: 0 2px 0 rgba(36, 31, 58, 0.45); }
 
 #stage[data-shift="night"] .retro-chip-pill.is-replace-target {
   border-color: #ffffff;
@@ -2216,7 +2232,7 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
   pointer-events: auto;
 }
 
-.card-info.is-anchored.is-pinned, .card-info.is-anchored.is-pinned.is-file-preview { pointer-events: auto; }
+.card-info.is-anchored.is-pinned.is-file-preview { pointer-events: auto; }
 
 .card-info.is-pinned .ci-close-btn, .card-info.is-anchored.is-pinned .ci-close-btn { pointer-events: auto; }
 
@@ -2523,10 +2539,11 @@ html:not([data-reduced="1"]) .stack-block.is-clarify-flash { animation: clarifyF
 
 .playing-card .c-badges .c-forecast {
   font-family: var(--comic-mono);
-  font-size: 9px;
+  font-size: clamp(11px, 0.75vw, 13.5px);
   font-weight: 700;
   letter-spacing: 0.01em;
   text-transform: none;
+  padding: 2px 7px;
   border: 1.5px solid var(--ga-ink);
 }
 
@@ -2918,8 +2935,8 @@ html:not([data-reduced="1"]) .flask-laser.l100.is-risk-pulse::after {
 }
 
 html:not([data-reduced="1"]) .ruler-mark.m100.is-risk-pulse, html:not([data-reduced="1"]) .zone-tick.tick-100.is-risk-pulse {
-  color: #fff6db;
-  background: #b86a00;
+  color: #fff8e6;
+  background: #945200;
   border-radius: 4px;
   padding-inline: 3px;
   animation: riskThresholdPulse 880ms ease-out forwards;
@@ -2937,7 +2954,7 @@ html:not([data-reduced="1"]) #stack-space.is-risk-pulse {
 }
 
 .ruler-mark.m100.is-risk-threshold-static, .zone-tick.tick-100.is-risk-threshold-static, html[data-reduced="1"] #stage[data-zone="risk"] .ruler-mark.m100, html[data-reduced="1"] #stage[data-zone="risk"] .zone-tick.tick-100 {
-  background: #b86a00;
+  background: #945200;
   color: #fff8e6;
   border-radius: 4px;
   padding-inline: 3px;
@@ -3246,7 +3263,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   display: none;
 }
 
-#stage[data-focused-table="1"] #objects .hand-cards.is-focused-row {
+#objects .hand-cards.is-focused-row {
   display: grid;
   grid-template-columns: repeat(var(--card-count, 3), minmax(0, 1fr));
   gap: 10px;
@@ -3254,7 +3271,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   align-items: stretch;
 }
 
-#stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .card-slot { min-width: 0; width: 100%; }
+#objects .hand-cards.is-focused-row .card-slot { min-width: 0; width: 100%; }
 
 .stack-clear-preview { display: none; }
 
@@ -3300,14 +3317,14 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   overflow-wrap: anywhere;
 }
 
-#stage[data-focused-table="1"] .is-focused-row .c-art-img {
+.is-focused-row .c-art-img {
   position: relative;
   flex: 1 1 0;
   min-height: 0;
   height: 0;
 }
 
-#stage[data-focused-table="1"] .is-focused-row .c-body {
+.is-focused-row .c-body {
   min-height: 39%;
   padding: 15px 12px 10px;
   gap: 6px;
@@ -3327,12 +3344,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   overflow: hidden;
 }
 
-.playing-card .c-badges .c-forecast {
-  font-size: clamp(11px, 0.75vw, 13.5px);
-  padding: 2px 7px;
-}
-
-#stage[data-focused-table="1"] .prep-pair {
+.prep-pair {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3342,9 +3354,9 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   border-radius: 7px;
 }
 
-#stage[data-focused-table="1"] .is-prep-track .shelf-track-step { padding: 4px 8px; border-radius: 5px; }
+.is-prep-track .shelf-track-step { padding: 4px 8px; border-radius: 5px; }
 
-#stage[data-focused-table="1"] .is-prep-track .prep-name + .shelf-track-code {
+.is-prep-track .prep-name + .shelf-track-code {
   font-size: 0.9em;
   font-weight: 500;
   margin-left: 3px;
@@ -3575,7 +3587,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   color: #9fb8c4;
 }
 
-#stage[data-focused-table="1"] .more-actions-wrap {
+.more-actions-wrap {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3583,7 +3595,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   width: 100%;
 }
 
-#stage[data-focused-table="1"] .more-toggle-btn {
+.more-toggle-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3619,19 +3631,19 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   transform: rotate(-9deg);
 }
 
-#stage[data-focused-table="1"] .more-toggle-btn:hover {
+.more-toggle-btn:hover {
   background: #ece0c8;
   color: #1c1a27;
   border-color: #2b2436;
 }
 
-#stage[data-focused-table="1"] .more-toggle-btn:active {
+.more-toggle-btn:active {
   background: #e4d4b6;
   color: #1c1a27;
   border-color: #1c1a27;
 }
 
-#stage[data-focused-table="1"] .more-toggle-btn:focus-visible {
+.more-toggle-btn:focus-visible {
   background: #ece0c8;
   color: #1c1a27;
   outline: 2.5px solid #1f4f99;
@@ -3644,32 +3656,32 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   gap: 6px;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .more-toggle-btn {
+#stage[data-shift="night"] .more-toggle-btn {
   background: #251f3e;
   color: #f5f0ff;
   border-color: #a89bd4;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .more-toggle-btn:hover {
+#stage[data-shift="night"] .more-toggle-btn:hover {
   background: #312952;
   color: #f5f0ff;
   border-color: #d4c8ff;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .more-toggle-btn:active {
+#stage[data-shift="night"] .more-toggle-btn:active {
   background: #3c3264;
   color: #f5f0ff;
   border-color: #ffe174;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .more-toggle-btn:focus-visible {
+#stage[data-shift="night"] .more-toggle-btn:focus-visible {
   background: #312952;
   color: #f5f0ff;
   outline: 2.5px solid #ffe174;
   outline-offset: 2px;
 }
 
-#stage[data-focused-table="1"] .more-drawer {
+.more-drawer {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3680,7 +3692,7 @@ html:not([data-reduced="1"]) .retro-chip-pill.is-guardrail-triggered::after {
   color: #1c1a27;
 }
 
-#stage[data-focused-table="1"][data-shift="night"] .more-drawer {
+#stage[data-shift="night"] .more-drawer {
   background: #1e1933;
   color: #f5f0ff;
   border-color: #9e90c9;
@@ -4111,10 +4123,11 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .bot-world .stack-space-header {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 4px 6px;
+    gap: 6px;
     flex: none;
   }
 
@@ -4153,8 +4166,11 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .bot-world .stack-readout {
-    display: inline-flex;
+    display: flex;
+    flex-direction: row;
     align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
     gap: 4px;
     white-space: nowrap;
     flex: none;
@@ -4162,7 +4178,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .bot-world .stack-k {
     font-family: var(--comic-mono);
-    font-size: 13.5px;
+    font-size: clamp(16px, 1.05vw, 20px);
     font-weight: 700;
     color: #166352;
   }
@@ -4278,7 +4294,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     right: 0;
     height: 0;
     pointer-events: none;
-    z-index: 4;
+    z-index: 1;
   }
 
   .flask-laser.l100 {
@@ -4337,7 +4353,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .bot-world .stack-block {
     height: var(--blk-px, auto);
-    min-height: 18px;
+    min-height: 20px;
     padding: 2px 7px;
     font-family: var(--comic-ui-font);
     font-size: clamp(11px, calc(0.95vw - 1.15px), 13px);
@@ -4364,14 +4380,14 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .bot-world .stack-blocks.is-dense-stack .stack-block {
-    min-height: 0;
-    padding: 0 6px;
-    font-size: 10px;
-    line-height: 1.05;
+    min-height: 20px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    line-height: 1.14;
     overflow: hidden;
   }
 
-  .bot-world .stack-blocks.is-dense-stack .stack-block .block-k, .bot-world .stack-blocks.is-dense-stack .stack-block .stack-info-trigger {
+  .bot-world .stack-blocks.is-dense-stack .stack-block .block-k {
     font-size: 9.5px;
     padding: 0 3px;
     line-height: 1;
@@ -4614,55 +4630,71 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     align-content: start;
   }
 
-  .desk-world #shelf-space.is-replace-picking .shelf-items { min-height: 0; }
+  .desk-world #shelf-space.is-replace-picking #shelf-sub,
+  .desk-world #shelf-space.is-replace-picking .shelf-items {
+    display: none;
+  }
 
-  .desk-world .shelf-chips-bar { flex: none; }
+  .desk-world .shelf-chips-bar { flex: none; min-width: 0; max-width: 100%; }
 
   .desk-world .shelf-chips-bar.is-retro-mode {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
-    max-height: 100%;
+    max-height: none;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: visible;
     padding: 4px 7px;
     gap: 4px;
   }
 
-  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips-row {
-    flex: 0 1 auto;
-    min-height: 0;
+  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips-row,
+  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips-row {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    align-items: stretch;
+    min-width: 0;
+    max-width: 100%;
+    min-height: auto;
+    overflow: visible;
+    gap: 3px;
   }
 
-  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 76px;
-    overflow-y: auto;
-    padding-right: 2px;
+  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips,
+  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: none;
+    overflow: visible;
+    gap: 4px;
   }
 
   .desk-world .shelf-chips-bar.is-replace-picking {
-    flex: 0 1 100%;
+    flex: 0 0 auto;
     min-height: 0;
+    max-height: none;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-  }
-
-  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips-row {
-    flex: 1 1 0;
-    min-height: 28px;
-    overflow-y: auto;
-  }
-
-  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips {
-    flex: 0 0 auto;
-    max-height: none;
     overflow: visible;
+    gap: 4px;
+  }
+
+  .desk-world #shelf-space.is-replace-picking .retro-cursed-banner {
+    margin-top: 2px;
+    padding: 3px 7px;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .desk-world #shelf-space.is-replace-picking .retro-cursed-art {
+    width: 56px;
+    height: 20px;
   }
 
   .desk-world .shelf-chips-bar.is-retro-mode .retro-chip-pill { padding: 2px 6px; font-size: 10px; }
@@ -4679,9 +4711,47 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .shelf-chips-bar .rsb-title { font-size: 10.5px; }
 
+  .desk-world .retro-skip-bar {
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .desk-world .retro-skip-btn {
+    min-height: 30px;
+    padding: 3px 12px;
+    font-size: 11.5px;
+  }
+
   .desk-world .hand-row-shell { height: clamp(232px, 30vh, 322px); padding-top: 8px; }
 
   .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: clamp(196px, 24vh, 250px); padding-top: 6px; }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .hand-row-shell {
+    height: clamp(164px, 21vh, 210px);
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world .mission-bubble,
+  #stage.in-retro-window .desk-world #news {
+    padding: 5px 8px;
+  }
+
+  #stage.in-retro-window .desk-world .portrait-frame,
+  #stage.in-retro-window .desk-world .portrait-frame.portrait-sm {
+    width: 52px;
+    height: 52px;
+  }
+
+  #stage.in-retro-window .desk-world .hand-row-shell {
+    height: clamp(168px, 22vh, 224px);
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-pitstop) .hand-row-shell,
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-replace-picking) .hand-row-shell {
+    height: clamp(150px, 19.5vh, 192px);
+    padding-top: 3px;
+  }
 
   .desk-world .hand-cards {
     flex: 1 1 0;
@@ -4768,9 +4838,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .c-art-img { transition: transform 200ms ease; }
-}
 
-@media (min-width: 781px) and (min-height: 461px) {
   #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #board,
   #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #shelf-space,
   #stage:not(.in-boss-fight):not(.in-run-map) .desk-world #objects {
@@ -4802,8 +4870,19 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     bottom: var(--preview-offset);
   }
 
-  #stage[data-focused-table="1"] .desk-world:has(.more-drawer:not([hidden])) .inspector-anchor {
+  .desk-world:has(.more-drawer:not([hidden])) .inspector-anchor {
     min-height: 64px;
+  }
+
+  .desk-world:has(.more-drawer:not([hidden])) .more-drawer {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+
+  .desk-world:has(.more-drawer:not([hidden])) .card-info.is-anchored:not(.is-pinned) {
+    max-height: 96px;
+    overflow-y: auto;
+    padding-block: 4px;
   }
 
   .desk-world .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail) {
@@ -4830,22 +4909,6 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] .bot-hero-grid #stats .measure-name { font-size: clamp(13px, 0.85vw, 16px); }
 
-  .bot-world .stack-space-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .bot-world .stack-readout {
-    display: flex;
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-
-  .bot-world .stack-k { font-size: clamp(16px, 1.05vw, 20px); }
-
   .bot-world .stack-thresh { font-size: clamp(11px, 0.8vw, 13.5px); }
 
   .desk-world .shelf-empty {
@@ -4870,7 +4933,16 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     white-space: normal;
   }
 
-  .desk-world .insp-rest-keys { margin-left: auto; }
+  .desk-world .insp-rest-keys {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px 6px;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
 
   .stack-clear-preview:not([hidden]) {
     display: grid;
@@ -4911,17 +4983,19 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .stack-clear-preview strong { font-family: var(--comic-mono); }
 
-  #stage[data-focused-table="1"] #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
-    max-height: clamp(210px, 100vh - 660px, 400px);
+  #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
+    height: clamp(136px, calc(100vh - 640px), 240px);
+    max-height: clamp(136px, calc(100vh - 640px), 240px);
   }
 
-  #stage[data-focused-table="1"]:has(.shelf-panel.has-files) #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
-    max-height: clamp(146px, 100vh - 740px, 355px);
+  #stage:has(.shelf-panel.has-files) #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
+    height: clamp(128px, calc(100vh - 690px), 220px);
+    max-height: clamp(128px, calc(100vh - 690px), 220px);
   }
 
-  #stage[data-focused-table="1"] .is-focused-row:has(.c-intro-effect) .c-body { min-height: max(39%, 128px); }
+  .is-focused-row:has(.c-intro-effect) .c-body { min-height: max(39%, 128px); }
 
-  #stage[data-focused-table="1"] .is-focused-row .playing-card .c-ru.is-focus-verb {
+  .is-focused-row .playing-card .c-ru.is-focus-verb {
     font-size: clamp(16px, 1.25vw, 22px);
   }
 
@@ -5004,17 +5078,8 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 }
 
-@media (min-width: 1381px) and (min-height: 950px) {
-  #stage[data-focused-table="1"] .desk-world :is(.shelf-empty, .hand-skill-intro, .insp-rest-keys, .more-toggle-btn) {
-    font-size: clamp(13px, 0.85vw, 16px);
-  }
 
-  #stage[data-focused-table="1"] #objects { padding: 16px; }
-
-  #stage[data-focused-table="1"] .desk-world .more-actions-wrap { margin-top: 16px; }
-}
-
-@media (min-width: 1151px) and (max-height: 940px) {
+@media (min-width: 781px) {
   .shelf-space-header .space-heading {
     display: flex;
     align-items: baseline;
@@ -5022,23 +5087,21 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     gap: 0 10px;
   }
 
-  #stage[data-focused-table="1"] .shelf-panel .is-prep-track { padding-block: 3px; }
+  .shelf-panel .is-prep-track { padding-block: 3px; }
 }
 
-@media (min-width: 1151px) and (max-height: 860px) {
-  #stage[data-focused-table="1"] .is-focused-row:has(.c-stage-effect) .c-body {
+@media (min-width: 781px) and (max-width: 1380px), (min-width: 781px) and (max-height: 860px) {
+  .is-focused-row:has(.c-stage-effect) .c-body {
     padding: 8px 10px 7px;
     gap: 3px;
   }
 
-  #stage[data-focused-table="1"] .is-focused-row:has(.c-stage-effect) .playing-card .c-ru.is-focus-verb {
+  .is-focused-row:has(.c-stage-effect) .playing-card .c-ru.is-focus-verb {
     font-size: clamp(14px, 1.15vw, 17px);
   }
 
-  #stage[data-focused-table="1"] #objects:has(.more-drawer:not([hidden])) .c-stage-effect { display: none; }
-}
+  #objects:has(.more-drawer:not([hidden])) .c-stage-effect { display: none; }
 
-@media (min-width: 781px) and (max-width: 1380px), (min-width: 781px) and (max-height: 860px) {
   .gauges { gap: 5px; }
 
   .measure {
@@ -5067,7 +5130,23 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .hand-row-shell { height: 210px; padding-top: 8px; }
 
-  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 188px; padding-top: 6px; }
+  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 184px; padding-top: 6px; }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .hand-row-shell {
+    height: 162px;
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world .hand-row-shell {
+    height: 170px;
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-pitstop) .hand-row-shell,
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-replace-picking) .hand-row-shell {
+    height: 152px;
+    padding-top: 3px;
+  }
 
   .desk-world:has(#mode-strip:not([hidden])) .dh-art { min-height: 22px; }
 
@@ -5108,9 +5187,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 }
 
-@media (min-width: 781px) and (max-height: 780px) {
-  #stage[data-focused-table="1"] .desk-world .hand-row-shell { height: 248px; }
-
+@media (min-width: 781px) and (max-width: 1150px) {
   #stage[data-focused-table="1"] .card-info.is-anchored:not(.is-pinned) {
     padding-top: 4px;
     padding-bottom: 4px;
@@ -5118,7 +5195,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 }
 
 @media (max-width: 1150px) {
-  #stage[data-focused-table="1"] .playing-card .c-intro-effect, #stage[data-focused-table="1"] .playing-card .c-stage-effect, #stage[data-focused-table="1"] .is-prep-track .prep-name + .shelf-track-code {
+  .playing-card .c-intro-effect, .playing-card .c-stage-effect, .is-prep-track .prep-name + .shelf-track-code {
     display: none;
   }
 
@@ -5161,6 +5238,30 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .shelf-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
+  .desk-world #shelf-space { padding: 4px 7px; gap: 2px; }
+
+  .desk-world #shelf-track.is-stage-goals { padding: 2px 6px; font-size: 10px; gap: 2px 4px; }
+
+  .desk-world #shelf-track.is-stage-goals .shelf-track-lead { display: none; }
+
+  .desk-world #shelf-track.is-stage-goals .shelf-track-step { padding: 1px 5px; font-size: 9.5px; }
+
+  .desk-world .shelf-file { padding: 3px 6px; min-height: 30px; }
+
+  .desk-world .shelf-chips-bar { padding-top: 2px; gap: 2px; font-size: 10px; }
+
+  .desk-world .inspector-anchor, .desk-world .inspector-rest { min-height: 24px; }
+
+  .desk-world .inspector-rest { padding: 2px 7px; gap: 2px 8px; font-size: 10px; }
+
+  .desk-world .inspector-rest .tray-hint { font-size: 10px; line-height: 1.15; }
+
+  .desk-world .insp-rest-keys { font-size: 10px; gap: 2px 4px; }
+
+  .desk-world .insp-rest-keys kbd { padding: 0 3px; font-size: 9.5px; }
+
+  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 170px; padding-top: 4px; }
+
   .desk-world .hand-cards { gap: 5px; }
 
   .desk-world .denis-hack-pocket { width: 108px; }
@@ -5202,21 +5303,17 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .desk-world .playing-card .c-cmd { font-size: 11.5px; line-height: 1.06; }
 
   .desk-world .playing-card .c-ru { font-size: 9.5px; line-height: 1.16; }
-}
 
-@media (min-width: 781px) and (max-width: 1150px) and (min-height: 461px) {
   #stage[data-focused-table="1"] .desk-world .hand-row-shell { height: 226px; }
 
-  #stage[data-focused-table="1"] .is-focused-row .c-body { padding: 9px 6px 6px; gap: 3px; }
-}
-
-@media (max-width: 780px), (max-height: 460px) {
-  #phase-tree-trigger :is(img, .memory-question) { display: none; }
-
-  .memory-short { display: inline; }
+  .is-focused-row .c-body { padding: 9px 6px 6px; gap: 3px; }
 }
 
 @media (max-width: 780px) {
+  #phase-tree-trigger :is(img, .memory-question) { display: none; }
+
+  .memory-short { display: inline; }
+
   .mobile-shelf-toggle {
     display: flex;
     align-items: center;
@@ -5275,8 +5372,6 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .zone-meter { margin: 0 0 2px; }
-
-  .zone-ticks { font-size: 9px; margin-top: 1px; }
 
   .c-cost {
     height: 18px;
@@ -5495,17 +5590,6 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .dh-body { flex: 1 1 0; min-width: 0; padding: 3px 6px; gap: 1px; }
 
-  .dh-body .dh-title { font-size: 11px; line-height: 1.15; }
-
-  .dh-body .dh-sub {
-    font-size: 10px;
-    line-height: 1.15;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
   #stage:not(.in-boss-fight):not(.in-run-map) #board { display: contents; }
 
   #stage:not(.in-boss-fight):not(.in-run-map) .bot-hero-grid, #stage:not(.in-boss-fight):not(.in-run-map) .stack-space-header, #stage:not(.in-boss-fight):not(.in-run-map) .mobile-clear-select {
@@ -5545,6 +5629,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   #stage:not(.in-boss-fight):not(.in-run-map) .stack-space-header {
     display: flex;
     justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     padding: 0;
     margin: 0;
     border: 0;
@@ -5558,6 +5645,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     display: flex;
     flex-direction: column;
     align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     gap: 0;
     line-height: 1.05;
   }
@@ -5567,12 +5657,16 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     font-size: 11px;
     font-weight: 700;
     line-height: 1.08;
+    max-width: 100%;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
     display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     font-family: var(--comic-mono);
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 700;
     opacity: 1;
     color: #433a5e;
@@ -5580,7 +5674,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     white-space: normal;
     text-align: center;
     overflow-wrap: break-word;
-    max-width: 100%;
+    word-break: normal;
   }
 
   #stage[data-zone="risk"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh { color: #5c3700; }
@@ -5911,13 +6005,17 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     flex: 1 1 auto;
   }
 
+  #objects .tray-title-group {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
   #objects .tray-title { font-size: 11px; line-height: 1.15; white-space: nowrap; }
 
   #objects .dilemma-banner {
     max-width: 100%;
-    white-space: nowrap;
+    min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .mobile-phase-trigger:not([hidden]) {
@@ -6019,9 +6117,20 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     padding-right: 0;
   }
 
-  #hand-cards .playing-card .c-cmd { font-size: 12px; line-height: 1.12; }
+  #hand-cards .playing-card .c-cmd { font-size: 11.5px; line-height: 1.12; }
 
-  #hand-cards .playing-card .c-ru, #hand-cards .playing-card .c-retro-effect { display: none; }
+  #stage:not([data-focused-table="1"]) #hand-cards .playing-card .c-ru {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.14;
+    color: var(--card-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #hand-cards .playing-card .c-retro-effect { display: none; }
 
   /* Mobile /retro vertical wide-card stack with full readable effects & cursed warnings */
   #stage.in-retro-window:not(.in-boss-fight):not(.in-run-map) .flask-wrap {
@@ -6258,7 +6367,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-shift="night"][data-mobile-sheet="boundaries"] #phase-tray {
     background: #1e1936;
-    color: var(--comic-night-text);
+    color: var(--comic-night-fg);
     border-top-color: rgba(255, 225, 116, 0.45);
   }
 
@@ -6313,7 +6422,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-shift="night"][data-mobile-sheet="stack"] .stack-blocks-sheet-wrap {
     background: #1e1936;
-    color: var(--comic-night-text);
+    color: var(--comic-night-fg);
     border-top-color: rgba(255, 225, 116, 0.45);
   }
 
@@ -6361,7 +6470,29 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     cursor: pointer;
   }
 
-  #stage[data-mobile-sheet="retro"]:not([data-focused-table="1"]) #retro-salvage-bar {
+  #stage:not([data-mobile-sheet="retro"]) #retro-salvage-bar {
+    display: none !important;
+  }
+
+  #shelf-chips-bar,
+  #shelf-chips-bar .shelf-chips-row,
+  #shelf-chips-bar .shelf-chips {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  #shelf-chips-bar .shelf-chips {
+    flex-wrap: wrap;
+  }
+
+  #shelf-chips-bar .retro-chip-pill {
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+
+  #stage[data-mobile-sheet="retro"] #retro-salvage-bar {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -6384,7 +6515,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-shift="night"][data-mobile-sheet="retro"] #retro-salvage-bar {
     background: #1e1936;
-    color: var(--comic-night-text);
+    color: var(--comic-night-fg);
     border-top-color: rgba(255, 225, 116, 0.45);
   }
 
@@ -6506,105 +6637,106 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] #objects {
     grid-column: 1 / -1;
-    padding: 5px 6px;
-    gap: 4px;
+    padding: 3px 5px;
+    gap: 3px;
   }
 
   #stage[data-focused-table="1"] #objects .tray-head { margin-bottom: 1px; }
 
   #stage[data-focused-table="1"] #bot-world #stack-thresh { display: none; }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row {
+  #objects .hand-cards.is-focused-row {
     display: grid;
     grid-template-columns: repeat(var(--card-count, 3), minmax(0, 1fr));
-    gap: 6px;
+    padding-top: 2px;
+    gap: 4px;
     align-items: stretch;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row[style*="--card-count: 4"] {
+  #objects .hand-cards.is-focused-row[data-card-count="4"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row[style*="--card-count: 5"] {
+  #objects .hand-cards.is-focused-row[data-card-count="5"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  #stage[data-focused-table="1"] #objects #hand-cards.is-focused-row[style*="--card-count: 5"] .card-slot.is-slot-5 {
+  #objects #hand-cards.is-focused-row[data-card-count="5"] .card-slot.is-slot-5 {
     grid-column: auto;
   }
 
-  #stage[data-focused-table="1"] #objects #hand-cards.is-focused-row[style*="--card-count: 5"] .card-slot.is-slot-5 .c-fullart {
+  #objects #hand-cards.is-focused-row[data-card-count="5"] .card-slot.is-slot-5 .c-fullart {
     flex-direction: column;
   }
 
-  #stage[data-focused-table="1"] #objects #hand-cards.is-focused-row[style*="--card-count: 5"] .card-slot.is-slot-5 .c-art-img {
+  #objects #hand-cards.is-focused-row[data-card-count="5"] .card-slot.is-slot-5 .c-art-img {
     width: auto;
     height: 0;
     flex: 1 1 0;
   }
 
-  #stage[data-focused-table="1"] #objects #hand-cards.is-focused-row[style*="--card-count: 5"] .card-slot.is-slot-5 .playing-card .c-body {
+  #objects #hand-cards.is-focused-row[data-card-count="5"] .card-slot.is-slot-5 .playing-card .c-body {
     border-left: 0;
     border-top: 2px solid var(--ga-ink);
     border-radius: 0;
   }
 
-  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed #shelf-track.is-prep-track {
+  #shelf-space.is-mobile-collapsed #shelf-track.is-prep-track {
     font-size: 10px;
     padding: 0;
   }
 
-  #stage[data-focused-table="1"] .prep-pair { padding: 2px; gap: 2px; }
+  .prep-pair { padding: 2px; gap: 2px; }
 
-  #stage[data-focused-table="1"] .prep-pair .shelf-track-lead {
+  .prep-pair .shelf-track-lead {
     font-size: 9px;
     white-space: normal;
     flex: 1;
   }
 
-  #stage[data-focused-table="1"] #shelf-track.is-prep-track .shelf-track-step {
+  #shelf-track.is-prep-track .shelf-track-step {
     min-height: 28px;
     padding: 3px 6px;
     font-size: 11px;
     line-height: 1.2;
   }
 
-  #stage[data-focused-table="1"] #shelf-space.is-mobile-collapsed.has-files #shelf-track.is-prep-track {
+  #shelf-space.is-mobile-collapsed.has-files #shelf-track.is-prep-track {
     display: none;
   }
 
-  #stage[data-focused-table="1"]:has(#news[data-ga-confirmed]) #objects .hand-cards.is-focused-row .playing-card {
+  #stage:has(#news[data-ga-confirmed]) #objects .hand-cards.is-focused-row .playing-card {
     min-height: 144px;
   }
 
-  #stage[data-focused-table="1"]:has(#news[data-ga-confirmed]) .is-focused-row .c-art-img {
+  #stage:has(#news[data-ga-confirmed]) .is-focused-row .c-art-img {
     min-height: 34px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card {
+  #objects .hand-cards.is-focused-row .playing-card {
     min-height: 188px;
     height: auto;
     padding: 0;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
+  #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
     display: block;
     font-size: 14px;
     line-height: 1.15;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-cmd-row .c-cmd {
+  #objects .hand-cards.is-focused-row .playing-card .c-cmd-row .c-cmd {
     font-size: 11.5px;
   }
 
-  #stage[data-focused-table="1"] .is-focused-row .c-art-img { min-height: 54px; }
+  .is-focused-row .c-art-img { min-height: 54px; }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-body {
+  #objects .hand-cards.is-focused-row .playing-card .c-body {
     padding: 6px;
     gap: 4px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-badges {
+  #objects .hand-cards.is-focused-row .playing-card .c-badges {
     position: static;
     transform: none;
     justify-content: flex-start;
@@ -6618,7 +6750,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     font-size: 10px;
   }
 
-  #stage[data-focused-table="1"] .more-toggle-btn {
+  .more-toggle-btn {
     min-height: 44px;
     padding: 8px 12px;
     font-size: 12.5px;
@@ -6626,28 +6758,28 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] #objects .c-cost { font-size: 11px; }
 
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card {
-    min-height: 98px;
+  #stage:has(#news) #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card {
+    min-height: 88px;
   }
 
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-art-img {
+  #stage:has(#news) #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-art-img {
     height: 22px;
     min-height: 22px;
     max-height: 24px;
     flex: 0 0 22px;
   }
 
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-body {
-    padding: 4px;
+  #stage:has(#news) #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-body {
+    padding: 4px 5px;
     gap: 2px;
   }
 
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-ru.is-focus-verb {
+  #stage:has(#news) #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-ru.is-focus-verb {
     font-size: 11.5px;
     line-height: 1.12;
   }
 
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-cmd-row .c-cmd {
+  #stage:has(#news) #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-cmd-row .c-cmd {
     font-size: 10.5px;
   }
 
@@ -6666,14 +6798,12 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-}
 
-@media (max-width: 780px) and (orientation: portrait) {
   #stage[data-focused-table="1"]:has(.jit-cue-item) #objects .tray-head:not(:has(button:not([hidden]))) {
     display: none;
   }
 
-  #stage[data-focused-table="1"]:has(.jit-cue-item) #objects .hand-cards.is-focused-row .playing-card .c-body {
+  #stage:has(.jit-cue-item) #objects .hand-cards.is-focused-row .playing-card .c-body {
     padding: 4px;
     gap: 2px;
   }
@@ -6705,34 +6835,14 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     white-space: nowrap;
   }
 
-  #stage[data-focused-table="1"] #objects { padding: 3px 5px; gap: 3px; }
-
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row { padding-top: 2px; gap: 4px; }
-
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card {
-    min-height: 88px;
-  }
-
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-art-img {
-    height: 22px;
-    min-height: 22px;
-    max-height: 24px;
-    flex: 0 0 22px;
-  }
-
-  #stage[data-focused-table="1"]:has(#news) #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-body {
-    padding: 4px 5px;
-    gap: 2px;
-  }
-
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges {
+  #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-badges {
     flex-wrap: wrap;
     overflow: visible;
     margin-bottom: 2px;
     gap: 2px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-badges > * {
+  #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-badges > * {
     flex: 0 1 auto;
     max-width: 100%;
     white-space: normal;
@@ -6741,7 +6851,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     line-height: 1.12;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row:is([style*="--card-count: 4"], [style*="--card-count: 5"]) .playing-card .c-stage-effect {
+  #objects .hand-cards.is-focused-row:is([data-card-count="4"], [data-card-count="5"]) .playing-card .c-stage-effect {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
@@ -6813,21 +6923,21 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     min-height: 38px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card { min-height: 140px; }
+  #objects .hand-cards.is-focused-row .playing-card { min-height: 140px; }
 
-  #stage[data-focused-table="1"] #objects .is-focused-row .c-art-img { min-height: 28px; }
+  #objects .is-focused-row .c-art-img { min-height: 28px; }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-body {
+  #objects .hand-cards.is-focused-row .playing-card .c-body {
     padding: 4px;
     gap: 2px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
+  #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
     font-size: 12px;
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 480px) {
   #stage:not(.in-boss-fight):not(.in-run-map) #shelf-space:not(.is-mobile-collapsed) #shelf-items {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -6835,38 +6945,34 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .shelf-copy .shelf-code { font-size: 13px; }
 
   .shelf-copy .shelf-label { font-size: 12px; }
-}
 
-@media (max-width: 480px) {
   .hand-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 380px) {
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
+  #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
     font-size: 3.4vw;
   }
+
+  .prep-pair .shelf-track-lead { flex-basis: 100%; }
 }
 
-@media (max-width: 355px) {
-  #stage[data-focused-table="1"] .prep-pair .shelf-track-lead { flex-basis: 100%; }
-}
-
-@media (min-width: 620px) and (max-width: 780px) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 500px) {
   #stage[data-focused-table="1"]:not(.in-boss-fight):not(.in-run-map) #objects {
     grid-column: 3;
     grid-row: 4 / span 3;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card { min-height: 142px; }
+  #objects .hand-cards.is-focused-row .playing-card { min-height: 142px; }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
+  #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
     font-size: 12px;
   }
 
-  #stage[data-focused-table="1"] .is-focused-row .c-art-img { min-height: 32px; }
+  .is-focused-row .c-art-img { min-height: 32px; }
 }
 
-@media (min-width: 781px) and (max-width: 960px) and (max-height: 460px) {
+@media (min-width: 781px) and (max-height: 500px) {
   .shelf-file .shelf-sticker { width: 21px; height: 18px; }
 
   .shelf-file .shelf-status-dot {
@@ -6978,9 +7084,20 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   #stage[data-focused-table="1"] #objects .tray-title { font-size: 11px; }
 
-  #stage[data-focused-table="1"] #objects .hand-row-shell { min-height: 0; height: auto; }
+  #stage[data-focused-table="1"] #objects .hand-row-shell,
+  #stage.in-retro-window .desk-world .hand-row-shell {
+    min-height: 0;
+    height: auto;
+    padding-top: 0;
+  }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row {
+  #stage.in-retro-window .desk-world .portrait-frame,
+  #stage.in-retro-window .desk-world .portrait-frame.portrait-sm {
+    width: 38px;
+    height: 38px;
+  }
+
+  #objects .hand-cards.is-focused-row {
     gap: 6px;
     min-height: 0;
     height: auto;
@@ -6989,44 +7106,44 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     align-items: start;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .card-slot {
+  #objects .hand-cards.is-focused-row .card-slot {
     min-height: 0;
     height: 118px;
     max-height: 118px;
     aspect-ratio: auto;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .ga-button.playing-card {
+  #objects .hand-cards.is-focused-row .ga-button.playing-card {
     min-height: 116px;
     height: 116px;
     padding: 0;
     transform: none;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-body {
+  #objects .hand-cards.is-focused-row .playing-card .c-body {
     padding: 4px 6px;
     gap: 2px;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
+  #objects .hand-cards.is-focused-row .playing-card .c-ru.is-focus-verb {
     font-size: 12px;
     line-height: 1.15;
   }
 
-  #stage[data-focused-table="1"] #objects .hand-cards.is-focused-row .playing-card .c-cmd-row .c-cmd {
+  #objects .hand-cards.is-focused-row .playing-card .c-cmd-row .c-cmd {
     font-size: 10.5px;
   }
 
-  #stage[data-focused-table="1"] .more-actions-wrap { margin-top: 4px; gap: 5px; }
+  .more-actions-wrap { margin-top: 4px; gap: 5px; }
 
-  #stage[data-focused-table="1"] .more-toggle-btn {
+  .more-toggle-btn {
     min-height: 38px;
     height: 38px;
     padding: 5px 10px;
     font-size: 12px;
   }
 
-  #stage[data-focused-table="1"] .more-drawer {
+  .more-drawer {
     max-height: 148px;
     overflow-y: auto;
     padding: 7px 9px;
@@ -7087,7 +7204,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .playing-card:hover:not(:disabled) ~ .card-codex-link svg { translate: 0 -4px; }
 }
 
-@media (min-width: 781px) and (hover: none), (min-width: 781px) and (pointer: coarse) {
+@media (hover: none), (pointer: coarse) {
   #stage[data-focused-table="1"] #hand-cards .c-info-trigger, #stage[data-focused-table="1"] .insp-rest-keys {
     display: none;
   }
@@ -7096,9 +7213,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     outline: 3px solid var(--ga-accent);
     outline-offset: 1px;
   }
-}
 
-@media (hover: none), (pointer: coarse) {
   .hk-pill, .dh-hk-pill, .insp-rest-keys { display: none; }
 
   .c-foot { padding-right: 48px; }
@@ -7119,18 +7234,18 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 .c-retro-tradeoff {
   display: block;
   margin-top: 2px;
-  color: #a61c3c;
+  color: #8f1932;
   font-weight: 700;
 }
 
 #stage[data-shift="night"] .c-retro-tradeoff {
-  color: #ff9ab3;
+  color: #8f1932;
 }
 
-@media (pointer: coarse) {
+@media (hover: none), (pointer: coarse) {
   .card-info.is-pinned .ci-head { padding-right: 50px; min-height: 44px; }
 
-  #stage[data-focused-table="1"] #phase-tree-trigger, #stage :is(.cascade-chip-btn,.mcd-info-btn,.mcd-cancel-btn,.ci-close-btn,#hint-info-btn,.jit-cue-close) {
+  #phase-tree-trigger, #stage :is(.cascade-chip-btn,.mcd-info-btn,.mcd-cancel-btn,.ci-close-btn,#hint-info-btn,.jit-cue-close) {
     min-inline-size: 44px;
     min-block-size: 44px;
   }

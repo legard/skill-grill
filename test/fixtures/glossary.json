@@ -86,7 +86,8 @@
           "preferred": "Free Run",
           "avoid": [
             "Endless mode",
-            "Sandbox run"
+            "Sandbox run",
+            "Open Run"
           ]
         },
         "zh": {
@@ -95,7 +96,12 @@
           "avoid": [
             "无尽模式",
             "沙盒模式"
-          ]
+          ],
+          "allowKeys": {
+            "/shelf_prev_dom_payments_research_doc": [
+              "沙盒模式"
+            ]
+          }
         }
       }
     },
@@ -325,13 +331,13 @@
           "variants": [
             "Лены"
           ],
-          "avoid": [
+          "scopedAvoid": [
             "Заказчик"
           ]
         },
         "en": {
           "preferred": "Lena",
-          "avoid": [
+          "scopedAvoid": [
             "Client"
           ]
         },
@@ -339,7 +345,9 @@
           "preferred": "Lena",
           "variants": [],
           "avoid": [
-            "莉娜",
+            "莉娜"
+          ],
+          "scopedAvoid": [
             "客户"
           ]
         }
@@ -358,14 +366,24 @@
           "avoid": [
             "Стажёр",
             "Джун"
-          ]
+          ],
+          "allowKeys": {
+            "/boss_move_boss_subagent_flavor": [
+              "Стажёр"
+            ]
+          }
         },
         "en": {
           "preferred": "Denis",
           "avoid": [
             "Junior",
             "Intern"
-          ]
+          ],
+          "allowKeys": {
+            "/codex_cards/subagent/flavor": [
+              "Intern"
+            ]
+          }
         },
         "zh": {
           "preferred": "Denis",
@@ -391,6 +409,7 @@
           "preferred": "Стек",
           "variants": [
             "Стека",
+            "Стеку",
             "Стеком",
             "Стеке",
             "Контекст Бота"
@@ -437,7 +456,9 @@
           "avoid": [
             "Полка репозитория",
             "Полка",
-            "база знаний",
+            "база знаний"
+          ],
+          "scopedAvoid": [
             "кэш"
           ]
         },
@@ -446,7 +467,9 @@
           "avoid": [
             "Repo Shelf",
             "Shelf",
-            "Knowledge base",
+            "Knowledge base"
+          ],
+          "scopedAvoid": [
             "Storage",
             "Cache"
           ]
@@ -752,7 +775,12 @@
             "бафф",
             "Проклятый чип",
             "Проклятие"
-          ]
+          ],
+          "allowKeys": {
+            "/boss_atk_oauth_curse_name": [
+              "Проклятие"
+            ]
+          }
         },
         "en": {
           "preferred": "Env Guardrail",
@@ -921,7 +949,12 @@
             "Дебафф",
             "проклятие",
             "Проклятия"
-          ]
+          ],
+          "allowKeys": {
+            "/boss_atk_oauth_curse_name": [
+              "проклятие"
+            ]
+          }
         },
         "en": {
           "preferred": "Stage Incident",
@@ -933,7 +966,12 @@
             "Debuff",
             "curse",
             "curses"
-          ]
+          ],
+          "allowKeys": {
+            "/boss_atk_oauth_curse_name": [
+              "curse"
+            ]
+          }
         },
         "zh": {
           "preferred": "突发事件",

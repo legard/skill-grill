@@ -149,14 +149,19 @@ function readingHints(strings, lang) {
   };
 }
 
-function matchesTerm(text, term) {
+const ALPHA_EDGE_CHAR = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\d]/u;
+const SLASH_CMD_OR_REPO = /(?<![\w/])\/[a-z][a-z0-9-]*|\bmattpocock\/skills\b/giu;
+
+export function matchesTerm(text, term) {
   const normalized = folded(term);
+  if (!normalized) return false;
   const pattern = normalized.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const edge = '[\\p{L}\\p{M}\\p{N}]';
-  const bounded = /^[\p{Script=Latin}\p{M}\d]/u.test(normalized)
-    && /[\p{Script=Latin}\p{M}\d]$/u.test(normalized);
-  return new RegExp(bounded ? `(?<!${edge})${pattern}(?!${edge})` : pattern, 'u')
-    .test(prose(text).toLowerCase());
+  const edge = '[\\p{L}\\p{M}\\p{N}_]';
+  const chars = [...normalized];
+  const startBounded = ALPHA_EDGE_CHAR.test(chars[0] || '');
+  const endBounded = ALPHA_EDGE_CHAR.test(chars[chars.length - 1] || '');
+  const reStr = `${startBounded ? `(?<!${edge})` : ''}${pattern}${endBounded ? `(?!${edge})` : ''}`;
+  return new RegExp(reStr, 'u').test(prose(text).toLowerCase());
 }
 
 function inspectTables(pkg) {
@@ -253,6 +258,7 @@ function checkGlossary(pkg, strings) {
   const forms = (list) => Array.isArray(list) && list.every((item) => typeof item === 'string' && LETTER.test(item));
   const termEntries = glossary.terms ?? {};
   if (!isPlainObject(termEntries)) issue('Glossary terms must be an object keyed by concept ID.');
+  const reported = new Set();
 
   for (const [term, entry] of Object.entries(isPlainObject(termEntries) ? termEntries : {})) {
     if (!Array.isArray(entry?.keys) || !entry.keys.length
@@ -263,25 +269,58 @@ function checkGlossary(pkg, strings) {
     }
     for (const [lang, lines] of strings) {
       if (!entry.locales[lang]) continue;
-      const { preferred, variants = [], avoid = [] } = entry.locales[lang] ?? {};
-      if (typeof preferred !== 'string' || !LETTER.test(preferred) || !forms(variants) || !forms(avoid)) {
+      const {
+        preferred,
+        variants = [],
+        avoid = [],
+        scopedAvoid = [],
+        allowKeys = {},
+      } = entry.locales[lang] ?? {};
+      if (
+        typeof preferred !== 'string'
+        || !LETTER.test(preferred)
+        || !forms(variants)
+        || !forms(avoid)
+        || !forms(scopedAvoid)
+        || !isPlainObject(allowKeys)
+      ) {
         issue('Give this locale a preferred form and valid variant and avoid lists.', { term, lang });
         continue;
       }
+      const scopedForbiddenList = [...avoid, ...scopedAvoid];
       for (const key of entry.keys) {
         const value = lines.get(key);
         if (value === undefined) {
           issue('Glossary key does not point to a string.', { term, lang, key });
           continue;
         }
-        const forbidden = avoid.find((form) => matchesTerm(value, form));
+        const forbidden = scopedForbiddenList.find((form) => matchesTerm(value, form));
         if (forbidden || ![preferred, ...variants].some((form) => matchesTerm(value, form))) {
+          reported.add(`${term}|${lang}|${key}`);
           issue(
             forbidden
               ? `Found “${forbidden}”. Use “${preferred}”.`
               : `Use “${preferred}” or an approved variant here.`,
             { term, lang, key },
           );
+        }
+      }
+
+      if (avoid.length) {
+        for (const [key, value] of lines) {
+          if (reported.has(`${term}|${lang}|${key}`)) continue;
+          const allowedForKey = Array.isArray(allowKeys[key])
+            ? new Set(allowKeys[key].map((item) => folded(item)))
+            : null;
+          const scanValue = value.replace(SLASH_CMD_OR_REPO, ' ');
+          const forbidden = avoid.find((form) => (
+            !(allowedForKey && allowedForKey.has(folded(form)))
+            && matchesTerm(scanValue, form)
+          ));
+          if (forbidden) {
+            reported.add(`${term}|${lang}|${key}`);
+            issue(`Found “${forbidden}”. Use “${preferred}”.`, { term, lang, key });
+          }
         }
       }
     }

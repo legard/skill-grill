@@ -26,7 +26,7 @@
 **[直接打开 Skill Grill →](https://legard.github.io/skill-grill/?lang=zh)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Skill Grill 实机演示：上线周、自由局、每日拷问与实时 EN/ZH 切换" width="820">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill 实机演示：上线周、四模式中心、自由局、每日拷问与实时 EN/ZH 切换" width="820">
 </p>
 
 ## 核心玩法
@@ -105,12 +105,12 @@ npm run check          # 一键运行 lint (--max-warnings=0)、preflight、单�
 
 ```bash
 npm run lint           # 严格 ESLint 检查（--max-warnings=0，隔离零 DOM 核心 / 浏览器 / Node）
-npm run preflight      # Node >=22.13、语法、122/122 资源 SHA-256、本地链接与 EN/ZH/RU 翻译及 HTML 白名单校验
+npm run preflight      # Node >=22.13、语法、122/122 资源 SHA-256、本地链接、EN/ZH/RU 翻译、斜杠命令与 HTML 白名单校验
 npm test               # 并行确定性规则、平衡、安全、性能与本地化单元测试套件
 npm run test:balance   # 主线战役与发布策略平衡门禁
 npm run test:smoke     # EN / ZH / RU 桌面端与移动端 CJK 冒烟测试
-npm run test:e2e       # 完整 Playwright E2E 回归套件（Campaign、Run、Daily、Dark Matt）
-node scripts/capture-roguelite-screenshots.mjs --check  # 36 帧 EN/ZH/RU 视觉与零溢出门禁
+npm run test:e2e       # 完整 Playwright E2E 回归套件（分片 Campaign、Run、Daily、Dark Matt）
+npm run test:visual    # 阻塞式 36 帧 EN/ZH/RU 视觉、关键控件可见性与零裁切门禁
 ```
 
 ## 文档

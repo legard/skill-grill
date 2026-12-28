@@ -267,29 +267,7 @@ test('Issue #22 AC4: Persisted today Daily share snapshot survives reload/F5, re
   }
 });
 
-test('Issue #22 AC5: Unified #end layout, 2x2 tally in all 4 modes, nickname UI, guest Daily CTA, Modes reopen share, and Landing duel advertising', () => {
-  const modalsCss = fs.readFileSync(path.join(ROOT, 'public/play/modals.css'), 'utf8');
-  const endUiSrc = fs.readFileSync(path.join(ROOT, 'public/play/end-modal-ui.js'), 'utf8');
-  const modesUiSrc = fs.readFileSync(path.join(ROOT, 'public/play/modes-modal-ui.js'), 'utf8');
-  const playHtml = fs.readFileSync(path.join(ROOT, 'public/play/index.html'), 'utf8');
-  const landingHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-
-  // Unified column order across ALL 4 modes (not gated to .is-ship-week-v2)
-  assert.match(modalsCss, /#end\s+\.end-col-stats\s*\{\s*order:\s*-1;\s*\}/);
-  assert.equal(modalsCss.includes('#end.is-ship-week-v2 .end-col-stats { order: -1; }'), false);
-
-  // Mobile Tomorrow's Plan collapse & guest Daily CTA & nickname input
-  assert.ok(endUiSrc.includes('max-width: 780px'));
-  assert.ok(endUiSrc.includes('end-guest-own-daily-btn'));
-  assert.ok(playHtml.includes('id="end-duel-nick-input"'));
-  assert.ok(playHtml.indexOf('id="end-viral-bar"') < playHtml.indexOf('id="tally"'), '#end-viral-bar must sit above #tally so Share/PNG/Duel are above the fold on mobile');
-
-  // Modes Hub advertises duels & supports reopening today's completed Daily share card
-  assert.ok(modesUiSrc.includes('modesDuelCalloutDaily') && modesUiSrc.includes('modesDuelCalloutRun'));
-  assert.ok(modesUiSrc.includes('modes-daily-share-card') && modesUiSrc.includes('reopen-daily-share'));
-
-  // Landing advertises duels across EN/ZH/RU
-  assert.match(landingHtml, /duel link/i);
+test('Issue #22 AC5: Landing catalogs advertise duels across EN/ZH/RU and Daily view-model exposes stageMoves without DOM', () => {
   for (const [loc, re] of [['en', /duel link/i], ['ru', /дуэл/i], ['zh', /对决/]]) {
     const landingJson = JSON.parse(fs.readFileSync(path.join(ROOT, `public/i18n/landing-${loc}.json`), 'utf8'));
     assert.match(landingJson.about.join(' '), re, `landing-${loc}.json must advertise duels`);

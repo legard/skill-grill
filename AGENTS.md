@@ -19,8 +19,8 @@ Zero-build static HTML5 card strategy game deployed directly from `public/` to G
 - Full local gate: `npm run check` (`lint --max-warnings=0`, `preflight`, unit tests, desktop/mobile Playwright smoke).
 - Headless check without Chromium (rules or i18n changes): `npm run lint && node scripts/preflight.mjs --no-browser && npm test`.
 - Balance gate: `npm run test:balance`.
-- Full E2E suite: `npm run test:e2e`; targeted E2E: `node test/browser.e2e.mjs --filter="<pattern>"`.
-- Visual audit gate (36 EN/ZH/RU desktop+mobile frames): `node scripts/capture-roguelite-screenshots.mjs --check`.
+- Full E2E suite: `npm run test:e2e` (CI shards campaign across `test:e2e:campaign-1`, `campaign-2`, `campaign-3` + `run`, `daily`, `boss`); targeted E2E: `node test/browser.e2e.mjs --filter="<pattern>"`.
+- Visual audit gate (36 EN/ZH/RU desktop+mobile frames, blocking in CI): `npm run test:visual` (`node scripts/capture-roguelite-screenshots.mjs --check`).
 
 ## Agent skills
 

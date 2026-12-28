@@ -62,6 +62,7 @@ import {
   clearAssetCooldown,
   copyToClipboard,
   escapeHtml,
+  flashButtonLabel,
   isAssetCoolingDown,
   isMainCampaignState,
   makePanelFallbackSvg,
@@ -104,6 +105,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
   function syncGuideForPolicy(policy) {
     if (!ui.guide) return;
     const isV2 = !policy || policy.focusedTable;
+    const isProjectHistory = Boolean(policy?.projectHistory);
     appState.lastGuidePolicyId = policy?.id || 'ship_week_v3';
     ui.guide.dataset.modePolicy = appState.lastGuidePolicyId;
     ui.guide.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -111,31 +113,38 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (!baseKey || !GUIDE_V2_TEXT_MAP[baseKey]) return;
       el.textContent = t(isV2 ? GUIDE_V2_TEXT_MAP[baseKey] : baseKey);
     });
+    const projectHtmlOverrides = isProjectHistory
+      ? {
+        guideRouteMultiPath: () => escapeHtml(t('graphChoose')),
+        guideRulesS3Li8: () => escapeHtml(t('graphRun')),
+        guideRulesS4Li4: () => escapeHtml(t('graphTime')),
+        guideConflict: () => escapeHtml(t('graphRisk')),
+        guideRulesS3Li11: () => escapeHtml(t('billCodex')),
+        guideRouteBugPath: () => `<code>/diagnosing-bugs</code> · ${escapeHtml(t('projectDiagnostic'))}`,
+        guideRulesS5Li3: () => `<code>/handoff</code> · ${escapeHtml(t('kitWhen'))} ${escapeHtml(t('kitSession'))}`,
+        guideRulesS2Li4: () => `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}`,
+        guideCheckCost: () => `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}`,
+      }
+      : null;
+    const dailyRankBreakdown = (!isV2 && kernel.S?.daily?.active)
+      ? GAME_RULES.computeRank(kernel.S, appState.currentLocale).breakdown
+      : null;
     ui.guide.querySelectorAll('[data-i18n-html]').forEach((el) => {
       const baseKey = el.getAttribute('data-i18n-html');
-      if (['guideRouteMultiPath','guideRulesS3Li8','guideRulesS4Li4','guideConflict'].includes(baseKey) && policy?.projectHistory) {
-        const key = {guideRouteMultiPath:'graphChoose',guideRulesS3Li8:'graphRun',guideRulesS4Li4:'graphTime',guideConflict:'graphRisk'}[baseKey];
-        el.textContent = t(key);
+      if (!baseKey) return;
+      if (projectHtmlOverrides && Object.hasOwn(projectHtmlOverrides, baseKey)) {
+        el.innerHTML = projectHtmlOverrides[baseKey]();
         return;
       }
-      if (baseKey === 'guideRulesS3Li11' && policy?.projectHistory) {
-        el.textContent = t('billCodex');
+      if (baseKey === 'guideRef4Score' && dailyRankBreakdown) {
+        el.innerHTML = t('guideRef4ScoreDaily', {
+          sMin: dailyRankBreakdown.sThreshold,
+          aMin: dailyRankBreakdown.aThreshold,
+        });
         return;
       }
-      if (baseKey === 'guideRouteBugPath' && policy?.projectHistory) {
-        el.innerHTML = '<code>/diagnosing-bugs</code> · ' + escapeHtml(t('projectDiagnostic'));
-        return;
-      }
-      if (baseKey === 'guideRulesS5Li3' && policy?.projectHistory) {
-        el.innerHTML = '<code>/handoff</code> · ' + escapeHtml(t('kitWhen')) + ' ' + escapeHtml(t('kitSession'));
-        return;
-      }
-      if (['guideRulesS2Li4','guideCheckCost'].includes(baseKey)) {
-        el.innerHTML = policy?.projectHistory ? `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}` : t(baseKey);
-        return;
-      }
-      if (!baseKey || !GUIDE_V2_HTML_MAP[baseKey]) return;
-      const htmlVal = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      const targetKey = (isV2 && GUIDE_V2_HTML_MAP[baseKey]) ? GUIDE_V2_HTML_MAP[baseKey] : baseKey;
+      const htmlVal = t(targetKey);
       el.innerHTML = baseKey === 'guideQuickHelp4' ? stripTouchHotkeyHints(htmlVal) : htmlVal;
     });
     if (ui.guideResHealthLi) ui.guideResHealthLi.hidden = isV2;
@@ -217,8 +226,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     coord.markStripSeen(closedStripId);
     appState.activeComic = null;
     ui.comicOverlay.hidden = true;
-    coord.syncAudioMood();
-    coord.syncDOM();
+    coord.syncModalsAndFocus();
     if (!wasRewatch && closedStripId === 'strip_victory_epilogue' && G.status() === 'won') {
       coord.playVictory(getViewModel(kernel.S, appState.currentLocale), false);
     } else if (!wasRewatch) coord.playTeamPose(ui.missionPortrait);
@@ -615,10 +623,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const storyOpen = ui.debriefBody.querySelector('.result-story')?.open;
     const retroRecord = stageNum === 3 && view.project?.materials.findLast(item => item.stage === 3 && item.action === 'retro');
     const diagnosis = retroRecord && view.project.materials.findLast(item=>item.name === 'diagnosis');
-    const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
-    if (hasIntegrationJobs && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
+    const needsWorkshopForResult = Boolean(
+      view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs)
+      || ([6, 8].includes(stageNum) && (view.project?.access || view.project?.churn)),
+    );
+    if (needsWorkshopForResult && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
       appState.lazyInFlight.add('stage-result-workshop');
+      const startRunToken = appState.currentRunToken;
+      const startResetGen = appState.localResetGeneration;
       const rerenderStageResult = () => {
+        if (startRunToken !== appState.currentRunToken || startResetGen !== appState.localResetGeneration) return;
         if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
           const reviewWasOpen = Boolean(ui.debriefBody.querySelector('.book-review')?.open);
           const nextView = getViewModel(kernel.S, appState.currentLocale);
@@ -633,7 +647,9 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         rerenderStageResult();
       }).catch(() => {
         appState.lazyInFlight.delete('stage-result-workshop');
-        coord.showLazyLoadErrorToast(rerenderStageResult);
+        if (startRunToken === appState.currentRunToken && startResetGen === appState.localResetGeneration) {
+          coord.showLazyLoadErrorToast(rerenderStageResult);
+        }
       });
     }
     const integrationHtml = appState.workshopUiMod ? appState.workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';
@@ -726,7 +742,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if ([6,8].includes(stageNum) && (view.project?.access || view.project?.churn)) {
       const guest = renderGuest(ui.debriefBody,view.project.access || kernel.S.project.reportAccess);
-      ui.debriefBody.querySelector('.result-next').before(guest);
+      if (guest) ui.debriefBody.querySelector('.result-next').before(guest);
     }
     if (replay) {
       const parts = ui.debriefBody.querySelectorAll(':scope > :is(.result-dialogue,.result-close-bark,.graph-result,p)');
@@ -1039,7 +1055,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (!ui.end.hidden) return ui.end;
     if (!ui.reviewChoiceModal.hidden) return ui.reviewChoiceModal;
     if (ui.glossaryChoiceModal && !ui.glossaryChoiceModal.hidden) return ui.glossaryChoiceModal;
-    if (ui.wayfinderChoiceModal && !ui.wayfinderChoiceModal.hidden) return ui.wayfinderChoiceModal;
     if (!ui.overtimeModal.hidden) return ui.overtimeModal;
     return null;
   }
@@ -1088,7 +1103,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.comicOverlay,
       ui.reviewChoiceModal,
       ui.glossaryChoiceModal,
-      ui.wayfinderChoiceModal,
       ui.overtimeModal,
       ui.end,
       ui.menu,
@@ -1374,18 +1388,30 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   function setDisclosurePillText(el, text) {
     if (!el) return;
-    setHtmlIfChanged(el, `${escapeHtml(text)} <span class="disc-cue" aria-hidden="true">ⓘ</span>`);
+    setHtmlIfChanged(el, `<span class="disc-label">${escapeHtml(text)}</span> <span class="disc-cue" aria-hidden="true">ⓘ</span>`);
   }
 
   function setModal(next, { skipSync = false, navigating = false } = {}) {
     const prev = appState.activeModal;
     if (prev === next) return;
     const leavingDebrief = appState.bookHistory.some(state => state.page === 'debrief');
+    const wasStandaloneCodex = appState.standaloneCodex;
     if (!navigating) {
       appState.standaloneCodex = false;
       appState.bookHistory.length = 0;
       appState.bookPage = 'catalog';
       appState.bookAxis = 0;
+      if (wasStandaloneCodex) {
+        const isSeeded = appState.sessionScope === 'seeded';
+        const isDuel = Boolean(appState.activeDuelChallenge || appState.sessionScope === 'duel');
+        coord.clearOneShotUrlParams({
+          keepChallenge: isDuel,
+          keepSeed: isSeeded,
+          keepMode: isSeeded,
+          keepDate: isSeeded,
+          keepCodex: false,
+        });
+      }
     }
     const startNextStage = (prev === 'debrief' || leavingDebrief) && appState.debriefModalSource === 'transition' && next === null;
     if (startNextStage) {
@@ -1428,10 +1454,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ui.codexShowAll.checked = true;
       }
     }
-    if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0) {
+    if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0 && coord.canRecordPersonalProfile() && !appState.staleSession) {
       coord.saveMeta({ unseenTrophies: [] });
     }
-    if (!skipSync) coord.syncDOM();
+    if (wasStandaloneCodex && next === null && typeof coord.hydrateDeferredPortraits === 'function') {
+      coord.hydrateDeferredPortraits();
+    }
+    if (!skipSync) coord.syncModalsAndFocus();
     if (sceneReturnJournal && next === null) {
       const ret = sceneReturnJournal;
       setTimeout(() => {
@@ -1801,14 +1830,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         copyCertBtn.addEventListener('click', async () => {
           soundEngine.playClick();
           const ok = await copyToClipboard(bossCertJson);
-          if (ok) {
-            copyCertBtn.textContent = t('bossCertCopied');
-          } else {
+          if (!ok) {
             const pre = ui.trophiesRewardsBar.querySelector('#trophy-boss-cert-pre');
             if (pre) selectElementText(pre);
-            copyCertBtn.textContent = t('copyFailedBtn');
           }
-          setTimeout(() => { copyCertBtn.textContent = t('bossCertCopyBtn'); }, 2200);
+          flashButtonLabel(copyCertBtn, ok ? t('bossCertCopied') : t('copyFailedBtn'), () => t('bossCertCopyBtn'), 2200);
         });
       }
     }
@@ -1893,15 +1919,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ? getPayload()
         : (useExample ? promptExample : cmd);
       const ok = await copyToClipboard(payload);
-      if (ok) {
-        btn.textContent = t('copiedCmdBtn');
-      } else {
-        if (typeof fallbackElFn === 'function') selectElementText(fallbackElFn());
-        btn.textContent = t('copyFailedBtn');
-      }
-      setTimeout(() => {
-        btn.textContent = formatLabel(copyExampleLabel || t('copyExampleBtn'), copyCmdLabel || t('copyCmdBtn'));
-      }, 2200);
+      if (!ok && typeof fallbackElFn === 'function') selectElementText(fallbackElFn());
+      flashButtonLabel(
+        btn,
+        ok ? t('copiedCmdBtn') : t('copyFailedBtn'),
+        () => formatLabel(copyExampleLabel || t('copyExampleBtn'), copyCmdLabel || t('copyCmdBtn')),
+        2200,
+      );
     });
     return btn;
   }
@@ -2044,7 +2068,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const emptyMsg = noMatch ? t('codexTryAgain')
         : (appState.codexSeen.size === 0 ? codex.labels.emptyInitial : codex.labels.emptyCategory);
       ui.codexGrid.innerHTML = `<div class="codex-empty">
-        <img src="assets/characters/${noMatch ? 'bot-strained' : 'bot-focus'}.webp" alt="">
+        <img src="assets/characters/${noMatch ? 'bot-strained' : 'bot-focus'}.webp" alt="" loading="lazy" decoding="async">
         <div><h3>${escapeHtml(t(noMatch ? 'codexNoMatch' : 'codexBrowse'))}</h3>
         <p>${escapeHtml(emptyMsg)}</p>
         <button class="ga-button" type="button" data-primary>${escapeHtml(noMatch ? t('codexReset') : codex.labels.showAll)}</button></div>
@@ -2259,8 +2283,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       soundEngine.playClick();
       const bundle = buildTomorrowPlanBundle(plan, kernel.S, appState.tomorrowTaskDraft, appState.currentLocale);
       const ok = await copyToClipboard(bundle);
-      copyAllBtn.textContent = ok ? t('tpCopyAllDone') : t('copyFailedBtn');
-      setTimeout(() => { copyAllBtn.textContent = t('tpCopyAllBtn'); }, 2400);
+      flashButtonLabel(copyAllBtn, ok ? t('tpCopyAllDone') : t('copyFailedBtn'), () => t('tpCopyAllBtn'), 2400);
     });
     container.appendChild(copyAllBtn);
 
@@ -2287,13 +2310,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       installCopyBtn.addEventListener('click', async () => {
         soundEngine.playClick();
         const ok = await copyToClipboard(INSTALL_SKILLS_CMD);
-        if (ok) {
-          installCopyBtn.textContent = t('copiedCmdBtn');
-        } else {
-          selectElementText(installCmdEl);
-          installCopyBtn.textContent = t('copyFailedBtn');
-        }
-        setTimeout(() => { installCopyBtn.textContent = t('tpInstallCopyBtn'); }, 2200);
+        if (!ok) selectElementText(installCmdEl);
+        flashButtonLabel(installCopyBtn, ok ? t('copiedCmdBtn') : t('copyFailedBtn'), () => t('tpInstallCopyBtn'), 2200);
       });
     }
     container.appendChild(installBox);
@@ -2326,8 +2344,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       soundEngine.playClick();
       const md = buildAgentsMdSnippet(plan, kernel.S, appState.currentLocale);
       const ok = await copyToClipboard(md);
-      agentsBtn.textContent = ok ? t('copyAgentsMdDone') : t('copyFailedBtn');
-      setTimeout(() => { agentsBtn.textContent = t('copyAgentsMdBtn'); }, 2400);
+      flashButtonLabel(agentsBtn, ok ? t('copyAgentsMdDone') : t('copyFailedBtn'), () => t('copyAgentsMdBtn'), 2400);
     });
     agentsDet.append(agentsSummary, agentsPre, agentsBtn);
     container.appendChild(agentsDet);
@@ -2445,10 +2462,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ui.bossPhaseBanner.textContent = t('boss_phase2_banner');
         ui.bossPhaseBanner.hidden = false;
         ui.bossPhaseBanner.classList.toggle('is-reduced-static', reducedBanner);
-        ui.bossArena.classList.remove('is-phase-transition');
-        if (!reducedBanner) {
-          void ui.bossArena.offsetWidth;
-          ui.bossArena.classList.add('is-phase-transition');
+        if (reducedBanner) {
+          ui.bossArena.classList.remove('is-phase-transition');
+        } else {
+          coord.triggerOverlayAnim(ui.bossArena, 'is-phase-transition', 1500);
         }
         if (appState.bossPhaseBannerTimer) clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = setTimeout(() => {
@@ -2505,10 +2522,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
     if (ex.seq !== appState.lastBossExchangeSeq) {
       appState.lastBossExchangeSeq = ex.seq;
-      ui.bossArena.classList.remove('fx-shake');
-      ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
-      ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
-      if (!appState.reducedMotion.matches && !appState.fastMode) {
+      if (appState.reducedMotion.matches || appState.fastMode) {
+        ui.bossArena.classList.remove('fx-shake');
+        ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+        ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
+      } else {
         if (ex.seq && b.bossHp > 0) {
           const hit = ex.kind === 'hit' || ex.kind === 'trap';
           coord.reactToMove(ui.bossPlayerPortrait, hit ? 'strained' : view.bot.emotion, {
@@ -2518,17 +2536,28 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
             color: hit ? '#ff9189' : '#74e6ef',
           });
         }
-        void ui.bossArena.offsetWidth;
         if (ex.kind === 'counter' || ex.kind === 'super' || ex.kind === 'ko') {
-          ui.fighterPlayer.classList.add('fx-lunge-right');
-          ui.fighterBoss.classList.add('fx-hurt');
-          ui.bossArena.classList.add('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-hurt');
+          ui.fighterBoss.classList.remove('fx-lunge-left');
+          coord.triggerOverlayAnim(ui.fighterPlayer, 'fx-lunge-right', 420);
+          coord.triggerOverlayAnim(ui.fighterBoss, 'fx-hurt', 420);
+          coord.triggerOverlayAnim(ui.bossArena, 'fx-shake', 420);
         } else if (ex.kind === 'hit' || ex.kind === 'trap') {
-          if (ex.kind === 'hit') ui.fighterBoss.classList.add('fx-lunge-left');
-          ui.fighterPlayer.classList.add('fx-hurt');
-          ui.bossArena.classList.add('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-lunge-right');
+          ui.fighterBoss.classList.remove('fx-hurt');
+          if (ex.kind === 'hit') coord.triggerOverlayAnim(ui.fighterBoss, 'fx-lunge-left', 420);
+          else ui.fighterBoss.classList.remove('fx-lunge-left');
+          coord.triggerOverlayAnim(ui.fighterPlayer, 'fx-hurt', 420);
+          coord.triggerOverlayAnim(ui.bossArena, 'fx-shake', 420);
         } else if (ex.kind === 'guard') {
-          ui.fighterBoss.classList.add('fx-lunge-left');
+          ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+          ui.fighterBoss.classList.remove('fx-hurt');
+          ui.bossArena.classList.remove('fx-shake');
+          coord.triggerOverlayAnim(ui.fighterBoss, 'fx-lunge-left', 420);
+        } else {
+          ui.bossArena.classList.remove('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+          ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
         }
       }
     }
@@ -2776,7 +2805,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     ui.glossaryImpact.hidden = !gc.impact;
     ui.glossaryImpact.textContent = gc.impact || '';
     if (ui.glossaryChoiceHelpBody) {
-      ui.glossaryChoiceHelpBody.textContent = t(view.policy.projectHistory ? 'couponRead' : isNeutralV2 ? 'glossaryChoiceHelpBodyV2' : 'glossaryChoiceHelpBody');
+      ui.glossaryChoiceHelpBody.textContent = t(view.policy.projectHistory ? 'couponRead' : 'glossaryChoiceHelpBody');
     }
     ui.glossaryChoiceActions.innerHTML = '';
 
@@ -2792,47 +2821,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         + `<span class="review-opt-sub glossary-opt-line">${escapeHtml(opt.line)}</span>`;
       btn.addEventListener('click', () => coord.stepAction(opt.id));
       ui.glossaryChoiceActions.appendChild(btn);
-    });
-  }
-
-  function renderWayfinderChoiceModal(view) {
-    if (!ui.wayfinderChoiceModal) return;
-    if (view.policy && view.policy.directWayfinderBranchCards) {
-      ui.wayfinderChoiceModal.hidden = true;
-      return;
-    }
-    const wc = view.mission.pendingWayfinderChoice;
-    const shouldShow = Boolean(
-      view.status === 'playing'
-      && wc
-      && appState.activeModal === null
-      && !appState.activeComic
-      && !appState.activeTour
-    );
-    ui.wayfinderChoiceModal.hidden = !shouldShow;
-    if (!shouldShow) return;
-
-    coord.renderPortraitInto(ui.wayfinderChoicePortrait, wc.speaker || 'matt', wc.emotion || 'explain');
-    if (ui.wayfinderChoiceDest) {
-      ui.wayfinderChoiceDest.textContent = `/wayfinder · ${wc.destinationLabel || ''}`;
-    }
-    ui.wayfinderChoiceTitle.textContent = wc.title || '';
-    ui.wayfinderChoiceText.textContent = wc.prompt || '';
-    ui.wayfinderChoiceActions.innerHTML = '';
-
-    (wc.options || []).forEach((opt, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ga-button review-opt-btn';
-      if (idx === 0) btn.dataset.primary = '';
-      btn.dataset.gaAction = opt.id;
-      const typeLabel = opt.typeLabel || opt.type || 'task';
-      btn.innerHTML =
-        `<div class="review-opt-top"><span class="review-opt-cost wf-opt-type">[${escapeHtml(typeLabel)}]</span><span class="hk-pill">${idx + 1}</span></div>`
-        + `<span class="review-opt-title">${escapeHtml(opt.title)}</span>`
-        + `<span class="review-opt-sub">${escapeHtml(opt.fogHint || t('wfNoBonus'))}</span>`;
-      btn.addEventListener('click', () => coord.stepAction(opt.id));
-      ui.wayfinderChoiceActions.appendChild(btn);
     });
   }
 
@@ -3547,13 +3535,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   function syncDeskShortcutBadge() {
     const S = kernel.S;
-    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge)
+    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge && coord.canRecordPersonalProfile())
       ? Math.max(0, Number(appState.meta.deskNewItems) || 0)
       : 0;
     const menuDesk = $('#menu-desk');
     if (menuDesk) {
       menuDesk.classList.toggle('has-new-item', newCount > 0);
-      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { n: newCount });
+      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { items: formatUnit(appState.currentLocale, 'item', newCount) });
       else delete menuDesk.dataset.newItems;
     }
     const shortcut = ui.stats ? ui.stats.querySelector('.desk-shortcut') : null;
@@ -3577,7 +3565,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       }
       badge.dataset.newItems = String(newCount);
       badge.textContent = t('deskNewItemBadge', { n: newCount });
-      const newLabel = t('deskOpenNew', { n: newCount });
+      const newLabel = t('deskOpenNew', { items: formatUnit(appState.currentLocale, 'newItem', newCount) });
       shortcut.setAttribute('title', newLabel);
       shortcut.setAttribute('aria-label', newLabel);
     } else {
@@ -3592,16 +3580,19 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
     if (weekDesk.open || appState.lazyInFlight.has('desk')) return;
-    if ((appState.meta.deskNewItems || 0) > 0) {
+    if ((appState.meta.deskNewItems || 0) > 0 && coord.canRecordPersonalProfile() && !appState.staleSession) {
       coord.saveMeta({ deskNewItems: 0 });
       syncDeskShortcutBadge();
     }
     coord.hideCardInfo();
+    const startRunToken = appState.currentRunToken;
+    const startResetGen = appState.localResetGeneration;
     const startModal = appState.activeModal;
     const startComic = appState.activeComic;
     const startTour = appState.activeTour;
     const launch = (mod) => {
       if (weekDesk.open) return;
+      if (appState.currentRunToken !== startRunToken || appState.localResetGeneration !== startResetGen) return;
       if (appState.activeModal !== startModal || appState.activeComic !== startComic || appState.activeTour !== startTour) return;
       if (document.querySelector('dialog[open]')) return;
       if (!appState.openWeekDeskFn) {
@@ -3618,10 +3609,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       appState.lazyInFlight.add('desk');
       coord.loadDeskMod().then((mod) => {
         appState.lazyInFlight.delete('desk');
+        appState.deskPrefetchFailed = false;
         launch(mod);
       }).catch(() => {
         appState.lazyInFlight.delete('desk');
-        coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+        if (appState.currentRunToken === startRunToken && appState.localResetGeneration === startResetGen) {
+          coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+        }
       });
     }
   }
@@ -3631,8 +3625,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     delete ui.end.dataset.fallback;
     ui.end.querySelector('#end-fallback-modes-btn')?.remove();
     ui.end.querySelector('#end-fallback-retry-btn')?.remove();
-    const fold = $('#plan-fold');
-    if (fold) fold.hidden = false;
+    for (const el of ui.end.querySelectorAll('[data-fallback-hidden]')) {
+      el.hidden = false;
+      delete el.dataset.fallbackHidden;
+    }
+    for (const el of [$('#plan-fold'), ui.endRankStamp, ui.endHeadMetrics, ui.tally, ui.endDebrief]) {
+      if (el) el.hidden = false;
+    }
   }
 
   function renderEndFallbackModal(view, onRetryLoad) {
@@ -3642,13 +3641,18 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const isBoss = Boolean(view.boss && view.boss.active);
     const isDaily = Boolean(view.daily && view.daily.active);
     const isRun = Boolean(view.run && view.run.active);
+    const overtimeStopped = Boolean(isRun && !won && (view.run.overtimeStopped || view.run.victoryLocked));
+    const effectiveWin = won || overtimeStopped;
     const isCampaign = !isBoss && !isDaily && !isRun;
 
     ui.end.dataset.fallback = '1';
+    ui.end.classList.toggle('lost', !effectiveWin);
     if (ui.endSeal) {
-      ui.endSeal.textContent = won
-        ? t('endSealCampaignWon')
-        : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
+      ui.endSeal.textContent = isRun && overtimeStopped
+        ? t('runEndSealOvertimeStop', { n: view.run.day || 1 })
+        : effectiveWin
+          ? t('endSealCampaignWon')
+          : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
     }
     if (ui.endTitle) {
       ui.endTitle.textContent = isBoss
@@ -3656,7 +3660,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         : isDaily
           ? t(won ? 'dailyWonTitle' : 'dailyLostTitle', { n: view.daily.dayNumber || 1 })
           : isRun
-            ? t(won ? 'runWonTitle' : 'runLostTitle')
+            ? (won ? t('runWonTitle') : (overtimeStopped ? t('runOvertimeStopTitle', { n: view.run.day || 1 }) : t('runLostTitle')))
             : t(won ? 'wonTitle' : 'lostTitle');
     }
     if (ui.endCause) {
@@ -3692,7 +3696,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.endBossHardcoreBtn,
     ];
     for (const el of hideEls) {
-      if (el) el.hidden = true;
+      if (el) {
+        if (!el.hidden) el.dataset.fallbackHidden = '1';
+        el.hidden = true;
+      }
     }
     if (ui.retryLevelBtn) {
       ui.retryLevelBtn.hidden = !(isCampaign && !won);
@@ -3739,22 +3746,44 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     syncDialogFocusAndInert();
   }
 
+  function getLazyModulePrefetchLoaders() {
+    const mode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : 'campaign';
+    if (mode === 'campaign') {
+      return [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
+    }
+    // Free Run, Daily Grill, and Dark Matt never open Ship Week workshops or the Week Desk.
+    return [coord.loadModesUi, coord.loadEndUi];
+  }
+
   function scheduleLazyModulePrefetch() {
     if (appState.standaloneCodex || appState.fastMode) return;
     if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
-    const loaders = [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
-    const runNext = (idx) => {
-      if (idx >= loaders.length) return;
-      const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
-        ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
-        : (cb) => setTimeout(cb, 120);
-      scheduleIdle(() => {
-        Promise.resolve().then(() => loaders[idx]()).catch(() => {}).finally(() => {
-          runNext(idx + 1);
+    const startAfterDelay = () => {
+      if (appState.standaloneCodex || appState.fastMode) return;
+      if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+      const runNext = (idx) => {
+        if (appState.standaloneCodex || appState.fastMode) return;
+        if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+        const loaders = getLazyModulePrefetchLoaders();
+        if (idx >= loaders.length) return;
+        const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+          ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
+          : (cb) => setTimeout(cb, 120);
+        scheduleIdle(() => {
+          const activeLoaders = getLazyModulePrefetchLoaders();
+          if (idx >= activeLoaders.length) return;
+          Promise.resolve().then(() => activeLoaders[idx]()).catch(() => {}).finally(() => {
+            runNext(idx + 1);
+          });
         });
-      });
+      };
+      setTimeout(() => runNext(0), 3000);
     };
-    setTimeout(() => runNext(0), 3000);
+    if (typeof document !== 'undefined' && document.readyState !== 'complete' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('load', startAfterDelay, { once: true });
+      return;
+    }
+    startAfterDelay();
   }
 
   function bindListeners() {
@@ -3856,17 +3885,14 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const txt = ui.dailyShareCopyBtn.dataset.shareText || ui.dailySharePreview.textContent || '';
       const ok = await copyToClipboard(txt);
       if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
-      if (ok) {
-        ui.dailyShareCopyBtn.textContent = t('dailyShareCopied');
-      } else {
-        selectElementText(ui.dailySharePreview);
-        ui.dailyShareCopyBtn.textContent = t('copyFailedBtn');
-      }
-      setTimeout(() => {
-        if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-          ui.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
-        }
-      }, 2400);
+      if (!ok) selectElementText(ui.dailySharePreview);
+      flashButtonLabel(
+        ui.dailyShareCopyBtn,
+        ok ? t('dailyShareCopied') : t('copyFailedBtn'),
+        () => t('dailyShareCopyBtn'),
+        2400,
+        () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken,
+      );
     });
     ui.comicPanels.addEventListener('click', () => advanceComicPanel(1));
     ui.comicPrev.addEventListener('click', () => advanceComicPanel(-1));
@@ -3881,6 +3907,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (ui.modesTrophiesBtn) ui.modesTrophiesBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('trophies'); });
     if (ui.menuGuideBtn) ui.menuGuideBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('guide'); });
     if (ui.trophiesClose) ui.trophiesClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
+    if (ui.comicsClose) ui.comicsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
+    if (ui.levelsClose) ui.levelsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
     if (ui.endScrollHint) {
       ui.endScrollHint.addEventListener('click', () => {
         scrollContainerByStep(ui.endBodyScroll, coord.updateEndScrollHint);
@@ -3888,7 +3916,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if (ui.endDuelNickInput) {
       ui.endDuelNickInput.addEventListener('input', () => {
-        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value });
+        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value }, { allowIsolated: true });
         const S = kernel.S;
         if (S && S.daily && S.daily.active && G.status() === 'won' && ui.dailySharePreview && ui.dailyShareCopyBtn) {
           const view = getViewModel(S, appState.currentLocale);
@@ -3911,20 +3939,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         });
         const res = await coord.generateAndShareResultPng(view);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
+        const sameSession = () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken;
         if (res === 'shared' || res === 'downloaded') {
-          ui.endSharePngBtn.textContent = pass.readyStatus;
-          setTimeout(() => {
-            if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-              ui.endSharePngBtn.textContent = t('sharePngBtn');
-            }
-          }, 2200);
+          flashButtonLabel(ui.endSharePngBtn, pass.readyStatus, () => t('sharePngBtn'), 2200, sameSession);
         } else if (res === 'failed') {
-          ui.endSharePngBtn.textContent = pass.failedStatus;
-          setTimeout(() => {
-            if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-              ui.endSharePngBtn.textContent = t('sharePngBtn');
-            }
-          }, 2200);
+          flashButtonLabel(ui.endSharePngBtn, pass.failedStatus, () => t('sharePngBtn'), 2200, sameSession);
         }
       });
     }
@@ -3938,12 +3957,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         const shareText = buildDuelShareText(view, url, appState.currentLocale);
         const ok = await copyToClipboard(shareText);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
-        ui.endDuelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
-        setTimeout(() => {
-          if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-            ui.endDuelBtn.textContent = t('duelChallengeBtn');
-          }
-        }, 2400);
+        flashButtonLabel(
+          ui.endDuelBtn,
+          ok ? t('duelChallengeCopied') : t('copyFailedBtn'),
+          () => t('duelChallengeBtn'),
+          2400,
+          () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken,
+        );
       });
     }
     ui.menuComicsBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('comics'); });
@@ -4123,8 +4143,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     });
     $('#skip-cards').addEventListener('click', () => {
       const target =
-        (!ui.runMapPanel?.hidden && ui.runMapPanel.querySelector('.run-node-btn:not(:disabled), button:not(:disabled)'))
-        || (!ui.bossArena?.hidden && ui.bossArena.querySelector('.boss-move-btn:not(:disabled), button:not(:disabled)'))
+        (!ui.runMapPanel?.hidden && (ui.runMapPanel.querySelector('.run-node-btn:not(:disabled)') || ui.runMapPanel.querySelector('button:not(:disabled)')))
+        || (!ui.bossArena?.hidden && (ui.bossArena.querySelector('.boss-move-btn:not(:disabled)') || ui.bossArena.querySelector('button:not(:disabled)')))
         || $('#hand-cards .playing-card:not(:disabled)')
         || $('#boundary-controls button:not(:disabled)');
       if (target) {
@@ -4203,7 +4223,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderStageResult,
     renderTomorrowPlanInto,
     renderTrophiesModal,
-    renderWayfinderChoiceModal,
     resultReplayKey,
     scheduleLazyModulePrefetch,
     sessionChange,

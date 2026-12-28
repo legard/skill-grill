@@ -9,6 +9,7 @@ import { formatHours } from './i18n/plural.js';
 const DOSSIER_STAGES = [
   {
     num: 1,
+    scenarioId: 'pay-checkout-setup',
     code: '',
     dayKey: 'dossierS1Day',
     titleKey: 'dossierS1Title',
@@ -27,6 +28,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 2,
+    scenarioId: 'wh-storm-triage',
     code: 'HOOKS-201',
     dayKey: 'dossierS2Day',
     titleKey: 'dossierS2Title',
@@ -45,6 +47,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 3,
+    scenarioId: 'wh-flaky-bug',
     code: 'HOOKS-203',
     dayKey: 'dossierS3Day',
     titleKey: 'dossierS3Title',
@@ -63,6 +66,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 4,
+    scenarioId: 'cart-oneclick-ui',
     code: 'CART-41/42',
     dayKey: 'dossierS4Day',
     titleKey: 'dossierS4Title',
@@ -81,6 +85,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 5,
+    scenarioId: 'lena-pitch-offrepo',
     code: 'PILOT',
     dayKey: 'dossierS5Day',
     titleKey: 'dossierS5Title',
@@ -99,6 +104,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 6,
+    scenarioId: 'auth-middleware-debt',
     code: 'AUTH-42',
     dayKey: 'dossierS6Day',
     titleKey: 'dossierS6Title',
@@ -117,6 +123,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 7,
+    scenarioId: 'db-zero-downtime-map',
     code: 'BILLING-70',
     dayKey: 'dossierS7Day',
     titleKey: 'dossierS7Title',
@@ -135,6 +142,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 8,
+    scenarioId: 'ana-oauth-wall',
     code: 'ANALYTICS-108',
     dayKey: 'dossierS8Day',
     titleKey: 'dossierS8Title',
@@ -153,6 +161,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 9,
+    scenarioId: 'pay-nightshift-pack',
     code: 'PAY-301…304',
     dayKey: 'dossierS9Day',
     titleKey: 'dossierS9Title',
@@ -171,6 +180,7 @@ const DOSSIER_STAGES = [
   },
   {
     num: 10,
+    scenarioId: 'pay-friday-boss',
     code: 'RELEASE-100',
     dayKey: 'dossierS10Day',
     titleKey: 'dossierS10Title',
@@ -189,50 +199,167 @@ const DOSSIER_STAGES = [
   },
 ];
 
+function resolveStageScenarioId(S, num) {
+  if (S?.mission?.num === num && S.mission.scenarioId) return S.mission.scenarioId;
+  if (Array.isArray(S?.campaignLineup) && S.campaignLineup[num - 1]) return S.campaignLineup[num - 1];
+  const futureMatch = Array.isArray(S?.future) ? S.future.find((x) => x && x.num === num) : null;
+  if (futureMatch?.scenarioId) return futureMatch.scenarioId;
+  const matMatch = (S?.project?.materials || []).find((x) => x && x.stage === num && x.task);
+  if (matMatch?.task) return matMatch.task;
+  return DOSSIER_STAGES[num - 1]?.scenarioId || null;
+}
+
+function rotatedStageArtifact(S, stageNum, loc) {
+  const mats = (S?.project?.materials || []).filter((x) => x && x.stage === stageNum && x.location !== 'link' && x.name !== 'brief');
+  const names = [...new Set(mats.map((x) => x.name))];
+  if (names.length > 0) return names.slice(-2).join(' + ');
+  return t(loc, 'dossierRotatedArtifact', { n: stageNum });
+}
+
+function buildRotatedStageCast(m, scenarioId, loc) {
+  const leadId = m.intro?.speaker && ['lena', 'denis', 'matt', 'bot'].includes(m.intro.speaker)
+    ? m.intro.speaker
+    : 'lena';
+  const roleBySpeaker = {
+    lena: 'dossierRolePM',
+    denis: 'dossierRoleCoder',
+    matt: 'dossierRoleMentor',
+    bot: 'dossierRoleAgent',
+  };
+  const leadAvatar = resolveSceneLineAvatar(leadId, m.intro?.emotion, null);
+  const cast = [
+    {
+      id: leadId,
+      name: t(loc, `speaker_${leadId}`),
+      role: t(loc, roleBySpeaker[leadId] || 'dossierRolePM'),
+      stance: t(loc, `sc_${scenarioId}_bark`),
+      avatar: leadAvatar,
+      initials: null,
+    },
+  ];
+  if (leadId !== 'bot') {
+    cast.push({
+      id: 'bot',
+      name: t(loc, 'speaker_bot'),
+      role: t(loc, 'dossierRoleAgent'),
+      stance: t(loc, 'dossierRotatedBotStance'),
+      avatar: 'assets/characters/bot-smart.webp',
+      initials: null,
+    });
+  }
+  if (leadId !== 'matt') {
+    cast.push({
+      id: 'matt',
+      name: t(loc, 'speaker_matt'),
+      role: t(loc, 'dossierRoleMentor'),
+      stance: t(loc, 'dossierRotatedMattStance'),
+      avatar: 'assets/characters/matt-explain.webp',
+      initials: null,
+    });
+  }
+  return cast;
+}
+
+function buildRotatedStageClues(m, scenarioId, loc) {
+  const blocks = Array.isArray(m.startStack) ? m.startStack : [];
+  const taskBlock = blocks.find((b) => b && b.kind === 'task') || blocks[0] || null;
+  const hazardBlock = blocks.find((b) => b && (b.jargon || b.noise)) || null;
+  const primarySource = Array.isArray(m.sources) && m.sources.length > 0 ? m.sources[0] : null;
+  const totalStartK = Number(m.startTokens) || blocks.reduce((sum, b) => sum + (Number(b?.tokensK) || 0), 0);
+  const clues = [
+    {
+      id: `s${m.num}-rot-scope`,
+      tone: 'warn',
+      icon: '📄',
+      title: taskBlock?.msgKey ? t(loc, taskBlock.msgKey) : t(loc, `sc_${scenarioId}_title`),
+      metric: totalStartK > 0 ? `${totalStartK}k` : t(loc, 'dossierRotatedScopeMetric'),
+      desc: t(loc, `sc_${scenarioId}_mission`),
+    },
+  ];
+  if (primarySource) {
+    clues.push({
+      id: `s${m.num}-rot-source`,
+      tone: 'danger',
+      icon: '📦',
+      title: t(loc, primarySource.labelKey),
+      metric: `${primarySource.tokensK}k`,
+      desc: t(loc, primarySource.findingKey),
+    });
+  } else if (hazardBlock) {
+    clues.push({
+      id: `s${m.num}-rot-hazard`,
+      tone: hazardBlock.jargon ? 'jargon' : 'danger',
+      icon: hazardBlock.jargon ? '🌫' : '🧱',
+      title: hazardBlock.msgKey ? t(loc, hazardBlock.msgKey) : t(loc, 'dossierRotatedHazardMetric'),
+      metric: `${hazardBlock.tokensK}k`,
+      desc: t(loc, `sc_${scenarioId}_bark`),
+    });
+  }
+  return clues;
+}
+
 function buildProjectDossier(S, scenes, loc) {
   const m = S && S.mission;
   if (!m) return null;
   const stageNum = Math.max(1, Math.min(10, Number(m.num) || 1));
   const spec = DOSSIER_STAGES[stageNum - 1] || DOSSIER_STAGES[0];
+  const currentScenarioId = resolveStageScenarioId(S, stageNum);
+  const isRotatedCurrent = Boolean(currentScenarioId && currentScenarioId !== spec.scenarioId);
   const actNum = stageNum <= 3 ? 1 : (stageNum <= 7 ? 2 : 3);
   const shiftLabel = t(loc, S.shift === 'night' ? 'shiftNight' : 'shiftDay');
   const hoursLabel = formatHours(Math.max(0, Number(S.hoursLeft) || 0), { locale: loc });
-  const stageTitle = t(loc, spec.titleKey);
-  const fullTitle = spec.code && !stageTitle.includes(spec.code) ? `${spec.code} · ${stageTitle}` : stageTitle;
+  const stageTitle = isRotatedCurrent ? t(loc, `sc_${currentScenarioId}_title`) : t(loc, spec.titleKey);
+  const fullTitle = (!isRotatedCurrent && spec.code && !stageTitle.includes(spec.code))
+    ? `${spec.code} · ${stageTitle}`
+    : stageTitle;
   const stageScenes = scenes.filter((sc) => sc.stage === stageNum);
 
-  const cast = spec.cast.map((c) => ({
-    id: c.id,
-    name: t(loc, c.nameKey),
-    role: t(loc, c.roleKey),
-    stance: t(loc, c.stanceKey),
-    avatar: c.avatar || null,
-    initials: c.initialsKey ? t(loc, c.initialsKey) : (c.initials || null),
-  }));
+  const cast = isRotatedCurrent
+    ? buildRotatedStageCast(m, currentScenarioId, loc)
+    : spec.cast.map((c) => ({
+      id: c.id,
+      name: t(loc, c.nameKey),
+      role: t(loc, c.roleKey),
+      stance: t(loc, c.stanceKey),
+      avatar: c.avatar || null,
+      initials: c.initialsKey ? t(loc, c.initialsKey) : (c.initials || null),
+    }));
 
-  const clues = spec.clues.map((cl) => ({
-    id: cl.id,
-    tone: cl.tone,
-    icon: cl.icon,
-    title: t(loc, cl.titleKey),
-    metric: cl.metricKey ? t(loc, cl.metricKey) : cl.metric,
-    desc: t(loc, cl.descKey),
-  }));
+  const clues = isRotatedCurrent
+    ? buildRotatedStageClues(m, currentScenarioId, loc)
+    : spec.clues.map((cl) => ({
+      id: cl.id,
+      tone: cl.tone,
+      icon: cl.icon,
+      title: t(loc, cl.titleKey),
+      metric: cl.metricKey ? t(loc, cl.metricKey) : cl.metric,
+      desc: t(loc, cl.descKey),
+    }));
 
   const weekMap = DOSSIER_STAGES.map((item) => {
     const status = item.num < stageNum ? 'done' : (item.num === stageNum ? 'current' : 'future');
     const itemScenes = status === 'future' ? [] : scenes.filter((sc) => sc.stage === item.num);
+    const itemScenarioId = resolveStageScenarioId(S, item.num);
+    const isRotatedItem = Boolean(itemScenarioId && itemScenarioId !== item.scenarioId);
+    const title = isRotatedItem ? t(loc, `sc_${itemScenarioId}_title`) : t(loc, item.titleKey);
     const summary = status === 'future'
       ? t(loc, 'dossierWeekFuture')
-      : (status === 'current' ? t(loc, item.currentKey) : t(loc, item.doneKey));
+      : isRotatedItem
+        ? (status === 'current'
+          ? t(loc, `sc_${itemScenarioId}_mission`)
+          : t(loc, 'dossierRotatedDone', { title }))
+        : (status === 'current' ? t(loc, item.currentKey) : t(loc, item.doneKey));
     const artifact = status === 'future'
       ? t(loc, 'dossierWeekUpcomingArtifact')
-      : (item.artifactKey ? t(loc, item.artifactKey) : item.artifact);
+      : isRotatedItem
+        ? rotatedStageArtifact(S, item.num, loc)
+        : (item.artifactKey ? t(loc, item.artifactKey) : item.artifact);
     return {
       num: item.num,
+      scenarioId: itemScenarioId,
       status,
       day: t(loc, item.dayKey),
-      title: t(loc, item.titleKey),
+      title,
       summary,
       artifact,
       sceneIds: itemScenes.map((sc) => sc.id),
@@ -242,6 +369,7 @@ function buildProjectDossier(S, scenes, loc) {
 
   return {
     stageNum,
+    scenarioId: currentScenarioId,
     kicker: t(loc, 'dossierKicker', { n: stageNum }),
     title: fullTitle,
     stamp: t(loc, 'dossierStamp', { act: actNum, shift: shiftLabel, hours: hoursLabel }),
@@ -286,7 +414,7 @@ const stateKeys = {
   grouped:'journalGrouped', investigating:'journalInvestigating', blocked:'journalBlocked',
   done:'journalDone',closed:'journalClosed',deferred:'journalDeferred',
 };
-const statusKeys = { 'ready-for-agent':'authReady', proposed:'projectProposed', agreed:'projectAgreed', implemented:'projectImplemented', verified:'projectVerified' };
+const statusKeys = { 'ready-for-agent':'authReady', proposed:'projectProposed', agreed:'projectAgreed', implemented:'projectImplemented', verified:'projectVerified', disputed:'projectDisputed' };
 const authorKeys = { irina:'surveyIrina', platform:'inboxPlatform', team:'projectTeam', lena:'speaker_lena', bot:'speaker_bot', denis:'speaker_denis', matt:'speaker_matt', helper:'projectHelper' };
 
 const SCENE_AUTHOR_DEFAULT_PORTRAITS = {
@@ -600,24 +728,24 @@ export function recordProjectMove(S, m, id, target, reviewChoice) {
     if ((S.lastCascade?.includes('code-review') && S.lastCascade.includes('tdd')) || id === 'review_fix') {
       verified = add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
     }
-    // Rotated Stage 8 scenarios record a verified report + churn summary so Friday's
-    // analytics & partner demo scenes unlock with complete proof (SG-PX-09).
+    // Rotated Stage 8 scenarios record their own verified proof (without synthetic 4% churn)
+    // so Friday's demo scenes unlock using actual rotated scenario evidence.
     if (m.num === 8 && m.scenarioId !== 'ana-oauth-wall' && !S.project.churn) {
       const report = verified || add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
       const isolation = S.project.billing?.isolation || S.project.access?.id || report.id;
       if (!S.project.access && !S.project.reportAccess) S.project.reportAccess = { rights: PROJECT_RIGHTS };
       S.project.churn = {
         id: report.id,
-        base: 1000,
-        lost: 40,
-        percent: 4,
+        task: m.scenarioId,
+        titleKey: `sc_${m.scenarioId}_title`,
+        detailKey: `sc_${m.scenarioId}_mission`,
         environment: 'demo',
         scope: 'own-project',
         isolation,
         rotated: true,
       };
     }
-    // Rotated Stage 6 scenarios (e.g. rotateFinale) record access policy proof when finished.
+    // Rotated Stage 6 scenarios (variedEnv) record access policy proof when finished.
     if (m.num === 6 && m.scenarioId !== 'auth-middleware-debt' && !S.project.access) {
       const accessRec = verified || add('review','history','verified',m.titleKey,{source:built.id, checks:['/tdd','/code-review']});
       S.project.access = {
@@ -700,9 +828,14 @@ function readiness(S,materials,loc) {
     const records = materials.filter(x => x.name === 'PILOT' ? stage === 5 : x.stage === stage && x.location !== 'link');
     const policy = stage === 6 && S.project.access?.policy;
     const candidate = S.mission.release?.candidate;
+    const stageScenarioId = resolveStageScenarioId(S, stage);
+    const curatedId = DOSSIER_STAGES[stage - 1]?.scenarioId;
+    const title = stageScenarioId && curatedId && stageScenarioId !== curatedId
+      ? t(loc, `sc_${stageScenarioId}_title`)
+      : t(loc, 'rel_' + stage);
     return {
       stage,
-      title: t(loc, 'rel_' + stage),
+      title,
       records,
       ...(records.length && candidate?.verifiedStages.includes(stage) && { checkedOn: candidate.version }),
       ...(policy && { policy, limit: t(loc, policy === 'local' ? 'relLocal' : 'relShared') }),

@@ -34,7 +34,7 @@ Single-context repo:
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept (in an issue title, refactor proposal, copy update, or test name), use the canonical term from `test/fixtures/glossary.json` (and `GLOSSARY.md` if present): e.g., **Context Stack**, **Repo Files**, **Dumb Zone**, **Tactical Tornado**, **Ship Week**, **Open Run**, **Daily Grill**, **Skill Codex**. Do not drift to synonyms listed under `avoid`.
+When your output names a domain concept (in an issue title, refactor proposal, copy update, or test name), use the canonical term from `test/fixtures/glossary.json` (and `GLOSSARY.md` if present): e.g., **Context Stack**, **Repo Files**, **Dumb Zone**, **Tactical Tornado**, **Ship Week**, **Free Run**, **Daily Grill**, **Skill Codex**. Do not drift to synonyms listed under `avoid`.
 
 ## Flag ADR conflicts
 

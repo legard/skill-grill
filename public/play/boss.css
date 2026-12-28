@@ -8,14 +8,8 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
 
 #stage.in-boss-fight[data-shift="day"], #stage.in-boss-fight[data-shift="night"], #stage.in-boss-fight[data-shift="day"][data-zone="risk"], #stage.in-boss-fight[data-shift="day"][data-zone="dumb"], #stage.in-boss-fight[data-shift="night"][data-zone="risk"], #stage.in-boss-fight[data-shift="night"][data-zone="dumb"], #stage.in-boss-fight {
   --desk-bg: #14091e;
-  --arena-bg: #14091e;
   --arena-panel-bg: #220d30;
   --arena-fg: #fff6db;
-  --arena-border: #ffe174;
-  --arena-btn-bg: #fff5cc;
-  --arena-btn-fg: #241f3a;
-  --arena-btn-hover-bg: #ffe174;
-  --arena-btn-hover-fg: #1f1933;
   --focus-ring: #ffe174;
   --ga-focus-ring: #ffe174;
   --lang-bg: #2a123d;
@@ -51,9 +45,7 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
 
 #stage.in-boss-fight[data-boss-phase="2"], #stage.in-boss-fight[data-boss-phase="2"][data-shift="day"], #stage.in-boss-fight[data-boss-phase="2"][data-shift="night"] {
   --desk-bg: #071918;
-  --arena-bg: #071918;
   --arena-panel-bg: #0d2624;
-  --arena-border: #39f2a0;
   --lang-bg: #112e2b;
   background-color: #071918;
   background-image: radial-gradient(circle at 50% 18%, rgba(44, 209, 157, 0.24) 0%, transparent 62%),
@@ -124,7 +116,7 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
   border-bottom-color: rgba(57, 242, 160, 0.45);
 }
 
-#stage.in-boss-fight #mobile-sticky-bar .msb-pill, #stage.in-boss-fight #mobile-sticky-bar .msb-btn {
+#stage.in-boss-fight #mobile-sticky-bar .msb-pill {
   background: #2b143e;
   color: #fff6db;
   border-color: rgba(255, 225, 116, 0.45);
@@ -185,16 +177,16 @@ html.in-boss-fight[data-boss-phase="2"], body.in-boss-fight[data-boss-phase="2"]
   justify-content: space-between;
   gap: 10px;
   padding: 12px 14px;
-  background: #1b0a28;
+  background: var(--arena-panel-bg, #1b0a28);
   border: 3px solid rgba(255, 225, 116, 0.72);
   border-radius: 12px;
   box-shadow: 0 5px 0 rgba(8, 3, 14, 0.75);
-  color: #fff6db;
+  color: var(--arena-fg, #fff6db);
   overflow: hidden;
   isolation: isolate;
 }
 
-.boss-arena[data-boss-phase="2"] { background: #0a201e; border-color: #39f2a0; }
+.boss-arena[data-boss-phase="2"] { background: var(--arena-panel-bg, #0a201e); border-color: #39f2a0; }
 
 .boss-bg-layer {
   position: absolute;
@@ -412,9 +404,9 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
   letter-spacing: 0.04em;
   text-transform: uppercase;
   border: 2px solid var(--ga-ink);
-  background: #ffe174;
-  color: var(--ga-ink);
 }
+
+.combo-pill, .boss-round-pill { background: #ffe174; color: var(--ga-ink); }
 
 .boss-phase-pill { background: #842950; color: #ffe174; }
 
@@ -761,13 +753,17 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
   color: #e6f7ff;
 }
 
+.ga-button.boss-move-btn:disabled {
+  opacity: 1;
+}
+
 .ga-button.boss-move-btn.is-ex.is-ex-charging {
-  background: rgba(24, 10, 36, 0.84);
-  color: #d6cae6;
-  border: 2px dashed rgba(116, 230, 239, 0.45);
-  border-bottom: 2px dashed rgba(116, 230, 239, 0.45);
+  background: #180a24;
+  color: #e6dcf2;
+  border: 2px dashed rgba(116, 230, 239, 0.55);
+  border-bottom: 2px dashed rgba(116, 230, 239, 0.55);
   box-shadow: none;
-  opacity: 0.9;
+  opacity: 1;
 }
 
 .ga-button.boss-move-btn.is-ex.is-ex-charging .boss-move-label { color: #74e6ef; }
@@ -827,21 +823,33 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
 }
 
 .ga-button.boss-move-btn.is-phase-locked {
-  opacity: 0.72;
-  background: #ebe4f2;
-  color: #2b2140;
+  opacity: 1;
+  background: #dfd8eb;
+  color: #1f1933;
+  border-color: #4f4266;
   border-style: dashed;
   box-shadow: none;
   cursor: not-allowed;
 }
 
 .ga-button.boss-move-btn.is-locked {
-  opacity: 0.68;
-  background: #e3dcd3;
-  color: #2b2140;
+  opacity: 1;
+  background: #dbd3ca;
+  color: #1f1933;
+  border-color: #554c46;
   border-style: dotted;
   box-shadow: none;
   cursor: not-allowed;
+}
+
+.ga-button.boss-move-btn.is-phase-locked .boss-move-sub,
+.ga-button.boss-move-btn.is-locked .boss-move-sub {
+  color: #2b2140;
+}
+
+.ga-button.boss-move-btn.is-phase-locked .boss-move-flavor,
+.ga-button.boss-move-btn.is-locked .boss-move-flavor {
+  color: #5c1939;
 }
 
 .ga-button.boss-move-btn.fx-unlock { animation: bossWizardUnlock 520ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -899,13 +907,13 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
 }
 
 .ga-button.boss-move-btn.is-super-charger {
-  background: rgba(24, 10, 36, 0.88);
+  background: #180a24;
   color: #e6dcf2;
-  border: 2px dashed rgba(255, 225, 116, 0.52);
-  border-bottom: 2px dashed rgba(255, 225, 116, 0.52);
+  border: 2px dashed rgba(255, 225, 116, 0.58);
+  border-bottom: 2px dashed rgba(255, 225, 116, 0.58);
   box-shadow: none;
   cursor: not-allowed;
-  opacity: 0.94;
+  opacity: 1;
 }
 
 .ga-button.boss-move-btn.is-super-charger .boss-move-label { color: #ffe174; }
@@ -1053,10 +1061,166 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
   }
 }
 
-@media (max-width: 780px) {
-  .boss-arena {
-    padding: 6px 8px;
+@media (min-width: 781px) and (max-width: 1380px), (min-width: 781px) and (max-height: 860px) {
+  #stage.in-boss-fight .desk-world {
     gap: 5px;
+    padding: 5px 10px;
+  }
+
+  #stage.in-boss-fight #news {
+    padding: 5px 8px;
+  }
+
+  .boss-arena {
+    padding: 7px 11px;
+    gap: 5px;
+  }
+
+  .boss-hud {
+    gap: 8px;
+  }
+
+  .fighter-bar {
+    gap: 3px;
+  }
+
+  .hp-track {
+    height: 15px;
+  }
+
+  .super-track {
+    height: 12px;
+  }
+
+  .vs-badge {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  .boss-mastery-row {
+    gap: 4px;
+  }
+
+  .boss-mastery-pill {
+    padding: 1px 6px;
+    font-size: 9.5px;
+  }
+
+  .boss-stage {
+    grid-template-columns: 124px minmax(0, 1fr) 124px;
+    gap: 10px;
+    padding: 2px 4px;
+  }
+
+  .fighter-portrait-wrap {
+    width: 106px;
+    height: 106px;
+    border-width: 3px;
+    box-shadow: 3px 3px 0 var(--ga-ink);
+  }
+
+  .boss-center-stage {
+    gap: 4px;
+  }
+
+  .boss-callout-burst {
+    padding: 3px 10px;
+    font-size: 13.5px;
+  }
+
+  .boss-telegraph-card {
+    padding: 6px 10px;
+    box-shadow: 3px 3px 0 var(--ga-ink);
+  }
+
+  .boss-telegraph-head {
+    margin-bottom: 2px;
+  }
+
+  .boss-attack-name {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+
+  .boss-attack-text {
+    font-size: 12px;
+    line-height: 1.24;
+  }
+
+  .boss-taunt-line {
+    margin-top: 2px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    line-height: 1.22;
+  }
+
+  .boss-controls-wrap {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  .boss-moves-grid {
+    gap: 5px;
+  }
+
+  .ga-button.boss-move-btn {
+    min-height: 46px;
+    padding: 4px 7px;
+    gap: 1.5px;
+  }
+
+  .boss-move-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .boss-move-label {
+    font-size: 11.5px;
+    line-height: 1.14;
+  }
+
+  .boss-move-sub {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .boss-move-flavor {
+    font-size: 9.5px;
+    line-height: 1.12;
+  }
+}
+
+@media (max-width: 780px) {
+  #stage.in-boss-fight .app-shell {
+    gap: 3px;
+    padding: 3px 4px 6px;
+  }
+
+  #stage.in-boss-fight #mast {
+    padding: 3px 6px;
+    gap: 3px;
+  }
+
+  #stage.in-boss-fight #news {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  #stage.in-boss-fight #news #news-portrait {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+  }
+
+  #stage.in-boss-fight #news .news-consequence {
+    font-size: 10px;
+    line-height: 1.16;
+  }
+
+  .boss-arena {
+    padding: 5px 6px;
+    gap: 4px;
     border-radius: 8px;
     overflow-x: hidden;
     overflow-y: visible;
@@ -1064,38 +1228,38 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
 
   .boss-hud {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 5px;
+    gap: 4px;
     align-items: start;
   }
 
-  .fighter-bar { gap: 3px; min-width: 0; }
+  .fighter-bar { gap: 2px; min-width: 0; }
 
-  .fighter-bar-head { gap: 4px; }
+  .fighter-bar-head { gap: 3px; }
 
-  .fighter-name { font-size: 11px; }
+  .fighter-name { font-size: 10.5px; }
 
-  .fighter-hp-num { font-size: 11px; }
+  .fighter-hp-num { font-size: 10.5px; }
 
-  .hp-track { height: 14px; border-width: 2px; box-shadow: 2px 2px 0 var(--ga-ink); }
+  .hp-track { height: 12px; border-width: 2px; box-shadow: 2px 2px 0 var(--ga-ink); }
 
   .super-row {
     flex-wrap: wrap;
     align-items: center;
-    gap: 3px 4px;
+    gap: 2px 4px;
     min-width: 0;
   }
 
-  .super-label { font-size: 10px; flex-shrink: 0; }
+  .super-label { font-size: 9.5px; flex-shrink: 0; }
 
   .super-track {
     flex: 1 1 56px;
     min-width: 56px;
-    height: 10px;
+    height: 9px;
   }
 
   .super-pct {
-    font-size: 11px;
-    min-width: 28px;
+    font-size: 10.5px;
+    min-width: 26px;
     flex-shrink: 0;
   }
 
@@ -1103,61 +1267,72 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
     flex: 1 0 100%;
     justify-content: center;
     max-width: 100%;
-    padding: 2px 5px;
-    font-size: 9.5px;
-    line-height: 1.15;
+    padding: 1px 4px;
+    font-size: 9px;
+    line-height: 1.12;
     white-space: normal;
     text-align: center;
   }
 
   .boss-vs-center {
     flex-shrink: 0;
-    gap: 3px;
+    gap: 2px;
   }
 
   .vs-badge {
-    width: 28px;
-    height: 28px;
-    font-size: 12px;
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
     border-width: 2px;
-    box-shadow: 2px 2px 0 #ff4f7b;
+    box-shadow: 1.5px 1.5px 0 #ff4f7b;
   }
 
   .boss-round-pill {
-    font-size: 9.5px;
-    padding: 1px 5px;
+    font-size: 9px;
+    padding: 1px 4px;
     white-space: nowrap;
   }
 
   .boss-phase-row {
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
 
   .boss-phase-pill, .boss-pattern-pill {
-    font-size: 9px;
-    padding: 2px 5px;
-    line-height: 1.15;
+    font-size: 8.5px;
+    padding: 1px 4px;
+    line-height: 1.12;
     max-width: 100%;
     white-space: normal;
     text-align: right;
   }
 
-  .boss-mastery-row { gap: 4px; }
+  .boss-mastery-row { gap: 3px; }
 
-  .boss-mastery-pill { font-size: 9.5px; padding: 1px 6px; }
+  .boss-mastery-pill { font-size: 9px; padding: 1px 5px; }
 
   .boss-stage {
     grid-template-columns: 1fr 1fr;
-    gap: 4px;
+    gap: 3px;
     padding: 0;
+  }
+
+  .fighter-unit {
+    flex-direction: row;
+    justify-content: center;
+    gap: 5px;
   }
 
   .fighter-unit.is-player { order: 1; }
 
-  .fighter-unit.is-boss { order: 2; }
+  .fighter-unit.is-boss { order: 2; flex-direction: row-reverse; }
+
+  .fighter-tag {
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
 
   .boss-center-stage {
     order: 3;
@@ -1165,33 +1340,37 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
     gap: 3px;
   }
 
-  .fighter-portrait-wrap { width: 52px; height: 52px; border-width: 3px; box-shadow: 3px 3px 0 var(--ga-ink); }
+  .fighter-portrait-wrap { width: 38px; height: 38px; border-width: 2px; box-shadow: 2px 2px 0 var(--ga-ink); }
 
-  .boss-telegraph-card { padding: 5px 8px; }
+  .boss-telegraph-card { padding: 4px 7px; border-width: 2px; box-shadow: 2px 2px 0 var(--ga-ink); }
 
-  .boss-telegraph-head { margin-bottom: 2px; }
+  .boss-telegraph-head { margin-bottom: 1px; gap: 4px; }
 
-  .boss-attack-name { margin: 0 0 2px; font-size: 14px; }
+  .boss-telegraph-eyebrow { font-size: 9.5px; }
 
-  .boss-attack-text { font-size: 11px; line-height: 1.22; }
+  .boss-telegraph-badge { font-size: 9.5px; padding: 1px 5px; }
+
+  .boss-attack-name { margin: 0 0 1px; font-size: 13px; line-height: 1.15; }
+
+  .boss-attack-text { font-size: 10.5px; line-height: 1.18; }
 
   .boss-taunt-line {
     margin: 0;
-    padding: 4px 7px;
+    padding: 3px 6px;
     max-width: none;
-    font-size: 10px;
-    line-height: 1.18;
+    font-size: 9.5px;
+    line-height: 1.15;
     border-width: 2px;
     box-shadow: 2px 2px 0 var(--ga-ink);
   }
 
   .boss-taunt-line::after { display: none; }
 
-  .boss-controls-wrap { padding: 5px 6px; gap: 4px; }
+  .boss-controls-wrap { padding: 4px 6px; gap: 3px; }
 
   .boss-controls-head { gap: 2px 6px; }
 
-  .boss-controls-tip { font-size: 10px; line-height: 1.16; }
+  .boss-controls-tip { font-size: 9.5px; line-height: 1.14; }
 
   .boss-moves-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 
@@ -1201,22 +1380,28 @@ html[data-reduced="1"] .boss-phase-banner, .boss-phase-banner.is-reduced-static 
 
   .ga-button.boss-move-btn {
     min-height: 44px;
-    padding: 5px 6px;
-    gap: 2px;
+    padding: 4px 6px;
+    gap: 1px;
   }
 
   .boss-move-top { flex-wrap: wrap; gap: 2px 4px; }
 
   .boss-move-icon {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
   }
 
-  .boss-move-label { font-size: 11.5px; line-height: 1.15; overflow-wrap: anywhere; }
+  .boss-move-label { font-size: 11px; line-height: 1.12; overflow-wrap: anywhere; }
 
-  .boss-move-sub { font-size: 9.5px; line-height: 1.16; }
+  .boss-move-sub { font-size: 9.5px; line-height: 1.14; }
 
   .boss-move-flavor { display: none; }
 
   #boss-arena { order: 3; }
+}
+
+@media (max-width: 780px) and (max-height: 760px) {
+  .boss-controls-tip { display: none; }
+  .boss-taunt-line { display: none; }
+  .boss-mastery-row { gap: 2px; }
 }

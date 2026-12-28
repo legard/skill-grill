@@ -745,10 +745,10 @@ test('Round 11: In-place slot stability, 4-slot Shelf, Personas, Denis Hacks, Ov
   assert.notEqual(api.state().shelf.retroChips[1], prevChips[1], 'Slot 1 must hold the newly installed chip');
   assert.equal(api.state().shelf.retroChips[0], prevChips[0], 'Slot 0 must stay untouched when slot 1 was replaced');
 
-  // 3. Personas: Denis (+1h, 85% HP, no startDebt, +10% Standards, spec_fanout), Matt (glossary, -1h, fastGrill), Lena (5 retro slots, 3 retro choices)
+  // 3. Personas: Denis (+1h, 80% HP, no startDebt, +15% Standards, spec_fanout), Matt (glossary, -1h, fastGrill), Lena (5 retro slots, 3 retro choices)
   const rng = () => 0.5;
   const runDenis = GAME_RULES.makeRunState(77, { rand: rng }, { personaId: 'denis' });
-  assert.equal(runDenis.repoHealth, 85);
+  assert.equal(runDenis.repoHealth, 80);
   assert.equal(runDenis.trail.unresolvedDebt, 0);
   assert.ok(runDenis.shelf.retroChips.includes('spec_fanout'));
   const runMatt = GAME_RULES.makeRunState(77, { rand: rng }, { personaId: 'matt' });

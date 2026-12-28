@@ -45,7 +45,10 @@ import {
 } from './sound.js';
 import { sampleStack } from './game-feel.js';
 import {
+  assembleCoord,
   collectUiElements,
+  copyToClipboard,
+  createAppState,
   getGoalStatusMeta as getGoalStatusMetaShared,
   getRetroClearLabel as getRetroClearLabelShared,
   getTodayDateStr,
@@ -87,226 +90,216 @@ const fastMode = query.has('fast');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const initialResetGen = readResetGeneration();
 
-// Single explicit mutable application state (replaces 118 scattered module-level lets)
-const appState = {
-  // Environment / query flags
-  query,
-  hasSeedParam,
-  initialSeed,
-  fastMode,
-  reducedMotion,
+// Application state structured by owning subsystem (zero flat mutable globals)
+const appState = createAppState({
+  // Environment / query flags (owned by main.js)
+  env: {
+    query,
+    hasSeedParam,
+    initialSeed,
+    fastMode,
+    reducedMotion,
+  },
 
-  // On-demand dynamic module loader cache (Task 0010)
-  workshopUiMod: null,
-  workshopUiPromise: null,
-  modesUiMod: null,
-  modesUiPromise: null,
-  endUiMod: null,
-  endUiPromise: null,
-  deskMod: null,
-  deskModPromise: null,
-  openWeekDeskFn: null,
-  lazyInFlight: new Set(),
+  // On-demand dynamic module loader cache (owned by main.js / board-ui.js / modals-ui.js)
+  lazy: {
+    workshopUiMod: null,
+    workshopUiPromise: null,
+    modesUiMod: null,
+    modesUiPromise: null,
+    endUiMod: null,
+    endUiPromise: null,
+    deskMod: null,
+    deskModPromise: null,
+    deskPrefetchFailed: false,
+    openWeekDeskFn: null,
+    lazyInFlight: new Set(),
+  },
 
-  // Boot, locale & runtime perf counters
-  isBooting: false,
-  renderDeckCount: 0,
-  syncDomCount: 0,
-  currentLocale: resolveLocale(),
-  dict: {},
-  localeSwitchSeq: 0,
+  // Boot, locale & runtime perf counters (owned by main.js / board-ui.js)
+  runtime: {
+    isBooting: false,
+    renderDeckCount: 0,
+    syncDomCount: 0,
+    currentLocale: resolveLocale(),
+    dict: {},
+    localeSwitchSeq: 0,
+  },
 
-  // Cached pointer geometry (0 getBoundingClientRect on pointermove)
-  activeTiltCard: null,
-  activeTiltBox: null,
-  cachedBotPortraitCenter: null,
-  pointerDownResetTimer: 0,
+  // Persistence, session fencing & milestones (owned by storage.js / main.js)
+  session: {
+    sessionScope: hasSeedParam ? 'seeded' : 'personal',
+    campaignAutosaveBlocked: hasSeedParam,
+    localResetGeneration: initialResetGen,
+    isolatedSession: false,
+    activeSessionId: null,
+    activeSessionRev: 0,
+    activeSessionBaselineKey: null,
+    activeSessionBaselineRaw: null,
+    staleSession: false,
+    storageSaveWarning: false,
+    outcomePersistenceFailed: false,
+    fridayMilestoneRecorded: false,
+    overtime8MilestoneRecorded: false,
+    levelEntrySnapshot: null,
+    lastKnownStage: null,
+    lastStepSnapshot: null,
+    pendingUiStepPresentation: null,
+    victoryRecordedForRun: false,
+    currentRunToken: 0,
+    lastRunEarnedTrophies: [],
+    pendingTurnTrophyIds: [],
+    lastRecordedMasteryLogSeq: 0,
+    activeDuelChallenge: null,
+    bossRematchCount: 0,
+    lastBossPattern: null,
+    resetAllArmed: false,
+    resetAllArmTimer: null,
+  },
 
-  // Persistence, session fencing & milestones
-  sessionScope: hasSeedParam ? 'seeded' : 'personal',
-  campaignAutosaveBlocked: hasSeedParam,
-  localResetGeneration: initialResetGen,
-  isolatedSession: false,
-  activeSessionId: null,
-  activeSessionRev: 0,
-  activeSessionBaselineKey: null,
-  activeSessionBaselineRaw: null,
-  staleSession: false,
-  storageSaveWarning: false,
-  outcomePersistenceFailed: false,
-  fridayMilestoneRecorded: false,
-  overtime8MilestoneRecorded: false,
-  levelEntrySnapshot: null,
-  lastKnownStage: null,
-  lastStepSnapshot: null,
-  pendingUiStepPresentation: null,
-  victoryRecordedForRun: false,
-  currentRunToken: 0,
-  lastRunEarnedTrophies: [],
-  pendingTurnTrophyIds: [],
-  lastRecordedMasteryLogSeq: 0,
-  activeDuelChallenge: null,
-  bossRematchCount: 0,
-  lastBossPattern: null,
-  modesDetailTab: null,
-  trophyBossCertOpen: false,
-  resetAllArmed: false,
-  resetAllArmTimer: null,
+  // Profile collections (owned by storage.js; hydrated at boot)
+  profile: {
+    meta: null,
+    runRecord: null,
+    dailyHistory: null,
+    mastery: null,
+    codexSeen: null,
+    clearedStages: new Set(),
+    seenCues: new Set(),
+    seenStrips: new Set(),
+    unlockedStrips: new Set(['strip_act1_open']),
+    viewedLessons: new Set(),
+  },
 
-  // Profile collections (hydrated by storage controller immediately below)
-  meta: null,
-  runRecord: null,
-  dailyHistory: null,
-  mastery: null,
-  codexSeen: null,
-  clearedStages: new Set(),
-  seenCues: new Set(),
-  seenStrips: new Set(),
-  unlockedStrips: new Set(['strip_act1_open']),
-  viewedLessons: new Set(),
+  // Turn, hint & boss presentation state (owned by main.js / modals-ui.js)
+  turn: {
+    hintData: null,
+    hintsUsed: 0,
+    runHintsUsed: 0,
+    hintCountedThisTurn: false,
+    directHintCountedThisTurn: false,
+    mattPokeCount: 0,
+    activeMattPokeIndex: null,
+    pendingRetroReplaceChoice: null,
+    pendingHandDeal: false,
+    endWasVisible: false,
+    pendingEndVictory: false,
+    lastBossExchangeSeq: -1,
+    lastBossPhase: 0,
+    bossPhaseBannerTimer: null,
+  },
 
-  // Turn, hint & boss presentation state
-  hintData: null,
-  hintsUsed: 0,
-  runHintsUsed: 0,
-  hintCountedThisTurn: false,
-  directHintCountedThisTurn: false,
-  mattPokeCount: 0,
-  activeMattPokeIndex: null,
-  pendingRetroReplaceChoice: null,
-  pendingHandDeal: false,
-  endWasVisible: false,
-  pendingEndVictory: false,
-  lastBossExchangeSeq: -1,
-  lastBossPhase: 0,
-  bossPhaseBannerTimer: null,
+  // Board layout, pointer geometry, mobile sheets & More drawer (owned by board-ui.js)
+  board: {
+    activeTiltCard: null,
+    activeTiltBox: null,
+    cachedBotPortraitCenter: null,
+    pointerDownResetTimer: 0,
+    mobileShelfExpanded: false,
+    lastWasMobileViewport: window.innerWidth <= 780,
+    mobileFocusedAction: null,
+    mobileCommitInFlight: false,
+    moreDrawerOpen: false,
+    deskScrollBeforeDrawer: null,
+    lastMoreDrawerStageKey: '',
+    activeMobileSheet: null,
+    mobileSheetReturnFocus: null,
+    mobileSheetReturnSelector: null,
+    mobileSheetInertEls: new Map(),
+    stackClearPreviewExpanded: false,
+    lastStackClearStageKey: '',
+    mobileToastTimer: null,
+    stage1FirstFileId: null,
+  },
 
-  // Mobile layout, sheets & More drawer
-  mobileShelfExpanded: false,
-  lastWasMobileViewport: window.innerWidth <= 780,
-  mobileFocusedAction: null,
-  mobileCommitInFlight: false,
-  moreDrawerOpen: false,
-  deskScrollBeforeDrawer: null,
-  lastMoreDrawerStageKey: '',
-  activeMobileSheet: null,
-  mobileSheetReturnFocus: null,
-  mobileSheetReturnSelector: null,
-  mobileSheetInertEls: new Map(),
-  stackClearPreviewExpanded: false,
-  lastStackClearStageKey: '',
-  mobileToastTimer: null,
+  // Modals, guide, codex, comics, scenes, tour & focus restoration (owned by modals-ui.js)
+  modals: {
+    activeModal: null,
+    modesDetailTab: null,
+    trophyBossCertOpen: false,
+    journalMode: null,
+    journalActiveTab: 'dossier',
+    journalOpener: null,
+    debriefModalSource: 'stage',
+    debriefFullWeekMode: 'issues',
+    pendingConfirm: null,
+    lastGuidePolicyId: null,
+    previewPersonaId: null,
+    pendingPersonaId: null,
+    codexActiveCategory: 'all',
+    codexPromptFormat: 'plain',
+    tomorrowTaskDraft: '',
+    activeComic: null,
+    activeSceneState: null,
+    activeTour: null,
+    tourSavedMobileShelfOpen: null,
+    standaloneCodex: false,
+    deferredPortraits: new Map(),
+    bookPage: 'catalog',
+    bookAxis: 0,
+    onlyViewed: false,
+    activeGuideTab: 'quick',
+    bookHistory: [],
+    lastFocusedEl: null,
+    lastFocusedMeta: null,
+    lastActiveDialogEl: null,
+  },
 
-  // Modals, guide, codex, comics, scenes, tour & focus restoration
-  activeModal: null,
-  journalMode: null,
-  journalActiveTab: 'dossier',
-  journalOpener: null,
-  debriefModalSource: 'stage',
-  debriefFullWeekMode: 'issues',
-  pendingConfirm: null,
-  stage1FirstFileId: null,
-  lastGuidePolicyId: null,
-  previewPersonaId: null,
-  pendingPersonaId: null,
-  codexActiveCategory: 'all',
-  codexPromptFormat: 'plain',
-  tomorrowTaskDraft: '',
-  activeComic: null,
-  activeSceneState: null,
-  activeTour: null,
-  tourSavedMobileShelfOpen: null,
-  standaloneCodex: false,
-  bookPage: 'catalog',
-  bookAxis: 0,
-  onlyViewed: false,
-  activeGuideTab: 'quick',
-  bookHistory: [],
-  lastFocusedEl: null,
-  lastFocusedMeta: null,
-  lastActiveDialogEl: null,
+  // Disclosures & JIT cues (owned by disclosures.js)
+  disclosures: {
+    activeJitCues: [],
+    lastObservedShift: null,
+    lastObservedRetro: false,
+    infoOwner: null,
+    infoPinned: false,
+    infoActId: null,
+    infoAnchorMeta: null,
+    suppressHoverUntilMove: false,
+    suppressHoverOriginX: null,
+    suppressHoverOriginY: null,
+    lastPointerX: null,
+    lastPointerY: null,
+    pointerDownInCardInfo: false,
+  },
 
-  // Disclosures & JIT cues
-  activeJitCues: [],
-  lastObservedShift: null,
-  lastObservedRetro: false,
-  infoOwner: null,
-  infoPinned: false,
-  infoActId: null,
-  infoAnchorMeta: null,
-  suppressHoverUntilMove: false,
-  suppressHoverOriginX: null,
-  suppressHoverOriginY: null,
-  lastPointerX: null,
-  lastPointerY: null,
-  pointerDownInCardInfo: false,
-
-  // VFX, audio & SR announcements
-  lastVfxEvent: null,
-  activeVfxTimers: [],
-  idleTimer: null,
-  lastInput: 0,
-  lastAmbience: -Infinity,
-  lastArtStageSnapshot: { version: 1, actors: [] },
-  audioToastTimer: null,
-  lastSrAnnouncement: '',
-};
+  // VFX, audio & SR announcements (owned by fx-bridge.js)
+  fx: {
+    lastVfxEvent: null,
+    activeVfxTimers: [],
+    idleTimer: null,
+    lastInput: 0,
+    lastAmbience: -Infinity,
+    lastArtStageSnapshot: { version: 1, actors: [] },
+    audioToastTimer: null,
+    lastSrAnnouncement: '',
+  },
+});
 
 // On-demand dynamic loaders for heavy deferred screens (Task 0010, zero-build native ESM)
-function loadWorkshopUi() {
-  if (appState.workshopUiMod) return Promise.resolve(appState.workshopUiMod);
-  if (!appState.workshopUiPromise) {
-    appState.workshopUiPromise = import('./workshop-ui.js').then((mod) => {
-      appState.workshopUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.workshopUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.workshopUiPromise;
+function createLazyLoader(modKey, promiseKey, loadFn) {
+  return () => {
+    if (appState[modKey]) return Promise.resolve(appState[modKey]);
+    if (!appState[promiseKey]) {
+      appState[promiseKey] = loadFn().then((mod) => {
+        appState[modKey] = mod;
+        return mod;
+      }).catch((err) => {
+        appState[promiseKey] = null;
+        throw err;
+      });
+    }
+    return appState[promiseKey];
+  };
 }
+const loadWorkshopUi = createLazyLoader('workshopUiMod', 'workshopUiPromise', () => import('./workshop-ui.js'));
+const loadModesUi = createLazyLoader('modesUiMod', 'modesUiPromise', () => import('./modes-modal-ui.js'));
+const loadEndUi = createLazyLoader('endUiMod', 'endUiPromise', () => import('./end-modal-ui.js'));
+const loadDeskMod = createLazyLoader('deskMod', 'deskModPromise', () => import('./desk.js'));
 
-function loadModesUi() {
-  if (appState.modesUiMod) return Promise.resolve(appState.modesUiMod);
-  if (!appState.modesUiPromise) {
-    appState.modesUiPromise = import('./modes-modal-ui.js').then((mod) => {
-      appState.modesUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.modesUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.modesUiPromise;
-}
-
-function loadEndUi() {
-  if (appState.endUiMod) return Promise.resolve(appState.endUiMod);
-  if (!appState.endUiPromise) {
-    appState.endUiPromise = import('./end-modal-ui.js').then((mod) => {
-      appState.endUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.endUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.endUiPromise;
-}
-
-function loadDeskMod() {
-  if (appState.deskMod) return Promise.resolve(appState.deskMod);
-  if (!appState.deskModPromise) {
-    appState.deskModPromise = import('./desk.js').then((mod) => {
-      appState.deskMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.deskModPromise = null;
-      throw err;
-    });
-  }
-  return appState.deskModPromise;
+function captureRunGuard() {
+  const token = appState.currentRunToken;
+  const resetGen = appState.localResetGeneration;
+  return () => appState.currentRunToken === token && appState.localResetGeneration === resetGen;
 }
 
 function invalidatePointerRectCaches() {
@@ -337,10 +330,29 @@ const coord = {
   loadEndUi,
   loadDeskMod,
   renderPortraitInto(container, speaker, emotion = 'calm') {
+    if (
+      appState.standaloneCodex
+      && (container === ui.missionPortrait
+        || container === ui.newsPortrait
+        || container === ui.botPortrait
+        || container === ui.bossPlayerPortrait
+        || container === ui.bossEnemyPortrait)
+    ) {
+      appState.deferredPortraits.set(container, { speaker, emotion });
+      return;
+    }
     renderPortraitIntoShared(container, speaker, emotion, {
       t,
       onPlayTeamPose: (el) => fx.playTeamPose(el),
     });
+  },
+  hydrateDeferredPortraits() {
+    if (appState.standaloneCodex || appState.deferredPortraits.size === 0) return;
+    const pending = [...appState.deferredPortraits.entries()];
+    appState.deferredPortraits.clear();
+    for (const [container, { speaker, emotion }] of pending) {
+      coord.renderPortraitInto(container, speaker, emotion);
+    }
   },
   getRetroClearLabel(mission) {
     return getRetroClearLabelShared(mission, t);
@@ -356,7 +368,7 @@ const disclosures = createDisclosuresController({ ui, appState, kernel, G, t, co
 const board = createBoardUi({ ui, appState, kernel, G, t, coord });
 const modals = createModalsUi({ ui, appState, kernel, G, t, coord });
 
-Object.assign(coord, storage, fx, disclosures, board, modals, {
+assembleCoord(coord, storage, fx, disclosures, board, modals, {
   buildDuelUrl,
   generateAndShareResultPng,
   getExplicitUrlLocale,
@@ -413,8 +425,16 @@ function getReleasePassOpts() {
   };
 }
 
-async function generateAndShareResultPng(view) {
-  const mod = await loadEndUi();
+async function generateAndShareResultPng(view, { onRetry = null } = {}) {
+  const isSameRun = captureRunGuard();
+  let mod;
+  try {
+    mod = await loadEndUi();
+  } catch {
+    if (isSameRun()) disclosures.showLazyLoadErrorToast(onRetry);
+    return 'failed';
+  }
+  if (!isSameRun()) return 'cancelled';
   return mod.generateAndShareResultPng(view, appState.currentLocale, getReleasePassOpts());
 }
 
@@ -437,7 +457,6 @@ function getLocaleSwitchButtons() {
     ui.comicLocaleBtn,
     ui.reviewLocaleBtn,
     ui.glossaryLocaleBtn,
-    ui.wayfinderLocaleBtn,
     ui.tourLocaleBtn,
     ui.endLocaleBtn,
     ui.modesLocaleBtn,
@@ -496,6 +515,7 @@ function applyStaticI18n() {
 }
 
 async function switchLocale(targetLocale, { persist = true } = {}) {
+  if (SUPPORTED_LOCALES.includes(targetLocale) && targetLocale === appState.currentLocale) return;
   coord.disarmResetAll();
   const prevPinnedInfo = (appState.infoPinned && !ui.cardInfo.hidden && appState.infoAnchorMeta)
     ? { actId: appState.infoActId, anchorMeta: appState.infoAnchorMeta }
@@ -588,21 +608,6 @@ async function switchLocale(targetLocale, { persist = true } = {}) {
 // =========================================================
 // NARROW MODAL & RUN-MAP UI ADAPTERS
 // =========================================================
-function stateHasRunProgress(st) {
-  if (!st || typeof st !== 'object') return false;
-  const dayNum = st.run ? (st.run.day || 1) : 1;
-  return Boolean(
-    st.turn > 0
-    || st.stagesCleared > 0
-    || dayNum > 1
-    || (st.run && (st.run.phase !== 'map' || (Array.isArray(st.run.completedNodes) && st.run.completedNodes.length > 0))),
-  );
-}
-
-function stateHasDailyProgress(st) {
-  return Boolean(st && typeof st === 'object' && (st.turn > 0 || st.stagesCleared > 0));
-}
-
 function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
   storage.refreshDailyStreakForToday();
   const today = getTodayDateStr();
@@ -611,10 +616,9 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
   const inDaily = Boolean(view.daily && view.daily.active);
   const inRun = Boolean(view.run && view.run.active);
   const inBoss = Boolean(view.boss && view.boss.active);
-  const inCampaign = !inDaily && !inRun && !inBoss;
   const saved = storage.loadSavedCampaign();
   const savedRun = storage.loadSavedFreeRun();
-  const savedDaily = storage.loadSavedDaily(today);
+  const savedDaily = storage.loadSavedDaily(today, { allowMidnightLive: true });
   const isPlaying = G.status() === 'playing';
   const S = kernel.S;
   const inPersonalRun = Boolean(inRun && !appState.isolatedSession && isPlaying);
@@ -626,11 +630,10 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
     && S.daily
     && (normalizeDailyDate(S.daily.dateStr) === today || Boolean(S.daily.startedAsLiveToday)),
   );
+  const savedDailyIsOvernight = Boolean(savedDaily && normalizeDailyDate(savedDaily.state.daily.dateStr) !== today);
   const isOvernightPersonalDaily = Boolean(
-    inPersonalDaily
-    && S
-    && S.daily
-    && normalizeDailyDate(S.daily.dateStr) !== today,
+    (inPersonalDaily && S && S.daily && normalizeDailyDate(S.daily.dateStr) !== today)
+    || (!inPersonalDaily && savedDailyIsOvernight),
   );
   const hasActiveOrSavedRun = Boolean(inPersonalRun || savedRun);
   const runDayNum = Math.max(
@@ -682,8 +685,6 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         savedStageNum: saved && saved.state && saved.state.mission ? saved.state.mission.num : null,
         clearedCount: appState.clearedStages.size,
         canReplaySameProject: Boolean(appState.meta.campaignRunCount > 0 || saved),
-        canRotateFinale: Boolean(appState.meta.campaignRunCount > 0),
-        rotateFinale: Boolean(appState.meta.rotateFinale),
       },
       run: {
         bestDays: appState.runRecord.bestDays,
@@ -703,14 +704,15 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         todayShare,
       },
       boss: {
-        unlocked: Boolean(appState.meta.campaignRunCount > 0 || appState.meta.bossDefeated),
+        unlocked: storage.isPersonalBossUnlocked(),
         defeated: Boolean(appState.meta.bossDefeated),
       },
     },
     commands: {
       playClick: () => soundEngine.playClick(),
       onPlayCampaign: () => {
-        if (inCampaign && !appState.isolatedSession) {
+        const liveInCampaign = Boolean(kernel.S && isMainCampaignState(kernel.S));
+        if (liveInCampaign && !appState.isolatedSession && G.status() === 'playing' && !appState.staleSession && !storage.isRemoteSaveFresher('campaign')) {
           modals.setModal(null);
           return;
         }
@@ -722,155 +724,35 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
       onReplaySameProject: () => {
         storage.guardIsolatedLeave(() => {
           modals.setModal(null);
-          startFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { replaySameProject: true });
-        });
-      },
-      onToggleRotateFinale: (enabled) => {
-        storage.saveMeta({ rotateFinale: Boolean(enabled) });
-      },
-      onStartRotatedFinale: () => {
-        storage.guardIsolatedLeave(() => {
-          modals.setModal(null);
-          storage.saveMeta({ rotateFinale: true });
-          startFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { rotateFinale: true });
+          requestFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { replaySameProject: true });
         });
       },
       onPlayRun: () => {
-        if (hasActiveOrSavedRun) {
-          if (inPersonalRun && !appState.staleSession && !storage.isRemoteSaveFresher('run')) {
-            modals.setModal(null);
-            return;
-          }
-          storage.guardIsolatedLeave(() => {
-            modals.setModal(null);
-            if (!storage.resumeSavedFreeRun()) startFreeRun();
-          });
-          return;
-        }
-        storage.guardIsolatedLeave(() => startFreeRun());
-      },
-      onStartNewRun: () => {
-        const liveSavedRun = storage.loadSavedFreeRun();
-        const remoteFresher = Boolean((appState.staleSession && inPersonalRun) || storage.isRemoteSaveFresher('run'));
-        const liveProgress = Boolean(
-          (inPersonalRun && stateHasRunProgress(kernel.S))
-          || (liveSavedRun && stateHasRunProgress(liveSavedRun.state)),
-        );
-        const liveDayNum = Math.max(
-          inPersonalRun && kernel.S && kernel.S.run ? (kernel.S.run.day || 1) : 1,
-          liveSavedRun && liveSavedRun.state && liveSavedRun.state.run ? (liveSavedRun.state.run.day || 1) : 1,
-        );
-        if (remoteFresher || liveProgress) {
-          modals.openConfirmModal({
-            titleKey: 'confirmRunTitle',
-            textKey: remoteFresher ? 'confirmOverwriteOtherTabRun' : 'confirmNewRun',
-            textParams: { n: liveDayNum },
-            yesKey: 'confirmYes',
-            noKey: 'confirmStay',
-            run: () => storage.guardIsolatedLeave(() => startFreeRun()),
-          });
-          return;
-        }
-        storage.guardIsolatedLeave(() => startFreeRun());
-      },
-      onPlayDaily: () => {
-        const liveToday = getTodayDateStr();
-        if (liveToday !== today) {
-          renderModesModal(getViewModel(kernel.S, appState.currentLocale));
-          return;
-        }
-        if (isOvernightPersonalDaily) {
-          const overnightStage = kernel.S ? Math.min((kernel.S.stage || 0) + 1, kernel.S.totalStages || 2) : 1;
-          modals.openConfirmModal({
-            titleKey: 'confirmDailyTitle',
-            textKey: 'confirmNewDaily',
-            textParams: { n: overnightStage },
-            yesKey: 'confirmYes',
-            noKey: 'confirmStay',
-            run: () => storage.guardIsolatedLeave(() => {
-              const confirmToday = getTodayDateStr();
-              if (confirmToday !== today) {
-                modals.setModal('modes');
-                return;
-              }
-              startDailyGrill(confirmToday);
-            }),
-          });
-          return;
-        }
-        if (hasActiveOrSavedDaily) {
-          if (inPersonalDaily && !appState.staleSession && !storage.isRemoteSaveFresher('daily')) {
-            modals.setModal(null);
-            return;
-          }
-          storage.guardIsolatedLeave(() => {
-            const confirmToday = getTodayDateStr();
-            if (confirmToday !== today) {
-              modals.setModal('modes');
-              return;
-            }
-            modals.setModal(null);
-            if (!storage.resumeSavedDaily(confirmToday)) startDailyGrill(confirmToday);
-          });
+        const liveInPersonalRun = Boolean(kernel.S && kernel.S.run && kernel.S.run.active && !appState.isolatedSession && G.status() === 'playing');
+        if (liveInPersonalRun && !appState.staleSession && !storage.isRemoteSaveFresher('run')) {
+          modals.setModal(null);
           return;
         }
         storage.guardIsolatedLeave(() => {
-          const confirmToday = getTodayDateStr();
-          if (confirmToday !== today) {
-            modals.setModal('modes');
-            return;
-          }
-          startDailyGrill(confirmToday);
+          modals.setModal(null);
+          if (!storage.resumeSavedFreeRun()) startFreeRun();
         });
       },
-      onStartNewDaily: () => {
-        const liveToday = getTodayDateStr();
-        if (liveToday !== today) {
-          renderModesModal(getViewModel(kernel.S, appState.currentLocale));
-          return;
-        }
-        const liveSavedDaily = storage.loadSavedDaily(liveToday);
-        const remoteFresher = Boolean((appState.staleSession && inPersonalDaily) || storage.isRemoteSaveFresher('daily'));
-        const liveProgress = Boolean(
-          (inPersonalDaily && stateHasDailyProgress(kernel.S))
-          || (liveSavedDaily && stateHasDailyProgress(liveSavedDaily.state)),
-        );
-        const liveStageNum = Math.max(
-          inPersonalDaily && kernel.S ? Math.min((kernel.S.stage || 0) + 1, kernel.S.totalStages || 2) : 1,
-          liveSavedDaily && liveSavedDaily.state ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
-        );
-        if (remoteFresher || liveProgress) {
-          modals.openConfirmModal({
-            titleKey: 'confirmDailyTitle',
-            textKey: remoteFresher ? 'confirmOverwriteOtherTabDaily' : 'confirmNewDaily',
-            textParams: { n: liveStageNum },
-            yesKey: 'confirmYes',
-            noKey: 'confirmStay',
-            run: () => storage.guardIsolatedLeave(() => {
-              const confirmToday = getTodayDateStr();
-              if (confirmToday !== today) {
-                modals.setModal('modes');
-                return;
-              }
-              startDailyGrill(confirmToday);
-            }),
-          });
-          return;
-        }
+      onStartNewRun: () => storage.requestStartNewFreeRun(),
+      onPlayDaily: () => storage.requestPlayDailyFromModes(today),
+      onResumeOvernightDaily: () => {
         storage.guardIsolatedLeave(() => {
-          const confirmToday = getTodayDateStr();
-          if (confirmToday !== today) {
-            modals.setModal('modes');
-            return;
-          }
-          startDailyGrill(confirmToday);
+          modals.setModal(null);
+          if (!storage.resumeSavedDaily(getTodayDateStr())) startDailyGrill(getTodayDateStr());
         });
       },
+      onStartNewDaily: () => storage.requestStartNewDaily(null, { expectedToday: today }),
       onPlayArchiveDaily: (dateStr) => {
         storage.guardIsolatedLeave(() => startDailyGrill(dateStr));
       },
       onPlayBoss: () => {
-        if (inBoss && !appState.isolatedSession && isPlaying && !appState.staleSession && !storage.isRemoteSaveFresher('boss')) {
+        const liveInBoss = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
+        if (liveInBoss && !appState.isolatedSession && G.status() === 'playing' && !appState.staleSession && !storage.isRemoteSaveFresher('boss')) {
           modals.setModal(null);
           return;
         }
@@ -887,7 +769,7 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
           return;
         }
         appState.previewPersonaId = null;
-        if (appState.sessionScope === 'duel' || appState.sessionScope === 'seeded') {
+        if (appState.sessionScope === 'duel' || appState.sessionScope === 'seeded' || appState.staleSession) {
           appState.pendingPersonaId = personaId;
         } else {
           appState.pendingPersonaId = null;
@@ -902,18 +784,27 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         modals.setModal('trophies');
       },
       onUpdateDuelNickname: (val) => {
-        storage.saveMeta({ duelNickname: val });
+        storage.saveMeta({ duelNickname: val }, { allowIsolated: true });
         return formatTodayShareText();
       },
-      onCopyTodayDailyShare: () => import('./ui-shared.js').then((m) => m.copyToClipboard(formatTodayShareText())),
+      onCopyTodayDailyShare: () => copyToClipboard(formatTodayShareText()),
       onExportTodayDailyPng: async () => {
         if (!todaySavedState) return '';
+        const isSameRun = captureRunGuard();
         const pass = GAME_RULES.buildReleasePassData(todaySavedState, appState.currentLocale, getReleasePassOpts());
-        const res = await generateAndShareResultPng(todaySavedState);
-        return (res === 'shared' || res === 'downloaded') ? pass.readyStatus : (res === 'failed' ? pass.failedStatus : '');
+        const retryExport = () => {
+          if (isSameRun() && appState.activeModal === 'modes') document.getElementById('modes-daily-png-btn')?.click();
+        };
+        try {
+          const res = await generateAndShareResultPng(todaySavedState, { onRetry: retryExport });
+          if (!isSameRun()) return '';
+          return (res === 'shared' || res === 'downloaded') ? pass.readyStatus : (res === 'failed' ? pass.failedStatus : '');
+        } catch {
+          return pass.failedStatus;
+        }
       },
       onCopyTodayDailyDuel: () => (todaySavedState
-        ? import('./ui-shared.js').then((m) => m.copyToClipboard(GAME_RULES.buildDuelShareText(todaySavedState, buildDuelUrl(todaySavedState), appState.currentLocale)))
+        ? copyToClipboard(GAME_RULES.buildDuelShareText(todaySavedState, buildDuelUrl(todaySavedState), appState.currentLocale))
         : Promise.resolve(false)),
     },
   };
@@ -926,37 +817,46 @@ function openDailyArchiveInModes() {
     appState.modesUiMod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
     return;
   }
+  if (appState.lazyInFlight.has('modes-archive')) return;
+  const isSameRun = captureRunGuard();
+  appState.lazyInFlight.add('modes-archive');
   selectDetailTab('daily');
   openModesModal();
   loadModesUi().then((mod) => {
-    if (appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
+    appState.lazyInFlight.delete('modes-archive');
+    if (isSameRun() && appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
   }).catch(() => {
+    appState.lazyInFlight.delete('modes-archive');
+    if (!isSameRun()) return;
     if (appState.activeModal === 'modes') modals.setModal(null);
     disclosures.showLazyLoadErrorToast(openDailyArchiveInModes);
   });
 }
 
 function openFreeRunEntry() {
-  const unlockedPersonaCount = PERSONAS.filter((p) => storage.isPersonaUnlocked(p)).length;
-  const selectDetailTab = (tabId) => { appState.modesDetailTab = tabId; };
-  const args = {
+  const buildArgs = () => ({
     container: ui.modesGrid,
-    unlockedPersonaCount,
-    openModesModal: () => {
-      appState.previewPersonaId = null;
-      modals.setModal('modes');
-    },
-    selectDetailTab,
+    unlockedPersonaCount: PERSONAS.filter((p) => storage.isPersonaUnlocked(p)).length,
+    openModesModal: () => { appState.previewPersonaId = null; modals.setModal('modes'); },
+    selectDetailTab: (tabId) => { appState.modesDetailTab = tabId; },
     onStartFreeRun: () => startFreeRun(),
-  };
+  });
   if (appState.modesUiMod) {
-    appState.modesUiMod.openFreeRunEntry(args);
+    appState.modesUiMod.openFreeRunEntry(buildArgs());
     return;
   }
+  if (appState.lazyInFlight.has('modes-entry')) return;
+  const isSameRun = captureRunGuard();
+  const { activeModal: startModal, activeComic: startComic, activeTour: startTour } = appState;
+  const valid = () => isSameRun() && appState.activeModal === startModal && appState.activeComic === startComic
+    && appState.activeTour === startTour && !document.querySelector('dialog[open]');
+  appState.lazyInFlight.add('modes-entry');
   loadModesUi().then((mod) => {
-    mod.openFreeRunEntry(args);
+    appState.lazyInFlight.delete('modes-entry');
+    if (valid()) mod.openFreeRunEntry(buildArgs());
   }).catch(() => {
-    startFreeRun();
+    appState.lazyInFlight.delete('modes-entry');
+    if (valid()) startFreeRun();
   });
 }
 
@@ -971,16 +871,18 @@ function renderModesModal(view, opts = {}) {
     return;
   }
   if (appState.lazyInFlight.has('modes')) return;
+  const isSameRun = captureRunGuard();
   appState.lazyInFlight.add('modes');
   loadModesUi().then((mod) => {
     appState.lazyInFlight.delete('modes');
-    if (appState.activeModal !== 'modes' || !kernel.S) return;
+    if (!isSameRun() || appState.activeModal !== 'modes' || !kernel.S) return;
     mod.renderModesModal(buildModesRenderArgs(getViewModel(kernel.S, appState.currentLocale), opts));
     ui.modesModal.hidden = false;
     ui.modalBackdrop.hidden = false;
     modals.syncDialogFocusAndInert();
   }).catch(() => {
     appState.lazyInFlight.delete('modes');
+    if (!isSameRun()) return;
     if (appState.activeModal === 'modes') modals.setModal(null);
     disclosures.showLazyLoadErrorToast(() => modals.setModal('modes'));
   });
@@ -991,12 +893,10 @@ const runMapElements = {
   title: ui.runMapTitle,
   seedPill: ui.runSeedPill,
   recordPill: ui.runRecordPill,
-  personaPill: ui.runPersonaPill,
   daysTrack: ui.runDaysTrack,
   overtimeStrip: ui.runMapOvertimeStrip,
   hintBanner: ui.runMapHintBanner,
   forkGrid: ui.runForkGrid,
-  buildBar: ui.runMapBuildBar,
   buildSummary: ui.runBuildSummary,
 };
 
@@ -1152,9 +1052,9 @@ function buildEndRenderArgs(view) {
     commands: {
       setEndWasVisible: (v) => { appState.endWasVisible = Boolean(v); },
       playClick: () => soundEngine.playClick(),
-      copyToClipboard: (text) => import('./ui-shared.js').then((m) => m.copyToClipboard(text)),
+      copyToClipboard: (text) => copyToClipboard(text),
       openTrophiesModal: () => modals.setModal('trophies'),
-      playOwnDailyForStreak: () => startDailyGrill(getTodayDateStr(), { keepDuel: false, isolated: false, scope: 'personal' }),
+      playOwnDailyForStreak: () => storage.requestPlayOwnDailyForStreak(),
       openEpilogueComic: (archId) => modals.openComicStrip('strip_victory_epilogue', { archetypeId: archId, isRewatch: true }),
       renderPortraitInto: coord.renderPortraitInto,
       renderTomorrowPlanInto: modals.renderTomorrowPlanInto,
@@ -1189,11 +1089,12 @@ function renderEndModal(view, { forceRetry = false } = {}) {
     return;
   }
   if (appState.lazyInFlight.has('end')) return;
+  const isSameRun = captureRunGuard();
   appState.lazyInFlight.add('end');
   if (!forceRetry) ui.end.hidden = true;
   loadEndUi().then((mod) => {
     appState.lazyInFlight.delete('end');
-    if (!kernel.S) return;
+    if (!kernel.S || !isSameRun()) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
     if (!liveView || liveView.status === 'playing' || appState.activeComic || appState.activeModal !== null) return;
     modals.clearEndFallbackState();
@@ -1213,7 +1114,7 @@ function renderEndModal(view, { forceRetry = false } = {}) {
     modals.syncDialogFocusAndInert();
   }).catch(() => {
     appState.lazyInFlight.delete('end');
-    if (!kernel.S) return;
+    if (!kernel.S || !isSameRun()) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
     if (liveView && liveView.status !== 'playing' && !appState.activeComic && appState.activeModal === null) {
       modals.renderEndFallbackModal(liveView, retryEndLoad);
@@ -1227,6 +1128,7 @@ function renderEndModal(view, { forceRetry = false } = {}) {
 // =========================================================
 function resetRunUIState(nextHintsUsed = 0, nextRunHintsUsed = nextHintsUsed) {
   appState.currentRunToken += 1;
+  document.querySelector('dialog#workshop[open]')?.close();
   appState.hintData = null;
   appState.activeMattPokeIndex = null;
   appState.hintsUsed = nextHintsUsed;
@@ -1280,12 +1182,17 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
   resetRunUIState();
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
-  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge), keepSeed: resolvedScope === 'seeded' });
+  if (!appState.isBooting) {
+    if (resolvedScope === 'seeded') {
+      storage.syncSeededUrlParams({ mode: 'daily', seed: appState.query.get('seed') || info.seed, date: info.dateStr });
+    } else {
+      storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge) });
+    }
+  }
   coord.persistActiveState();
-  coord.syncDOM();
 }
 
-function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null } = {}) {
+function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null, hideBadgesFromAct1 = null } = {}) {
   appState.activeDuelChallenge = null;
   coord.setSessionScope(scope);
   appState.activeSessionId = !appState.isolatedSession ? coord.generateSessionId() : null;
@@ -1299,6 +1206,7 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
   appState.overtime8MilestoneRecorded = false;
   const resolvedRematch = rematchCount != null ? Math.max(0, Number(rematchCount) || 0) : appState.bossRematchCount;
   const resolvedPrevPattern = prevPattern ?? appState.lastBossPattern;
+  const resolvedHideBadges = hideBadgesFromAct1 !== null ? Boolean(hideBadgesFromAct1) : Boolean(appState.meta.hideBadgesFromAct1);
   const s = ((customSeed ?? generateFreshRunSeed()) >>> 0) || 42;
   const rng = makeRng(s);
   const next = {
@@ -1307,7 +1215,7 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
     turn: 0,
     log: [],
     ...GAME_RULES.makeBossState(s, { rand: () => rng.rand() }, {
-      hideBadgesFromAct1: appState.meta.hideBadgesFromAct1,
+      hideBadgesFromAct1: resolvedHideBadges,
       campaignSummary: appState.meta.lastCampaignSummary,
       rematchCount: resolvedRematch,
       prevPattern: resolvedPrevPattern,
@@ -1347,9 +1255,14 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
   }
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
-  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepSeed: scope === 'seeded' });
+  if (!appState.isBooting) {
+    if (scope === 'seeded') {
+      storage.syncSeededUrlParams({ mode: 'boss', seed: s });
+    } else {
+      storage.clearOneShotUrlParams();
+    }
+  }
   coord.persistActiveState();
-  coord.syncDOM();
   if (shouldShowBossIntro) {
     coord.openComicStrip('strip_boss_matt_intro', { isRewatch: false });
   }
@@ -1407,9 +1320,14 @@ function startFreeRun(customSeed = null, personaId = null, { allowDuelPersona = 
   resetRunUIState();
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
-  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge), keepSeed: resolvedScope === 'seeded' });
+  if (!appState.isBooting) {
+    if (resolvedScope === 'seeded') {
+      storage.syncSeededUrlParams({ mode: 'run', seed: s });
+    } else {
+      storage.clearOneShotUrlParams({ keepChallenge: Boolean(appState.activeDuelChallenge) });
+    }
+  }
   coord.persistActiveState();
-  coord.syncDOM();
 }
 
 function startFreshCampaign(seed, {
@@ -1420,8 +1338,11 @@ function startFreshCampaign(seed, {
   fromLevelsMenu = false,
   scope = null,
   replaySameProject = false,
-  rotateFinale = null,
 } = {}) {
+  const previousCompletedLineup = replaySameProject && kernel.S && isMainCampaignState(kernel.S)
+    && G.status() === 'won' && Array.isArray(kernel.S.campaignLineup) && kernel.S.campaignLineup.length === 10
+    ? kernel.S.campaignLineup.slice()
+    : [];
   const resolvedScope = scope || (allowAutosave === false ? 'seeded' : 'personal');
   appState.activeDuelChallenge = null;
   coord.setSessionScope(resolvedScope, { forceIsolated: !allowAutosave });
@@ -1450,9 +1371,13 @@ function startFreshCampaign(seed, {
 
   const s = (seed >>> 0) || 1;
   const rng = makeRng(s);
-  const resolvedRotateFinale = rotateFinale !== null
-    ? Boolean(rotateFinale)
-    : Boolean(resolvedScope === 'personal' && stageIndex === null && appState.meta.campaignRunCount > 0 && appState.meta.rotateFinale);
+  const resolvedReplayLineup = replaySameProject
+    ? (previousCompletedLineup.length === 10
+      ? previousCompletedLineup
+      : (Array.isArray(appState.meta.lastCompletedCampaignLineup) && appState.meta.lastCompletedCampaignLineup.length === 10
+        ? appState.meta.lastCompletedCampaignLineup.slice()
+        : []))
+    : [];
   const next = {
     _rng: rng.state,
     seed: s,
@@ -1463,7 +1388,7 @@ function startFreshCampaign(seed, {
       campaignRunCount: resolvedScope === 'personal' && stageIndex === null ? appState.meta.campaignRunCount : 0,
       recentScenarios: resolvedScope === 'personal' ? appState.meta.recentScenarios : [],
       replaySameProject: Boolean(replaySameProject),
-      rotateFinale: resolvedRotateFinale,
+      replayLineup: resolvedReplayLineup,
       hideBadgesFromAct1: appState.meta.hideBadgesFromAct1,
     }),
   };
@@ -1473,7 +1398,13 @@ function startFreshCampaign(seed, {
   }
   G.restore(next);
   appState.levelEntrySnapshot = G.snapshot();
-  if (!appState.isBooting) storage.clearOneShotUrlParams({ keepSeed: resolvedScope === 'seeded' });
+  if (!appState.isBooting) {
+    if (resolvedScope === 'seeded') {
+      storage.syncSeededUrlParams({ mode: 'campaign', seed: s });
+    } else {
+      storage.clearOneShotUrlParams({ keepChallenge: Boolean(resolvedScope === 'duel') });
+    }
+  }
   coord.persistActiveState();
   if (stageIndex === null) coord.maybeOpenStripForCurrentState();
   if (fromLevelsMenu && !appState.activeComic) coord.maybeOpenSceneForCurrentState({ allowLevelQuery: true });
@@ -1494,8 +1425,8 @@ function chooseCampaignStage(stageIndex, seed, { fromLevelsMenu = false } = {}) 
 }
 
 function requestFreshCampaign(seed, opts = {}) {
-  if (opts.allowAutosave === false || opts.scope === 'seeded') {
-    startFreshCampaign(seed, { ...opts, allowAutosave: false, scope: 'seeded' });
+  if (opts.allowAutosave === false || opts.scope === 'seeded' || opts.scope === 'duel') {
+    startFreshCampaign(seed, { ...opts, allowAutosave: false, scope: opts.scope === 'duel' ? 'duel' : 'seeded' });
     return;
   }
   const saved = coord.loadSavedCampaign();
@@ -1503,7 +1434,7 @@ function requestFreshCampaign(seed, opts = {}) {
   const { hasProgress, stageNum } = coord.getCampaignProtectionInfo();
   const remoteFresher = Boolean((appState.staleSession && isMainCampaignState(kernel.S)) || coord.isRemoteSaveFresher('campaign'));
   const isPersonalCampaign = Boolean(appState.sessionScope === 'personal' && !appState.campaignAutosaveBlocked && isMainCampaignState(kernel.S));
-  const isCampaignWon = Boolean(isPersonalCampaign && G.status() === 'won' && !savedHasProgress);
+  const isCampaignWon = Boolean(isPersonalCampaign && !remoteFresher && G.status() === 'won' && !savedHasProgress);
   const isStage1Defeat = Boolean(
     isPersonalCampaign
     && !remoteFresher
@@ -1515,13 +1446,28 @@ function requestFreshCampaign(seed, opts = {}) {
     startFreshCampaign(seed, opts);
     return;
   }
+  const textKey = opts.stageIndex == null
+    ? (remoteFresher ? 'confirmOverwriteOtherTabCampaign' : 'confirmNewCampaign')
+    : 'confirmStageStart';
+  const promptStage = Math.max(
+    1,
+    stageNum,
+    saved && saved.state && saved.state.mission ? (Number(saved.state.mission.num) || 1) : 1,
+  );
+  const confirmedSnapshot = coord.captureSlotSnapshot('campaign');
   coord.openConfirmModal({
     titleKey: 'confirmTitle',
-    textKey: opts.stageIndex == null ? 'confirmNewCampaign' : 'confirmStageStart',
-    textParams: { n: Math.max(1, stageNum), target: (opts.stageIndex ?? 0) + 1 },
+    textKey,
+    textParams: { n: promptStage, target: (opts.stageIndex ?? 0) + 1 },
     yesKey: opts.stageIndex == null ? 'confirmYes' : 'confirmStageBtn',
     noKey: 'confirmNo',
-    run: () => startFreshCampaign(seed, opts),
+    run: () => {
+      if (coord.hasSlotChangedSince('campaign', confirmedSnapshot)) {
+        requestFreshCampaign(seed, opts);
+        return;
+      }
+      startFreshCampaign(seed, opts);
+    },
   });
 }
 
@@ -1685,30 +1631,38 @@ function selectRetroCard(actId, shelfFull) {
 
 function runWithWorkshopUi(runFn, retryFn) {
   if (document.querySelector('dialog#workshop[open]')) return;
+  const isSameRun = captureRunGuard();
+  const guardedStep = (choice) => {
+    if (!isSameRun()) return;
+    const choiceId = typeof choice === 'string' ? choice : (choice && choice.id);
+    if (!choiceId || !G.legalActions().some((a) => a.id === choiceId)) return;
+    stepAction(choice);
+  };
   if (appState.workshopUiMod) {
-    runFn(appState.workshopUiMod);
+    runFn(appState.workshopUiMod, guardedStep);
     return;
   }
   if (appState.lazyInFlight.has('workshop')) return;
   const expectedTurn = kernel.S ? kernel.S.turn : -1;
   const expectedStage = kernel.S ? kernel.S.stage : -1;
+  const expectedMode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : '';
   appState.lazyInFlight.add('workshop');
   loadWorkshopUi().then((mod) => {
     appState.lazyInFlight.delete('workshop');
-    if (!kernel.S || kernel.S.turn !== expectedTurn || kernel.S.stage !== expectedStage) return;
-    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing') return;
-    if (document.querySelector('dialog[open]')) return;
-    runFn(mod);
+    if (!isSameRun() || !kernel.S || kernel.S.turn !== expectedTurn || kernel.S.stage !== expectedStage || GAME_RULES.resolveMode(kernel.S) !== expectedMode) return;
+    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || document.querySelector('dialog[open]')) return;
+    runFn(mod, guardedStep);
   }).catch(() => {
     appState.lazyInFlight.delete('workshop');
-    disclosures.showLazyLoadErrorToast(retryFn);
+    if (isSameRun()) disclosures.showLazyLoadErrorToast(retryFn);
   });
 }
 
 function showWayfinderMap() {
   if (!kernel.S) return;
-  runWithWorkshopUi((mod) => {
-    mod.openWayfinderMap(kernel.S, t, stepAction, disclosures.buildActionForecast, G.legalActions);
+  runWithWorkshopUi((mod, guardedStep) => {
+    if (!kernel.S || (!kernel.S.mission?.billing && !kernel.S.mission?.release?.map)) return;
+    mod.openWayfinderMap(kernel.S, t, guardedStep, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen));
     fx.syncAudioMood();
   }, showWayfinderMap);
 }
@@ -1728,7 +1682,7 @@ function handleAcceptedStep(payload, uiPresentation = null) {
   // Unified gameplay fact processing (identical for UI clicks and window.__GA__.step)
   if (!view.run.active && !(view.daily && view.daily.active) && stageChanged) {
     storage.markStageCleared(prevStage + 1);
-    if (isMainCampaignState(S) && !(S.campaignStart > 1) && !appState.activeDuelChallenge) {
+    if (isMainCampaignState(S) && !(S.campaignStart > 1) && !appState.activeDuelChallenge && !appState.staleSession && storage.canRecordPersonalProfile()) {
       storage.saveMeta({ deskNewItems: (Number(appState.meta.deskNewItems) || 0) + 1 });
     }
     appState.levelEntrySnapshot = G.snapshot();
@@ -1909,8 +1863,12 @@ function stepAction(actIdOrObj, extra = null) {
       disclosures.hideCardInfo();
       board.clearStackHoverPreview();
       let openedSync = false;
-      runWithWorkshopUi((mod) => {
-        if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen))) {
+      runWithWorkshopUi((mod, guardedStep) => {
+        const liveAct = kernel.S && getModePolicy(kernel.S).projectHistory
+          ? G.legalActions().find((a) => a.id === actId)
+          : null;
+        if (!liveAct || !liveAct.workshop || !liveAct.targets) return;
+        if (mod.openWorkshop(kernel.S, actId, t, guardedStep, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen))) {
           openedSync = true;
           fx.syncAudioMood();
         }
@@ -1924,10 +1882,14 @@ function stepAction(actIdOrObj, extra = null) {
       disclosures.hideCardInfo();
       board.renderMobileConfirmDock(getViewModel(kernel.S, appState.currentLocale));
       const key = `${kernel.S.mission.scenarioId}/${actId}`;
-      runWithWorkshopUi((mod) => {
-        mod.askActOne(action, t, (choice) => {
+      runWithWorkshopUi((mod, guardedStep) => {
+        const liveAction = kernel.S?.project && kernel.S.mission.num <= 3
+          ? G.legalActions().find((a) => a.id === actId)
+          : null;
+        if (!liveAction?.targets?.length) return;
+        mod.askActOne(liveAction, t, (choice) => {
           const turn = kernel.S.turn;
-          stepAction(choice);
+          guardedStep(choice);
           if (kernel.S.turn > turn && kernel.S.ok) storage.rememberReplay(key, choice.target);
         }, kernel.S, disclosures.buildActionForecast, storage.loadPlainObject(REPLAY_KEY)[key], (chosen) => switchLocale(chosen));
         fx.syncAudioMood();
@@ -2053,24 +2015,37 @@ ui.overtimeFinishBtn.addEventListener('click', () => stepAction('finish_run'));
 
 ui.overtimeEnterBtn.addEventListener('click', () => stepAction('enter_overtime'));
 
-ui.endBossBtn.addEventListener('click', () => { soundEngine.playClick(); startBossFight(); });
+ui.endBossBtn.addEventListener('click', () => {
+  soundEngine.playClick();
+  if ((appState.sessionScope === 'seeded' || appState.sessionScope === 'duel') && !storage.isPersonalBossUnlocked()) {
+    startBossFight(null, { scope: 'seeded' });
+    return;
+  }
+  storage.guardIsolatedLeave(() => {
+    if (!storage.resumeSavedBoss()) startBossFight();
+  });
+});
 
 if (ui.endBossHardcoreBtn) {
   ui.endBossHardcoreBtn.addEventListener('click', () => {
     soundEngine.playClick();
-    appState.meta.hideBadgesFromAct1 = true;
-    if (ui.toggleHideBadges) ui.toggleHideBadges.checked = true;
-    appState.bossRematchCount = Math.max(appState.bossRematchCount, appState.meta.bossRematchCount || 0) + 1;
-    if (storage.canRecordPersonalProfile()) {
-      storage.saveMeta({
+    const nextRematch = Math.max(appState.bossRematchCount, appState.meta.bossRematchCount || 0) + 1;
+    const prevPattern = (kernel.S && kernel.S.boss && kernel.S.boss.pattern) || appState.lastBossPattern;
+    if (appState.sessionScope === 'seeded') {
+      appState.bossRematchCount = nextRematch;
+      startBossFight(null, {
+        scope: 'seeded',
+        rematchCount: nextRematch,
+        prevPattern,
         hideBadgesFromAct1: true,
-        bossRematchCount: appState.bossRematchCount,
       });
+      return;
     }
-    startBossFight(null, {
-      scope: appState.sessionScope === 'seeded' ? 'seeded' : 'personal',
-      rematchCount: appState.bossRematchCount,
-      prevPattern: (kernel.S && kernel.S.boss && kernel.S.boss.pattern) || appState.lastBossPattern,
+    storage.requestStartNewBoss({
+      rematchCount: nextRematch,
+      prevPattern,
+      hideBadgesFromAct1: true,
+      persistHardcoreMeta: true,
     });
   });
 }
@@ -2099,8 +2074,9 @@ ui.endSameSeedBtn.addEventListener('click', () => {
   );
   if (isShipWeek) {
     const nextSeed = (kernel.S ? kernel.S.seed : appState.initialSeed) + 1;
-    if (appState.sessionScope === 'seeded' || appState.campaignAutosaveBlocked) {
-      startFreshCampaign(nextSeed, { allowAutosave: false, scope: 'seeded', skipRecordPlayed: true, replaySameProject: true });
+    if (appState.sessionScope === 'seeded' || appState.sessionScope === 'duel' || appState.campaignAutosaveBlocked) {
+      const preservedScope = appState.sessionScope === 'duel' ? 'duel' : 'seeded';
+      startFreshCampaign(nextSeed, { allowAutosave: false, scope: preservedScope, skipRecordPlayed: true, replaySameProject: true });
     } else {
       requestFreshCampaign(nextSeed, { replaySameProject: true });
     }
@@ -2114,11 +2090,16 @@ ui.endSameSeedBtn.addEventListener('click', () => {
     && Number(sameSeed) === Number(appState.activeDuelChallenge.seed)
     && (samePersona || 'default') === (appState.activeDuelChallenge.personaId || 'default')
   );
-  startFreeRun(sameSeed, samePersona, {
+  const nextScope = isMatchingDuel
+    ? 'duel'
+    : (appState.sessionScope === 'seeded' ? 'seeded' : 'personal');
+  storage.requestStartNewFreeRun({
+    seed: sameSeed,
+    personaId: samePersona,
     allowDuelPersona: isMatchingDuel,
     keepDuel: isMatchingDuel,
-    isolated: Boolean(appState.isolatedSession || isMatchingDuel),
-    scope: isMatchingDuel ? 'duel' : (appState.sessionScope === 'seeded' ? 'seeded' : undefined),
+    isolated: Boolean(nextScope !== 'personal'),
+    scope: nextScope,
   });
 });
 
@@ -2132,42 +2113,55 @@ ui.endResumeCampaignBtn.addEventListener('click', () => {
 ui.restartBtn.addEventListener('click', () => {
   soundEngine.playClick();
   if (kernel.S && kernel.S.boss && kernel.S.boss.active) {
-    appState.bossRematchCount += 1;
-    startBossFight(null, {
-      scope: appState.sessionScope === 'seeded' ? 'seeded' : 'personal',
-      rematchCount: appState.bossRematchCount,
-      prevPattern: kernel.S.boss.pattern || appState.lastBossPattern,
-    });
+    const nextRematch = appState.bossRematchCount + 1;
+    const prevPattern = kernel.S.boss.pattern || appState.lastBossPattern;
+    if (appState.sessionScope === 'seeded') {
+      appState.bossRematchCount = nextRematch;
+      startBossFight(null, {
+        scope: 'seeded',
+        rematchCount: nextRematch,
+        prevPattern,
+      });
+    } else {
+      storage.requestStartNewBoss({
+        rematchCount: nextRematch,
+        prevPattern,
+      });
+    }
   } else if (kernel.S && kernel.S.daily && kernel.S.daily.active) {
+    const targetDate = normalizeDailyDate(kernel.S.daily.dateStr) || getTodayDateStr();
     const isMatchingDuel = Boolean(
       appState.activeDuelChallenge
       && appState.activeDuelChallenge.mode === 'daily'
-      && normalizeDailyDate(kernel.S.daily.dateStr) === normalizeDailyDate(appState.activeDuelChallenge.date)
+      && targetDate === normalizeDailyDate(appState.activeDuelChallenge.date)
     );
-    startDailyGrill(kernel.S.daily.dateStr, {
-      keepDuel: isMatchingDuel,
-      isolated: Boolean(appState.isolatedSession || isMatchingDuel),
-      scope: appState.sessionScope === 'duel' ? 'duel' : (appState.sessionScope === 'seeded' ? 'seeded' : undefined),
-    });
-  } else if (kernel.S && kernel.S.run && kernel.S.run.active) {
-    const savedRun = (appState.isolatedSession || appState.activeDuelChallenge) ? coord.loadSavedFreeRun() : null;
-    if (savedRun) {
-      const runDayNum = savedRun.state && savedRun.state.run ? (savedRun.state.run.day || 1) : 1;
-      coord.openConfirmModal({
-        titleKey: 'confirmRunTitle',
-        textKey: 'confirmNewRun',
-        textParams: { n: runDayNum },
-        yesKey: 'confirmYes',
-        noKey: 'confirmStay',
-        run: () => startFreeRun(),
-      });
+    const nextDailyScope = isMatchingDuel || appState.sessionScope === 'duel'
+      ? 'duel'
+      : (appState.sessionScope === 'seeded'
+        ? 'seeded'
+        : (appState.sessionScope === 'archive' || targetDate !== getTodayDateStr()
+          ? 'archive'
+          : 'personal'));
+    if (nextDailyScope === 'personal') {
+      storage.requestStartNewDaily(targetDate);
     } else {
-      startFreeRun();
+      startDailyGrill(targetDate, {
+        keepDuel: isMatchingDuel,
+        isolated: nextDailyScope === 'seeded',
+        scope: nextDailyScope,
+      });
+    }
+  } else if (kernel.S && kernel.S.run && kernel.S.run.active) {
+    if (appState.sessionScope === 'seeded') {
+      startFreeRun(null, null, { isolated: true, scope: 'seeded' });
+    } else {
+      storage.requestStartNewFreeRun();
     }
   } else {
     const nextSeed = (kernel.S ? kernel.S.seed : appState.initialSeed) + 1;
-    if (appState.sessionScope === 'seeded' || appState.campaignAutosaveBlocked) {
-      startFreshCampaign(nextSeed, { allowAutosave: false, scope: 'seeded', skipRecordPlayed: true });
+    if (appState.sessionScope === 'seeded' || appState.sessionScope === 'duel' || appState.campaignAutosaveBlocked) {
+      const preservedScope = appState.sessionScope === 'duel' ? 'duel' : 'seeded';
+      startFreshCampaign(nextSeed, { allowAutosave: false, scope: preservedScope, skipRecordPlayed: true });
     } else {
       requestFreshCampaign(nextSeed);
     }
@@ -2186,6 +2180,7 @@ window.addEventListener('resize', () => {
   }
 });
 
+window.addEventListener('online', () => { appState.deskPrefetchFailed = false; });
 window.addEventListener('scroll', invalidatePointerRectCaches, { passive: true, capture: true });
 
 document.addEventListener('pointermove', (e) => {
@@ -2354,11 +2349,11 @@ async function boot() {
       const bootMode = appState.query.get('mode');
       let clearBootOneShot = false;
       if (bootMode === 'boss') {
-        if (!appState.hasSeedParam) {
+        if (!appState.hasSeedParam && storage.isPersonalBossUnlocked()) {
           if (!storage.resumeSavedBoss()) startBossFight(generateFreshRunSeed(), { scope: 'personal' });
           clearBootOneShot = true;
         } else {
-          startBossFight(appState.initialSeed, { scope: 'seeded' });
+          startBossFight(appState.hasSeedParam ? appState.initialSeed : generateFreshRunSeed(), { scope: 'seeded' });
         }
       } else if (bootMode === 'daily') {
         const rawDateParam = appState.query.get('date');
@@ -2422,7 +2417,7 @@ async function boot() {
         if (!appState.hasSeedParam) coord.persistActiveState();
         if (!isStandaloneCodexBoot) coord.maybeOpenStripForCurrentState();
       }
-      if (clearBootOneShot) storage.clearOneShotUrlParams();
+      if (clearBootOneShot) storage.clearOneShotUrlParams({ keepCodex: isStandaloneCodexBoot });
     }
 
     if (isStandaloneCodexBoot) {

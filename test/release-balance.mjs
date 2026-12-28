@@ -58,3 +58,105 @@ assert.equal(stages[0].lost + stages[1].lost + stages[2].lost, 0, 'Act 1 (Stages
 assert.ok(stages[7].lost > 0 && stages[8].lost > 0, 'Act 3 (Stages 8-9) must have real single-deviation deadline tension');
 assert.ok(lost > 0 && lost <= 250, `Total single-deviation losses must stay in calibrated corridor (got ${lost})`);
 assert.equal(stages[9].deferred, 256);
+
+// Extended Issue #32 coverage: alternative workshop targets & Stage 10 post-defer paths (15h budget)
+{
+  const cautious = makePolicy('cautious');
+  const chooseCautious = state => cautious({ observation: observe(state), legal: legalActionIds(state) });
+
+  // 1. Optimal & cautious both win cleanly on 15h Stage 10 budget
+  for (const [label, picker] of [['optimal', choose], ['cautious', chooseCautious]]) {
+    const k = makeKernel();
+    k.api.reset(400300);
+    for (let step = 0; k.api.status() === 'playing'; step++) {
+      assert.ok(step < 160, `${label} stalled at step ${step}`);
+      assert.ok(k.api.step(picker(k.S)));
+    }
+    assert.equal(k.api.status(), 'won', `${label} must win cleanly on 15h Stage 10`);
+    assert.equal(k.S.mission.hoursBudget, 15, 'Stage 10 budget must be 15h');
+    assert.equal(k.S.mission.release.launched, 'pilot', `${label} must launch pilot`);
+  }
+
+  // 2. Alternative Act 2-3 targets exercise distinct branches without stalling
+  const altChecks = [
+    { stage: 6, act: 'grill', target: 'allow_b' },
+    { stage: 7, act: 'wayfinder_pick_lag', target: 'instant' },
+    { stage: 7, act: 'wayfinder_pick_lag', target: 'daily' },
+    { stage: 8, act: 'questionnaire', target: 'irina-brief' },
+    { stage: 8, act: 'questionnaire', target: 'denis' },
+    { stage: 8, act: 'grill', target: 'new' },
+    { stage: 10, act: 'prototype', target: 'short-path' },
+  ];
+  let altOutcomes = 0;
+  for (const check of altChecks) {
+    const k = makeKernel();
+    k.api.reset(400305);
+    let injected = false;
+    for (let step = 0; k.api.status() === 'playing'; step++) {
+      assert.ok(step < 160, `alt target ${check.act}(${check.target}) stalled`);
+      const legal = k.api.legalActions();
+      const match = !injected && k.S.mission.num === check.stage
+        && legal.find(a => a.id === check.act && a.targets?.some(t => t.target === check.target));
+      if (match) {
+        injected = true;
+        assert.ok(k.api.step({ id: check.act, target: check.target }));
+        continue;
+      }
+      assert.ok(k.api.step(choose(k.S)));
+    }
+    assert.ok(injected, `Must encounter ${check.act}(${check.target}) on Stage ${check.stage}`);
+    assert.ok(['won', 'lost'].includes(k.api.status()));
+    altOutcomes++;
+  }
+  assert.equal(altOutcomes, altChecks.length);
+
+  // 3. Post-defer paths on Stage 10: (a) defer -> prepare with remaining hours upgrades to pilot without solver loop;
+  //    (b) defer at 0h with demo-only scope exits via terminal postpone without duplicating materials.
+  const reachDemoScopeDecision = (seed) => {
+    const k = makeKernel();
+    k.api.reset(seed);
+    while (k.api.status() === 'playing' && k.S.mission.num < 10) {
+      assert.ok(k.api.step(choose(k.S)));
+    }
+    // Build a demo-only candidate cleanly on Stage 10
+    for (const move of [
+      'questionnaire', 'research', 'clear', 'wayfinder', 'prototype',
+      { id: 'wayfinder_pick_audience', target: 'demo' }, 'to-spec', 'to-tickets', 'implement-spec',
+    ]) {
+      assert.ok(k.api.step(move), `demo-scope setup failed on ${JSON.stringify(move)}`);
+    }
+    while (k.S.mission.release?.demo?.scene !== 'decision') {
+      assert.ok(k.api.step('begin-demo'));
+    }
+    return k;
+  };
+
+  // (a) Post-defer -> prepare with 4h remaining: solver finishes upgraded pilot without looping on resume
+  const kUpgrade = reachDemoScopeDecision(400310);
+  kUpgrade.S.hoursLeft = 4;
+  assert.ok(kUpgrade.api.step({ id: 'begin-demo', target: 'defer' }));
+  assert.ok(kUpgrade.api.step({ id: 'begin-demo', target: 'prepare' }));
+  let postSteps = 0;
+  while (kUpgrade.api.status() === 'playing') {
+    assert.ok(++postSteps < 32, 'solver must not loop on begin-demo(resume) after defer -> prepare');
+    assert.ok(kUpgrade.api.step(choose(kUpgrade.S)));
+  }
+  assert.equal(kUpgrade.api.status(), 'won');
+  assert.equal(kUpgrade.S.mission.release.launched, 'pilot');
+  assert.equal(kUpgrade.S.mission.release.decision.outcome, 'controlled');
+
+  // (b) Post-defer at 0h with no ready launch scope: terminal postpone exits cleanly & never duplicates materials
+  const kZero = reachDemoScopeDecision(400311);
+  kZero.S.hoursLeft = 0;
+  assert.ok(kZero.api.step({ id: 'begin-demo', target: 'defer' }));
+  const matCountAfterDefer = kZero.S.project.materials.length;
+  assert.ok(kZero.api.step({ id: 'begin-demo', target: 'revise' }));
+  assert.ok(kZero.api.step({ id: 'begin-demo', target: 'defer' }));
+  assert.equal(kZero.S.project.materials.length, matCountAfterDefer, 'Repeated defer must not duplicate RELEASE-100/next');
+  const zeroTargets = kZero.api.legalActions().find(a => a.id === 'begin-demo').targets.map(t => t.target);
+  assert.ok(zeroTargets.includes('postpone'), `0h demo decision must offer terminal postpone (got ${JSON.stringify(zeroTargets)})`);
+  assert.ok(kZero.api.step({ id: 'begin-demo', target: 'postpone' }));
+  assert.equal(kZero.api.status(), 'won');
+  assert.equal(kZero.S.mission.release.decision.outcome, 'stopped');
+  assert.equal(kZero.S.mission.release.decision.blocker, 'hours');
+}

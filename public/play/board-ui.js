@@ -42,7 +42,6 @@ import {
   getRetroCardArtFile,
   getTodayDateStr,
   isMainCampaignState,
-  normalizeLegacyScenarioIntro,
   setHtmlIfChanged,
   setTextIfChanged,
   shelfArtwork,
@@ -376,11 +375,19 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.stage.classList.toggle('has-mobile-dock', showDock);
     if (!showDock) {
       ui.stage.style.removeProperty('--m2-dock-space');
+      ui.stage.style.removeProperty('--m2-dock-total-h');
       ui.mobileConfirmDock.classList.remove('is-active');
       syncMobileFocusVisuals();
       return;
     }
     ui.stage.style.setProperty('--m2-dock-space', '112px');
+    requestAnimationFrame(() => {
+      if (!ui.mobileConfirmDock || ui.mobileConfirmDock.hidden) return;
+      const measured = Math.ceil(ui.mobileConfirmDock.getBoundingClientRect().height || 0);
+      if (measured > 0) {
+        ui.stage.style.setProperty('--m2-dock-total-h', `${Math.max(56, measured)}px`);
+      }
+    });
 
     const resolved = resolveMobileFocusInfo(view);
     if (!resolved) {
@@ -496,12 +503,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
   function computeProportionalFlaskHeights(tokensList, availPx, gapPx = 4, scaleMax = 172, minBlkPx = 22) {
     const n = tokensList.length;
     if (!n || !(availPx > 20)) return [];
+    const safeMin = Math.max(20, Number(minBlkPx) || 22);
     const sumK = tokensList.reduce((acc, k) => acc + Math.max(0, Number(k) || 0), 0);
-    if (sumK <= 0) return tokensList.map(() => minBlkPx);
+    if (sumK <= 0) return tokensList.map(() => safeMin);
     const totalGaps = Math.max(0, n - 1) * gapPx;
     const targetTopPx = availPx * (sumK / scaleMax);
-    const availBlocksPx = Math.max(n * 4, targetTopPx - totalGaps);
-    const effMin = Math.min(minBlkPx, availBlocksPx / n);
+    const availBlocksPx = Math.max(n * safeMin, targetTopPx - totalGaps);
+    const effMin = safeMin;
     const weights = tokensList.map((k) => Math.max(1, Number(k) || 1));
     const heights = new Array(n).fill(0);
     const fixed = new Array(n).fill(false);
@@ -528,11 +536,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         break;
       }
     }
-    const rounded = heights.map((h) => Math.max(4, Math.floor(h * 10) / 10));
+    const rounded = heights.map((h) => Math.max(safeMin, Math.floor(h * 10) / 10));
     const totalRounded = rounded.reduce((a, b) => a + b, 0);
     if (totalRounded > availBlocksPx + 0.05 && totalRounded > 0) {
       const scale = availBlocksPx / totalRounded;
-      return rounded.map((h) => Math.max(4, Math.floor(h * scale * 10) / 10));
+      return rounded.map((h) => Math.max(safeMin, Math.floor(h * scale * 10) / 10));
     }
     return rounded;
   }
@@ -562,10 +570,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const baseGapPx = 4;
       const targetTopPx = availPx * (sumK / 172);
       const needsDense = blocks.length > 1
-        && (targetTopPx - (blocks.length - 1) * baseGapPx < blocks.length * 18);
+        && (targetTopPx - (blocks.length - 1) * baseGapPx < blocks.length * 22);
       const effGapPx = needsDense ? 2 : baseGapPx;
-      const heights = computeProportionalFlaskHeights(tokensList, availPx, effGapPx, 172, needsDense ? 10 : 22);
-      const isDense = needsDense || heights.some((h) => h < 18);
+      const heights = computeProportionalFlaskHeights(tokensList, availPx, effGapPx, 172, needsDense ? 20 : 22);
+      const isDense = needsDense || heights.some((h) => h <= 22);
       ui.stackBlocks.classList.toggle('is-dense-stack', isDense);
       blocks.forEach((b, i) => {
         if (heights[i] > 0) b.style.setProperty('--blk-px', `${heights[i]}px`);
@@ -786,7 +794,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.duelBanner.hidden = !banner.visible;
       if (banner.visible) {
         const titleHtml = banner.nickname
-          ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
+          ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', () => `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
           : escapeHtml(banner.title);
         const guestNoteHtml = banner.guestStreakNote
           ? `<span class="duel-goal-chip is-guest-note">${escapeHtml(banner.guestStreakNote)}</span>`
@@ -961,9 +969,14 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         prop = appState.deskMod.deskMiniature(S, friday, urgent);
       } else {
         prop = { svg: deskProp(false, false), item: 11 };
-        coord.loadDeskMod().then(() => {
-          if (kernel.S && !appState.isBooting) syncDOM();
-        }).catch(() => {});
+        if (!appState.deskPrefetchFailed && !appState.deskModPromise) {
+          coord.loadDeskMod().then(() => {
+            appState.deskPrefetchFailed = false;
+            if (kernel.S && !appState.isBooting) syncDOM();
+          }).catch(() => {
+            appState.deskPrefetchFailed = true;
+          });
+        }
       }
     }
     const deskLabel = escapeHtml(t('deskOpen'));
@@ -974,7 +987,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : '')
       + `<button type="button" class="measure measure-hours info-disclosure-btn" data-stat-id="hours" data-ga-level="${hoursLevel}" aria-expanded="false" aria-controls="card-info">`
       + (!hasDesk && isFocusedTablePolicy ? deskProp(friday, urgent) : '')
-      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : isFocusedTablePolicy ? 'meterHoursStage' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
+      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
       + `</button>`
       + (showRepoHealth
         ? `<button type="button" class="measure info-disclosure-btn" data-stat-id="health" data-ga-level="${healthLevel}" aria-expanded="false" aria-controls="card-info">`
@@ -984,8 +997,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : '');
     if (prop) {
       const shortcut = ui.stats.querySelector('.desk-shortcut');
-      shortcut.addEventListener('pointerenter', () => { coord.loadDeskMod().catch(() => {}); }, { once: true });
-      shortcut.addEventListener('focus', () => { coord.loadDeskMod().catch(() => {}); }, { once: true });
+      shortcut.addEventListener('pointerenter', () => {
+        if (!appState.deskPrefetchFailed) coord.loadDeskMod().catch(() => { appState.deskPrefetchFailed = true; });
+      }, { once: true });
+      shortcut.addEventListener('focus', () => {
+        if (!appState.deskPrefetchFailed) coord.loadDeskMod().catch(() => { appState.deskPrefetchFailed = true; });
+      }, { once: true });
       shortcut.onclick = () => coord.showWeekDesk(shortcut, prop.item);
     }
     for (const statBtn of ui.stats.querySelectorAll('.measure[data-stat-id]')) {
@@ -1188,8 +1205,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.missionSymptoms.innerHTML = '';
     } else {
       if (ui.retroHeaderActions) ui.retroHeaderActions.hidden = true;
-      const rawIntro = mission.intro || { speaker: 'lena', emotion: 'pitch', text: '' };
-      const intro = normalizeLegacyScenarioIntro(rawIntro, mission.scenarioId || (S.mission && S.mission.scenarioId));
+      const intro = mission.intro || { speaker: 'lena', emotion: 'pitch', text: '' };
       const overload = feedback.notice === 'tacticalTornado' && !feedback.rolledBack;
       const urgent = resources.hoursLeft <= 2;
       let expression = intro.emotion;
@@ -2143,11 +2159,28 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
     renderMobileConfirmDock(view);
 
+    syncModalsAndFocus(view);
+    coord.syncArtStageSnapshot();
+  }
+
+  function syncModalsAndFocus(precomputedView = null) {
+    const S = kernel.S;
+    if (!S || appState.isBooting) return;
+    const view = precomputedView || getViewModel(S, appState.currentLocale);
+    const isBoss = Boolean(view.boss && view.boss.active);
+    const hasDesk = isMainCampaignState(S) && !(S.campaignStart > 1) && !appState.activeDuelChallenge;
+    const isCampaignRetro = Boolean(view.policy && view.policy.retroMode === 'campaign_interceptors');
+
+    // Keep unseen trophies badge current when opening/closing trophies modal without rebuilding deck
+    syncUnseenTrophiesUI();
+
     // 7. Settings, Review Choice, Overtime & Modals
-    // Show actual saved profile state in Campaign/Run/Daily; show active fight state in Boss mode.
+    // Show actual saved profile state in personal Campaign/Run/Daily; show active fight/isolated state in Boss or isolated sessions.
     ui.toggleHideBadges.checked = isBoss
       ? Boolean(S.settings && S.settings.hideBadgesFromAct1)
-      : Boolean(appState.meta.hideBadgesFromAct1);
+      : (!coord.canRecordPersonalProfile()
+        ? Boolean(S.settings && S.settings.hideBadgesFromAct1)
+        : Boolean(appState.meta.hideBadgesFromAct1));
     if (ui.toggleHideBadgesModeNote) {
       ui.toggleHideBadgesModeNote.hidden = false;
       ui.toggleHideBadgesModeNote.textContent = t('hideBadgesAlwaysOnModeNote');
@@ -2213,7 +2246,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     coord.renderReviewChoiceModal(view);
     coord.renderGlossaryChoiceModal(view);
-    coord.renderWayfinderChoiceModal(view);
     coord.renderOvertimeModal(view);
 
     // 8. End Modal, Backdrop & Dialog Focus/Inert (F7)
@@ -2232,7 +2264,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     if (anyModalVisible) coord.hideCardInfo();
     coord.syncAudioMood();
     coord.syncDialogFocusAndInert();
-    coord.syncArtStageSnapshot();
     coord.resetIdle();
   }
 
@@ -2486,7 +2517,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         ? actions.focused
         : (Array.isArray(actions.skillSlots) && actions.skillSlots.length ? actions.skillSlots : actions.skills));
     const shelfFull = Boolean(!isCampaignRetro && isRogueliteSlots && mission.retroWindow && (view.synergies || []).length >= (view.maxRetroSlots || 4));
-    ui.handCards.style.setProperty('--card-count', String(Math.max(1, handList.length)));
+    const cardCountStr = String(Math.max(1, handList.length));
+    ui.handCards.dataset.cardCount = cardCountStr;
+    ui.handCards.style.setProperty('--card-count', cardCountStr);
     ui.handCards.classList.toggle('is-focused-row', isFocusedTable);
     ui.handCards.classList.toggle('is-retro-hand', Boolean(mission.retroWindow));
     ui.stage.classList.toggle('in-retro-window', Boolean(mission.retroWindow));
@@ -2707,7 +2740,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
       const badges = [...urgentBadges, ...forecastBadges, ...metaBadges].slice(0, 2);
 
-      const artLoading = (act.id === 'setup' || act.id === 'grill' || act.id === 'implement') ? 'eager' : 'lazy';
+      const artLoading = (!appState.standaloneCodex && (act.id === 'setup' || act.id === 'grill' || act.id === 'implement')) ? 'eager' : 'lazy';
       const bKeyPill = isBoundaryCard && BOUNDARY_HOTKEY[act.id]
         ? `<span class="hk-pill is-boundary-hk">${BOUNDARY_HOTKEY[act.id]}</span>`
         : '';
@@ -2894,7 +2927,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     // Round 11 (Q1-A / Q9-A): 4-Slot (or 5-Slot Lena) Shelf Replace / Salvage bar (inline on desktop, unified Bottom Sheet on mobile M2!)
     if (ui.retroSalvageBar) {
-      if (shelfFull && isPlaying) {
+      const mobileRetroActive = isMobileM2Viewport();
+      const showRetroBar = Boolean(shelfFull && isPlaying && (!mobileRetroActive || appState.activeMobileSheet === 'retro'));
+      if (showRetroBar) {
         ui.retroSalvageBar.hidden = false;
         const owned = view.synergies || [];
         const maxSlotsCount = view.maxRetroSlots || 4;
@@ -3275,7 +3310,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
   }
 
   function applyHideBadgesToggle(checked) {
-    coord.saveMeta({ hideBadgesFromAct1: checked });
+    if (coord.canRecordPersonalProfile() && !appState.staleSession) {
+      coord.saveMeta({ hideBadgesFromAct1: checked });
+    }
     if (kernel.S && !(kernel.S.run && kernel.S.run.active) && !(kernel.S.daily && kernel.S.daily.active)) {
       setSettings(kernel.S, { hideBadgesFromAct1: checked });
       if (!checked && appState.levelEntrySnapshot) {
@@ -3877,6 +3914,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     syncFlaskProportions,
     syncMobileFocusVisuals,
     syncMobileSheetInert,
+    syncModalsAndFocus,
     syncUnseenTrophiesUI,
     toggleMoreDrawer,
     usesCardConfirmation,

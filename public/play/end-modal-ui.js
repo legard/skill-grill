@@ -13,6 +13,7 @@ import {
   FALLBACK_CJK_STACK,
   PORTRAIT_FALLBACK_EMOTIONS,
   escapeHtml,
+  flashButtonLabel,
   illustratedNotes,
   readCssFontVar,
   toSafeNonNegInt,
@@ -1010,8 +1011,7 @@ function buildBossEndSpec(view, { elements, data, commands }, { won }) {
           cb.addEventListener('click', async () => {
             playClick();
             const ok = await copyToClipboard(boss.certificateJson);
-            cb.textContent = ok ? t('bossCertCopied') : t('copyFailedBtn');
-            setTimeout(() => { cb.textContent = t('bossCertCopyBtn'); }, 2200);
+            flashButtonLabel(cb, ok ? t('bossCertCopied') : t('copyFailedBtn'), () => t('bossCertCopyBtn'), 2200);
           });
         }
       }
@@ -1189,6 +1189,14 @@ function buildDailyEndSpec(view, { elements, data }, { won }) {
       elements.dailySharePreview.textContent = dailyShareText || '';
       elements.dailyShareCopyBtn.dataset.shareText = dailyShareText || '';
       elements.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
+      const viralBtns = elements.viralBar && elements.viralBar.querySelector('.end-viral-btns');
+      if (viralBtns && elements.dailyShareCopyBtn) {
+        elements.viralBar.hidden = false;
+        elements.dailyShareCopyBtn.hidden = false;
+        if (elements.dailyShareCopyBtn.parentElement !== viralBtns) {
+          viralBtns.prepend(elements.dailyShareCopyBtn);
+        }
+      }
     },
     footer: {
       showBossBtn: false,
@@ -1670,6 +1678,12 @@ export function renderEndModal({ elements, data, commands }) {
   elements.end.classList.toggle('is-daily-end', isDaily);
   elements.end.classList.toggle('is-run-end', isRun);
 
+  // Restore permanent structural sections (defense-in-depth after offline fallback)
+  if (elements.rankStamp) elements.rankStamp.hidden = false;
+  if (elements.headMetrics) elements.headMetrics.hidden = false;
+  if (elements.tally) elements.tally.hidden = false;
+  if (elements.debrief) elements.debrief.hidden = false;
+
   // Reset optional mode-specific blocks before filling
   if (elements.restartBtn) elements.restartBtn.hidden = false;
   if (elements.teamFates) { elements.teamFates.hidden = true; elements.teamFates.innerHTML = ''; }
@@ -1678,6 +1692,12 @@ export function renderEndModal({ elements, data, commands }) {
   if (elements.rankBreakdown) { elements.rankBreakdown.hidden = true; elements.rankBreakdown.innerHTML = ''; }
   if (elements.workflowBox) { elements.workflowBox.hidden = true; elements.workflowBox.innerHTML = ''; }
   elements.dailyShareBox.hidden = true;
+  if (elements.dailyShareCopyBtn && elements.dailyShareBox) {
+    const shareBtnsWrap = elements.dailyShareBox.querySelector('.daily-share-btns');
+    if (shareBtnsWrap && elements.dailyShareCopyBtn.parentElement !== shareBtnsWrap) {
+      shareBtnsWrap.appendChild(elements.dailyShareCopyBtn);
+    }
+  }
 
   if (elements.viralBar) {
     const showViral = effectiveWin && !(isShipWeekEnd && campaign && campaign.startStage > 1);

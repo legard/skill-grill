@@ -298,7 +298,7 @@ export const MID_STAGE_EVENTS = {
 const RUN_DAY_NAMES = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'];
 const FORK_NODE_POOL = ['prod_bug', 'debt_audit', 'wayfinder_epic', 'product_feature'];
 
-// Single source of truth for Env Guardrails whose 0h behavior shifts into token/passive mode at OT6+ (freeActionsCap === 0).
+// Single source of truth for Env Guardrails whose 0h behavior shifts at OT6+ (freeActionsCap === 0).
 export const OT6_SHIFT_GUARDRAIL_IDS = new Set([
   'quick_clear',
   'auto_wizard',
@@ -307,6 +307,8 @@ export const OT6_SHIFT_GUARDRAIL_IDS = new Set([
   'subagent_pool',
   'handoff_relay',
   'smart_compact',
+  'blitz_grill',
+  'deep_modules',
 ]);
 
 // Rotating Overtime milestone twists triggered every 3 Overtime days (OT3, OT6, OT9, OT12, ...).
@@ -321,7 +323,6 @@ export const OVERTIME_MILESTONE_TWISTS = [
   {
     id: 'zero_hour_lock',
     cycle: 1,
-    zeroHourLockout: true,
     reviewRiskBonus: 8,
     cleanRewardHeal: 6,
     cleanRewardScore: 80,
@@ -336,6 +337,13 @@ export const OVERTIME_MILESTONE_TWISTS = [
   },
 ];
 
+export function getOvertimeMilestoneEffectiveHeal(twist, overtimeDay = null) {
+  if (!twist || !(twist.cleanRewardHeal > 0)) return 0;
+  const ot = overtimeDay != null ? Math.max(0, Math.floor(Number(overtimeDay) || 0)) : Math.max(0, Math.floor(Number(twist.overtimeDay) || 0));
+  const healMult = ot >= 4 ? 0.5 : 1;
+  return Math.max(1, Math.round(twist.cleanRewardHeal * healMult));
+}
+
 export function getOvertimeMilestoneTwist(overtimeDay = 0) {
   const ot = Math.max(0, Math.floor(Number(overtimeDay) || 0));
   if (ot <= 0 || ot % 3 !== 0) return null;
@@ -345,15 +353,18 @@ export function getOvertimeMilestoneTwist(overtimeDay = 0) {
     ...base,
     overtimeDay: ot,
     day: 5 + ot,
+    effectiveCleanRewardHeal: getOvertimeMilestoneEffectiveHeal(base, ot),
   };
 }
 
 export function localizeOvertimeMilestoneTwist(twist, locale = DEFAULT_LOCALE) {
   if (!twist || !twist.id) return null;
   const loc = ensureLocale(locale);
-  const params = { ot: twist.overtimeDay, day: twist.day };
+  const heal = getOvertimeMilestoneEffectiveHeal(twist);
+  const params = { ot: twist.overtimeDay, day: twist.day, ...(heal > 0 ? { heal } : {}) };
   return {
     ...twist,
+    effectiveCleanRewardHeal: heal,
     title: i18nT(loc, `ot_twist_${twist.id}_title`, params),
     desc: i18nT(loc, `ot_twist_${twist.id}_desc`, params),
     reward: i18nT(loc, `ot_twist_${twist.id}_reward`, params),
@@ -448,9 +459,10 @@ export function getOvertimeEscalation(overtimeDay = 0, { personaHoursDelta = 0 }
     modifiers.push({ key: 'ot_mod_max_events', params: { n: maxEvents } });
   }
   if (milestoneTwist) {
+    const heal = getOvertimeMilestoneEffectiveHeal(milestoneTwist, ot);
     modifiers.push({
       key: `ot_twist_${milestoneTwist.id}_mod`,
-      params: { ot, day: 5 + ot },
+      params: { ot, day: 5 + ot, ...(heal > 0 ? { heal } : {}) },
       isMilestone: true,
       twistId: milestoneTwist.id,
     });
@@ -709,9 +721,16 @@ export function pickLenaCaprice(seed, stageSalt, missionNum, { excludeIds = [] }
   return stripCapriceForState(list[capIdx] || list[0]);
 }
 
+export function getSpareCapriceThreshold(hoursLimit = 8, mission = null) {
+  const base = Math.max(2, Math.round((hoursLimit || 8) * 0.25));
+  const blockerRelief = Math.max(0, Math.floor(Number(mission && mission.spareCapriceBlockerHours) || 0));
+  return Math.max(1, base - blockerRelief);
+}
+
 export function estimateMinStageHoursForCaprice(mission, {
   dailyModId = null,
   startStack = null,
+  effectiveSmartMax = null,
   hasGlossary = false,
   knownHasFanout = true,
   chips = [],
@@ -724,6 +743,7 @@ export function estimateMinStageHoursForCaprice(mission, {
   const chipSet = new Set(Array.isArray(chips) ? chips : []);
   const hasC = (id) => chipSet.has(id);
   const freeBudget = Number.isFinite(freeActionsCap) ? freeActionsCap : 99;
+  const ot6Locked = freeActionsCap === 0;
   let freeLeft = freeBudget;
   const useFree = () => {
     if (freeLeft > 0) {
@@ -755,19 +775,24 @@ export function estimateMinStageHoursForCaprice(mission, {
     h += (hasC('handoff_relay') && useFree()) ? 0 : 1;
   }
 
-  // Build + planning steps (evaluate fast 1h grill-me path vs 2h grill-with-docs path including Tornado token bound!)
+  // Build + planning steps (account for realistic clean Smart Zone /clear and glossary plan minimums!)
   const hasFastGrill = Boolean((persona && persona.fastGrill) || hasC('blitz_grill'));
   const hasFreeBoundary = Boolean(
     (hasC('quick_clear') && !hasC('iron_lint') && freeLeft > 0)
     || (hasC('subagent_pool') && freeLeft > 0)
     || (hasC('async_senior') && freeLeft > 0),
   );
+  const smartMax = effectiveSmartMax ?? ((mission && mission.smartZoneOverride) || ZONE_THRESHOLDS.SMART_MAX);
   const stack = Array.isArray(startStack) ? startStack : (mission.startStack || []);
   const startK = stack.reduce((sum, b) => sum + (b.tokensK || 0), 0);
+  const handoffCap = hasC('handoff_relay') ? (ot6Locked ? 24 : 30) : 42;
   const postResetK = mission.uiFog
-    ? (hasC('handoff_relay') ? 38 : 50)
+    ? handoffCap
     : (mission.epicScale ? 24 : startK);
   const debtTax = (mission.offRepo ? 0 : (debtCount + (mission.mudDebt ? 1 : 0)) > 0 ? (hasC('deep_modules') ? 3 : 6) : 0);
+  const mattGlossaryDisc = (persona && persona.overtimeGlossaryDiscountK && (mission.overtimeDay || 0) > 0)
+    ? Number(persona.overtimeGlossaryDiscountK)
+    : 0;
 
   let planAndBuildH = 0;
   if (mission.multiTicket) {
@@ -792,50 +817,74 @@ export function estimateMinStageHoursForCaprice(mission, {
 
   let grillAndBoundaryH = 0;
   if (!mission.bugOnly && !mission.grilled) {
-    // Estimate post-reset mandatory token accumulation to detect unavoidable Tornado boundary cost
+    // Estimate post-reset mandatory token accumulation using exact SKILLS base token costs
     const calcPostTokens = (withGlossary, useGrillMe) => {
       const m = withGlossary ? 0.75 : 1;
       let k = postResetK;
       if (mission.jargonFog && !mission.jargonCleared && !mission.uiFog && !mission.epicScale) k += 6;
       if (mission.backlogChaos && !mission.triaged && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
-      if (mission.externalUnknown && !mission.researched && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
-      if (mission.stakeholderBlocked && !mission.questionnaireDone && !mission.uiFog && !mission.epicScale) k += Math.round(16 * m) + debtTax;
-      const grillBase = useGrillMe ? 18 : 22;
-      k += Math.max(4, Math.round(grillBase * m) + debtTax + (hasC('prompt_cache') ? -8 : 0) + (!useGrillMe && hasC('blitz_grill') ? 6 : 0));
+      if (mission.externalUnknown && !mission.researched && !mission.uiFog && !mission.epicScale) k += Math.max(4, Math.round(8 * m) + debtTax);
+      if (mission.stakeholderBlocked && !mission.questionnaireDone && !mission.uiFog && !mission.epicScale) k += Math.max(4, Math.round(14 * m) + debtTax);
+      const grillBase = useGrillMe ? 14 : 22;
+      const grillFlat = (hasC('prompt_cache') ? -8 : 0)
+        + (!useGrillMe && hasC('blitz_grill') && ot6Locked ? -6 : 0)
+        + (useGrillMe && hasC('blitz_grill') ? -4 : 0)
+        + (!useGrillMe && hasC('handoff_relay') && ot6Locked ? -6 : 0);
+      k += Math.max(4, Math.round(grillBase * m) + debtTax + grillFlat);
       if (mission.multiTicket) {
-        if (!mission.specDone) k += Math.max(4, Math.round(20 * m) + debtTax + (hasC('blitz_grill') ? 6 : 0));
-        if (!mission.ticketsDone) k += Math.max(4, Math.round(16 * m) + debtTax);
+        if (!mission.specDone) {
+          const specFlat = (hasC('blitz_grill') && !ot6Locked ? 10 : 0)
+            + (hasC('handoff_relay') && ot6Locked ? -6 : 0);
+          k += Math.max(4, Math.round(24 * m) + debtTax + specFlat);
+        }
+        if (!mission.ticketsDone) {
+          const tickFlat = (hasC('spec_fanout') ? -6 : 0) + (hasC('monorepo_steroids') && !ot6Locked ? -6 : 0);
+          k += Math.max(4, Math.round(22 * m) + debtTax + tickFlat);
+        }
       }
-      if (mission.humanWall && !mission.wizardDone) k += Math.max(4, Math.round(16 * m) + debtTax);
+      if (mission.humanWall && !mission.wizardDone) {
+        k += (hasC('auto_wizard') && ot6Locked) ? 0 : Math.max(4, Math.round(14 * m) + debtTax);
+      }
       if (!mission.offRepo) {
+        const glossDisc = withGlossary ? -mattGlossaryDisc : 0;
         if (mission.multiTicket) {
-          const fanFlat = (hasC('spec_fanout') ? -8 : 0) + (hasC('monorepo_steroids') ? 6 : 0);
+          const fanFlat = (hasC('spec_fanout') ? -8 : 0)
+            + (hasC('monorepo_steroids') ? (ot6Locked ? -8 : 8) : 0)
+            + glossDisc;
           k += Math.max(4, Math.round(28 * m) + debtTax + fanFlat);
         } else {
-          const impFlat = (hasC('tdd_seams') ? -6 : 0) + (hasC('glass_cannon_tdd') ? -8 : 0);
+          const impFlat = (hasC('tdd_seams') ? -6 : 0)
+            + (hasC('glass_cannon_tdd') ? -8 : 0)
+            + (hasC('monorepo_steroids') && ot6Locked ? -8 : 0)
+            + glossDisc;
           k += Math.max(4, Math.round(20 * m) + debtTax + impFlat);
         }
       }
       return k;
     };
 
+    const boundaryThreshold = hasC('yolo_deploy') ? ZONE_THRESHOLDS.RISK_MAX : smartMax;
     const grillDocsH = hasFastGrill ? 1 : 2;
     const docsTokens = calcPostTokens(true, false);
-    const docsBoundaryH = docsTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0;
+    const docsBoundaryH = docsTokens > boundaryThreshold ? (hasFreeBoundary ? 0 : 1) : 0;
     const pathDocsH = grillDocsH + docsBoundaryH;
 
     if (mission.offRepo) {
       const offTokens = calcPostTokens(hasGlossary, true);
       grillAndBoundaryH = 1 + (offTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0);
+    } else if (!hasGlossary && mission.multiTicket) {
+      // Realistic clean multi-ticket play without GLOSSARY.md uses /grill-with-docs rather than oral /grill-me
+      grillAndBoundaryH = pathDocsH;
     } else {
       const meTokens = calcPostTokens(hasGlossary, true);
-      const meBoundaryH = meTokens > ZONE_THRESHOLDS.RISK_MAX ? (hasFreeBoundary ? 0 : 1) : 0;
+      const meBoundaryH = meTokens > boundaryThreshold ? (hasFreeBoundary ? 0 : 1) : 0;
       const pathMeH = 1 + meBoundaryH;
       grillAndBoundaryH = Math.min(pathDocsH, pathMeH);
     }
   } else if (mission.bugOnly) {
     const m = hasGlossary ? 0.75 : 1;
-    const diagK = Math.max(4, Math.round(28 * m) + debtTax + (hasC('glass_cannon_tdd') ? -8 : 0));
+    const glossDisc = hasGlossary ? -mattGlossaryDisc : 0;
+    const diagK = Math.max(4, Math.round(24 * m) + debtTax + (hasC('glass_cannon_tdd') ? -8 : 0) + glossDisc);
     if (startK + diagK > ZONE_THRESHOLDS.RISK_MAX && !hasFreeBoundary) {
       grillAndBoundaryH += 1;
     }
@@ -876,10 +925,11 @@ export function getCapriceExcludeIds(mission, {
   ) {
     excludeIds.push('no_compact');
   }
-  const spareThreshold = Math.max(2, Math.round(hLimit * 0.25));
+  const spareThreshold = getSpareCapriceThreshold(hLimit, mission);
   const minRequiredHours = estimateMinStageHoursForCaprice(mission, {
     dailyModId,
     startStack: stack,
+    effectiveSmartMax: smartMax,
     hasGlossary,
     knownHasFanout,
     chips,
@@ -909,10 +959,10 @@ export function getCapriceExcludeIds(mission, {
   return excludeIds;
 }
 
-export function localizeCaprice(cap, loc = DEFAULT_LOCALE, { grantsRetroBonus = true, hoursLimit = 8 } = {}) {
+export function localizeCaprice(cap, loc = DEFAULT_LOCALE, { grantsRetroBonus = true, hoursLimit = 8, mission = null } = {}) {
   if (!cap) return null;
   const resolvedLoc = ensureLocale(loc);
-  const spareThreshold = Math.max(2, Math.round((hoursLimit || 8) * 0.25));
+  const spareThreshold = getSpareCapriceThreshold(hoursLimit, mission);
   const params = cap.id === 'spare_4h' ? { h: spareThreshold } : undefined;
   const titleKey = cap.id ? `caprice_${cap.id}_title` : null;
   const titleEntry = titleKey ? getLocaleEntry(resolvedLoc, titleKey) : undefined;
@@ -1074,8 +1124,10 @@ export function projectNodeEntryHoursBudget(S, previewMission, { includeEntryEve
     previewMission.overtimeDay >= 6
     && (previewMission.overtimeFloored || baseBudgetWithoutCarry <= baseMinH),
   );
-  // SG-PX-11: Denis's +1h clamps on OT6 floored nodes and all OT7+ nodes so unlockable Matt & Lena shine in deep Overtime.
-  const effectivePersonaHours = ((ot6Floored || (previewMission.overtimeDay || 0) >= 7) && personaHours > 0) ? 0 : personaHours;
+  // Transparent persona rules only: Matt's ot6FloorProtected protects him from -1h on OT6+ floor-budget nodes; no hidden Denis overrides.
+  const effectivePersonaHours = (ot6Floored && personaHours < 0 && S && S.persona && S.persona.ot6FloorProtected)
+    ? 0
+    : personaHours;
   const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
   let hoursBudget = Math.max(minH, previewMission.hoursBudget + effectivePersonaHours + effectiveGremlinHours + forcePushBombHours);
   if (
@@ -1152,7 +1204,9 @@ export function localizeRunNode(node, loc = DEFAULT_LOCALE, S = null, {
     const minH = escalation.minHours || 5;
     const baseMissionHours = Math.max(minH, def.slotTemplate.hoursBudget - escalation.penalty);
     const ot6Floored = Boolean(otDay >= 6 && baseMissionHours <= minH);
-    const effectivePersonaHours = ((ot6Floored || otDay >= 7) && personaHours > 0) ? 0 : personaHours;
+    const effectivePersonaHours = (ot6Floored && personaHours < 0 && S && S.persona && S.persona.ot6FloorProtected)
+      ? 0
+      : personaHours;
     const effectiveGremlinHours = (ot6Floored && gremlinHours > 0) ? 0 : gremlinHours;
     hoursBudget = Math.max(minH, baseMissionHours + carryBonus + effectivePersonaHours + effectiveGremlinHours);
     hazardIds = extractMissionHazardIds(def.slotTemplate.flags);
@@ -1549,6 +1603,12 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     }
   };
 
+  const adjustSpareCapriceForBlocker = (hoursAdded = 1) => {
+    if (hoursAdded > 0 && m.caprice && m.caprice.id === 'spare_4h') {
+      m.spareCapriceBlockerHours = (m.spareCapriceBlockerHours || 0) + hoursAdded;
+    }
+  };
+
   const triggerJargon = () => {
     m.finalStagePrettyJargon = false;
     m.midEventsFired.push('jargon_burst');
@@ -1573,6 +1633,7 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     }
     m.jargonFog = true;
     m.jargonCleared = false;
+    adjustSpareCapriceForBlocker(1);
     m.activeMidEvent = stripMidEventForState('jargon_burst', MID_STAGE_EVENTS.jargon_burst);
     emitMidEventTelemetry('jargon_burst', m.activeMidEvent);
     S.lastBark = m.activeMidEvent.barkKey
@@ -1586,7 +1647,15 @@ export function maybeTriggerMidStageEvent(S, lastActionId, {
     if (S.run && m.overtimeGuaranteedEvent) recordOvertimeEventHistory(S, 'oauth_wall');
     m.humanWall = true;
     m.wizardDone = false;
-    if (S.hoursLeft <= 2) S.hoursLeft += 1;
+    const autoCompensated = S.hoursLeft <= 2;
+    if (autoCompensated) S.hoursLeft += 1;
+    const freeWizard = Boolean(
+      hasChip(S, 'auto_wizard')
+      && (!Number.isFinite(m.freeActionsCap) || (m.freeActionsUsed || 0) < m.freeActionsCap),
+    );
+    if (!autoCompensated && !freeWizard) {
+      adjustSpareCapriceForBlocker(1);
+    }
     m.activeMidEvent = stripMidEventForState('oauth_wall', MID_STAGE_EVENTS.oauth_wall);
     emitMidEventTelemetry('oauth_wall', m.activeMidEvent);
     S.lastBark = m.activeMidEvent.barkKey
@@ -2050,6 +2119,7 @@ export default {
   getRunDayDescriptor,
   getOvertimeDayLabel,
   getOvertimeSmartMax,
+  getOvertimeMilestoneEffectiveHeal,
   getOvertimeMilestoneTwist,
   localizeOvertimeMilestoneTwist,
   getOvertimeEscalation,
@@ -2058,6 +2128,7 @@ export default {
   buildRunBossNode,
   buildRunNodeMission,
   stripCapriceForState,
+  getSpareCapriceThreshold,
   estimateMinStageHoursForCaprice,
   pickLenaCaprice,
   getCapriceExcludeIds,

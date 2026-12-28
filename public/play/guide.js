@@ -421,7 +421,7 @@ export function createGuideCopy(t, escape, getLocale = null) {
       `<button type="button" data-${attr}="${id}" aria-pressed="${selected}">${text(label)}</button>`;
     const columns = groups[group].map(id => {
       const card = cards.find(c => c.id === id);
-      return `<article><header><img alt="" src="${getCodexCardArtPath(id, shift)}">${cardLink(card)}</header>
+      return `<article><header><img alt="" src="${getCodexCardArtPath(id, shift)}" loading="lazy" decoding="async">${cardLink(card)}</header>
         ${criteria.map((key,i) => `<div data-row="${i}"><b>${text('book'+key)}</b>
           ${text('compare_'+id+'_'+key, { cap })}</div>`).join('')}</article>`;
     });
@@ -458,7 +458,7 @@ export function createGuideCopy(t, escape, getLocale = null) {
       <div class="book-tiles">${pilot.map(id => {
         const card = cards.find(c => c.id === id);
         const mark = status(id,seen.has(id),profile);
-        return `<article><img src="${getCodexCardArtPath(id, shift)}" alt=""><strong>${escape(mark.label)}</strong>
+        return `<article><img src="${getCodexCardArtPath(id, shift)}" alt="" loading="lazy" decoding="async"><strong>${escape(mark.label)}</strong>
           <p>${escape(mark.why)}</p>${cardLink(card)}</article>`;
       }).join('')}</div>`;
   }
@@ -488,7 +488,7 @@ export function createGuideCopy(t, escape, getLocale = null) {
       const commands = lessonCards(id, cards).map(card => card.cmd).join(' · ');
       const art = getCodexCardArtPath(id === 'coupon' ? 'grill' : id, shift);
       return `<button type="button" class="lesson-tile" data-book="lesson/${id}">
-        <img alt="" src="${art}"><span><small>${escape(commands)}</small>
+        <img alt="" src="${art}" loading="lazy" decoding="async"><span><small>${escape(commands)}</small>
         <b>${text('lessons.' + id + '.title')}</b></span>
         ${viewed.has(id) ? `<span class="lesson-tick" aria-label="${text('lessonRead')}" role="img">✓</span>` : ''}</button>`;
     });
@@ -528,7 +528,7 @@ export function createGuideCopy(t, escape, getLocale = null) {
       ]
       : [];
     const panels = lessons[id].map((who,i) =>
-      `<article><header><img src="assets/characters/${who}.webp" alt=""><b>${copy('tag'+i)}</b></header>
+      `<article><header><img src="assets/characters/${who}.webp" alt="" loading="lazy" decoding="async"><b>${copy('tag'+i)}</b></header>
         <strong>0${i+1} · ${text('speaker_' + who.split('-')[0])}</strong><p>${copy('line'+i)}</p>
         ${math[i] ? `<b>${math[i]}</b>` : ''}</article>`);
     return `<div class="lesson-heading"><h3>${copy('title')}</h3><div class="lesson-heading-tools">${formatToggleHtml(format)}${galleryLink()}</div></div>

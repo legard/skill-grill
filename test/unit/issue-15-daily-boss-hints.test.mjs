@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  DAILY_MODIFIERS,
   GAME_RULES,
   computeRank,
   getReviewRisk,
@@ -35,6 +36,8 @@ test('Issue #15 (1/3): Daily Grill 730-day (2026 + 2027) fairness, 0 penalizing 
   const optFailuresOrHacks = [];
   const flawlessNoS = [];
   const spotChecks = {};
+  let verifiedL2Total = 0;
+  const verifiedL2ByMod = Object.fromEntries(DAILY_MODIFIERS.map((m) => [m.id, 0]));
   let cautSingleImpProtoTotal = 0;
   let cautSingleImpProtoWins = 0;
 
@@ -48,20 +51,45 @@ test('Issue #15 (1/3): Daily Grill 730-day (2026 + 2027) fairness, 0 penalizing 
     for (let step = 0; step < 60 && api.status() === 'playing'; step += 1) {
       const S = api.state();
       const legal = api.legalActions();
+      const legalIds = new Set(legal.map((a) => (typeof a === 'string' ? a : a.id)));
       const hint = requestHint(S, 'en', { level: 2 });
-      if (hint.actionId) {
+      if (!hint || typeof hint !== 'object' || hint.blocked || typeof hint.actionId !== 'string' || !hint.actionId) {
+        badL2.push({ d, modId, stage: S.stage + 1, step, reason: 'empty_or_blocked_hint', hint });
+      } else if (!legalIds.has(hint.actionId)) {
+        badL2.push({ d, modId, stage: S.stage + 1, step, act: hint.actionId, reason: 'illegal_action' });
+      } else {
         const snap = api.snapshot();
         const bBad = S.badMoves;
         const bTorn = S.trail.tornadoHits || 0;
-        api.step(hint.actionId);
+        const applied = api.step(hint.actionId);
         const after = api.state();
-        if (!after.ok || after.badMoves > bBad || (after.trail.tornadoHits || 0) > bTorn || after.lastNotice === 'compactEarly' || after.lastNotice === 'tacticalTornado') {
-          badL2.push({ d, modId, stage: S.stage + 1, step, act: hint.actionId, ok: after.ok, notice: after.lastNotice });
+        if (
+          !applied
+          || !after.ok
+          || after.badMoves > bBad
+          || (after.trail.tornadoHits || 0) > bTorn
+          || after.lastNotice === 'compactEarly'
+          || after.lastNotice === 'tacticalTornado'
+        ) {
+          badL2.push({
+            d,
+            modId,
+            stage: S.stage + 1,
+            step,
+            act: hint.actionId,
+            applied,
+            ok: after.ok,
+            notice: after.lastNotice,
+          });
+        } else {
+          verifiedL2Total += 1;
+          verifiedL2ByMod[modId] = (verifiedL2ByMod[modId] || 0) + 1;
         }
         api.restore(snap);
       }
       const act = chooseOptimalAction(observe(S), legal, { mode: 'optimal' });
-      api.step(act);
+      const optApplied = api.step(act);
+      assert.equal(optApplied, true, `Daily ${d} (${modId}) step ${step}: optimal action "${act}" failed to apply`);
     }
 
     const finalS = api.state();
@@ -105,7 +133,14 @@ test('Issue #15 (1/3): Daily Grill 730-day (2026 + 2027) fairness, 0 penalizing 
     }
   }
 
-  assert.equal(badL2.length, 0, `0/730 penalizing L2 hints required across 2026+2027, got: ${JSON.stringify(badL2.slice(0, 5))}`);
+  assert.equal(badL2.length, 0, `0/730 penalizing, empty, or illegal L2 hints required across 2026+2027, got: ${JSON.stringify(badL2.slice(0, 5))}`);
+  assert.ok(verifiedL2Total >= allDates.length, `Expected >=${allDates.length} verified Daily L2 hints across 2026+2027, got ${verifiedL2Total}`);
+  for (const mod of DAILY_MODIFIERS) {
+    assert.ok(
+      (verifiedL2ByMod[mod.id] || 0) > 0,
+      `Expected non-zero verified L2 hints for Daily modifier "${mod.id}", got ${verifiedL2ByMod[mod.id] || 0}`,
+    );
+  }
   assert.equal(optFailuresOrHacks.length, 0, `Optimal must win 730/730 with 0 Denis Shortcuts, got: ${JSON.stringify(optFailuresOrHacks.slice(0, 5))}`);
   assert.equal(flawlessNoS.length, 0, `Flawless 100% HP / 0-mistake / 0-bounce runs must ALWAYS achieve S-rank, got: ${JSON.stringify(flawlessNoS.slice(0, 5))}`);
   assert.ok(cautSingleImpProtoTotal >= 20, `Expected >=20 single_implement+prototype dates across 2026+2027, got ${cautSingleImpProtoTotal}`);
@@ -184,10 +219,62 @@ test('Issue #15 (2/3): Ask Matt L2 contract across all 10 Ship Week stages, Open
     return null;
   };
 
-  const assertL2Contract = (S, label) => {
-    for (const loc of ['en', 'zh', 'ru']) {
+  const locales = ['en', 'zh', 'ru'];
+  const makeLocaleCounters = () => Object.fromEntries(locales.map((loc) => [loc, 0]));
+  const verifiedByMode = {
+    campaign: makeLocaleCounters(),
+    run: makeLocaleCounters(),
+    daily: makeLocaleCounters(),
+  };
+  const verifiedByDailyMod = Object.fromEntries(
+    DAILY_MODIFIERS.map((m) => [m.id, makeLocaleCounters()]),
+  );
+  const stage9BlockedByLoc = makeLocaleCounters();
+
+  const assertL2Contract = (api, S, label, modeKey, modId = null) => {
+    const legal = api.legalActions();
+    const legalIds = new Set(legal.map((a) => (typeof a === 'string' ? a : a.id)));
+    const allowBlocked = modeKey === 'campaign' && S.mission?.num === 9;
+    let verifiedStepActionId = null;
+
+    for (const loc of locales) {
       const h2 = requestHint(S, loc, { level: 2 });
-      if (h2.blocked || !h2.actionId) continue;
+      assert.ok(h2 && typeof h2 === 'object', `${label} [${loc}]: L2 hint must return an object, got ${JSON.stringify(h2)}`);
+      if (h2.blocked) {
+        assert.equal(
+          allowBlocked,
+          true,
+          `${label} [${loc}]: L2 hint returned blocked=true outside Stage 9 Check Shift: ${JSON.stringify(h2)}`,
+        );
+        assert.ok(
+          typeof h2.text === 'string' && h2.text.trim().length >= 16,
+          `${label} [${loc}]: blocked Stage 9 L2 response must still explain Check Shift rule, got "${h2.text}"`,
+        );
+        stage9BlockedByLoc[loc] += 1;
+        continue;
+      }
+
+      assert.ok(
+        typeof h2.actionId === 'string' && h2.actionId.length > 0,
+        `${label} [${loc}]: L2 hint returned empty actionId: ${JSON.stringify(h2)}`,
+      );
+      assert.equal(
+        legalIds.has(h2.actionId),
+        true,
+        `${label} [${loc}]: L2 action "${h2.actionId}" is not in legalActions [${[...legalIds].join(', ')}]`,
+      );
+      if (verifiedStepActionId !== h2.actionId) {
+        const snap = api.snapshot();
+        const applied = api.step(h2.actionId);
+        api.restore(snap);
+        assert.equal(
+          applied,
+          true,
+          `${label} [${loc}]: api.step("${h2.actionId}") returned false (unapplied L2 hint)`,
+        );
+        verifiedStepActionId = h2.actionId;
+      }
+
       const expectedToken = expectedTokenForAction(h2.actionId, loc);
       assert.ok(typeof h2.text === 'string' && h2.text.trim().length >= 16, `${label} [${loc}] ${h2.actionId}: L2 hint too short: "${h2.text}"`);
       if (expectedToken) {
@@ -200,6 +287,9 @@ test('Issue #15 (2/3): Ask Matt L2 contract across all 10 Ship Week stages, Open
       if (h2.actionId === 'clear') {
         assert.equal(h2.text.includes('/to-spec'), false, `${label} [${loc}] /clear L2 must NEVER mention /to-spec: "${h2.text}"`);
       }
+
+      verifiedByMode[modeKey][loc] += 1;
+      if (modId) verifiedByDailyMod[modId][loc] += 1;
     }
   };
 
@@ -220,9 +310,9 @@ test('Issue #15 (2/3): Ask Matt L2 contract across all 10 Ship Week stages, Open
     if (S.mission.num === 7 && h2En.actionId === 'clear') {
       stage7ClearChecked = true;
     }
-    assertL2Contract(S, `ShipWeek S${S.mission.num} step ${step}`);
+    assertL2Contract(campApi, S, `ShipWeek S${S.mission.num} step ${step}`, 'campaign');
     const act = chooseOptimalAction(observe(S), campApi.legalActions(), { mode: 'optimal' });
-    if (!campApi.step(act)) break;
+    assert.equal(campApi.step(act), true, `ShipWeek S${S.mission.num} step ${step}: optimal action "${act}" failed to apply`);
   }
   assert.equal(visitedStages.size, 10, `Must traverse all 10 Ship Week stages, visited: ${[...visitedStages].join(',')}`);
   assert.equal(stage7ClearChecked, true, 'Must verify Stage 7 /clear L2 hint specifically');
@@ -236,22 +326,46 @@ test('Issue #15 (2/3): Ask Matt L2 contract across all 10 Ship Week stages, Open
   startRun(runApi, 77);
   for (let step = 0; step < 100 && runApi.status() === 'playing'; step += 1) {
     const S = runApi.state();
-    assertL2Contract(S, `OpenRun day ${S.run?.day} step ${step}`);
+    assertL2Contract(runApi, S, `OpenRun day ${S.run?.day} step ${step}`, 'run');
     const act = chooseOptimalAction(observe(S), runApi.legalActions(), { mode: 'optimal' });
-    if (!runApi.step(act)) break;
+    assert.equal(runApi.step(act), true, `OpenRun day ${S.run?.day} step ${step}: optimal action "${act}" failed to apply`);
   }
 
   // 3. Daily Grill (sample across all 11 modifiers)
-  const dailyDates = Array.from({ length: 11 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i) ).toISOString().slice(0, 10));
+  const dailyDates = Array.from({ length: 11 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
   for (const d of dailyDates) {
     const { api: dApi } = loadKernel();
     startDaily(dApi, d);
+    const modId = dApi.state().daily.modifier.id;
     for (let step = 0; step < 50 && dApi.status() === 'playing'; step += 1) {
       const S = dApi.state();
-      assertL2Contract(S, `Daily ${d} step ${step}`);
+      assertL2Contract(dApi, S, `Daily ${d} (${modId}) step ${step}`, 'daily', modId);
       const act = chooseOptimalAction(observe(S), dApi.legalActions(), { mode: 'optimal' });
-      if (!dApi.step(act)) break;
+      assert.equal(dApi.step(act), true, `Daily ${d} (${modId}) step ${step}: optimal action "${act}" failed to apply`);
     }
+  }
+
+  for (const modeKey of ['campaign', 'run', 'daily']) {
+    for (const loc of locales) {
+      assert.ok(
+        verifiedByMode[modeKey][loc] > 0,
+        `Expected non-zero verified L2 hints for mode=${modeKey} locale=${loc}, got ${verifiedByMode[modeKey][loc]}`,
+      );
+    }
+  }
+  for (const mod of DAILY_MODIFIERS) {
+    for (const loc of locales) {
+      assert.ok(
+        verifiedByDailyMod[mod.id][loc] > 0,
+        `Expected non-zero verified L2 hints for Daily modifier=${mod.id} locale=${loc}, got ${verifiedByDailyMod[mod.id][loc]}`,
+      );
+    }
+  }
+  for (const loc of locales) {
+    assert.ok(
+      stage9BlockedByLoc[loc] > 0,
+      `Expected Stage 9 Check Shift blocked L2 response to be verified for locale=${loc}`,
+    );
   }
 });
 
@@ -284,9 +398,9 @@ test('Issue #15 (3/3): Dark Matt cd_blitz Hardcore fix, honest feint_surge Super
   assert.equal(superMoveView.feintWarn, true, 'feint_surge with active Feint must set feintWarn=true on boss_super');
   assert.equal(chooseBossOptimalAction(observe(fs), legalActionIds(fs)), 'boss_guard', 'Solver must press boss_guard (not boss_super!) on active Feint in feint_surge');
 
-  // 3. EX Break (50% Charge): available at >=50%, deals 28+combo, clears cooldown, 0 HP taken, punished on Feint
+  // 3. EX Break (50% Charge): available at >=50%, deals 20+combo, clears cooldown, 0 HP taken, punished on Feint
   assert.equal(BOSS_MOVES.boss_ex.exCost, 50);
-  assert.equal(BOSS_MOVES.boss_ex.exDmg, 28);
+  assert.equal(BOSS_MOVES.boss_ex.exDmg, 20);
   const { kernel, api } = loadKernel();
   startBoss(api, 77, { hideBadgesFromAct1: false });
   assert.equal(legalActionIds(kernel.S).includes('boss_ex'), false, 'boss_ex must not be legal below 50% Charge');
@@ -302,7 +416,7 @@ test('Issue #15 (3/3): Dark Matt cd_blitz Hardcore fix, honest feint_surge Super
   const bossBefore = kernel.S.boss.bossHp;
   assert.equal(api.step('boss_ex'), true);
   assert.equal(kernel.S.boss.playerHp, hpBefore, 'EX Break on normal/CD-trap takes 0 HP damage');
-  assert.equal(kernel.S.boss.bossHp, bossBefore - (28 + 4), 'EX Break deals 28 + comboBonus(×3 -> +4) = 32 DMG');
+  assert.equal(kernel.S.boss.bossHp, bossBefore - (20 + 4), 'EX Break deals 20 + comboBonus(×3 -> +4) = 24 DMG');
   assert.equal(kernel.S.boss.superCharge, 10, 'EX Break deducts 50% Charge');
   assert.equal(kernel.S.boss.lockedMoveId, null, 'EX Break clears cooldown lock');
   assert.equal(kernel.S.boss.combo, 3, 'EX Break preserves and extends combo');

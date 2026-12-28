@@ -5,7 +5,6 @@ import { formatUnit } from './i18n/plural.js';
 import {
   PERSONA_PORTRAIT_MAP,
   escapeHtml,
-  normalizeLegacyScenarioIntro,
 } from './ui-shared.js';
 
 export { PERSONA_PORTRAIT_MAP };
@@ -44,7 +43,9 @@ export function buildRunMapRouteHint(view, locale, t) {
   const haz0 = Array.isArray(c0.hazards) ? c0.hazards.length : 0;
   const haz1 = Array.isArray(c1.hazards) ? c1.hazards.length : 0;
 
-  const hazLabel = (count) => (count > 0 ? t('runMapHintHazardsCount', { n: count }) : t('runMapHintCleanNode'));
+  const hazLabel = (count) => (count > 0
+    ? t('runMapHintHazardsCount', { threats: formatUnit(locale, 'threat', count) })
+    : t('runMapHintCleanNode'));
 
   let advice;
   const auditIdx = c0.type === 'debt_audit' ? 0 : (c1.type === 'debt_audit' ? 1 : -1);
@@ -109,12 +110,10 @@ export function renderRunMap({ elements, data, commands }) {
     title,
     seedPill,
     recordPill,
-    personaPill,
     daysTrack,
     overtimeStrip,
     hintBanner,
     forkGrid,
-    buildBar,
     buildSummary,
   } = elements;
   const { view, locale, t, runBestDays, mapHintOpen } = data;
@@ -141,12 +140,6 @@ export function renderRunMap({ elements, data, commands }) {
     recordPill.textContent = t('runMapRecord', { days: formatUnit(locale, 'day', runBestDays) });
   } else {
     recordPill.hidden = true;
-  }
-  if (personaPill) {
-    // Persona lives in the left-rail Run Build Summary; hide duplicate header pill when rail is present.
-    const pName = view.persona && view.persona.name ? view.persona.name : '';
-    personaPill.hidden = Boolean(buildSummary) || !pName;
-    if (pName) personaPill.textContent = `👤 ${pName}`;
   }
 
   // Tier 1: Visual 5-day route graph (collapses to golden stamp + fiery Overtime track on Day 6+)
@@ -262,6 +255,47 @@ export function renderRunMap({ elements, data, commands }) {
     }
   }
 
+  const safeHealth = Math.max(0, Math.min(100, Math.round(Number(resources?.repoHealth ?? 100) || 0)));
+  const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
+  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
+
+  // Compact mobile Repo Health strip surfaced directly above route cards on <= 780px
+  if (panel && forkGrid) {
+    let mobileHealthBtn = panel.querySelector('#run-map-mobile-health');
+    if (!mobileHealthBtn) {
+      mobileHealthBtn = document.createElement('button');
+      mobileHealthBtn.type = 'button';
+      mobileHealthBtn.id = 'run-map-mobile-health';
+      mobileHealthBtn.className = 'run-map-mobile-health info-disclosure-btn';
+      mobileHealthBtn.dataset.statId = 'health';
+      mobileHealthBtn.setAttribute('aria-expanded', 'false');
+      mobileHealthBtn.setAttribute('aria-controls', 'card-info');
+      if (typeof getHealthDisclosure === 'function') {
+        bindDisclosureTrigger(mobileHealthBtn, getHealthDisclosure, { type: 'stat', id: 'health' });
+      }
+      panel.insertBefore(mobileHealthBtn, forkGrid);
+    }
+    mobileHealthBtn.dataset.gaLevel = healthLevel;
+    const carryPill = (run.bonusHoursCarry || 0) > 0
+      ? `<span class="run-map-bonus-pill">⏱ ${escapeHtml(t('runMapBuildBonusHours', { n: run.bonusHoursCarry }))}</span>`
+      : '';
+    const debtPill = debtTaxK > 0
+      ? `<span class="run-build-debt-pill">⚠ ${escapeHtml(t('runBuildDebtPill'))}</span>`
+      : '';
+    const mobHealthSig = `${locale}|${safeHealth}|${healthLevel}|${run.bonusHoursCarry || 0}|${debtTaxK}`;
+    if (mobileHealthBtn.dataset.sig !== mobHealthSig) {
+      mobileHealthBtn.dataset.sig = mobHealthSig;
+      mobileHealthBtn.innerHTML =
+        `<span class="rmmh-main">`
+        + `<span class="rmmh-label">${escapeHtml(t('meterRepoHealth'))}</span>`
+        + `<strong class="rmmh-val is-${healthLevel}">${safeHealth}%</strong>`
+        + `<span class="measure-bar rmmh-bar" aria-hidden="true"><span class="measure-fill ${healthLevel === 'danger' ? 'danger' : healthLevel === 'warn' ? 'risk' : ''}" style="width:${safeHealth}%"></span></span>`
+        + `<span class="disc-cue" aria-hidden="true">ⓘ</span>`
+        + `</span>`
+        + ((carryPill || debtPill) ? `<span class="rmmh-pills">${carryPill}${debtPill}</span>` : '');
+    }
+  }
+
   // Tier 2: Two equal-weight fork cards with WebP banners and Class A buttons (NO data-primary on choose_node_0)
   forkGrid.innerHTML = '';
   const choices = run.currentChoices || [];
@@ -290,11 +324,7 @@ export function renderRunMap({ elements, data, commands }) {
     head.className = 'run-node-head';
     const port = document.createElement('div');
     port.className = 'portrait-frame portrait-sm';
-    const nodePortrait = normalizeLegacyScenarioIntro(
-      { speaker: node.speaker || 'lena', emotion: node.emotion || 'pitch' },
-      node.scenarioId,
-    );
-    renderPortraitInto(port, nodePortrait.speaker || 'lena', nodePortrait.emotion || 'pitch');
+    renderPortraitInto(port, node.speaker || 'lena', node.emotion || 'pitch');
 
     const titleWrap = document.createElement('div');
     titleWrap.className = 'run-node-title-wrap';
@@ -337,18 +367,10 @@ export function renderRunMap({ elements, data, commands }) {
     forkGrid.appendChild(card);
   });
 
-  // Left-rail Run Build Summary inside #bot-world (replaces redundant bottom #run-map-build-bar)
+  // Left-rail Run Build Summary inside #bot-world
   const repoFiles = (shelf || []).filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
   const synList = synergies || [];
   const maxSlots = view.maxRetroSlots || 4;
-  const safeHealth = Math.max(0, Math.min(100, Math.round(Number(resources?.repoHealth ?? 100) || 0)));
-  const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
-  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
-
-  if (buildBar) {
-    buildBar.hidden = true;
-    buildBar.innerHTML = '';
-  }
 
   if (buildSummary) {
     const lockedRank = run.fiveDayRank && run.fiveDayRank.rank ? run.fiveDayRank.rank : '';
@@ -518,6 +540,16 @@ export function renderOvertimeModal({ elements, data, commands }) {
   seal.textContent = run.isOvertime
     ? t('overtimeSealContinue', { n: run.day })
     : t('overtimeSealBoss');
+  if (seal && seal.parentElement) {
+    let seedBadge = seal.parentElement.querySelector('#overtime-seed-pill');
+    if (!seedBadge) {
+      seedBadge = document.createElement('span');
+      seedBadge.id = 'overtime-seed-pill';
+      seedBadge.className = 'run-seed-pill overtime-seed-pill';
+      seal.insertAdjacentElement('afterend', seedBadge);
+    }
+    seedBadge.textContent = t('runMapSeed', { seed: run.seed });
+  }
   title.textContent = run.isOvertime
     ? t('overtimeContinueTitle', { n: run.day })
     : t('overtimeTitle');
@@ -547,10 +579,9 @@ export function renderOvertimeModal({ elements, data, commands }) {
     `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(locale, 'day', (run.completedNodes || []).length))}</strong></div>`
     + (lockedRankGlyph
       ? `<div class="tally-item">${escapeHtml(t('tallyFiveDayRankLocked'))}<strong>${escapeHtml(lockedRankGlyph)}</strong></div>`
-      : '')
+      : `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`)
     + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${snapHp}%</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`;
+    + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`;
   finishBtn.textContent = t('overtimeFinishBtn');
   enterBtn.textContent = t('overtimeEnterBtn', { n: run.day + 1 });
 }

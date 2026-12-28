@@ -9,7 +9,17 @@ export const DEFAULT_LOCALE = 'en';
 const RU_REGION_LANGS = new Set(['ru', 'uk', 'be', 'kk']);
 const PACKS = new Map();
 const IN_FLIGHT = new Map();
-const REGISTERED_LISTENERS = new Set();
+
+function getSharedLocaleRegistry() {
+  if (typeof globalThis === 'undefined') return null;
+  if (!globalThis.__GA_LOCALE_REGISTRY__) {
+    globalThis.__GA_LOCALE_REGISTRY__ = {
+      inFlight: new Map(),
+      loaded: new Set(),
+    };
+  }
+  return globalThis.__GA_LOCALE_REGISTRY__;
+}
 
 export function normalizeLocale(code) {
   if (typeof code !== 'string') return null;
@@ -130,25 +140,16 @@ export function registerLocale(locale, pack) {
   const norm = normalizeLocale(locale) || String(locale || '').trim().toLowerCase();
   if (!norm || !pack || typeof pack !== 'object') return;
   PACKS.set(norm, pack);
-  for (const listener of REGISTERED_LISTENERS) {
-    try {
-      listener(norm, pack);
-    } catch {
-      // Keep locale registration resilient to listener errors.
-    }
-  }
+  const registry = getSharedLocaleRegistry();
+  if (registry && registry.loaded instanceof Set) registry.loaded.add(norm);
 }
 
 export function unregisterLocale(locale) {
   const norm = normalizeLocale(locale) || String(locale || '').trim().toLowerCase();
   if (!norm) return false;
+  const registry = getSharedLocaleRegistry();
+  if (registry && registry.loaded instanceof Set) registry.loaded.delete(norm);
   return PACKS.delete(norm);
-}
-
-export function onLocaleRegistered(listener) {
-  if (typeof listener !== 'function') return () => {};
-  REGISTERED_LISTENERS.add(listener);
-  return () => REGISTERED_LISTENERS.delete(listener);
 }
 
 export function hasLocalePack(locale) {
@@ -213,18 +214,17 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
   if (!force && IN_FLIGHT.has(norm)) return IN_FLIGHT.get(norm);
 
   const normBaseUrl = String(baseUrl).replace(/\/+$/, '');
-  const preloaded = (!force && !fetcher && normBaseUrl === 'i18n'
-    && typeof globalThis !== 'undefined'
-    && globalThis.__GA_LOCALE_PRELOAD__
-    && globalThis.__GA_LOCALE_PRELOAD__.locale === norm)
-    ? globalThis.__GA_LOCALE_PRELOAD__
+  const url = `${normBaseUrl}/${norm}.json`;
+  const registry = (!force && !fetcher) ? getSharedLocaleRegistry() : null;
+  const sharedFetchPromise = (registry && registry.inFlight instanceof Map && registry.inFlight.has(url))
+    ? registry.inFlight.get(url)
     : null;
-  if (preloaded) {
-    delete globalThis.__GA_LOCALE_PRELOAD__;
+
+  if (sharedFetchPromise) {
     const promise = (async () => {
-      const pack = await preloaded.promise;
+      const pack = await sharedFetchPromise;
       if (!pack || typeof pack !== 'object' || Array.isArray(pack)) {
-        throw new Error(`Invalid locale pack payload for "${norm}" from ${preloaded.url || 'i18n'}`);
+        throw new Error(`Invalid locale pack payload for "${norm}" from ${url}`);
       }
       registerLocale(norm, pack);
       return pack;
@@ -234,6 +234,9 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
       return await promise;
     } finally {
       IN_FLIGHT.delete(norm);
+      if (registry && registry.inFlight.get(url) === sharedFetchPromise) {
+        registry.inFlight.delete(url);
+      }
     }
   }
 
@@ -242,13 +245,19 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
     throw new Error(`No fetch available to load locale "${norm}"`);
   }
 
-  const url = `${normBaseUrl}/${norm}.json`;
-  const promise = (async () => {
+  const rawJsonPromise = (async () => {
     const res = await fn(url);
     if (!res || res.ok === false) {
       throw new Error(`Failed to load locale "${norm}" from ${url}`);
     }
-    const pack = await res.json();
+    return res.json();
+  })();
+  if (registry && registry.inFlight instanceof Map) {
+    registry.inFlight.set(url, rawJsonPromise);
+  }
+
+  const promise = (async () => {
+    const pack = await rawJsonPromise;
     if (!pack || typeof pack !== 'object' || Array.isArray(pack)) {
       throw new Error(`Invalid locale pack payload for "${norm}" from ${url}`);
     }
@@ -261,6 +270,9 @@ export async function loadLocale(locale, { baseUrl = 'i18n', fetcher, force = fa
     return await promise;
   } finally {
     if (!force) IN_FLIGHT.delete(norm);
+    if (registry && registry.inFlight.get(url) === rawJsonPromise) {
+      registry.inFlight.delete(url);
+    }
   }
 }
 
@@ -290,7 +302,6 @@ export default {
   saveLocalePreference,
   registerLocale,
   unregisterLocale,
-  onLocaleRegistered,
   hasLocalePack,
   getLocalePack,
   getLocaleEntry,

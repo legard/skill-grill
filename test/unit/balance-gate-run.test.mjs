@@ -7,8 +7,6 @@ import {
   buildDailyShareText,
   getDailyInfo,
   getViewModel,
-  legalActionIds,
-  observe,
 } from '../../public/play/rules.js';
 import {
   chooseAction,
@@ -16,23 +14,15 @@ import {
   makePolicy,
 } from '../../agents/policy.mjs';
 import {
-  runBalanceEpisode,
   loadKernel,
   publicLegal,
+  simulateFreeRunKernel,
   startDaily,
   startRun,
 } from './_helpers.mjs';
 
-test('Balance T08 (Slice 4): Level 1 CI Gate — Free Run & Overtime (50 seeds x 4 Personas) + 15 RETRO_UPGRADES isolated audit', () => {
-  const makeLcg = (seed) => {
-    let w = (seed >>> 0) || 42;
-    return {
-      rand() {
-        w = (Math.imul(w, 1664525) + 1013904223) >>> 0;
-        return w / 4294967296;
-      },
-    };
-  };
+test('Balance T08 (Slice 4): Level 1 CI Gate — Free Run & Overtime (50 seeds x 4 Personas) + 19 RETRO_UPGRADES isolated audit', () => {
+  const sharedKernel = loadKernel();
   const median = (arr) => {
     if (!arr.length) return 0;
     const s = arr.slice().sort((a, b) => a - b);
@@ -49,15 +39,15 @@ test('Balance T08 (Slice 4): Level 1 CI Gate — Free Run & Overtime (50 seeds x
   for (const p of personas) {
     let optWins = 0;
     let realWins = 0;
+    const optPol = makePolicy('optimal', { targetOvertimeDays: 0 });
+    const realPol = makePolicy('realistic', { targetOvertimeDays: 0 });
     for (let s = 1; s <= SEEDS; s++) {
       const seed = s * 97 + 13;
-      const sOpt = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: p });
-      const rOpt = runBalanceEpisode(sOpt, makePolicy('optimal', { targetOvertimeDays: 0 }));
-      if (rOpt.status === 'won' || rOpt.bossDefeated) optWins += 1;
+      const rOpt = simulateFreeRunKernel(seed, { kernelSession: sharedKernel, personaId: p, policyFn: optPol, maxSteps: 260 });
+      if (rOpt.status === 'won' || rOpt.S.run.bossDefeated) optWins += 1;
 
-      const sReal = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: p });
-      const rReal = runBalanceEpisode(sReal, makePolicy('realistic', { targetOvertimeDays: 0 }));
-      if (rReal.status === 'won' || rReal.bossDefeated) realWins += 1;
+      const rReal = simulateFreeRunKernel(seed, { kernelSession: sharedKernel, personaId: p, policyFn: realPol, maxSteps: 260 });
+      if (rReal.status === 'won' || rReal.S.run.bossDefeated) realWins += 1;
     }
     const optPct = (optWins / SEEDS) * 100;
     const realPct = (realWins / SEEDS) * 100;
@@ -73,12 +63,12 @@ test('Balance T08 (Slice 4): Level 1 CI Gate — Free Run & Overtime (50 seeds x
   const otMedians = [];
   for (const p of personas) {
     const otDays = [];
+    const otPol = makePolicy('optimal', { targetOvertimeDays: 25 });
     for (let s = 1; s <= SEEDS; s++) {
       const seed = s * 97 + 13;
-      const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: p });
-      const r = runBalanceEpisode(S, makePolicy('optimal', { targetOvertimeDays: 25 }), 600);
-      if (r.bossDefeated) {
-        otDays.push(Math.max(0, r.daysCleared - 5));
+      const r = simulateFreeRunKernel(seed, { kernelSession: sharedKernel, personaId: p, policyFn: otPol, maxSteps: 600 });
+      if (r.S.run.bossDefeated) {
+        otDays.push(Math.max(0, (r.S.run.completedNodes || []).length - 5));
       }
     }
     assert.ok(otDays.length >= SEEDS * 0.95, `${p} must enter Overtime on >= 95% seeds, got ${otDays.length}/${SEEDS}`);
@@ -93,50 +83,41 @@ test('Balance T08 (Slice 4): Level 1 CI Gate — Free Run & Overtime (50 seeds x
     `Overtime Persona median spread must be <= 2 days, got ${otMedians.join(', ')}`,
   );
 
-  // 3. All 15 RETRO_UPGRADES trigger in isolation and none breaks the Overtime ceiling
+  // 3. All 19 RETRO_UPGRADES trigger in isolation and none breaks the Overtime ceiling
   const ISO_SEEDS = 30;
   for (const u of RETRO_UPGRADES) {
     let triggeredRuns = 0;
     const otDays = [];
     for (let s = 1; s <= ISO_SEEDS; s++) {
       const seed = s * 131 + 5;
-      const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: 'default' });
-      S.shelf.retroChips = [u.id];
-      S.shelf.collectedRetroChips = [u.id];
-      S.turn = S.turn || 0;
-      let steps = 0;
       let triggered = false;
-      while (GAME_RULES.status(S) === 'playing' && steps < 450) {
-        if (S.mission && S.mission.debtAuditCleanEntry) {
-          // Keep single-guardrail isolation strict: prevent clean debt_audit from installing a 2nd chip
-          S.mission.debtAuditCleanEntry = false;
-        }
-        const O = observe(S);
-        const l = legalActionIds(S);
-        if (!l.length) break;
-        let act;
-        if (O.retroWindow) {
-          act = l.includes('clear') ? 'clear' : l[0];
-        } else if (O.runActive && O.runPhase === 'map' && Array.isArray(O.runChoices) && O.runChoices.length > 1) {
-          const nonAuditIdx = O.runChoices.findIndex((c) => c.type !== 'debt_audit');
-          act = nonAuditIdx >= 0 && l.includes(`choose_node_${nonAuditIdx}`)
-            ? `choose_node_${nonAuditIdx}`
-            : policyChooseOptimalAction(O, l, { mode: 'optimal', targetOvertimeDays: 20 });
-        } else {
-          act = policyChooseOptimalAction(O, l, { mode: 'optimal', targetOvertimeDays: 20 });
-        }
-        GAME_RULES.apply(S, { id: act });
-        S.turn += 1;
-        assert.strictEqual(
-          S.shelf.retroChips.length,
-          1,
-          `Isolated guardrail "${u.id}" must stay at 1 chip (got [${S.shelf.retroChips.join(', ')}] at step ${steps})`,
-        );
-        if (S.synergyState && Array.isArray(S.synergyState.triggeredThisStep) && S.synergyState.triggeredThisStep.includes(u.id)) {
-          triggered = true;
-        }
-        steps += 1;
-      }
+      const { S } = simulateFreeRunKernel(seed, {
+        kernelSession: sharedKernel,
+        personaId: 'default',
+        initChips: [u.id],
+        lockChips: true,
+        skipAllRetro: true,
+        maxSteps: 450,
+        policyFn: ({ observation: O, legal: l }) => {
+          if (O.runActive && O.runPhase === 'map' && Array.isArray(O.runChoices) && O.runChoices.length > 1) {
+            const nonAuditIdx = O.runChoices.findIndex((c) => c.type !== 'debt_audit');
+            if (nonAuditIdx >= 0 && l.includes(`choose_node_${nonAuditIdx}`)) {
+              return `choose_node_${nonAuditIdx}`;
+            }
+          }
+          return policyChooseOptimalAction(O, l, { mode: 'optimal', targetOvertimeDays: 20, skipRetro: true });
+        },
+        onStepAfter: ({ S: st, steps }) => {
+          assert.strictEqual(
+            st.shelf.retroChips.length,
+            1,
+            `Isolated guardrail "${u.id}" must stay at 1 chip (got [${st.shelf.retroChips.join(', ')}] at step ${steps})`,
+          );
+          if (st.synergyState && Array.isArray(st.synergyState.triggeredThisStep) && st.synergyState.triggeredThisStep.includes(u.id)) {
+            triggered = true;
+          }
+        },
+      });
       if (triggered) triggeredRuns += 1;
       if (S.run.bossDefeated) {
         otDays.push(Math.max(0, (S.run.completedNodes || []).length - 5));

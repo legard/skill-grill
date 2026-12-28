@@ -1806,7 +1806,7 @@ test('Text Clarity T03 (Slice 1): all 4 Friday boss scenarios explicitly signal 
 
   for (const scenarioId of targetBossIds) {
     const exclude = allBossIds.filter((id) => id !== scenarioId);
-    jumpV2Stage(api, 42, 9, { campaignRunCount: 1, recentScenarios: exclude, rotateFinale: true });
+    jumpV2Stage(api, 42, 9, { campaignRunCount: 1, recentScenarios: exclude, variedEnv: true });
     const st = api.state();
     assert.equal(st.mission.scenarioId, scenarioId, `Stage 10 must load ${scenarioId}`);
     assert.equal(st.mission.jargonFog, true);
@@ -3798,7 +3798,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     add(`dilemma_${dId}_title`);
     add(`dilemma_${dId}_summary`);
   }
-  for (const cid of ['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact']) {
+  for (const cid of ['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact', 'blitz_grill', 'deep_modules']) {
     add(`synergy_${cid}_ot6_note`);
   }
   for (const cid of ['yolo_deploy', 'monorepo_steroids', 'async_senior', 'iron_lint', 'hotfix_gremlin', 'blitz_grill', 'glass_cannon_tdd']) {
@@ -3819,6 +3819,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
   const allowedStructuredOrMeta = new Set([
     'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'codex_symptom_chips', 'plan_patterns',
   ]);
+
 
   const findDeadKeys = (catalog) => {
     const dead = [];

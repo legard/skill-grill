@@ -94,7 +94,19 @@
 
 #week-desk :is(#desk-play,button[aria-current=true]) { background: var(--desk-gold); color: var(--desk-ink); }
 
-#week-desk button:disabled { cursor: default; opacity: .56; }
+#week-desk button:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  background: #463c63;
+  color: #ece6fa;
+  border-color: #8a7db0;
+}
+
+#week-desk #desk-play:disabled {
+  background: #cfc2a3;
+  color: #211938;
+  border-color: #6b6149;
+}
 
 #week-desk button:enabled:hover { background: #87ebcb; color: var(--desk-ink); }
 
@@ -124,9 +136,9 @@
   gap: 2px;
   min-height: 36px;
   padding: 4px 8px;
-  background: var(--desk-paper);
-  color: var(--desk-ink);
-  font: 700 12px/1.1 var(--comic-body);
+  background: var(--desk-paper, #fff5da);
+  color: var(--desk-ink, #211938);
+  font: 700 12px/1.1 var(--comic-body, var(--comic-ui-font));
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -252,7 +264,10 @@
 #workshop h2 {
   margin: 0;
   font-size: 1.2em;
-  flex: 1;
+  flex: 1 1 170px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 #workshop p { margin: .6em 0; }
@@ -293,8 +308,6 @@
 
 #workshop #workshop-submit { width: 100%; }
 
-#workshop:has(#coupon-welcome) { margin-right: 3vw; }
-
 #workshop label {
   display: flex;
   align-items: center;
@@ -317,12 +330,6 @@
   width: 100%;
   height: 44px;
   accent-color: #503298;
-}
-
-#workshop summary {
-  cursor: pointer;
-  font-weight: 700;
-  padding: 10px 0;
 }
 
 #workshop output[hidden] { display: none; }
@@ -373,7 +380,6 @@
 
 :is(#project-journal,#workshop) button:enabled, #workshop #workshop-submit:enabled {
   min-height: 44px;
-  background: #ffcf54;
   color: #241f3a;
   border: 3px solid #241f3a;
   box-shadow: 0 3px #241f3a;
@@ -382,7 +388,9 @@
   white-space: normal;
 }
 
-#workshop #workshop-submit:enabled { color: #241f3a; background: #6bedd4; }
+:is(#project-journal,#workshop) button:enabled { background: #ffcf54; }
+
+#workshop #workshop-submit:enabled { background: #6bedd4; }
 
 :is(#project-journal,#workshop) button:enabled:is(:hover,:focus-visible), #workshop #workshop-submit:enabled:is(:hover,:focus-visible) {
   color: #241f3a;
@@ -937,8 +945,6 @@
   color: #146759;
 }
 
-#workshop #wizard-demo { width: 100%; margin-bottom: 5px; }
-
 #workshop.migration { width: min(960px,96vw); margin: auto; }
 
 #workshop #route-board {
@@ -1436,9 +1442,19 @@
   box-shadow: none;
 }
 
+#project-journal[data-mode="dossier"] .project-locale-btn .lang-opt.is-active {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 #project-journal[data-mode="dossier"] .project-locale-btn:is(:hover, :focus-visible) {
   background: #ffe174;
   color: #241f3a;
+}
+
+#project-journal[data-mode="dossier"] .project-locale-btn:is(:hover, :focus-visible) .lang-opt.is-active {
+  color: #6b153c;
 }
 
 #project-journal[data-mode="dossier"] .project-locale-btn:enabled:active {
@@ -2185,7 +2201,7 @@
   font-weight: 700;
 }
 
-@media (min-width: 601px) {
+@media (min-width: 781px) {
   #workshop .interview .answers:has(:nth-child(4)) {
     grid-auto-flow: row;
     grid-template-columns: repeat(2,minmax(0,1fr));
@@ -2213,11 +2229,24 @@
 
   #workshop.action-sheet { margin: auto auto max(8px,env(safe-area-inset-bottom)); }
 
-  #workshop.action-sheet header { gap: 6px; padding: 6px 8px; }
+  #workshop.action-sheet header { gap: 6px 8px; padding: 6px 8px; flex-wrap: wrap; }
 
-  #workshop.action-sheet header img { width: 43px; height: 39px; }
+  #workshop.action-sheet header img { width: 40px; height: 36px; flex-shrink: 0; }
 
-  #workshop.action-sheet h2 { font-size: 15px; }
+  #workshop.action-sheet h2 {
+    font-size: 15px;
+    line-height: 1.2;
+    flex: 1 1 calc(100% - 54px);
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  #workshop.action-sheet .workshop-head-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
 
   #workshop.action-sheet > section { padding: 9px; }
 
@@ -2249,9 +2278,7 @@
   #project-journal[data-mode="dossier"]:has(.guest-console) { width: 98vw; max-width: 98vw; }
 
   #project-journal[data-mode="dossier"] .guest-console { margin-inline: 0; }
-}
 
-@media (max-width: 780px) and (orientation: portrait) {
   #week-desk {
     width: min(96vw, 60dvh);
     padding: 8px;
@@ -2271,7 +2298,7 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
   #workshop .build-flow { flex-direction: column; gap: 16px; }
 
   .build-flow li + li::before {
@@ -2294,9 +2321,7 @@
   #workshop .interview aside img { width: 55px; }
 
   #workshop .interview aside strong { font-size: 16px; }
-}
 
-@media (max-width: 540px) {
   #workshop .analytics > strong, #workshop .analytics .packet { font-size: 16px; }
 
   #workshop .analytics-choices { gap: 5px; }
@@ -2312,9 +2337,7 @@
   #workshop .analytics summary code { font-size: 11px; }
 
   #workshop .analytics .packet img { width: 42px; height: 42px; }
-}
 
-@media (max-width: 480px) {
   #stage .desk-open { padding-inline: 7px; font-size: 14px; }
 
   #stage .debrief-heading .desk-open::before { display: none; }
@@ -2326,17 +2349,13 @@
   #project-journal:has(.guest-console) h2 { font-size: 17px; }
 
   :is(#project-journal,#debrief-modal) .guest-console { margin-inline: -6px; }
-}
 
-@media (max-width: 355px) {
   #workshop .analytics-choices b { font-size: 19px; white-space: nowrap; }
 
   #workshop .analytics-choices button:enabled { font-size: 12px; }
 
   #workshop .analytics dt { font-size: 10px; }
-}
 
-@media (max-width: 355px) and (orientation: portrait) {
   #week-desk { padding: 5px; }
 
   #week-desk h2 { font-size: 19px; }
@@ -2352,7 +2371,7 @@
   }
 }
 
-@media (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px) {
   #workshop.action-sheet header { padding-block: 2px; }
 
   #workshop.action-sheet header img { height: 36px; width: 48px; }
@@ -2364,11 +2383,9 @@
   #workshop.action-sheet .build-budget { padding-block: 3px; margin-bottom: 4px; }
 
   #workshop.action-sheet #workshop-submit { margin-bottom: 5px; }
-}
 
-@media (orientation: landscape) and (max-height: 500px) {
   #week-desk {
-    width: min(96vw, 204dvh);
+    width: min(96vw, 187dvh);
     padding: 6px;
     font-size: 14px;
     display: grid;
@@ -2378,7 +2395,7 @@
 
   #week-desk header { grid-area: heading; }
 
-  #week-desk h2 { font-size: 21px; }
+  #week-desk h2 { font-size: 18px; }
 
   #week-desk nav { grid-area: days; margin: 0; }
 
@@ -2395,9 +2412,7 @@
     align-self: center;
     padding: 7px;
   }
-}
 
-@media (min-width: 620px) and (max-height: 460px) {
   #workshop .analytics:is([data-card="grill"],[data-card="questionnaire"]) {
     display: grid;
     grid-template-columns: minmax(0,1.75fr) minmax(0,1fr);
@@ -2454,14 +2469,8 @@
   #workshop #demo-counts span { padding: 3px; }
 
   #workshop #demo-reaction { grid-column: 1/-1; }
-}
-
-@media (orientation: landscape) and (max-height: 370px) {
-  #week-desk { width: min(96vw,187dvh); }
 
   #week-desk footer span { display: none; }
-
-  #week-desk h2 { font-size: 18px; }
 
   .week-caption { font-size: 13px; }
 }

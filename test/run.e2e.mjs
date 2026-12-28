@@ -439,7 +439,7 @@ export async function runPersonasAndLenaFifthSlot(browser) {
   for (const [personaId, verifyFn] of [
     ['denis', (st, denisHackHidden) => {
       assert.equal(st.persona.id, 'denis');
-      assert.equal(st.repoHealth, 85, 'Denis must start at 85% Repo Health');
+      assert.equal(st.repoHealth, 80, 'Denis must start at 80% Repo Health');
       assert.ok(st.shelf.retroChips.includes('spec_fanout'), 'Denis must start with spec_fanout');
       assert.equal(st.persona.hoursDelta, 1);
       assert.equal(denisHackHidden, false, 'Denis must still have access to Denis Hack');
@@ -1143,8 +1143,6 @@ export async function runUxPolishM4(browser) {
           }
           const reviewPush = document.querySelector('#review-choice-modal:not([hidden]) [data-ga-action="review_push"]');
           if (reviewPush) { reviewPush.click(); return false; }
-          const wfBtn = document.querySelector('#wayfinder-choice-modal:not([hidden]) button[data-ga-action]');
-          if (wfBtn) { wfBtn.click(); return false; }
           const glossBtn = document.querySelector('#glossary-choice-modal:not([hidden]) button[data-ga-action]');
           if (glossBtn) { glossBtn.click(); return false; }
           // Prefer high-token or wait/implement moves to force an organic Overtime stop
@@ -1291,11 +1289,11 @@ export async function runUxPolishM4(browser) {
       await page.waitForSelector('#denis-hack-pocket:not([hidden]) .denis-hack-btn');
 
       const wfMobile = await page.evaluate(() => ({
-        modalHidden: Boolean(document.getElementById('wayfinder-choice-modal')?.hidden),
+        modalRemoved: document.getElementById('wayfinder-choice-modal') === null,
         branchCount: document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card').length,
         denisVisible: !document.getElementById('denis-hack-pocket')?.hidden,
       }));
-      assert.equal(wfMobile.modalHidden, true, '390x844 roguelite_v1 must keep #wayfinder-choice-modal hidden');
+      assert.equal(wfMobile.modalRemoved, true, '390x844 roguelite_v1 must not render removed legacy #wayfinder-choice-modal');
       assert.ok(wfMobile.branchCount >= 2, `Expected >=2 direct Wayfinder branch cards, got ${wfMobile.branchCount}`);
       assert.equal(wfMobile.denisVisible, true, 'Denis Hack pocket must coexist with direct Wayfinder branch cards');
 
@@ -1325,7 +1323,7 @@ export async function runUxPolishM4(browser) {
 // 8. Wave M5: Skill Codex lessonReview & Skill Mastery parity in Run Mode (including Overtime)
 export async function runCodexLessonReviewAndMastery(browser) {
   const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
-    url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+    url: `${BASE_URL}/?mode=run&lang=en&fast=1`,
   });
   try {
     await page.waitForSelector('#run-map-panel:not([hidden])');
@@ -1465,9 +1463,9 @@ export async function runCodexLessonReviewAndMastery(browser) {
     const masteryRaw = await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1'));
     assert.ok(masteryRaw, 'Run completion must persist skill-grill-mastery-v1');
     const masteryData = JSON.parse(masteryRaw);
-    const pilotSkills = ['clear', 'grill', 'handoff'];
-    const masteredIds = pilotSkills.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
-    const runTokens = pilotSkills.flatMap((id) => masteryData.skills?.[id]?.applied || []).filter((tok) => typeof tok === 'string' && tok.startsWith('run:d'));
+    const skillIds = Object.keys(masteryData.skills || {});
+    const masteredIds = skillIds.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
+    const runTokens = skillIds.flatMap((id) => masteryData.skills?.[id]?.applied || []).filter((tok) => typeof tok === 'string' && tok.startsWith('run:d'));
     assert.ok(runTokens.length >= 2, `Expected >=2 distinct run:dN mastery marks, got ${JSON.stringify(masteryData)}`);
     assert.ok(masteredIds.length >= 1, `Expected >=1 pilot skill mastered across 6-day Run, got ${JSON.stringify(masteryData)}`);
 

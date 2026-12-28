@@ -1439,8 +1439,8 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   // 1. Calibrated 97h budget curve (Acts 2-3 tightened on S4 & S6) and startTokens
   const budgets = CAMPAIGN_STAGE_SLOTS.map((s) => s.hoursBudget);
   const tokens = CAMPAIGN_STAGE_SLOTS.map((s) => s.startTokens);
-  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 16], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
-  assert.equal(budgets.reduce((a, b) => a + b, 0), 95, 'CAMPAIGN_STAGE_SLOTS total budget must be 95h');
+  assert.deepEqual(budgets, [12, 7, 6, 13, 5, 8, 8, 8, 12, 15], 'CAMPAIGN_STAGE_SLOTS hoursBudget must match calibrated curve');
+  assert.equal(budgets.reduce((a, b) => a + b, 0), 94, 'CAMPAIGN_STAGE_SLOTS total budget must be 94h');
   assert.deepEqual(tokens, [24, 26, 86, 96, 80, 76, 76, 78, 98, 96], 'CAMPAIGN_STAGE_SLOTS startTokens must match §6.5');
 
   // 2. Existing roguelite_v1 STAGE_SLOTS remains completely unchanged (92h curated / original slot defaults)
@@ -1514,9 +1514,9 @@ test('Ship Week v2 T01 (Slice 3): CAMPAIGN_STAGE_SLOTS (99h), buildCampaignStage
   assert.equal(m9.hoursBudget, 12);
   assert.deepEqual(m9.startStack.map((b) => [b.tokensK, b.noise, b.jargon]), [[64, true, false], [18, true, true], [16, false, false]]);
 
-  // Stage 10: 16h (tightened Friday climax), 96k, spec destination, 3 milestones
+  // Stage 10: 15h (tightened Friday climax), 96k, spec destination, 3 milestones
   const m10 = buildCampaignStage(CAMPAIGN_STAGE_SLOTS[9], byId.get('pay-friday-boss'), tierCfg, rng, { campaignRunCount: 0 });
-  assert.equal(m10.hoursBudget, 16);
+  assert.equal(m10.hoursBudget, 15);
   assert.equal(m10.startTokens, 96);
   assert.equal(m10.wayfinderConfig.destination, 'spec');
   assert.equal(Array.isArray(m10.milestones) && m10.milestones.length, 3);
@@ -1580,7 +1580,7 @@ test('Ship Week v2 Ticket 02 (Slice 1): ship_week_v2 disables Rank/Score, Lena C
 });
 
 test('Ship Week v2 Ticket 02 (Slice 2): 10-stage 99h CAMPAIGN_STAGE_SLOTS, 4 token calibrations, Stage 2 contrast, 0k campaign jitter, VariedEnv bounded jitter & RL verify', () => {
-  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 16];
+  const expectedBudgets = [12, 7, 6, 13, 5, 8, 8, 8, 12, 15];
   const expectedStarts = [24, 26, 86, 96, 80, 76, 76, 78, 98, 96];
 
   // 1. Campaign & replays (campaignRunCount = 0..5): exact 99h budgets, strictly 0k tokenJitter, Stage 5 always offRepo
@@ -1891,8 +1891,8 @@ test('Ship Week v2 Ticket 02 (Slice 3): 100/100 Stage 4 GLOSSARY non-inversion, 
     const s10 = GAME_RULES.makeLevelState(1000, 9, { rand: () => 0.5 });
     s10.trail.unresolvedDebt = 1;
     const m10Copy = JSON.parse(JSON.stringify(s10.mission));
-    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=16 and bugActive=false
-    assert.equal(m10Copy.hoursBudget, 16);
+    // Re-enter Stage 10 via campaign transition check: verify Stage 10 has hoursBudget=15 and bugActive=false
+    assert.equal(m10Copy.hoursBudget, 15);
     assert.equal(m10Copy.bugActive, false);
   }
 });
@@ -2456,8 +2456,10 @@ test('Ship Week v2 T04 (Slice 4): neutral Stage 4 GLOSSARY.md choice (Option A/B
 
   const ru = JSON.parse(readFileSync(new URL('../../public/play/i18n/ru.json', import.meta.url), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('../../public/play/i18n/en.json', import.meta.url), 'utf8'));
-  assert.equal(/\+10|очков/i.test(ru.glossaryChoiceHelpBodyV2), false, 'RU v2 glossary help must not mention +10 score');
-  assert.equal(/\+10|score/i.test(en.glossaryChoiceHelpBodyV2), false, 'EN v2 glossary help must not mention +10 score');
+  assert.equal(/\+10|очков/i.test(ru.couponRead), false, 'RU Ship Week glossary help must not mention +10 score');
+  assert.equal(/\+10|score/i.test(en.couponRead), false, 'EN Ship Week glossary help must not mention +10 score');
+  assert.equal(/\+10|очков/i.test(ru.glossaryChoiceHelpBody), false, 'RU glossary help must not mention +10 score');
+  assert.equal(/\+10|score/i.test(en.glossaryChoiceHelpBody), false, 'EN glossary help must not mention +10 score');
 });
 
 test('Ship Week v2 Ticket 03 — Slice 1: contextual shouldOpenCampaignRetro, retroWindow (retro-a/b, retro-log, retro_skip), no -4k tookRetro, no salvage, Practice preview', () => {
@@ -4272,9 +4274,7 @@ test('Ship Week v2 Tier-2 Copy Polish: /clear 38k & no Repo Health, Stage 4 glos
     assert.match(en.learn_handoff_when, /\b4\b/, `EN learn_handoff_when must align on 4 cases: ${en.learn_handoff_when}`);
     assert.equal(/3[\s\u00a0]*(?:valid|case)/i.test(en.learn_handoff_when), false, `EN learn_handoff_when must not contradict 4 cases: ${en.learn_handoff_when}`);
     assert.match(ru.guideRulesS5Li3, /\b4\b/);
-    assert.match(ru.guideRulesS5Li3V2, /\b4\b/);
     assert.match(en.guideRulesS5Li3, /\b4\b/);
-    assert.match(en.guideRulesS5Li3V2, /\b4\b/);
     assert.match(ru.codex_cards.handoff.flavor, /\b4\b/);
     assert.match(en.codex_cards.handoff.flavor, /\b4\b/);
     assert.match(ru.plan_patterns.handoff_proto.reasons.handoff, /\b4\b/);

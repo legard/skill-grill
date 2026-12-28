@@ -5,7 +5,7 @@
 
 import { PERSONAS } from './rules.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
-import { PERSONA_AVATARS, escapeHtml } from './ui-shared.js';
+import { PERSONA_AVATARS, escapeHtml, flashButtonLabel } from './ui-shared.js';
 
 export { PERSONA_AVATARS };
 
@@ -64,6 +64,7 @@ export function renderModesModal({ container, data, commands }) {
     onPlayRun,
     onStartNewRun,
     onPlayDaily,
+    onResumeOvernightDaily,
     onStartNewDaily,
     onPlayArchiveDaily,
     onPlayBoss,
@@ -175,13 +176,19 @@ export function renderModesModal({ container, data, commands }) {
               }
             },
           }
-        : (daily.hasActiveOrSaved
+        : (daily.isOvernightPersonal && !inDaily && typeof onResumeOvernightDaily === 'function'
           ? {
-              text: t('modesStartNewBtn'),
-              action: 'new-daily',
-              onClick: onStartNewDaily,
+              text: t('modesContinueDaily', { n: daily.stageNum }),
+              action: 'continue-overnight-daily',
+              onClick: onResumeOvernightDaily,
             }
-          : null),
+          : (daily.hasActiveOrSaved && !daily.isOvernightPersonal
+            ? {
+                text: t('modesStartNewBtn'),
+                action: 'new-daily',
+                onClick: onStartNewDaily,
+              }
+            : null)),
     },
     {
       id: 'boss',
@@ -423,7 +430,7 @@ export function renderModesModal({ container, data, commands }) {
     shareCard.className = 'modes-daily-share-card';
     shareCard.innerHTML =
       `<div class="modes-daily-share-head">`
-      + `<strong>${escapeHtml(t('modesDailyTodayResultHead', { rank: ts.rank, score: ts.score, hp: ts.repoHealth }))}</strong>`
+      + `<strong>${escapeHtml(t('modesDailyTodayResultHead', { rank: ts.rank, points: formatUnit(locale, 'point', ts.score), hp: ts.repoHealth }))}</strong>`
       + `<label class="modes-daily-nick-wrap" for="modes-daily-nick-input">`
       + `<span>${escapeHtml(t('duelNickLabel'))}</span>`
       + `<input type="text" id="modes-daily-nick-input" class="end-duel-nick-input" maxlength="24" autocomplete="nickname" value="${escapeHtml(ts.nickname || '')}" placeholder="${escapeHtml(t('duelNickPlaceholder'))}">`
@@ -452,8 +459,7 @@ export function renderModesModal({ container, data, commands }) {
       copyBtn.addEventListener('click', async () => {
         playClick();
         const ok = await onCopyTodayDailyShare();
-        copyBtn.textContent = ok ? t('dailyShareCopied') : t('copyFailedBtn');
-        setTimeout(() => { copyBtn.textContent = t('dailyShareCopyBtn'); }, 2200);
+        flashButtonLabel(copyBtn, ok ? t('dailyShareCopied') : t('copyFailedBtn'), () => t('dailyShareCopyBtn'), 2200);
       });
     }
     if (pngBtn && typeof onExportTodayDailyPng === 'function') {
@@ -461,8 +467,7 @@ export function renderModesModal({ container, data, commands }) {
         playClick();
         const statusLabel = await onExportTodayDailyPng();
         if (statusLabel) {
-          pngBtn.textContent = statusLabel;
-          setTimeout(() => { pngBtn.textContent = t('sharePngBtn'); }, 2200);
+          flashButtonLabel(pngBtn, statusLabel, () => t('sharePngBtn'), 2200);
         }
       });
     }
@@ -470,8 +475,7 @@ export function renderModesModal({ container, data, commands }) {
       duelBtn.addEventListener('click', async () => {
         playClick();
         const ok = await onCopyTodayDailyDuel();
-        duelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
-        setTimeout(() => { duelBtn.textContent = t('duelChallengeBtn'); }, 2200);
+        flashButtonLabel(duelBtn, ok ? t('duelChallengeCopied') : t('copyFailedBtn'), () => t('duelChallengeBtn'), 2200);
       });
     }
     dailyPanel.appendChild(shareCard);

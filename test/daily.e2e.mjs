@@ -12,7 +12,7 @@ import {
   switchLocale,
   withSuiteArtifacts,
 } from './e2e-helper.mjs';
-import { DAILY_MODIFIERS, encodeDuelPayload, getDailyInfo, observe } from '../public/play/rules.js';
+import { DAILY_MODIFIERS, computeRank, encodeDuelPayload, getDailyInfo, observe } from '../public/play/rules.js';
 import { chooseOptimalAction } from '../public/play/solver.js';
 
 const FIXED_DAILY_DATE = '2026-06-15';
@@ -521,14 +521,26 @@ export async function dailyCrossLanguageDuels(browser) {
         stampRank: document.getElementById('end-rank-stamp')?.dataset?.rank || '',
         stampFactual: document.getElementById('end-rank-stamp')?.classList.contains('is-factual') || false,
         breakdownText: document.getElementById('end-rank-breakdown')?.textContent?.trim() || '',
+        breakdownThreshold: Number(document.getElementById('end-rank-breakdown')?.dataset?.sThreshold || 0),
         breakdownHidden: Boolean(document.getElementById('end-rank-breakdown')?.hidden),
+        state: window.__GA__.state(),
       }));
+      const expectedDefeatSThreshold = computeRank(endDefeatCheck.state, 'en').breakdown.sThreshold;
       assert.ok(endDefeatCheck.verdict.includes('Daily Grill failed') && !endDefeatCheck.verdict.includes('Teammate still leads'),
         `EN lost Daily duel verdict must be honest: ${endDefeatCheck.verdict}`);
       assert.equal(endDefeatCheck.stampRank, 'DEFEAT', `Defeat must render factual DEFEAT stamp, not A/B: ${endDefeatCheck.stampRank}`);
       assert.equal(endDefeatCheck.stampFactual, true, 'Defeat rank stamp must be factual');
       assert.equal(endDefeatCheck.breakdownHidden, false, 'Defeat end modal must still show #end-rank-breakdown transparently');
-      assert.ok(/\d{3}/.test(endDefeatCheck.breakdownText), `Defeat breakdown must surface dynamic S-threshold: ${endDefeatCheck.breakdownText}`);
+      assert.equal(
+        endDefeatCheck.breakdownThreshold,
+        expectedDefeatSThreshold,
+        `Defeat #end-rank-breakdown dataset.sThreshold must equal exact computed S-threshold (${expectedDefeatSThreshold}), got ${endDefeatCheck.breakdownThreshold}`,
+      );
+      assert.match(
+        endDefeatCheck.breakdownText,
+        new RegExp(`\\b${expectedDefeatSThreshold}\\b`),
+        `Defeat breakdown must surface exact computed S-threshold (${expectedDefeatSThreshold}): ${endDefeatCheck.breakdownText}`,
+      );
       await assertLayoutHygiene(page, 'daily-duel-honest-defeat-en', {
         consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
@@ -691,15 +703,27 @@ export async function dailyShareCardAndReleasePass(browser) {
           copied: window.__copiedTexts[window.__copiedTexts.length - 1] || '',
           hasDuelChallenger: trophies.includes('duel_challenger'),
           breakdownVisible: !document.getElementById('end-rank-breakdown')?.hidden,
+          breakdownText: document.getElementById('end-rank-breakdown')?.textContent?.trim() || '',
           breakdownScore: Number(document.getElementById('end-rank-breakdown')?.dataset?.score || 0),
           breakdownThreshold: Number(document.getElementById('end-rank-breakdown')?.dataset?.sThreshold || 0),
         };
       });
+      const expectedSThreshold = computeRank(endSnap.state, lang).breakdown.sThreshold;
       assert.equal(copiedInfo.copied, shareInfo.preview, `${lang}: #daily-share-copy-btn must copy exact share preview`);
       assert.ok(copiedInfo.copied.includes('?challenge='), `${lang}: unified Daily share preview must include ?challenge= link: ${copiedInfo.copied}`);
       assert.equal(copiedInfo.hasDuelChallenger, false, `${lang}: local copy must NOT award duel_challenger trophy`);
       assert.equal(copiedInfo.breakdownVisible, true, `${lang}: Daily end modal must display #end-rank-breakdown`);
-      assert.ok(copiedInfo.breakdownScore > 0 && copiedInfo.breakdownThreshold >= 440, `${lang}: #end-rank-breakdown must expose score & sThreshold`);
+      assert.ok(copiedInfo.breakdownScore > 0, `${lang}: #end-rank-breakdown must expose positive score`);
+      assert.equal(
+        copiedInfo.breakdownThreshold,
+        expectedSThreshold,
+        `${lang}: #end-rank-breakdown dataset.sThreshold must equal exact computed S-threshold (${expectedSThreshold}), got ${copiedInfo.breakdownThreshold}`,
+      );
+      assert.match(
+        copiedInfo.breakdownText,
+        new RegExp(`\\b${expectedSThreshold}\\b`),
+        `${lang}: #end-rank-breakdown text must display exact computed S-threshold (${expectedSThreshold}): ${copiedInfo.breakdownText}`,
+      );
 
       // Export 760x440 PNG Release Pass (must include score & MUST NOT award duel_challenger)
       await page.evaluate(() => {
@@ -765,6 +789,46 @@ export async function dailyShareCardAndReleasePass(browser) {
 
       await assertLayoutHygiene(page, `daily-share-png-${lang}`, {
         consoleErrors, pageErrors, failedResources, expectedLang: lang, checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // Exact computed S-rank threshold on tight_clock end-screen (lowered below 440, e.g. 420 on 2026-01-08)
+  {
+    const tightClockDate = findDateForModifier('tight_clock');
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=${tightClockDate}&lang=en&fast=1`,
+    });
+    try {
+      const endSnap = await playDailyToEnd(page);
+      assert.equal(endSnap.status, 'won', `tight_clock (${tightClockDate}) must finish in won state`);
+      assert.equal(endSnap.state.daily?.modifier?.id, 'tight_clock');
+      await page.waitForSelector('#end:not([hidden])');
+      const expectedTightThreshold = computeRank(endSnap.state, 'en').breakdown.sThreshold;
+      assert.ok(
+        expectedTightThreshold < 440,
+        `Expected tight_clock (${tightClockDate}) S-rank threshold < 440, got ${expectedTightThreshold}`,
+      );
+      const tightBreakdown = await page.evaluate(() => ({
+        visible: !document.getElementById('end-rank-breakdown')?.hidden,
+        threshold: Number(document.getElementById('end-rank-breakdown')?.dataset?.sThreshold || 0),
+        text: document.getElementById('end-rank-breakdown')?.textContent?.trim() || '',
+      }));
+      assert.equal(tightBreakdown.visible, true, 'tight_clock end modal must display #end-rank-breakdown');
+      assert.equal(
+        tightBreakdown.threshold,
+        expectedTightThreshold,
+        `tight_clock (${tightClockDate}) dataset.sThreshold must equal exact computed ${expectedTightThreshold}, got ${tightBreakdown.threshold}`,
+      );
+      assert.match(
+        tightBreakdown.text,
+        new RegExp(`\\b${expectedTightThreshold}\\b`),
+        `tight_clock (${tightClockDate}) breakdown text must include exact S-threshold ${expectedTightThreshold}: ${tightBreakdown.text}`,
+      );
+      await assertLayoutHygiene(page, `daily-tight-clock-threshold-${tightClockDate}`, {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
       });
     } finally {
       await ctx.close();
@@ -1431,6 +1495,81 @@ export async function dailyCodexLessonReviewAndMastery(browser) {
   console.log('✓ daily-codex-lesson-review-and-mastery (Stage 1 lessonReview, skill-grill-mastery-v1 persistence, EN/ZH/RU Codex Mastery, Duel isolation)');
 }
 
+// 8. Issue #34: Doomed 1h off-path Daily Ask Matt L2 deadline guidance (EN/ZH/RU) + 6h debt S-rank recovery
+export async function dailyIssue34DeadlineAndDebt(browser) {
+  // 8A. Doomed 1h off-path Daily position explains deadline & retry/rollback instead of recommending /implement into Tornado
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=2026-01-03&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#hand-cards .playing-card');
+      await page.evaluate(() => {
+        const s = window.__GA__.state();
+        s.hoursLeft = 1;
+        s.turnsLeft = 1;
+        s.contextK = 132;
+        s.tokens = 132;
+        s.stack = [{
+          id: 'doomed-e2e-1',
+          kind: 'task',
+          msgKey: 'stack_daily_friday_95k',
+          tokensK: 132,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        }];
+        s.mission.grilled = true;
+        s.mission.jargonFog = false;
+        s.mission.jargonCleared = true;
+        s.mission.multiTicket = false;
+        window.__GA__.restore(s);
+      });
+
+      for (const loc of ['en', 'zh', 'ru']) {
+        if (loc !== 'en') await switchLocale(page, loc, '#locale-btn');
+        await page.click('#hint-btn');
+        await page.waitForSelector('#news-consequence:not(:empty)');
+        const hintCheck = await page.evaluate(() => ({
+          highlighted: document.querySelector('#hand-cards .playing-card.is-hint')?.dataset?.gaAction || null,
+          text: document.getElementById('news-consequence')?.textContent?.trim() || '',
+          stamp: document.getElementById('news-stamp')?.textContent?.trim() || '',
+        }));
+        assert.equal(hintCheck.highlighted, null, `${loc}: doomed 1h Daily L2 must not highlight /implement (got ${hintCheck.highlighted})`);
+        assert.ok(hintCheck.text.includes('1') && !hintCheck.text.includes('{left}'), `${loc}: doomed 1h Daily L2 must explain 1h deadline: ${hintCheck.text}`);
+        await assertLayoutHygiene(page, `daily-issue34-doomed-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 8B. 6h debt date 2026-06-04 completes cleanly with S-rank
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=2026-06-04&lang=en&fast=1`,
+    });
+    try {
+      const endSnap = await playDailyToEnd(page);
+      assert.equal(endSnap.status, 'won');
+      await page.waitForSelector('#end:not([hidden])');
+      const rank = await page.evaluate(() => document.getElementById('end-rank-stamp')?.dataset?.rank || '');
+      assert.equal(rank, 'S', `2026-06-04 must recover to S-rank in E2E (got ${rank})`);
+      await assertLayoutHygiene(page, 'daily-issue34-debt-s-rank-en', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-issue34-deadline-and-debt (doomed 1h L2 EN/ZH/RU guidance + 2026-06-04 S-rank recovery)');
+}
+
 const SUITES = [
   { name: 'daily-smoke', fn: dailySmoke },
   { name: 'daily-modifiers-matrix', fn: dailyModifiersMatrix },
@@ -1440,6 +1579,7 @@ const SUITES = [
   { name: 'daily-mobile-and-locales', fn: dailyMobileAndLocalesHygiene },
   { name: 'daily-ux-polish-m4', fn: dailyUxPolishM4 },
   { name: 'daily-codex-lesson-review-and-mastery', fn: dailyCodexLessonReviewAndMastery },
+  { name: 'daily-issue34-deadline-and-debt', fn: dailyIssue34DeadlineAndDebt },
 ];
 
 export async function dailyE2eSuite(browser, options = {}) {

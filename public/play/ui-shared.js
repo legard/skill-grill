@@ -1,12 +1,11 @@
 // Shared pure UI constants, font/persona metadata, portrait SVG fallbacks, and DOM text helpers.
 // Zero circular imports; safe to import in zero-DOM Node unit tests (no top-level DOM access).
 
-import { SCENARIO_POOL } from './scenarios.js';
 import { getCodexCardArtPath } from './codex.js';
 import { mulberry32Step } from './domain-core.js';
 
 // Application release version synchronized with package.json "version" (verified by preflight & tests).
-export const BUILD_ID = '1.0.0';
+export const BUILD_ID = '1.1.0';
 
 // Deduplicated canvas/stamp font fallback stack (used by motion-vfx.js & end-modal-ui.js)
 export const FALLBACK_CJK_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC"';
@@ -16,7 +15,7 @@ export function readCssFontVar(styles, prop, fallback, cjkFallback = FALLBACK_CJ
   const raw = String(styles.getPropertyValue(prop) || '').trim();
   if (!raw) return fallback;
   if (!raw.includes('var(')) return raw;
-  return raw.replace(/var(--ga-cjk-fallback)/g, cjkFallback);
+  return raw.replaceAll('var(--ga-cjk-fallback)', cjkFallback);
 }
 
 // Deduplicated persona avatar & portrait maps (used by modes-modal-ui.js & run-map-ui.js)
@@ -119,6 +118,69 @@ export async function copyToClipboard(text) {
   }
 }
 
+const buttonFlashTimers = new WeakMap();
+
+export function flashButtonLabel(btn, tempLabel, restoreLabelOrFn, durationMs = 2200, shouldRestore = null) {
+  if (!btn) return;
+  const prevTimer = buttonFlashTimers.get(btn);
+  if (prevTimer) clearTimeout(prevTimer);
+  btn.textContent = tempLabel;
+  const tid = setTimeout(() => {
+    buttonFlashTimers.delete(btn);
+    if (typeof shouldRestore === 'function' && !shouldRestore()) return;
+    btn.textContent = typeof restoreLabelOrFn === 'function' ? restoreLabelOrFn() : restoreLabelOrFn;
+  }, durationMs);
+  buttonFlashTimers.set(btn, tid);
+}
+
+export function assembleCoord(target, ...sources) {
+  const seen = new Set(Object.keys(target));
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    for (const key of Object.keys(src)) {
+      if (key === 'bindListeners') continue;
+      if (seen.has(key)) {
+        throw new Error(`coord key collision: "${key}"`);
+      }
+      seen.add(key);
+      target[key] = src[key];
+    }
+  }
+  return target;
+}
+
+export function createAppState(sections) {
+  const state = {};
+  const owners = Object.create(null);
+  const subsystemNames = Object.keys(sections);
+  for (const sub of subsystemNames) {
+    const slice = sections[sub];
+    if (!slice || typeof slice !== 'object' || Array.isArray(slice)) {
+      throw new Error(`Invalid appState subsystem "${sub}"`);
+    }
+    state[sub] = slice;
+    for (const field of Object.keys(slice)) {
+      if (field in state || field in owners) {
+        throw new Error(`appState field collision: "${field}" in "${sub}" (already owned by "${owners[field] || 'subsystem'}")`);
+      }
+      owners[field] = sub;
+      Object.defineProperty(state, field, {
+        enumerable: false,
+        configurable: true,
+        get() { return slice[field]; },
+        set(val) { slice[field] = val; },
+      });
+    }
+  }
+  Object.defineProperty(state, '$owners', {
+    enumerable: false,
+    configurable: false,
+    writable: false,
+    value: Object.freeze(owners),
+  });
+  return state;
+}
+
 export function selectElementText(el) {
   if (!el || !window.getSelection) return;
   try {
@@ -170,56 +232,6 @@ export function computeFeedbackTone(feedback) {
   return 'success';
 }
 
-const SCENARIO_POOL_BY_ID = new Map(SCENARIO_POOL.map((sc) => [sc.id, sc]));
-
-export function normalizeLegacyScenarioIntro(intro, scenarioId) {
-  if (!intro || typeof intro !== 'object' || Array.isArray(intro) || !scenarioId) return intro;
-  const sc = SCENARIO_POOL_BY_ID.get(scenarioId);
-  if (!sc || !sc.speaker) return intro;
-  if (intro.speaker === 'matt' || intro.speaker === 'bot') {
-    return {
-      ...intro,
-      speaker: sc.speaker,
-      emotion: sc.emotion || intro.emotion || 'pitch',
-    };
-  }
-  return intro;
-}
-
-export function normalizeLegacyMissionObject(m) {
-  if (!m || typeof m !== 'object' || Array.isArray(m)) return m;
-  if (m.intro && typeof m.intro === 'object' && m.scenarioId) {
-    const normalized = normalizeLegacyScenarioIntro(m.intro, m.scenarioId);
-    if (normalized !== m.intro) {
-      m.intro = normalized;
-    }
-  }
-  return m;
-}
-
-export function normalizeLegacySavedStatePortraits(st) {
-  if (!st || typeof st !== 'object' || Array.isArray(st)) return st;
-  normalizeLegacyMissionObject(st.mission);
-  if (Array.isArray(st.future)) {
-    for (const fm of st.future) normalizeLegacyMissionObject(fm);
-  }
-  if (st.run && typeof st.run === 'object' && Array.isArray(st.run.choices)) {
-    for (const choice of st.run.choices) {
-      if (!choice || typeof choice !== 'object') continue;
-      normalizeLegacyMissionObject(choice.mission);
-      const sid = choice.scenarioId || (choice.mission && choice.mission.scenarioId);
-      if (sid && (choice.speaker === 'matt' || choice.speaker === 'bot')) {
-        const sc = SCENARIO_POOL_BY_ID.get(sid);
-        if (sc && sc.speaker) {
-          choice.speaker = sc.speaker;
-          choice.emotion = sc.emotion || choice.emotion || 'pitch';
-        }
-      }
-    }
-  }
-  return st;
-}
-
 export function getRetroClearLabel(mission, t) {
   const retroCount = (mission && Array.isArray(mission.retroChoices)) ? mission.retroChoices.length : 0;
   if (!mission || mission.retroCleared || retroCount === 0) {
@@ -268,18 +280,15 @@ export const GUIDE_V2_TEXT_MAP = Object.freeze({
 
 export const GUIDE_V2_HTML_MAP = Object.freeze({
   guideQuickGoal: 'guideQuickGoalV2',
-  guideRouteBugPath: 'guideRouteBugPathV2',
   guideQuickHelp4: 'guideQuickHelp4V2',
   guideRulesS2Li1: 'guideRulesS2Li1V2',
   guideRulesS2Li2: 'guideRulesS2Li2V2',
   guideRulesS2Li3: 'guideRulesS2Li3V2',
-  guideRulesS5Li3: 'guideRulesS5Li3V2',
   guideRulesS5Li4: 'guideRulesS5Li4V2',
   guideRulesS5Li5: 'guideRulesS5Li5V2',
   guideRef2Review: 'guideRef2ReviewV2',
   guideRef2NoisySpec: 'guideRef2NoisySpecV2',
   guideRef2Glossary: 'guideRef2GlossaryV2',
-  guideRulesS4Li4: 'guideRulesS4Li4V2',
   guideRef3Carry: 'guideRef3CarryV2',
   guideRef3Events: 'guideRef3EventsV2',
   guideRef3Retro: 'guideRef3RetroV2',
@@ -636,12 +645,10 @@ export function collectUiElements(doc = document) {
   runMapTitle: $('#run-map-title'),
   runSeedPill: $('#run-seed-pill'),
   runRecordPill: $('#run-record-pill'),
-  runPersonaPill: $('#run-persona-pill'),
   runDaysTrack: $('#run-days-track'),
   runMapOvertimeStrip: $('#run-map-overtime-strip'),
   runMapHintBanner: $('#run-map-hint-banner'),
   runForkGrid: $('#run-fork-grid'),
-  runMapBuildBar: $('#run-map-build-bar'),
   runBuildSummary: $('#run-build-summary'),
 
   storyRow: $('.story-row'),
@@ -801,13 +808,6 @@ export function collectUiElements(doc = document) {
   glossaryImpact: $('#glossary-impact'),
   glossaryChoiceActions: $('#glossary-choice-actions'),
   glossaryChoiceHelpBody: $('#glossary-choice-help-body'),
-  wayfinderChoiceModal: $('#wayfinder-choice-modal'),
-  wayfinderLocaleBtn: $('#wayfinder-locale-btn'),
-  wayfinderChoicePortrait: $('#wayfinder-choice-portrait'),
-  wayfinderChoiceDest: $('#wayfinder-choice-dest'),
-  wayfinderChoiceTitle: $('#wayfinder-choice-title'),
-  wayfinderChoiceText: $('#wayfinder-choice-text'),
-  wayfinderChoiceActions: $('#wayfinder-choice-actions'),
 
   overtimeModal: $('#overtime-modal'),
   overtimeLocaleBtn: $('#overtime-locale-btn'),
