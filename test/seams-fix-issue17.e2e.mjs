@@ -249,11 +249,16 @@ export async function seamsFixIssue17E2e(browser) {
       await page.waitForFunction(() => !document.querySelector('dialog#workshop[open]'));
 
       // 4b. Click .desk-shortcut then immediately open Pause (#menu) -> #week-desk MUST NOT layer over #menu
+      const deskLoaded = page.waitForResponse(
+        (res) => res.url().replace(BASE_URL, '').split('?')[0] === '/play/desk.js' && res.status() === 200,
+        { timeout: 5000 },
+      );
       await page.click('.desk-shortcut');
       await page.waitForTimeout(40);
       await page.click('#pause');
       await page.waitForSelector('#menu:not([hidden])');
-      await page.waitForTimeout(650);
+      await deskLoaded;
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const deskRaceState = await page.evaluate(() => ({
         menuVisible: !document.getElementById('menu')?.hidden,
         deskOpen: Boolean(document.getElementById('week-desk')?.open),
@@ -414,24 +419,61 @@ export async function seamsFixIssue17E2e(browser) {
     const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
       routeOptions: { gameDir: PUBLIC_DIR },
     });
+    const lazyMods = [
+      '/play/modes-modal-ui.js',
+      '/play/end-modal-ui.js',
+      '/play/workshop-ui.js',
+      '/play/desk.js',
+    ];
     const requested = new Set();
+    const completed = new Set();
+    const waiters = new Map();
+    const waitForMod = (mod) => {
+      if (completed.has(mod)) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiters.delete(mod);
+          reject(new Error(`Timed out waiting for idle prefetch response for ${mod} (completed: ${[...completed].join(', ') || 'none'})`));
+        }, 12000);
+        waiters.set(mod, {
+          resolve: () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          cancel: () => clearTimeout(timer),
+        });
+      });
+    };
     page.on('request', (req) => {
       requested.add(req.url().replace(BASE_URL, '').split('?')[0]);
+    });
+    page.on('response', (res) => {
+      if (res.status() !== 200) return;
+      const rel = res.url().replace(BASE_URL, '').split('?')[0];
+      if (!lazyMods.includes(rel)) return;
+      completed.add(rel);
+      const waiter = waiters.get(rel);
+      if (waiter) {
+        waiters.delete(rel);
+        waiter.resolve();
+      }
     });
     try {
       await page.goto(`${BASE_URL}/play/?lang=en`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => window.__GA_READY__ === true);
       // Cold start still loads 0 deferred modules immediately
-      for (const mod of ['/play/modes-modal-ui.js', '/play/end-modal-ui.js', '/play/workshop-ui.js', '/play/desk.js']) {
+      for (const mod of lazyMods) {
         assert.equal(requested.has(mod), false, `Cold start must not eagerly load ${mod}`);
       }
-      // After idle prefetch window (~3s + idle callbacks), all 4 lazy UI modules are warmed
-      await page.waitForFunction(() => true);
-      await page.waitForTimeout(4200);
-      for (const mod of ['/play/modes-modal-ui.js', '/play/end-modal-ui.js', '/play/workshop-ui.js', '/play/desk.js']) {
-        assert.equal(requested.has(mod), true, `Idle prefetch must warm ${mod}`);
+      // Deterministically wait for network completion of all 4 idle-prefetched lazy UI modules
+      await Promise.all(lazyMods.map((mod) => waitForMod(mod)));
+      for (const mod of lazyMods) {
+        assert.equal(requested.has(mod), true, `Idle prefetch must request ${mod}`);
+        assert.equal(completed.has(mod), true, `Idle prefetch must complete HTTP 200 for ${mod}`);
       }
     } finally {
+      for (const waiter of waiters.values()) waiter.cancel();
+      waiters.clear();
       await ctx.close();
     }
   }

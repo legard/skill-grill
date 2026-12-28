@@ -25,14 +25,38 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      should_deploy: ${{ steps.head-check.outputs.should_deploy }}
     steps:
+      - name: Verify CI SHA matches refs/heads/main
+        id: head-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          MAIN_HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ ! "$MAIN_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Failed to resolve refs/heads/main SHA (got: $MAIN_HEAD_SHA)"
+            exit 1
+          fi
+          if [ "$MAIN_HEAD_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::notice::Skipping GitHub Pages publish: verified CI SHA ${EXPECTED_SHA} does not match current refs/heads/main (${MAIN_HEAD_SHA})."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Verified CI SHA ${EXPECTED_SHA} matches current refs/heads/main."
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
       - name: Checkout verified commit
+        if: steps.head-check.outputs.should_deploy == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Verify checked-out SHA matches CI run
+        if: steps.head-check.outputs.should_deploy == 'true'
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -40,6 +64,7 @@ jobs:
           test "$ACTUAL_SHA" = "$EXPECTED_SHA"
 
       - name: Upload Pages artifact
+        if: steps.head-check.outputs.should_deploy == 'true'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: public
@@ -47,6 +72,7 @@ jobs:
   deploy:
     name: Deploy Pages
     needs: package
+    if: needs.package.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
