@@ -21,6 +21,83 @@ const CAMPAIGN_SAVE_KEY = 'skill-grill-campaign-v3';
 const RUN_RECORD_KEY = 'skill-grill-run-record-v1';
 const DAILY_HISTORY_KEY = 'skill-grill-daily-history-v1';
 const TEAM_STICKER_IDS = ['zen_master', 'run_winner', 'king_duct_tape', 'survived_vibecode'];
+const VALID_TROPHY_IDS = new Set([
+  'zen_master',
+  'run_winner',
+  'boss_ko',
+  'survived_vibecode',
+  'daily_streak_3',
+  'clean_boundary',
+  's_rank',
+  'king_duct_tape',
+  'overtime_8',
+  'no_badges_clear',
+  'architect_pure',
+  'duel_challenger',
+]);
+
+function isPlainObj(v) {
+  return Boolean(v && typeof v === 'object' && !Array.isArray(v));
+}
+
+function safeNonNegInt(val, max = 1000000) {
+  if (typeof val !== 'number' && typeof val !== 'string') return 0;
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.min(max, Math.floor(n)) : 0;
+}
+
+function isStructurallyValidCampaignSave(campaignSave) {
+  if (!isPlainObj(campaignSave) || campaignSave.version !== 5 || !isPlainObj(campaignSave.state)) return false;
+  const st = campaignSave.state;
+  if (st.practiceMode || (st.run && st.run.active) || (st.daily && st.daily.active) || (st.boss && st.boss.active)) {
+    return false;
+  }
+  if (!isPlainObj(st.mission) || !Array.isArray(st.stack) || !isPlainObj(st.shelf) || !isPlainObj(st.trail)) {
+    return false;
+  }
+  if (!Array.isArray(st.shelf.retroChips) || !Array.isArray(st.future)) return false;
+  if (st.stack.length > 200 || st.future.length > 20 || st.shelf.retroChips.length > 12) return false;
+  if (!st.shelf.retroChips.every((cid) => typeof cid === 'string' && cid.length > 0)) return false;
+  const numFields = [
+    st.seed, st.stage, st.totalStages, st.stagesCleared,
+    st.hoursLeft, st.hoursLimit, st.repoHealth, st.maxRepoHealth,
+    st.contextK, st.score, st.turn, st.mission.num, st.mission.act, st.mission.difficulty,
+  ];
+  if (!numFields.every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+  if (!Number.isInteger(st.turn) || st.turn < 0 || st.turn > 5000) return false;
+  if (!Number.isInteger(st.mission.num) || st.mission.num < 1 || st.mission.num > 10) return false;
+  if (!Number.isInteger(st.stage) || st.stage < 0 || st.stage > 10) return false;
+  if (!Number.isInteger(st.stagesCleared) || st.stagesCleared < 0 || st.stagesCleared >= Math.max(1, Math.min(20, Math.round(st.totalStages)))) {
+    return false;
+  }
+  if (st.hoursLeft < 0 || st.hoursLeft > 200 || st.hoursLimit < 1 || st.hoursLimit > 200) return false;
+  if (st.repoHealth <= 0 || st.repoHealth > 100 || st.contextK < 0 || st.contextK > 2000) return false;
+  if (
+    st.hoursLeft === 0
+    && !st.mission.retroWindow
+    && !st.mission.pendingReviewChoice
+    && !st.mission.pendingGlossaryChoice
+    && !st.mission.pendingWayfinderChoice
+  ) {
+    return false;
+  }
+  for (const blk of st.stack) {
+    if (!isPlainObj(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK) || blk.tokensK < 0 || blk.tokensK > 500) {
+      return false;
+    }
+  }
+  for (const fm of st.future) {
+    if (
+      !isPlainObj(fm)
+      || typeof fm.num !== 'number' || !Number.isFinite(fm.num)
+      || typeof fm.hoursBudget !== 'number' || !Number.isFinite(fm.hoursBudget) || fm.hoursBudget < 0 || fm.hoursBudget > 200
+      || !Array.isArray(fm.startStack) || fm.startStack.length > 200
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function formatTemplate(tpl, vars = {}) {
   return String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : `{${k}}`));
@@ -60,30 +137,23 @@ function readReturningProgress() {
 
   const clearedSet = new Set(
     Array.isArray(meta.clearedStages)
-      ? meta.clearedStages.filter((n) => Number.isInteger(n) && n >= 1 && n <= 10)
+      ? meta.clearedStages.filter((n) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 10)
       : [],
   );
   const trophies = Array.isArray(meta.trophies)
-    ? [...new Set(meta.trophies.filter((id) => typeof id === 'string' && id.length > 0))]
+    ? [...new Set(meta.trophies.filter((id) => typeof id === 'string' && VALID_TROPHY_IDS.has(id)))]
     : [];
   const stickersCount = TEAM_STICKER_IDS.filter((id) => trophies.includes(id)).length;
-  const campaignRunCount = Number.isFinite(Number(meta.campaignRunCount)) && Number(meta.campaignRunCount) > 0
-    ? Math.floor(Number(meta.campaignRunCount))
-    : 0;
+  const campaignRunCount = safeNonNegInt(meta.campaignRunCount, 100000);
 
   let savedStageNum = null;
   let savedStagesCleared = 0;
   let savedTurn = 0;
-  if (campaignSave && campaignSave.version === 5 && campaignSave.state && typeof campaignSave.state === 'object') {
+  if (isStructurallyValidCampaignSave(campaignSave)) {
     const st = campaignSave.state;
-    const stageNum = Number(st.mission && st.mission.num);
-    if (Number.isInteger(stageNum) && stageNum >= 1 && stageNum <= 10) {
-      savedStageNum = stageNum;
-    }
-    const sc = Number(st.stagesCleared);
-    if (Number.isFinite(sc) && sc >= 0) savedStagesCleared = Math.min(10, Math.floor(sc));
-    const trn = Number(st.turn);
-    if (Number.isFinite(trn) && trn >= 0) savedTurn = Math.floor(trn);
+    savedStageNum = st.mission.num;
+    savedStagesCleared = Math.min(10, Math.max(0, Math.floor(st.stagesCleared)));
+    savedTurn = Math.floor(st.turn);
   }
 
   const today = getLocalTodayIso();
@@ -107,12 +177,8 @@ function readReturningProgress() {
     cursor = shiftIsoDate(cursor, -1);
   }
 
-  const bestRunDays = Number.isFinite(Number(runRecord.bestDays)) && Number(runRecord.bestDays) > 0
-    ? Math.floor(Number(runRecord.bestDays))
-    : 0;
-  const runsFinished = Number.isFinite(Number(runRecord.runsFinished)) && Number(runRecord.runsFinished) > 0
-    ? Math.floor(Number(runRecord.runsFinished))
-    : 0;
+  const bestRunDays = safeNonNegInt(runRecord.bestDays, 1000);
+  const runsFinished = safeNonNegInt(runRecord.runsFinished, 100000);
 
   const clearedCount = Math.min(10, Math.max(clearedSet.size, savedStagesCleared, campaignRunCount > 0 ? 10 : 0));
   const deskItems = Math.min(10, Math.max(clearedCount, savedStagesCleared));
@@ -222,7 +288,14 @@ async function fetchLandingCopy(locale) {
 function renderReturningProgress(loc, copy) {
   const stripEl = document.getElementById('returning-strip');
   const cueEl = document.getElementById('campaign-cue');
-  const progress = readReturningProgress();
+  let progress;
+  try {
+    progress = readReturningProgress();
+  } catch {
+    if (cueEl && copy) cueEl.textContent = copy.campaignCue || '';
+    if (stripEl) stripEl.hidden = true;
+    return;
+  }
 
   if (cueEl && copy) {
     if (progress.hasActiveCampaign && progress.savedStageNum) {
@@ -331,8 +404,8 @@ function render(locale, copy) {
     aboutEl.replaceChildren(...copy.about.map((line) => Object.assign(document.createElement('p'), { textContent: line })));
   }
 
-  renderReturningProgress(loc, copy);
   syncRoutesAndButtons(loc);
+  renderReturningProgress(loc, copy);
 
   const switchEl = document.getElementById('lang-switch');
   if (switchEl && copy.switchAria) {

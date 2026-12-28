@@ -97,6 +97,7 @@ function makeWorkshop(t, card, actionId, onSwitchLocale) {
     localeBtn.onclick = (e) => {
       const opt = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-lang-opt]') : null;
       const chosen = opt ? opt.getAttribute('data-lang-opt') : undefined;
+      if (chosen && chosen === activeLocale()) return;
       onSwitchLocale(chosen);
     };
     headActions.append(localeBtn);
@@ -120,14 +121,7 @@ function makeWorkshop(t, card, actionId, onSwitchLocale) {
 
 function captureBodyUiState(body) {
   const detailsOpen = [...body.querySelectorAll('details')].map((d) => d.open);
-  const inputs = {};
-  for (const el of body.querySelectorAll('input, select, textarea')) {
-    if (!el.id) continue;
-    if (el.type === 'checkbox' || el.type === 'radio') inputs[el.id] = { checked: el.checked };
-    else inputs[el.id] = { value: el.value };
-  }
-  const pressedIds = [...body.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.id).filter(Boolean);
-  return { scrollTop: body.scrollTop, detailsOpen, inputs, pressedIds };
+  return { scrollTop: body.scrollTop, detailsOpen };
 }
 
 function restoreBodyUiState(body, snap) {
@@ -136,24 +130,6 @@ function restoreBodyUiState(body, snap) {
   snap.detailsOpen.forEach((isOpen, idx) => {
     if (details[idx]) details[idx].open = isOpen;
   });
-  let changedInput = false;
-  for (const [id, st] of Object.entries(snap.inputs || {})) {
-    const el = body.querySelector(`#${CSS.escape(id)}`);
-    if (!el) continue;
-    if ('checked' in st) {
-      if (el.checked !== st.checked) {
-        el.checked = st.checked;
-        changedInput = true;
-      }
-    } else if ('value' in st && el.value !== st.value) {
-      el.value = st.value;
-      changedInput = true;
-    }
-  }
-  if (changedInput) {
-    const first = body.querySelector('input, select, textarea');
-    if (first && typeof first.onchange === 'function') first.onchange();
-  }
   body.scrollTop = snap.scrollTop;
 }
 
@@ -201,7 +177,19 @@ export function openWorkshop(S, id, t, step, forecast, legalActions, onSwitchLoc
     }
   };
   const submit = button(dialog,'workshop-submit','',() => confirm(options[0].target));
-  const sharedState = { authSelected: options[0].target, cart: { op: '', compared: false, invalid: false, extra: '' } };
+  const sharedState = {
+    authSelected: options[0].target,
+    cart: { op: '', compared: false, invalid: false, extra: '' },
+    handoff: { initialized: false, recipient: null, checked: {} },
+    couponSpecTarget: options[0].target,
+    pitch: { proposal: null, showProofNote: false, buyers: null, metric: 'control', explainedNow: false },
+    questionnaire: { selected: 'irina', checked: null },
+    churnSelected: 'cohort',
+    buildTarget: options[0].target,
+    refundChoice: options[0].target,
+    release: { selected: options[0].target, trialStep: 'confirm', previewKey: null },
+    wayfinder: { selectedAction: id, last: null, selectedTarget: null },
+  };
   const ui = {S,id,t,title,body,price,submit,confirm,options,step,forecast,actions,check,dialog,legalActions,sharedState};
   function renderWorkshopBody() {
     const curActions = legalActions();
@@ -382,8 +370,9 @@ function checkbox(body,id,text,type='checkbox') {
   return input;
 }
 
-function handoff({S,t,title,body,price,submit,confirm,options}) {
+function handoff({S,t,title,body,price,submit,confirm,options,sharedState}) {
   const back = S.mission.prototyped;
+  const hState = sharedState?.handoff || { initialized: false, recipient: null, checked: {} };
   title.textContent = 'handoff.md';
   element(body,'p',t('kitSession'));
   const recipient = element(body,'select',null,'kit-recipient');
@@ -393,24 +382,34 @@ function handoff({S,t,title,body,price,submit,confirm,options}) {
   const required = back ? 'kitBack' : 'kitOut';
   const auto = button(body,'kit-auto',t('kitAuto'),() => {
     recipient.value = required;
-    for (const [part,input] of entries) input.checked = options[0].parts.includes(part);
+    hState.recipient = required;
+    for (const [part,input] of entries) {
+      input.checked = options[0].parts.includes(part);
+      hState.checked[part] = input.checked;
+    }
     update();
   });
   const parts = [...new Set(options.flatMap(option => option.parts))];
   const entries = parts.map(part => {
     const input = checkbox(body,'kit-'+part,t('kit_'+part)+' · '+packageSizes[part]+'k');
+    if (hState.initialized && Object.hasOwn(hState.checked, part)) input.checked = Boolean(hState.checked[part]);
     input.onchange = () => {
       if (back && input.checked) {
         for (const [other,node] of entries) {
-          if (part !== other && (['code','history'].includes(part) || ['code','history'].includes(other))) node.checked = false;
+          if (part !== other && (['code','history'].includes(part) || ['code','history'].includes(other))) {
+            node.checked = false;
+            hState.checked[other] = false;
+          }
         }
       }
+      hState.checked[part] = input.checked;
       update();
     };
     return [part,input];
   });
   const details = element(body,'output');
   function update() {
+    hState.recipient = recipient.value;
     const included = entries.filter(([,node]) => node.checked).map(([part]) => part);
     const packet = options.find(option => option.parts.length === included.length && option.parts.every(p => included.includes(p)));
     const missing = recipient.value !== required ? t('kitRecipient') :
@@ -423,8 +422,14 @@ function handoff({S,t,title,body,price,submit,confirm,options}) {
   price.textContent = t('kitCost',{n:S.hoursLeft-1});
   recipient.onchange = update;
   submit.textContent = '/handoff';
-  if (back) auto.click();
-  else update();
+  if (!hState.initialized) {
+    hState.initialized = true;
+    if (back) auto.click();
+    else update();
+  } else {
+    if (hState.recipient && Object.hasOwn(destinations, hState.recipient)) recipient.value = hState.recipient;
+    update();
+  }
 }
 
 function couponInterview({t,title,body,submit}) {
@@ -435,21 +440,30 @@ function couponInterview({t,title,body,submit}) {
   submit.textContent = t('couponWrite');
 }
 
-function couponSpec({S,t,title,body,submit,options,confirm}) {
+function couponSpec({S,t,title,body,submit,options,confirm,sharedState}) {
   title.textContent = 'SPEC.md';
   element(body,'p',t(S.mission.cart.rule));
   element(body,'p',t('couponInvalidRule'));
   if (options[0].target !== 'evidence') element(body,'strong',t('kitNoExamples'));
+  let selectedTarget = options.some((o) => o.target === sharedState?.couponSpecTarget)
+    ? sharedState.couponSpecTarget
+    : options[0].target;
   for (const {target} of options) {
     const input = checkbox(body,'spec-'+target,t({evidence:couponDetail(S.mission.cart.examples),rule:'couponRuleOnly',stack:'couponProposal'}[target]),'radio');
     input.name = 'coupon';
-    input.checked = target === options[0].target;
-    input.onchange = () => { submit.onclick = () => confirm(target); };
+    input.checked = target === selectedTarget;
+    input.onchange = () => {
+      selectedTarget = target;
+      if (sharedState) sharedState.couponSpecTarget = target;
+      submit.onclick = () => confirm(target);
+    };
   }
   submit.textContent = '/to-spec';
+  submit.onclick = () => confirm(selectedTarget);
 }
 
-function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,options}) {
+function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,options,sharedState}) {
+  const pState = sharedState?.pitch || { proposal: null, showProofNote: false, buyers: null, metric: 'control', explainedNow: false };
   title.textContent = t('pitchTitle');
   element(body,'p',t('pitchProposal'));
   element(body,'p',t('pitchJargon'));
@@ -467,20 +481,21 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     return;
   }
   const explanation = element(body,'section');
-  function plain() {
+  function plain(showBarks = false) {
     explanation.replaceChildren();
     element(explanation,'strong',t('pitchPlain'));
     const terms = element(explanation,'details');
     element(terms,'summary',t('pitchTerms'));
     element(terms,'p',t('pitchDefinitions'));
+    if (showBarks) element(explanation,'p',t('pitchLena')+' '+t('pitchBot'));
   }
-  if (m.pitchExplained) plain();
+  if (m.pitchExplained) plain(pState.explainedNow);
   else if (m.jargonFog && !m.jargonCleared && S.hoursLeft >= 2) {
     button(explanation,'pitch-explain',t('pitchExplain'),() => {
       step({id:'wait-what',target:'plain'});
       price.textContent = forecast(id)?.text;
-      plain();
-      element(explanation,'p',t('pitchLena')+' '+t('pitchBot'));
+      pState.explainedNow = true;
+      plain(true);
     });
   }
   if (m.pitchCleared) element(body,'strong',t('pitchRestore')+' · +22k');
@@ -489,13 +504,17 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
   element(question,'p',t('pitchRequest'));
   submit.disabled = true;
   submit.textContent = t('pitchDraft');
-  const pilotBtn = button(question,'pitch-pilot','',() => check('pilot'));
+  const pilotBtn = button(question,'pitch-pilot','',() => check('pilot', false));
   element(pilotBtn,'span',t('pitchLimited'));
   element(pilotBtn,'small',t('pitchLimitedTradeoff')).className = 'choice-tradeoff';
   const allBtn = button(question,'pitch-all','',() => check('all', true));
   element(allBtn,'span',t('pitchEveryone'));
   element(allBtn,'small',t('pitchEveryoneTradeoff')).className = 'choice-tradeoff';
-  function check(proposal, showProofNote = false) {
+  function check(proposal, showProofNote = false, { silentFocus = false } = {}) {
+    pState.proposal = proposal;
+    pState.showProofNote = showProofNote;
+    pilotBtn.setAttribute('aria-pressed', String(proposal === 'pilot'));
+    allBtn.setAttribute('aria-pressed', String(proposal === 'all'));
     next.replaceChildren();
     if (showProofNote) element(next,'p',t('pitchProve'));
     element(next,'p',t('pitchBase'));
@@ -506,34 +525,43 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     slider.min=counts[0];
     slider.max=counts.at(-1);
     slider.step=counts[1]-counts[0];
-    slider.value=choices[0].buyers;
-    const selected=()=>choices.find(x=>x.buyers===Number(slider.value));
+    const savedBuyers = pState.buyers != null && counts.includes(Number(pState.buyers)) ? Number(pState.buyers) : choices[0].buyers;
+    slider.value=savedBuyers;
+    pState.buyers=savedBuyers;
+    const selected=()=>choices.find(x=>x.buyers===Number(slider.value)) || choices[0];
     slider.setAttribute('aria-label',t('pitchBuyers'));
     const result = element(next,'output');
     const update = () => {
+      pState.buyers = Number(slider.value);
       const {buyers,revenue} = pitchDraft(selected());
       result.textContent = t('pitchCalc',{buyers,revenue:formatNumber(activeLocale(), revenue)});
     };
     slider.oninput = update;
     update();
-    slider.focus();
+    if (!silentFocus) slider.focus();
     element(next,'p',t('pitchEvidence'));
     element(next,'strong',t('pitchHow'));
-    const reaction = element(next,'p',t('pitchTable'));
+    const isSignups = pState.metric === 'signups';
+    const reaction = element(next,'p',t(isSignups ? 'pitchNo' : 'pitchTable'));
     const signupsBtn = button(next,'pitch-signups',t('pitchCount'),() => {
+      pState.metric = 'signups';
       signupsBtn.setAttribute('aria-pressed','true');
       controlBtn.setAttribute('aria-pressed','false');
       reaction.textContent = t('pitchNo');
     });
     const controlBtn = button(next,'pitch-control',t('pitchControl'),() => {
+      pState.metric = 'control';
       signupsBtn.setAttribute('aria-pressed','false');
       controlBtn.setAttribute('aria-pressed','true');
       reaction.textContent = t('pitchTable');
     });
-    signupsBtn.setAttribute('aria-pressed','false');
-    controlBtn.setAttribute('aria-pressed','true');
+    signupsBtn.setAttribute('aria-pressed',String(isSignups));
+    controlBtn.setAttribute('aria-pressed',String(!isSignups));
     submit.disabled = false;
     submit.onclick = () => confirm(selected().target);
+  }
+  if (pState.proposal && options.some((x) => x.proposal === pState.proposal)) {
+    check(pState.proposal, pState.showProofNote, { silentFocus: true });
   }
 }
 
@@ -562,13 +590,17 @@ function analyticsWorkshop(ui) {
   }
 }
 
-function questionnaire({t,body,submit,confirm}) {
+function questionnaire({t,body,submit,confirm,sharedState}) {
+  const qState = sharedState?.questionnaire || { selected: 'irina', checked: null };
+  if (!qState.checked) {
+    qState.checked = Object.fromEntries(churnQuestions.map((k) => [k, true]));
+  }
   element(body,'strong',t('surveyGoal'));
   const recipients = element(body,'div',null,'survey-owner');
   recipients.className = 'analytics-choices';
   recipients.setAttribute('role','group');
   recipients.setAttribute('aria-label',t('kitTo'));
-  let selected = 'irina';
+  let selected = qState.selected || 'irina';
   for (const [id,name,tradeoffKey] of [
     ['irina','surveyName','surveyTradeoff_irina'],
     ['quick','surveyQuickName','surveyTradeoff_brief'],
@@ -576,6 +608,7 @@ function questionnaire({t,body,submit,confirm}) {
   ]) {
     const choice = button(recipients,'survey-'+id,'',()=>{
       selected = id;
+      qState.selected = id;
       for (const other of recipients.children) other.setAttribute('aria-pressed',String(other===choice));
       update();
     });
@@ -590,8 +623,11 @@ function questionnaire({t,body,submit,confirm}) {
   element(summary,'code','to-questionnaire.md');
   const questions = churnQuestions.map(key=>{
     const input = checkbox(draft,'ask-'+key,t('survey_'+key));
-    input.checked = true;
-    input.onchange = update;
+    input.checked = Object.hasOwn(qState.checked, key) ? Boolean(qState.checked[key]) : true;
+    input.onchange = () => {
+      qState.checked[key] = input.checked;
+      update();
+    };
     return input;
   });
   const feedback = element(body,'output');
@@ -638,10 +674,13 @@ function renderBudget(price,t,contextK,cost) {
   }
 }
 
-function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,check,actions}) {
+function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,check,actions,sharedState}) {
   const graph = S.mission.graph;
   const automatic = id === 'implement-spec';
   const checking = id === 'subagent';
+  const initialTarget = options.some((o) => o.target === sharedState?.buildTarget)
+    ? sharedState.buildTarget
+    : options[0].target;
   const plan = schedule(graph,true);
   const merged = new Set(graph.jobs.map(job=>job.ticket));
   const remaining = graph.nodes.length - merged.size;
@@ -677,7 +716,7 @@ function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,chec
       const input = element(label,'input',null,'merge-'+option.target);
       input.type = 'radio';
       input.name = 'tie';
-      input.checked = option===options[0];
+      input.checked = option.target === initialTarget;
       input.onchange = ()=>select(option.target);
       label.append(option.target);
     }
@@ -744,6 +783,7 @@ function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,chec
   if (automatic) element(extra,'p',t('graphFresh'));
   renderBudget(price,t,S.contextK,cost);
   function select(target) {
+    if (sharedState) sharedState.buildTarget = target;
     if (automatic) {
       for (const code of extra.querySelectorAll('code')) code.remove();
       for (const job of schedule(graph,true,target).jobs) {
@@ -755,7 +795,7 @@ function buildPlan({S,id,title,body,price,t,options,forecast,submit,confirm,chec
     submit.onclick = ()=>confirm(target);
   }
   if (checking) submit.textContent = t('projectContracts');
-  else select(options[0].target);
+  else select(initialTarget);
 }
 
 export function integrationResult(view, stage, t, escape) {
@@ -773,7 +813,7 @@ export function jobLine(job,t) {
     ' · '+job.base+' → '+job.destination+' · ✓ /tdd'+(job.unlocked.length ? ' · '+t('graphReady')+' → '+job.unlocked.join(' + ') : '');
 }
 
-function refundTerms({S,t,title,body,options,submit,confirm,forecast}) {
+function refundTerms({S,t,title,body,options,submit,confirm,forecast,sharedState}) {
   title.textContent = t('amountQuestion');
   const source = S.mission.sources[0];
   const read = S.stack.find(b=>matchesSource(b,source));
@@ -785,14 +825,19 @@ function refundTerms({S,t,title,body,options,submit,confirm,forecast}) {
     const alternative = forecast('subagent');
     if (alternative) element(body,'p',t('projectHelper')+' · '+alternative.text);
   }
-  let choice = options[0].target;
+  let choice = options.some((o) => o.target === sharedState?.refundChoice)
+    ? sharedState.refundChoice
+    : options[0].target;
   for (const option of options) {
     const label = element(body,'label');
     const input = element(label,'input',null,'amount-'+option.target);
     input.type = 'radio';
     input.name = 'convertAt';
     input.checked = choice===option.target;
-    input.onchange = ()=>{choice = option.target;};
+    input.onchange = ()=>{
+      choice = option.target;
+      if (sharedState) sharedState.refundChoice = option.target;
+    };
     label.append(t(option.key));
   }
   submit.textContent = t('amountAgree');
@@ -966,17 +1011,32 @@ function releaseLanes(map,nodes,t,choose) {
 
 // Keep one native dialog while each paid answer still goes through G.step.
 // A file click opens the graph without selecting or charging for a move.
-export function openWayfinderMap(S,t,step,forecast,legalActions) {
+export function openWayfinderMap(S,t,step,forecast,legalActions,onSwitchLocale) {
   if (document.querySelector('dialog#workshop[open]')) return;
-  const {dialog,title,body} = makeWorkshop(t,'wayfinder','wayfinder');
+  const {dialog,title,body,cancelBtn,localeBtn} = makeWorkshop(t,'wayfinder','wayfinder',onSwitchLocale);
   const price = element(dialog,'p');
   const submit = button(dialog,'workshop-submit','',null);
-  wayfinderMap({S,t,step,forecast,legalActions,dialog,title,body,price,submit});
+  const sharedState = { wayfinder: { selectedAction: null, last: null, selectedTarget: null } };
+  const refresh = wayfinderMap({S,t,step,forecast,legalActions,dialog,title,body,price,submit,sharedState});
+  dialog._refreshLocale = () => {
+    if (!dialog.open) return;
+    const focusId = document.activeElement && dialog.contains(document.activeElement) ? document.activeElement.id : '';
+    const snap = captureBodyUiState(body);
+    cancelBtn.textContent = t('workshopCancel');
+    syncWorkshopLocaleBtn(localeBtn, t);
+    refresh();
+    restoreBodyUiState(body, snap);
+    if (focusId) {
+      const targetFocus = dialog.querySelector(`#${CSS.escape(focusId)}`);
+      if (targetFocus && !targetFocus.disabled && !targetFocus.hidden) targetFocus.focus({ preventScroll: true });
+    }
+  };
   dialog.showModal();
 }
 
 // Only the current preview is local. Reopening uses the saved question graph.
-function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legalActions}) {
+function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legalActions,sharedState}) {
+  const wfState = sharedState?.wayfinder || { selectedAction: id || null, last: null, selectedTarget: null };
   dialog.classList.add('migration');
   body.id = 'route-board';
   const map = element(body,'section',null,'migration-map');
@@ -986,8 +1046,9 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
   panel.tabIndex = -1;
   const close = dialog.querySelector('#workshop-cancel');
   let actions;
-  function draw(selected,last) {
+  function draw(selected,last,{silentFocus = false} = {}) {
     actions = legalActions();
+    wfState.last = last ?? null;
     const m = S.mission;
     const nodes = release ? releaseMapView(S,t).nodes : billingView(m,t).nodes;
     const mapped = release?.map || m.billing?.map;
@@ -1014,8 +1075,10 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
       }
     }
     if (!selected && m.wayfound && actions.some(a=>a.id==='to-spec')) selected='to-spec';
-    if (selected) choose(selected,false);
+    if (selected && actions.some(a=>a.id===selected)) choose(selected,false);
     else {
+      wfState.selectedAction = null;
+      wfState.selectedTarget = null;
       panel.replaceChildren();
       if (last && last!=='audience') {
         element(panel,'strong',last==='clear'?t('billRestore'):nodes.find(node=>node.id===last)?.answer);
@@ -1037,7 +1100,7 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
       price.textContent=t('planHours',{n:S.hoursLeft})+' · '+t('projectStack')+' '+S.contextK+'k';
       submit.hidden=true;
     }
-    if (dialog.open) {
+    if (dialog.open && !silentFocus) {
       body.scrollTop=0;
       (map.querySelector('button') || panel).focus({preventScroll:true});
     }
@@ -1046,6 +1109,10 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
   function choose(action,focus) {
     const offer = actions.find(a=>a.id===action);
     if (!offer) return;
+    if (wfState.selectedAction !== action) {
+      wfState.selectedAction = action;
+      wfState.selectedTarget = null;
+    }
     const name = action.replace('wayfinder_pick_','');
     for (const btn of map.querySelectorAll('button')) btn.setAttribute('aria-pressed',String(btn.id==='route-'+name || (name==='audience' && btn.id==='route-revise')));
     panel.replaceChildren();
@@ -1054,7 +1121,8 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
     const cost=offer.forecast;
     renderBudget(price,t,S.contextK,cost);
     const preview=forecast(action);
-    let target=offer.targets?.[0]?.target;
+    const savedValid = Boolean(wfState.selectedTarget && offer.targets?.some(o=>o.target===wfState.selectedTarget));
+    let target=savedValid ? wfState.selectedTarget : offer.targets?.[0]?.target;
     submit.textContent=t('routeConfirm');
     if (action==='wayfinder') {
       element(panel,'strong',t('billGoal'));
@@ -1072,17 +1140,20 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         element(panel,'p',t('relThreshold'));
         if (release.permissions.warning==='unconfirmed') element(panel,'p',t('relAnswer_draft')).className='plan-warning';
         const labels={demo:'routeScope_demo',pilot:'routeScope_pilot',expand:'routeScope_expand'};
+        const chosenOpt = savedValid ? offer.targets.find(o=>o.target===wfState.selectedTarget) : null;
         for (const option of offer.targets) {
           const input=checkbox(panel,'rel-'+option.target,t(labels[option.target]),'radio');
           input.name='audience';
+          input.checked = Boolean(chosenOpt && chosenOpt.target === option.target);
           input.onchange=()=>{
             target=option.target;
+            wfState.selectedTarget=option.target;
             effect.textContent=t(option.key);
             submit.disabled=false;
           };
         }
-        submit.disabled=true;
-        const effect=element(panel,'p');
+        submit.disabled=!chosenOpt;
+        const effect=element(panel,'p',chosenOpt ? t(chosenOpt.key) : '');
         const rules=element(panel,'details');
         element(rules,'summary',t('routeGate'));
         for (const key of ['relGate','relMonitor']) element(rules,'p',t(key));
@@ -1106,7 +1177,8 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         submit.disabled=false;
         const answers=element(panel,'div');
         answers.className='workshop-choice-group';
-        const feedback=element(panel,'output',t('billA_quarter'));
+        const lagResultKey = { instant: 'billA_instant', quarter: 'billA_quarter', daily: 'billA_daily' };
+        const feedback=element(panel,'output',t(lagResultKey[target] || 'billA_quarter'));
         for (const [key,choiceTarget,tradeoffKey,result] of [
           ['billInstant','instant','billInstantTradeoff','billA_instant'],
           ['billQuarter','quarter','billQuarterTradeoff','billA_quarter'],
@@ -1114,6 +1186,7 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         ]) {
           const choice=button(answers,key,'',()=>{
             target=choiceTarget;
+            wfState.selectedTarget=choiceTarget;
             for (const other of answers.children) other.setAttribute('aria-pressed',String(other===choice));
             feedback.textContent=t(result);
           });
@@ -1123,7 +1196,7 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         }
       } else if (offer.targets.length>1) {
         if (name==='scope') element(panel,'p',t('billScope'));
-        submit.disabled=true;
+        submit.disabled=!savedValid;
         for (const option of offer.targets) {
           const syncTradeoff = { poll: 'billSyncTradeoff_poll', stream: 'billSyncTradeoff_stream' };
           const scopeTradeoff = { recent: 'billScopeTradeoff_recent', archive: 'billScopeTradeoff_archive' };
@@ -1131,7 +1204,8 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
           const suffix = tradeoffKey ? ' · ' + t(tradeoffKey) : '';
           const input=checkbox(panel,'bill-'+option.target,t('billA_'+option.target)+suffix,'radio');
           input.name='billing';
-          input.onchange=()=>{target=option.target; submit.disabled=false;};
+          input.checked = Boolean(savedValid && option.target === target);
+          input.onchange=()=>{target=option.target; wfState.selectedTarget=option.target; submit.disabled=false;};
         }
       } else {
         if (name==='isolation') element(panel,'p',t('billAccess'));
@@ -1155,13 +1229,16 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
       }
       step({id:action,target});
       if (!S.ok || (!S.mission.billing && !S.mission.release) || !legalActions().length) return dialog.close('commit');
+      wfState.selectedAction = null;
+      wfState.selectedTarget = null;
       draw(null,action==='wayfinder'?'audit':name);
     };
   }
-  draw(id);
+  draw(wfState.selectedAction || id, wfState.last, { silentFocus: true });
+  return () => draw(wfState.selectedAction, wfState.last, { silentFocus: true });
 }
 
-function compareChurn({S,t,body,submit,confirm},cost) {
+function compareChurn({S,t,body,submit,confirm,sharedState},cost) {
   const answer = S.project.materials.find(item=>item.id===S.mission.questionnaire.answer);
   const {base,cancelled,restored,newCustomers} = answer.example;
   const lost = cancelled-restored;
@@ -1177,8 +1254,12 @@ function compareChurn({S,t,body,submit,confirm},cost) {
   }
   const choices = element(body,'div');
   choices.className = 'analytics-choices';
-  const feedback = element(body,'output',t('churnCorrect'));
-  let selected = 'cohort';
+  const resultByKey = { gross: 'churnGross', cohort: 'churnCorrect', new: 'churnNew' };
+  let selected = (sharedState && Object.hasOwn(resultByKey, sharedState.churnSelected))
+    ? sharedState.churnSelected
+    : 'cohort';
+  const feedback = element(body,'output',t(resultByKey[selected]));
+  feedback.dataset.error = String(selected !== 'cohort');
   facts.dataset.choice = selected;
   submit.disabled = false;
   submit.textContent = t('churnWrite');
@@ -1190,6 +1271,7 @@ function compareChurn({S,t,body,submit,confirm},cost) {
   ]) {
     const option = button(choices,'churn-'+key,'',()=>{
       selected = key;
+      if (sharedState) sharedState.churnSelected = key;
       for (const other of choices.children) other.setAttribute('aria-pressed',String(other===option));
       facts.dataset.choice = key;
       feedback.textContent = t(result);
@@ -1216,7 +1298,7 @@ function releaseSpec(body,r,t) {
   if (r.scope!=='demo') element(details,'p',t('relMonitor'));
 }
 
-function releaseChoice({S,id,title,body,t,submit,confirm,options}) {
+function releaseChoice({S,id,title,body,t,submit,confirm,options,sharedState}) {
   title.textContent='RELEASE-100 · '+t('relPlanning');
   const r=S.mission.release;
   if (id==='begin-demo') {
@@ -1237,7 +1319,10 @@ function releaseChoice({S,id,title,body,t,submit,confirm,options}) {
     submit.textContent=t('relGrantAsk');
     return;
   }
-  let selected = options?.[0]?.target || 'full-flow';
+  const relState = sharedState?.release || { selected: options?.[0]?.target || 'full-flow', trialStep: 'confirm', previewKey: null };
+  let selected = options?.some((o) => o.target === relState.selected)
+    ? relState.selected
+    : (options?.[0]?.target || 'full-flow');
   element(body,'p',t('relDenisExtra'));
   element(body,'strong',t('relConfirm'));
   submit.textContent=t('routeConfirm');
@@ -1246,13 +1331,16 @@ function releaseChoice({S,id,title,body,t,submit,confirm,options}) {
   element(body,'p',`WELCOME100 → SAVE200 · ${formatRub(activeLocale(), 900)} → ${formatRub(activeLocale(), 800)}`);
   const modeGroup=element(body,'div');
   modeGroup.className='workshop-choice-group';
-  const output=element(body,'output',t('relPaid'));
+  const defaultPreviewKey = selected === 'short-path' ? 'relShort' : 'relPaid';
+  const output=element(body,'output',t(relState.previewKey || defaultPreviewKey));
   for (const [choiceTarget,labelKey,tradeoffKey,previewKey] of [
     ['full-flow','relProto_full','relProtoTradeoff_full','relPaid'],
     ['short-path','relProto_short','relProtoTradeoff_short','relShort'],
   ]) {
     const btn=button(modeGroup,'rel-proto-'+choiceTarget,'',()=>{
       selected=choiceTarget;
+      relState.selected=choiceTarget;
+      relState.previewKey=previewKey;
       for (const other of modeGroup.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
       output.textContent=t(previewKey);
     });
@@ -1264,12 +1352,15 @@ function releaseChoice({S,id,title,body,t,submit,confirm,options}) {
   control.className='release-proto-controls';
   const steps=[['short','relShort'],['request','relPending'],['cancel','relCancelled'],
     ['retry','relPending'],['confirm','relPaid']];
+  const activeTrialStep = relState.trialStep || 'confirm';
   for (const [action,result] of steps) {
     const el=button(control,'rel-'+action,t('relTrial_'+action),()=>{
+      relState.trialStep=action;
+      relState.previewKey=result;
       for (const other of control.children) other.setAttribute('aria-pressed',String(other===el));
       output.textContent=t(result);
     });
-    el.setAttribute('aria-pressed',String(action==='confirm'));
+    el.setAttribute('aria-pressed',String(action===activeTrialStep));
   }
 }
 

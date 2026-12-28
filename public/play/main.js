@@ -105,6 +105,7 @@ const appState = {
   endUiPromise: null,
   deskMod: null,
   deskModPromise: null,
+  deskPrefetchFailed: false,
   openWeekDeskFn: null,
   lazyInFlight: new Set(),
 
@@ -253,60 +254,30 @@ const appState = {
 };
 
 // On-demand dynamic loaders for heavy deferred screens (Task 0010, zero-build native ESM)
-function loadWorkshopUi() {
-  if (appState.workshopUiMod) return Promise.resolve(appState.workshopUiMod);
-  if (!appState.workshopUiPromise) {
-    appState.workshopUiPromise = import('./workshop-ui.js').then((mod) => {
-      appState.workshopUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.workshopUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.workshopUiPromise;
+function createLazyLoader(modKey, promiseKey, loadFn) {
+  return () => {
+    if (appState[modKey]) return Promise.resolve(appState[modKey]);
+    if (!appState[promiseKey]) {
+      appState[promiseKey] = loadFn().then((mod) => {
+        appState[modKey] = mod;
+        return mod;
+      }).catch((err) => {
+        appState[promiseKey] = null;
+        throw err;
+      });
+    }
+    return appState[promiseKey];
+  };
 }
+const loadWorkshopUi = createLazyLoader('workshopUiMod', 'workshopUiPromise', () => import('./workshop-ui.js'));
+const loadModesUi = createLazyLoader('modesUiMod', 'modesUiPromise', () => import('./modes-modal-ui.js'));
+const loadEndUi = createLazyLoader('endUiMod', 'endUiPromise', () => import('./end-modal-ui.js'));
+const loadDeskMod = createLazyLoader('deskMod', 'deskModPromise', () => import('./desk.js'));
 
-function loadModesUi() {
-  if (appState.modesUiMod) return Promise.resolve(appState.modesUiMod);
-  if (!appState.modesUiPromise) {
-    appState.modesUiPromise = import('./modes-modal-ui.js').then((mod) => {
-      appState.modesUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.modesUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.modesUiPromise;
-}
-
-function loadEndUi() {
-  if (appState.endUiMod) return Promise.resolve(appState.endUiMod);
-  if (!appState.endUiPromise) {
-    appState.endUiPromise = import('./end-modal-ui.js').then((mod) => {
-      appState.endUiMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.endUiPromise = null;
-      throw err;
-    });
-  }
-  return appState.endUiPromise;
-}
-
-function loadDeskMod() {
-  if (appState.deskMod) return Promise.resolve(appState.deskMod);
-  if (!appState.deskModPromise) {
-    appState.deskModPromise = import('./desk.js').then((mod) => {
-      appState.deskMod = mod;
-      return mod;
-    }).catch((err) => {
-      appState.deskModPromise = null;
-      throw err;
-    });
-  }
-  return appState.deskModPromise;
+function captureRunGuard() {
+  const token = appState.currentRunToken;
+  const resetGen = appState.localResetGeneration;
+  return () => appState.currentRunToken === token && appState.localResetGeneration === resetGen;
 }
 
 function invalidatePointerRectCaches() {
@@ -413,8 +384,16 @@ function getReleasePassOpts() {
   };
 }
 
-async function generateAndShareResultPng(view) {
-  const mod = await loadEndUi();
+async function generateAndShareResultPng(view, { onRetry = null } = {}) {
+  const isSameRun = captureRunGuard();
+  let mod;
+  try {
+    mod = await loadEndUi();
+  } catch {
+    if (isSameRun()) disclosures.showLazyLoadErrorToast(onRetry);
+    return 'failed';
+  }
+  if (!isSameRun()) return 'cancelled';
   return mod.generateAndShareResultPng(view, appState.currentLocale, getReleasePassOpts());
 }
 
@@ -496,6 +475,7 @@ function applyStaticI18n() {
 }
 
 async function switchLocale(targetLocale, { persist = true } = {}) {
+  if (SUPPORTED_LOCALES.includes(targetLocale) && targetLocale === appState.currentLocale) return;
   coord.disarmResetAll();
   const prevPinnedInfo = (appState.infoPinned && !ui.cardInfo.hidden && appState.infoAnchorMeta)
     ? { actId: appState.infoActId, anchorMeta: appState.infoAnchorMeta }
@@ -791,9 +771,18 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
       onCopyTodayDailyShare: () => import('./ui-shared.js').then((m) => m.copyToClipboard(formatTodayShareText())),
       onExportTodayDailyPng: async () => {
         if (!todaySavedState) return '';
+        const isSameRun = captureRunGuard();
         const pass = GAME_RULES.buildReleasePassData(todaySavedState, appState.currentLocale, getReleasePassOpts());
-        const res = await generateAndShareResultPng(todaySavedState);
-        return (res === 'shared' || res === 'downloaded') ? pass.readyStatus : (res === 'failed' ? pass.failedStatus : '');
+        const retryExport = () => {
+          if (isSameRun() && appState.activeModal === 'modes') document.getElementById('modes-daily-png-btn')?.click();
+        };
+        try {
+          const res = await generateAndShareResultPng(todaySavedState, { onRetry: retryExport });
+          if (!isSameRun()) return '';
+          return (res === 'shared' || res === 'downloaded') ? pass.readyStatus : (res === 'failed' ? pass.failedStatus : '');
+        } catch {
+          return pass.failedStatus;
+        }
       },
       onCopyTodayDailyDuel: () => (todaySavedState
         ? import('./ui-shared.js').then((m) => m.copyToClipboard(GAME_RULES.buildDuelShareText(todaySavedState, buildDuelUrl(todaySavedState), appState.currentLocale)))
@@ -809,37 +798,46 @@ function openDailyArchiveInModes() {
     appState.modesUiMod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
     return;
   }
+  if (appState.lazyInFlight.has('modes-archive')) return;
+  const isSameRun = captureRunGuard();
+  appState.lazyInFlight.add('modes-archive');
   selectDetailTab('daily');
   openModesModal();
   loadModesUi().then((mod) => {
-    if (appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
+    appState.lazyInFlight.delete('modes-archive');
+    if (isSameRun() && appState.activeModal === 'modes') mod.openDailyArchiveInModes({ openModesModal, selectDetailTab });
   }).catch(() => {
+    appState.lazyInFlight.delete('modes-archive');
+    if (!isSameRun()) return;
     if (appState.activeModal === 'modes') modals.setModal(null);
     disclosures.showLazyLoadErrorToast(openDailyArchiveInModes);
   });
 }
 
 function openFreeRunEntry() {
-  const unlockedPersonaCount = PERSONAS.filter((p) => storage.isPersonaUnlocked(p)).length;
-  const selectDetailTab = (tabId) => { appState.modesDetailTab = tabId; };
-  const args = {
+  const buildArgs = () => ({
     container: ui.modesGrid,
-    unlockedPersonaCount,
-    openModesModal: () => {
-      appState.previewPersonaId = null;
-      modals.setModal('modes');
-    },
-    selectDetailTab,
+    unlockedPersonaCount: PERSONAS.filter((p) => storage.isPersonaUnlocked(p)).length,
+    openModesModal: () => { appState.previewPersonaId = null; modals.setModal('modes'); },
+    selectDetailTab: (tabId) => { appState.modesDetailTab = tabId; },
     onStartFreeRun: () => startFreeRun(),
-  };
+  });
   if (appState.modesUiMod) {
-    appState.modesUiMod.openFreeRunEntry(args);
+    appState.modesUiMod.openFreeRunEntry(buildArgs());
     return;
   }
+  if (appState.lazyInFlight.has('modes-entry')) return;
+  const isSameRun = captureRunGuard();
+  const { activeModal: startModal, activeComic: startComic, activeTour: startTour } = appState;
+  const valid = () => isSameRun() && appState.activeModal === startModal && appState.activeComic === startComic
+    && appState.activeTour === startTour && !document.querySelector('dialog[open]');
+  appState.lazyInFlight.add('modes-entry');
   loadModesUi().then((mod) => {
-    mod.openFreeRunEntry(args);
+    appState.lazyInFlight.delete('modes-entry');
+    if (valid()) mod.openFreeRunEntry(buildArgs());
   }).catch(() => {
-    startFreeRun();
+    appState.lazyInFlight.delete('modes-entry');
+    if (valid()) startFreeRun();
   });
 }
 
@@ -854,16 +852,18 @@ function renderModesModal(view, opts = {}) {
     return;
   }
   if (appState.lazyInFlight.has('modes')) return;
+  const isSameRun = captureRunGuard();
   appState.lazyInFlight.add('modes');
   loadModesUi().then((mod) => {
     appState.lazyInFlight.delete('modes');
-    if (appState.activeModal !== 'modes' || !kernel.S) return;
+    if (!isSameRun() || appState.activeModal !== 'modes' || !kernel.S) return;
     mod.renderModesModal(buildModesRenderArgs(getViewModel(kernel.S, appState.currentLocale), opts));
     ui.modesModal.hidden = false;
     ui.modalBackdrop.hidden = false;
     modals.syncDialogFocusAndInert();
   }).catch(() => {
     appState.lazyInFlight.delete('modes');
+    if (!isSameRun()) return;
     if (appState.activeModal === 'modes') modals.setModal(null);
     disclosures.showLazyLoadErrorToast(() => modals.setModal('modes'));
   });
@@ -1072,11 +1072,12 @@ function renderEndModal(view, { forceRetry = false } = {}) {
     return;
   }
   if (appState.lazyInFlight.has('end')) return;
+  const isSameRun = captureRunGuard();
   appState.lazyInFlight.add('end');
   if (!forceRetry) ui.end.hidden = true;
   loadEndUi().then((mod) => {
     appState.lazyInFlight.delete('end');
-    if (!kernel.S) return;
+    if (!kernel.S || !isSameRun()) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
     if (!liveView || liveView.status === 'playing' || appState.activeComic || appState.activeModal !== null) return;
     modals.clearEndFallbackState();
@@ -1096,7 +1097,7 @@ function renderEndModal(view, { forceRetry = false } = {}) {
     modals.syncDialogFocusAndInert();
   }).catch(() => {
     appState.lazyInFlight.delete('end');
-    if (!kernel.S) return;
+    if (!kernel.S || !isSameRun()) return;
     const liveView = getViewModel(kernel.S, appState.currentLocale);
     if (liveView && liveView.status !== 'playing' && !appState.activeComic && appState.activeModal === null) {
       modals.renderEndFallbackModal(liveView, retryEndLoad);
@@ -1110,6 +1111,7 @@ function renderEndModal(view, { forceRetry = false } = {}) {
 // =========================================================
 function resetRunUIState(nextHintsUsed = 0, nextRunHintsUsed = nextHintsUsed) {
   appState.currentRunToken += 1;
+  document.querySelector('dialog#workshop[open]')?.close();
   appState.hintData = null;
   appState.activeMattPokeIndex = null;
   appState.hintsUsed = nextHintsUsed;
@@ -1601,30 +1603,38 @@ function selectRetroCard(actId, shelfFull) {
 
 function runWithWorkshopUi(runFn, retryFn) {
   if (document.querySelector('dialog#workshop[open]')) return;
+  const isSameRun = captureRunGuard();
+  const guardedStep = (choice) => {
+    if (!isSameRun()) return;
+    const choiceId = typeof choice === 'string' ? choice : (choice && choice.id);
+    if (!choiceId || !G.legalActions().some((a) => a.id === choiceId)) return;
+    stepAction(choice);
+  };
   if (appState.workshopUiMod) {
-    runFn(appState.workshopUiMod);
+    runFn(appState.workshopUiMod, guardedStep);
     return;
   }
   if (appState.lazyInFlight.has('workshop')) return;
   const expectedTurn = kernel.S ? kernel.S.turn : -1;
   const expectedStage = kernel.S ? kernel.S.stage : -1;
+  const expectedMode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : '';
   appState.lazyInFlight.add('workshop');
   loadWorkshopUi().then((mod) => {
     appState.lazyInFlight.delete('workshop');
-    if (!kernel.S || kernel.S.turn !== expectedTurn || kernel.S.stage !== expectedStage) return;
-    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing') return;
-    if (document.querySelector('dialog[open]')) return;
-    runFn(mod);
+    if (!isSameRun() || !kernel.S || kernel.S.turn !== expectedTurn || kernel.S.stage !== expectedStage || GAME_RULES.resolveMode(kernel.S) !== expectedMode) return;
+    if (appState.activeModal !== null || appState.activeComic !== null || appState.activeTour !== null || G.status() !== 'playing' || document.querySelector('dialog[open]')) return;
+    runFn(mod, guardedStep);
   }).catch(() => {
     appState.lazyInFlight.delete('workshop');
-    disclosures.showLazyLoadErrorToast(retryFn);
+    if (isSameRun()) disclosures.showLazyLoadErrorToast(retryFn);
   });
 }
 
 function showWayfinderMap() {
   if (!kernel.S) return;
-  runWithWorkshopUi((mod) => {
-    mod.openWayfinderMap(kernel.S, t, stepAction, disclosures.buildActionForecast, G.legalActions);
+  runWithWorkshopUi((mod, guardedStep) => {
+    if (!kernel.S || (!kernel.S.mission?.billing && !kernel.S.mission?.release?.map)) return;
+    mod.openWayfinderMap(kernel.S, t, guardedStep, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen));
     fx.syncAudioMood();
   }, showWayfinderMap);
 }
@@ -1825,8 +1835,12 @@ function stepAction(actIdOrObj, extra = null) {
       disclosures.hideCardInfo();
       board.clearStackHoverPreview();
       let openedSync = false;
-      runWithWorkshopUi((mod) => {
-        if (mod.openWorkshop(kernel.S, actId, t, stepAction, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen))) {
+      runWithWorkshopUi((mod, guardedStep) => {
+        const liveAct = kernel.S && getModePolicy(kernel.S).projectHistory
+          ? G.legalActions().find((a) => a.id === actId)
+          : null;
+        if (!liveAct || !liveAct.workshop || !liveAct.targets) return;
+        if (mod.openWorkshop(kernel.S, actId, t, guardedStep, disclosures.buildActionForecast, G.legalActions, (chosen) => switchLocale(chosen))) {
           openedSync = true;
           fx.syncAudioMood();
         }
@@ -1840,10 +1854,14 @@ function stepAction(actIdOrObj, extra = null) {
       disclosures.hideCardInfo();
       board.renderMobileConfirmDock(getViewModel(kernel.S, appState.currentLocale));
       const key = `${kernel.S.mission.scenarioId}/${actId}`;
-      runWithWorkshopUi((mod) => {
-        mod.askActOne(action, t, (choice) => {
+      runWithWorkshopUi((mod, guardedStep) => {
+        const liveAction = kernel.S?.project && kernel.S.mission.num <= 3
+          ? G.legalActions().find((a) => a.id === actId)
+          : null;
+        if (!liveAction?.targets?.length) return;
+        mod.askActOne(liveAction, t, (choice) => {
           const turn = kernel.S.turn;
-          stepAction(choice);
+          guardedStep(choice);
           if (kernel.S.turn > turn && kernel.S.ok) storage.rememberReplay(key, choice.target);
         }, kernel.S, disclosures.buildActionForecast, storage.loadPlainObject(REPLAY_KEY)[key], (chosen) => switchLocale(chosen));
         fx.syncAudioMood();
@@ -2134,6 +2152,7 @@ window.addEventListener('resize', () => {
   }
 });
 
+window.addEventListener('online', () => { appState.deskPrefetchFailed = false; });
 window.addEventListener('scroll', invalidatePointerRectCaches, { passive: true, capture: true });
 
 document.addEventListener('pointermove', (e) => {

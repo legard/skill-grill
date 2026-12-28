@@ -106,6 +106,8 @@ const MAX_DUEL_HP = 100;
 const MAX_DUEL_MOVES = 1000;
 const MAX_DUEL_DAYS = 365;
 const MAX_DUEL_SEED = 0xffffffff;
+const MIN_DUEL_DATE = '2026-01-01';
+const MAX_DUEL_DATE = '2099-12-31';
 
 const COMPACT_DATE_RE = /^(\d{4})(\d{2})(\d{2})$/;
 const VALID_DUEL_RANKS = new Set(['S', 'A', 'B', 'C']);
@@ -162,12 +164,12 @@ function fromBase64Url(raw) {
 
 export function sanitizeDuelNickname(val) {
   if (typeof val !== 'string') return '';
-  return val
+  const cleaned = val
     .replace(/[\r\n\t<>]/g, ' ')
     .replace(/[\p{Cc}\p{Cf}]/gu, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 24);
+    .trim();
+  return Array.from(cleaned).slice(0, 24).join('').trim();
 }
 
 function sanitizeDuelRank(val) {
@@ -198,8 +200,9 @@ function parseCompactDailyDate(raw) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   const m = trimmed.match(COMPACT_DATE_RE);
-  if (!m) return parseStrictDailyDate(trimmed);
-  return parseStrictDailyDate(`${m[1]}-${m[2]}-${m[3]}`);
+  const iso = m ? parseStrictDailyDate(`${m[1]}-${m[2]}-${m[3]}`) : parseStrictDailyDate(trimmed);
+  if (!iso || iso < MIN_DUEL_DATE || iso > MAX_DUEL_DATE) return null;
+  return iso;
 }
 
 function normalizeDuelObject(obj) {
@@ -376,10 +379,19 @@ export function createDuelPayload(stateOrView, opts = {}) {
   const isRun = Boolean(!isDaily && stateOrView.run && stateOrView.run.active);
   if (!isDaily && !isRun) return null;
 
+  const st = typeof stateOrView.status === 'string' ? stateOrView.status : inferDuelStatus(stateOrView);
+  const runVictoryLocked = isRun && (
+    isFreeRunVictoryLocked(stateOrView)
+    || Boolean(stateOrView.run.victoryLocked || stateOrView.run.overtimeStopped || stateOrView.run.bossDefeated)
+  );
+  if (st === 'lost' && !runVictoryLocked) return null;
+
   const isRawState = Boolean(stateOrView.mission && !stateOrView.resources);
   const rankFn = typeof opts.computeRank === 'function' ? opts.computeRank : computeRank;
   const closedSnap = isRun ? getRunClosedSnapshot(stateOrView) : null;
-  const rankObj = isRawState ? rankFn(stateOrView, 'en') : stateOrView.rank;
+  const rankObj = isRawState
+    ? rankFn(stateOrView, 'en')
+    : (stateOrView.rank && typeof stateOrView.rank === 'object' ? stateOrView.rank : rankFn(stateOrView, 'en'));
   const rawScore = Number(
     (closedSnap && closedSnap.score)
     ?? (rankObj && rankObj.score)
@@ -388,7 +400,8 @@ export function createDuelPayload(stateOrView, opts = {}) {
     ?? 0,
   );
   const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(MAX_DUEL_SCORE, Math.round(rawScore))) : 0;
-  const rank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (rankObj && rankObj.rank) || 'A') || 'A';
+  const rank = sanitizeDuelRank((closedSnap && closedSnap.rank) || (rankObj && rankObj.rank));
+  if (!rank) return null;
   const rawHp = Number(
     (closedSnap && closedSnap.repoHealth)
     ?? (stateOrView.resources && stateOrView.resources.repoHealth)
@@ -497,7 +510,7 @@ export function parseDuelFromSearch(searchOrUrl) {
 export function buildDuelUrl(stateOrView, baseUrl = '', opts = {}) {
   const base = String(baseUrl || '');
   const payload = createDuelPayload(stateOrView, opts);
-  if (!payload) return `${base}?mode=boss`;
+  if (!payload) return base;
   const b64 = encodeDuelPayload(payload);
   return b64 ? `${base}?challenge=${b64}` : base;
 }
@@ -654,11 +667,12 @@ export function buildDuelShareText(stateOrView, shareUrl = '', locale = DEFAULT_
     || i18nT(loc, 'daily_share_fallback_mod');
   const rawStrip = (view.daily && view.daily.moveStrip) || '';
   const strip = rawStrip.replace(/\s*\n+\s*/g, ' · ').trim();
+  const shareRank = view.status === 'lost' ? '—' : ((view.rank && view.rank.rank) || 'C');
   return i18nT(loc, 'duelShareDaily', {
     n: (view.daily && view.daily.dayNumber) || (opts && opts.dayNumber) || 1,
     mod: modTitle,
     score: myScore,
-    rank: (view.rank && view.rank.rank) || 'A',
+    rank: shareRank,
     hp: Math.round((view.resources && view.resources.repoHealth) ?? 100),
     strip: strip ? `${strip} · ` : '',
     url: shareUrl || '',
