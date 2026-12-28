@@ -6970,7 +6970,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .is-focused-row .c-art-img { min-height: 32px; }
+}
 
+@media (min-width: 781px) and (max-height: 500px) {
   .shelf-file .shelf-sticker { width: 21px; height: 18px; }
 
   .shelf-file .shelf-status-dot {

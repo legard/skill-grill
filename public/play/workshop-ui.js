@@ -106,8 +106,11 @@ function makeWorkshop(t, card, actionId, onSwitchLocale) {
   const cancelBtn = button(headActions,'workshop-cancel',t('workshopCancel'),() => dialog.close());
   const body = element(dialog,'section');
   dialog.onclose = () => {
+    const insideDialog = dialog.contains(document.activeElement);
     dialog.remove();
-    if (!dialog.returnValue) restoreWorkshopFocus(trigger, actionId);
+    if (!dialog.returnValue && (!document.activeElement || document.activeElement === document.body || insideDialog)) {
+      restoreWorkshopFocus(trigger, actionId);
+    }
   };
   if (card) {
     dialog.classList.add('action-sheet');
