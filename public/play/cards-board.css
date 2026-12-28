@@ -825,6 +825,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 2px 7px;
   font-family: inherit;
   font-size: 11px;
@@ -835,6 +838,18 @@
   cursor: pointer;
   appearance: none;
   text-align: left;
+}
+
+.dilemma-banner .disc-label {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dilemma-banner .disc-cue {
+  flex: 0 0 auto;
 }
 
 .dilemma-banner[aria-expanded="true"] { outline: 2px solid var(--ga-ink); outline-offset: 1px; }
@@ -4278,7 +4293,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     right: 0;
     height: 0;
     pointer-events: none;
-    z-index: 4;
+    z-index: 1;
   }
 
   .flask-laser.l100 {
@@ -4337,7 +4352,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .bot-world .stack-block {
     height: var(--blk-px, auto);
-    min-height: 18px;
+    min-height: 20px;
     padding: 2px 7px;
     font-family: var(--comic-ui-font);
     font-size: clamp(11px, calc(0.95vw - 1.15px), 13px);
@@ -4364,10 +4379,10 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   }
 
   .bot-world .stack-blocks.is-dense-stack .stack-block {
-    min-height: 0;
-    padding: 0 6px;
-    font-size: 10px;
-    line-height: 1.05;
+    min-height: 20px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    line-height: 1.14;
     overflow: hidden;
   }
 
@@ -4614,55 +4629,71 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     align-content: start;
   }
 
-  .desk-world #shelf-space.is-replace-picking .shelf-items { min-height: 0; }
+  .desk-world #shelf-space.is-replace-picking #shelf-sub,
+  .desk-world #shelf-space.is-replace-picking .shelf-items {
+    display: none;
+  }
 
-  .desk-world .shelf-chips-bar { flex: none; }
+  .desk-world .shelf-chips-bar { flex: none; min-width: 0; max-width: 100%; }
 
   .desk-world .shelf-chips-bar.is-retro-mode {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
-    max-height: 100%;
+    max-height: none;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: visible;
     padding: 4px 7px;
     gap: 4px;
   }
 
-  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips-row {
-    flex: 0 1 auto;
-    min-height: 0;
+  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips-row,
+  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips-row {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    align-items: stretch;
+    min-width: 0;
+    max-width: 100%;
+    min-height: auto;
+    overflow: visible;
+    gap: 3px;
   }
 
-  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 76px;
-    overflow-y: auto;
-    padding-right: 2px;
+  .desk-world .shelf-chips-bar.is-retro-mode .shelf-chips,
+  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: none;
+    overflow: visible;
+    gap: 4px;
   }
 
   .desk-world .shelf-chips-bar.is-replace-picking {
-    flex: 0 1 100%;
+    flex: 0 0 auto;
     min-height: 0;
+    max-height: none;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-  }
-
-  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips-row {
-    flex: 1 1 0;
-    min-height: 28px;
-    overflow-y: auto;
-  }
-
-  .desk-world .shelf-chips-bar.is-replace-picking .shelf-chips {
-    flex: 0 0 auto;
-    max-height: none;
     overflow: visible;
+    gap: 4px;
+  }
+
+  .desk-world #shelf-space.is-replace-picking .retro-cursed-banner {
+    margin-top: 2px;
+    padding: 3px 7px;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .desk-world #shelf-space.is-replace-picking .retro-cursed-art {
+    width: 56px;
+    height: 20px;
   }
 
   .desk-world .shelf-chips-bar.is-retro-mode .retro-chip-pill { padding: 2px 6px; font-size: 10px; }
@@ -4679,9 +4710,47 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .shelf-chips-bar .rsb-title { font-size: 10.5px; }
 
+  .desk-world .retro-skip-bar {
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .desk-world .retro-skip-btn {
+    min-height: 30px;
+    padding: 3px 12px;
+    font-size: 11.5px;
+  }
+
   .desk-world .hand-row-shell { height: clamp(232px, 30vh, 322px); padding-top: 8px; }
 
   .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: clamp(196px, 24vh, 250px); padding-top: 6px; }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .hand-row-shell {
+    height: clamp(164px, 21vh, 210px);
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world .mission-bubble,
+  #stage.in-retro-window .desk-world #news {
+    padding: 5px 8px;
+  }
+
+  #stage.in-retro-window .desk-world .portrait-frame,
+  #stage.in-retro-window .desk-world .portrait-frame.portrait-sm {
+    width: 52px;
+    height: 52px;
+  }
+
+  #stage.in-retro-window .desk-world .hand-row-shell {
+    height: clamp(168px, 22vh, 224px);
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-pitstop) .hand-row-shell,
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-replace-picking) .hand-row-shell {
+    height: clamp(150px, 19.5vh, 192px);
+    padding-top: 3px;
+  }
 
   .desk-world .hand-cards {
     flex: 1 1 0;
@@ -4806,6 +4875,17 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     min-height: 64px;
   }
 
+  #stage[data-focused-table="1"] .desk-world:has(.more-drawer:not([hidden])) .more-drawer {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+
+  #stage[data-focused-table="1"] .desk-world:has(.more-drawer:not([hidden])) .card-info.is-anchored:not(.is-pinned) {
+    max-height: 96px;
+    overflow-y: auto;
+    padding-block: 4px;
+  }
+
   .desk-world .card-info.is-anchored:not(.is-pinned) :is(.ci-loss, .ci-guardrail) {
     padding-block: 2px;
   }
@@ -4921,11 +5001,13 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   .stack-clear-preview strong { font-family: var(--comic-mono); }
 
   #stage[data-focused-table="1"] #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
-    max-height: clamp(210px, 100vh - 660px, 400px);
+    height: clamp(136px, calc(100vh - 640px), 240px);
+    max-height: clamp(136px, calc(100vh - 640px), 240px);
   }
 
   #stage[data-focused-table="1"]:has(.shelf-panel.has-files) #objects:has(.more-drawer:not([hidden])) .hand-row-shell {
-    max-height: clamp(146px, 100vh - 740px, 355px);
+    height: clamp(128px, calc(100vh - 690px), 220px);
+    max-height: clamp(128px, calc(100vh - 690px), 220px);
   }
 
   #stage[data-focused-table="1"] .is-focused-row:has(.c-intro-effect) .c-body { min-height: max(39%, 128px); }
@@ -5076,7 +5158,23 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
 
   .desk-world .hand-row-shell { height: 210px; padding-top: 8px; }
 
-  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 188px; padding-top: 6px; }
+  .desk-world:has(#mode-strip:not([hidden])) .hand-row-shell { height: 184px; padding-top: 6px; }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .hand-row-shell {
+    height: 162px;
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world .hand-row-shell {
+    height: 170px;
+    padding-top: 4px;
+  }
+
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-pitstop) .hand-row-shell,
+  #stage.in-retro-window .desk-world:has(#shelf-space.is-replace-picking) .hand-row-shell {
+    height: 152px;
+    padding-top: 3px;
+  }
 
   .desk-world:has(#mode-strip:not([hidden])) .dh-art { min-height: 22px; }
 
@@ -5578,6 +5676,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
   #stage:not(.in-boss-fight):not(.in-run-map) .stack-space-header {
     display: flex;
     justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     padding: 0;
     margin: 0;
     border: 0;
@@ -5591,6 +5692,9 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     display: flex;
     flex-direction: column;
     align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     gap: 0;
     line-height: 1.05;
   }
@@ -5600,12 +5704,16 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     font-size: 11px;
     font-weight: 700;
     line-height: 1.08;
+    max-width: 100%;
   }
 
   #stage:not(.in-boss-fight):not(.in-run-map) .stack-thresh {
     display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     font-family: var(--comic-mono);
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 700;
     opacity: 1;
     color: #433a5e;
@@ -5613,7 +5721,7 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     white-space: normal;
     text-align: center;
     overflow-wrap: break-word;
-    max-width: 100%;
+    word-break: normal;
   }
 
   #stage[data-zone="risk"]:not(.in-boss-fight):not(.in-run-map) .stack-thresh { color: #5c3700; }
@@ -5944,13 +6052,17 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     flex: 1 1 auto;
   }
 
+  #objects .tray-title-group {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
   #objects .tray-title { font-size: 11px; line-height: 1.15; white-space: nowrap; }
 
   #objects .dilemma-banner {
     max-width: 100%;
-    white-space: nowrap;
+    min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .mobile-phase-trigger:not([hidden]) {
@@ -6052,9 +6164,20 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     padding-right: 0;
   }
 
-  #hand-cards .playing-card .c-cmd { font-size: 12px; line-height: 1.12; }
+  #hand-cards .playing-card .c-cmd { font-size: 11.5px; line-height: 1.12; }
 
-  #hand-cards .playing-card .c-ru, #hand-cards .playing-card .c-retro-effect { display: none; }
+  #hand-cards .playing-card .c-ru {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.14;
+    color: var(--card-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #hand-cards .playing-card .c-retro-effect { display: none; }
 
   /* Mobile /retro vertical wide-card stack with full readable effects & cursed warnings */
   #stage.in-retro-window:not(.in-boss-fight):not(.in-run-map) .flask-wrap {
@@ -6394,7 +6517,29 @@ html:not([data-reduced="1"]) .is-sneaking .denis-hack-btn { animation: sneakCard
     cursor: pointer;
   }
 
-  #stage[data-mobile-sheet="retro"]:not([data-focused-table="1"]) #retro-salvage-bar {
+  #stage:not([data-mobile-sheet="retro"]) #retro-salvage-bar {
+    display: none !important;
+  }
+
+  #shelf-chips-bar,
+  #shelf-chips-bar .shelf-chips-row,
+  #shelf-chips-bar .shelf-chips {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  #shelf-chips-bar .shelf-chips {
+    flex-wrap: wrap;
+  }
+
+  #shelf-chips-bar .retro-chip-pill {
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+
+  #stage[data-mobile-sheet="retro"] #retro-salvage-bar {
     display: flex;
     flex-direction: column;
     gap: 8px;

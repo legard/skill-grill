@@ -1189,6 +1189,14 @@ function buildDailyEndSpec(view, { elements, data }, { won }) {
       elements.dailySharePreview.textContent = dailyShareText || '';
       elements.dailyShareCopyBtn.dataset.shareText = dailyShareText || '';
       elements.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
+      const viralBtns = elements.viralBar && elements.viralBar.querySelector('.end-viral-btns');
+      if (viralBtns && elements.dailyShareCopyBtn) {
+        elements.viralBar.hidden = false;
+        elements.dailyShareCopyBtn.hidden = false;
+        if (elements.dailyShareCopyBtn.parentElement !== viralBtns) {
+          viralBtns.prepend(elements.dailyShareCopyBtn);
+        }
+      }
     },
     footer: {
       showBossBtn: false,
@@ -1684,6 +1692,12 @@ export function renderEndModal({ elements, data, commands }) {
   if (elements.rankBreakdown) { elements.rankBreakdown.hidden = true; elements.rankBreakdown.innerHTML = ''; }
   if (elements.workflowBox) { elements.workflowBox.hidden = true; elements.workflowBox.innerHTML = ''; }
   elements.dailyShareBox.hidden = true;
+  if (elements.dailyShareCopyBtn && elements.dailyShareBox) {
+    const shareBtnsWrap = elements.dailyShareBox.querySelector('.daily-share-btns');
+    if (shareBtnsWrap && elements.dailyShareCopyBtn.parentElement !== shareBtnsWrap) {
+      shareBtnsWrap.appendChild(elements.dailyShareCopyBtn);
+    }
+  }
 
   if (elements.viralBar) {
     const showViral = effectiveWin && !(isShipWeekEnd && campaign && campaign.startStage > 1);

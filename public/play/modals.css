@@ -3982,8 +3982,8 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   }
 
   #codex-modal .codex-tab-btn {
-    font-size: 13px;
-    min-height: 36px;
+    font-size: 12.5px;
+    min-height: 44px;
     border: 2px solid var(--ga-ink);
     border-radius: 4px;
     padding: 3px 4px;
@@ -4057,22 +4057,28 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
 
   .codex-empty {
     flex-direction: column;
-    padding: 10px 12px;
-    gap: 6px;
+    padding: 8px 10px;
+    gap: 4px;
     text-align: center;
   }
 
   .codex-empty img {
-    width: 52px;
-    height: 52px;
+    width: 34px;
+    height: 34px;
     object-fit: cover;
   }
 
-  #codex-modal .codex-empty h3 { font-size: 1.15em; }
+  #codex-modal .codex-empty h3 { font-size: 1.05em; line-height: 1.15; }
 
-  .codex-empty p { margin: 2px 0 8px; font-size: 0.92em; line-height: 1.28; }
+  .codex-empty p { margin: 2px 0 6px; font-size: 0.86em; line-height: 1.22; }
 
   #codex-modal .codex-empty button { min-height: 44px; padding: 6px 14px; }
+
+  #codex-modal:has(.codex-empty) .codex-legend { display: none; }
+
+  #codex-modal:has(.codex-empty) .codex-symptom-chips { display: none; }
+
+  #codex-modal:has(.codex-empty) .codex-scroll { padding-bottom: 10px; }
 
   .lesson-shelf { grid-template-columns: minmax(0,1fr); }
 
@@ -4155,11 +4161,42 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
 
   .end-col-stats > #end-cause { padding: 5px 8px; font-size: 11.5px; line-height: 1.26; }
 
-  .end-viral-bar { gap: 5px; }
+  .end-viral-bar { gap: 4px; }
 
-  .end-viral-btns { gap: 6px; }
+  .end-viral-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
 
-  .end-viral-btns .ga-button { flex: 1 1 calc(50% - 4px); min-height: 44px; padding: 6px 8px; font-size: 11.5px; }
+  .end-viral-btns .ga-button {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 44px;
+    padding: 5px 7px;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+
+  .end-card.is-daily-end .end-viral-btns #daily-share-copy-btn {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+
+  .end-card.is-daily-end .end-col-stats > #end-cause {
+    padding: 4px 7px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .end-card.is-daily-end .end-duel-nick-row {
+    gap: 4px;
+  }
+
+  .end-card.is-daily-end .end-duel-nick-input {
+    min-height: 30px;
+    padding: 3px 7px;
+    font-size: 11.5px;
+  }
 
   .end-duel-nick-row { gap: 5px; }
 

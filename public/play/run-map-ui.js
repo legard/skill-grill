@@ -262,6 +262,47 @@ export function renderRunMap({ elements, data, commands }) {
     }
   }
 
+  const safeHealth = Math.max(0, Math.min(100, Math.round(Number(resources?.repoHealth ?? 100) || 0)));
+  const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
+  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
+
+  // Compact mobile Repo Health strip surfaced directly above route cards on <= 780px
+  if (panel && forkGrid) {
+    let mobileHealthBtn = panel.querySelector('#run-map-mobile-health');
+    if (!mobileHealthBtn) {
+      mobileHealthBtn = document.createElement('button');
+      mobileHealthBtn.type = 'button';
+      mobileHealthBtn.id = 'run-map-mobile-health';
+      mobileHealthBtn.className = 'run-map-mobile-health info-disclosure-btn';
+      mobileHealthBtn.dataset.statId = 'health';
+      mobileHealthBtn.setAttribute('aria-expanded', 'false');
+      mobileHealthBtn.setAttribute('aria-controls', 'card-info');
+      if (typeof getHealthDisclosure === 'function') {
+        bindDisclosureTrigger(mobileHealthBtn, getHealthDisclosure, { type: 'stat', id: 'health' });
+      }
+      panel.insertBefore(mobileHealthBtn, forkGrid);
+    }
+    mobileHealthBtn.dataset.gaLevel = healthLevel;
+    const carryPill = (run.bonusHoursCarry || 0) > 0
+      ? `<span class="run-map-bonus-pill">⏱ ${escapeHtml(t('runMapBuildBonusHours', { n: run.bonusHoursCarry }))}</span>`
+      : '';
+    const debtPill = debtTaxK > 0
+      ? `<span class="run-build-debt-pill">⚠ ${escapeHtml(t('runBuildDebtPill'))}</span>`
+      : '';
+    const mobHealthSig = `${locale}|${safeHealth}|${healthLevel}|${run.bonusHoursCarry || 0}|${debtTaxK}`;
+    if (mobileHealthBtn.dataset.sig !== mobHealthSig) {
+      mobileHealthBtn.dataset.sig = mobHealthSig;
+      mobileHealthBtn.innerHTML =
+        `<span class="rmmh-main">`
+        + `<span class="rmmh-label">${escapeHtml(t('meterRepoHealth'))}</span>`
+        + `<strong class="rmmh-val is-${healthLevel}">${safeHealth}%</strong>`
+        + `<span class="measure-bar rmmh-bar" aria-hidden="true"><span class="measure-fill ${healthLevel === 'danger' ? 'danger' : healthLevel === 'warn' ? 'risk' : ''}" style="width:${safeHealth}%"></span></span>`
+        + `<span class="disc-cue" aria-hidden="true">ⓘ</span>`
+        + `</span>`
+        + ((carryPill || debtPill) ? `<span class="rmmh-pills">${carryPill}${debtPill}</span>` : '');
+    }
+  }
+
   // Tier 2: Two equal-weight fork cards with WebP banners and Class A buttons (NO data-primary on choose_node_0)
   forkGrid.innerHTML = '';
   const choices = run.currentChoices || [];
@@ -341,9 +382,6 @@ export function renderRunMap({ elements, data, commands }) {
   const repoFiles = (shelf || []).filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
   const synList = synergies || [];
   const maxSlots = view.maxRetroSlots || 4;
-  const safeHealth = Math.max(0, Math.min(100, Math.round(Number(resources?.repoHealth ?? 100) || 0)));
-  const healthLevel = safeHealth <= 35 ? 'danger' : safeHealth <= 60 ? 'warn' : 'ok';
-  const debtTaxK = Number(view?.trail?.debtTaxK) || 0;
 
   if (buildBar) {
     buildBar.hidden = true;
@@ -518,6 +556,16 @@ export function renderOvertimeModal({ elements, data, commands }) {
   seal.textContent = run.isOvertime
     ? t('overtimeSealContinue', { n: run.day })
     : t('overtimeSealBoss');
+  if (seal && seal.parentElement) {
+    let seedBadge = seal.parentElement.querySelector('#overtime-seed-pill');
+    if (!seedBadge) {
+      seedBadge = document.createElement('span');
+      seedBadge.id = 'overtime-seed-pill';
+      seedBadge.className = 'run-seed-pill overtime-seed-pill';
+      seal.insertAdjacentElement('afterend', seedBadge);
+    }
+    seedBadge.textContent = t('runMapSeed', { seed: run.seed });
+  }
   title.textContent = run.isOvertime
     ? t('overtimeContinueTitle', { n: run.day })
     : t('overtimeTitle');
@@ -547,10 +595,9 @@ export function renderOvertimeModal({ elements, data, commands }) {
     `<div class="tally-item">${escapeHtml(t('tallyDaysCleared'))}<strong>${escapeHtml(formatUnit(locale, 'day', (run.completedNodes || []).length))}</strong></div>`
     + (lockedRankGlyph
       ? `<div class="tally-item">${escapeHtml(t('tallyFiveDayRankLocked'))}<strong>${escapeHtml(lockedRankGlyph)}</strong></div>`
-      : '')
+      : `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`)
     + `<div class="tally-item">${escapeHtml(t('meterRepoHealth'))}<strong>${snapHp}%</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`
-    + `<div class="tally-item">${escapeHtml(t('tallyRunSeed'))}<strong>#${run.seed}</strong></div>`;
+    + `<div class="tally-item">${escapeHtml(t('tallyRetroSynergies'))}<strong>${(synergies || []).length}</strong></div>`;
   finishBtn.textContent = t('overtimeFinishBtn');
   enterBtn.textContent = t('overtimeEnterBtn', { n: run.day + 1 });
 }
