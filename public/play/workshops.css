@@ -94,7 +94,19 @@
 
 #week-desk :is(#desk-play,button[aria-current=true]) { background: var(--desk-gold); color: var(--desk-ink); }
 
-#week-desk button:disabled { cursor: default; opacity: .56; }
+#week-desk button:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  background: #463c63;
+  color: #ece6fa;
+  border-color: #8a7db0;
+}
+
+#week-desk #desk-play:disabled {
+  background: #cfc2a3;
+  color: #211938;
+  border-color: #6b6149;
+}
 
 #week-desk button:enabled:hover { background: #87ebcb; color: var(--desk-ink); }
 
@@ -124,9 +136,9 @@
   gap: 2px;
   min-height: 36px;
   padding: 4px 8px;
-  background: var(--desk-paper);
-  color: var(--desk-ink);
-  font: 700 12px/1.1 var(--comic-body);
+  background: var(--desk-paper, #fff5da);
+  color: var(--desk-ink, #211938);
+  font: 700 12px/1.1 var(--comic-body, var(--comic-ui-font));
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -1436,9 +1448,19 @@
   box-shadow: none;
 }
 
+#project-journal[data-mode="dossier"] .project-locale-btn .lang-opt.is-active {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 #project-journal[data-mode="dossier"] .project-locale-btn:is(:hover, :focus-visible) {
   background: #ffe174;
   color: #241f3a;
+}
+
+#project-journal[data-mode="dossier"] .project-locale-btn:is(:hover, :focus-visible) .lang-opt.is-active {
+  color: #6b153c;
 }
 
 #project-journal[data-mode="dossier"] .project-locale-btn:enabled:active {
