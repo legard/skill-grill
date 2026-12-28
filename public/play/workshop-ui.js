@@ -1,3 +1,4 @@
+import { campaignForecast } from './rules.js';
 import { projectSavings } from './project.js';
 import {releaseMapView} from './release.js';
 import {recovery} from './demo.js';
@@ -222,6 +223,17 @@ export function openWorkshop(S, id, t, step, forecast, legalActions, onSwitchLoc
       element(body,'strong',t('authCompare'));
       element(body,'p',t('authQuestionB'));
       const answer = element(body,'output',t(sharedState.authSelected === 'allow_b' ? 'authADRException' : 'authADR'));
+      const refreshAuthForecast = (choiceTarget) => {
+        for (const w of dialog.querySelectorAll('.plan-warning')) w.remove();
+        const prev = forecast(id, choiceTarget);
+        price.textContent = prev?.text || '';
+        if (prev && (prev.lossWarning || prev.zone === 'risk')) {
+          const warnEl = element(price.parentNode, 'p', prev.lossWarning || t('zoneRisk'));
+          warnEl.className = 'plan-warning';
+          price.before(warnEl);
+        }
+      };
+      refreshAuthForecast(sharedState.authSelected);
       submit.disabled = false;
       submit.textContent = t('authApprove');
       submit.onclick = () => confirm(sharedState.authSelected);
@@ -235,6 +247,7 @@ export function openWorkshop(S, id, t, step, forecast, legalActions, onSwitchLoc
           sharedState.authSelected = choiceTarget;
           for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
           answer.textContent = t(resultKey);
+          refreshAuthForecast(choiceTarget);
         });
         element(btn,'span',t(key));
         const hint = element(btn,'small',t(tradeoffKey));
@@ -282,12 +295,15 @@ function basket(output,t,total,code) {
   element(sum,'b',formatRub(loc, total));
 }
 
-function cardBudget({S,id,price,t,actions,forecast}) {
-  const cost=actions.find(action=>action.id===id).forecast;
+function cardBudget({S,id,price,t,actions,forecast}, target) {
+  if (price.parentNode) {
+    for (const oldWarn of price.parentNode.querySelectorAll(':scope > .plan-warning')) oldWarn.remove();
+  }
+  const cost = target ? campaignForecast(S, id, target) : actions.find(action=>action.id===id).forecast;
   renderBudget(price,t,S.contextK,cost);
   const saved=projectSavings(S,id);
   if (saved) element(price,'strong',t(id==='grill'?'archiveSaved':'checkoutSaved',{n:saved}));
-  const preview=forecast(id);
+  const preview=forecast(id, target);
   const risk=id==='diagnose' && cost.reviewRisk && cost.rework
     ? t('diagnosisCost',{risk:cost.reviewRisk,extra:t('planHours',{n:cost.rework}),left:t('planHours',{n:cost.hoursAfter-cost.rework})}) : '';
   if (preview.lossWarning || risk || preview.zone==='risk') {
@@ -510,7 +526,7 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
   const allBtn = button(question,'pitch-all','',() => check('all', true));
   element(allBtn,'span',t('pitchEveryone'));
   element(allBtn,'small',t('pitchEveryoneTradeoff')).className = 'choice-tradeoff';
-  function check(proposal, showProofNote = false, { silentFocus = false } = {}) {
+  function check(proposal, showProofNote = false) {
     pState.proposal = proposal;
     pState.showProofNote = showProofNote;
     pilotBtn.setAttribute('aria-pressed', String(proposal === 'pilot'));
@@ -518,27 +534,10 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     next.replaceChildren();
     if (showProofNote) element(next,'p',t('pitchProve'));
     element(next,'p',t('pitchBase'));
-    const slider = element(next,'input',null,'pitch-buyers');
-    slider.type = 'range';
-    const choices=options.filter(x=>x.proposal===proposal);
-    const counts=choices.map(x=>x.buyers).sort((a,b)=>a-b);
-    slider.min=counts[0];
-    slider.max=counts.at(-1);
-    slider.step=counts[1]-counts[0];
-    const savedBuyers = pState.buyers != null && counts.includes(Number(pState.buyers)) ? Number(pState.buyers) : choices[0].buyers;
-    slider.value=savedBuyers;
-    pState.buyers=savedBuyers;
-    const selected=()=>choices.find(x=>x.buyers===Number(slider.value)) || choices[0];
-    slider.setAttribute('aria-label',t('pitchBuyers'));
-    const result = element(next,'output');
-    const update = () => {
-      pState.buyers = Number(slider.value);
-      const {buyers,revenue} = pitchDraft(selected());
-      result.textContent = t('pitchCalc',{buyers,revenue:formatNumber(activeLocale(), revenue)});
-    };
-    slider.oninput = update;
-    update();
-    if (!silentFocus) slider.focus();
+    const chosen = options.find((x) => x.proposal === proposal) || { target: proposal, proposal, buyers: 125 };
+    const { buyers, revenue } = pitchDraft(chosen);
+    const result = element(next, 'output');
+    result.textContent = t('pitchCalc', { buyers, revenue: formatNumber(activeLocale(), revenue) });
     element(next,'p',t('pitchEvidence'));
     element(next,'strong',t('pitchHow'));
     const isSignups = pState.metric === 'signups';
@@ -558,10 +557,10 @@ function pitchMeeting({S,id,t,title,body,price,submit,confirm,step,forecast,opti
     signupsBtn.setAttribute('aria-pressed',String(isSignups));
     controlBtn.setAttribute('aria-pressed',String(!isSignups));
     submit.disabled = false;
-    submit.onclick = () => confirm(selected().target);
+    submit.onclick = () => confirm(chosen.target);
   }
   if (pState.proposal && options.some((x) => x.proposal === pState.proposal)) {
-    check(pState.proposal, pState.showProofNote, { silentFocus: true });
+    check(pState.proposal, pState.showProofNote);
   }
 }
 
@@ -590,7 +589,8 @@ function analyticsWorkshop(ui) {
   }
 }
 
-function questionnaire({t,body,submit,confirm,sharedState}) {
+function questionnaire(ui) {
+  const {t,body,submit,confirm,sharedState} = ui;
   const qState = sharedState?.questionnaire || { selected: 'irina', checked: null };
   if (!qState.checked) {
     qState.checked = Object.fromEntries(churnQuestions.map((k) => [k, true]));
@@ -639,6 +639,7 @@ function questionnaire({t,body,submit,confirm,sharedState}) {
   function update() {
     const missing = questions.filter(q=>!q.checked);
     const activeTarget = resolveTarget();
+    cardBudget(ui, activeTarget);
     count.textContent = t('surveyReview')+' '+(questions.length-missing.length)+'/'+questions.length;
     submit.disabled = false;
     submit.textContent = t(activeTarget === 'irina' ? 'surveySend' : activeTarget === 'denis' ? 'surveySendDenis' : 'surveySendBrief');
@@ -946,8 +947,13 @@ export function guestConsole(parent,access,t,attempt,churn) {
       element(output,'span',t('authAllowed')+' · '+value);
       if (op==='report' && churn) {
         const details = element(output,'details');
-        element(details,'summary',t('churnNumbers',churn));
-        element(details,'p',t('churnFormula'));
+        if (churn.rotated) {
+          element(details,'summary',t(churn.titleKey));
+          element(details,'p',t(churn.detailKey));
+        } else {
+          element(details,'summary',t('churnNumbers',churn));
+          element(details,'p',t(churn.disputed ? 'churnNewFormula' : 'churnFormula'));
+        }
       }
     }
     output.scrollIntoView({block:'nearest'});
@@ -1179,6 +1185,15 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
         answers.className='workshop-choice-group';
         const lagResultKey = { instant: 'billA_instant', quarter: 'billA_quarter', daily: 'billA_daily' };
         const feedback=element(panel,'output',t(lagResultKey[target] || 'billA_quarter'));
+        const refreshLagForecast = (choiceTarget) => {
+          const tCost = campaignForecast(S, action, choiceTarget);
+          renderBudget(price, t, S.contextK, tCost);
+          for (const oldWarn of panel.querySelectorAll('.plan-warning')) oldWarn.remove();
+          const tPrev = forecast(action, choiceTarget);
+          if (tPrev && (tPrev.lossWarning || tPrev.zone === 'risk')) {
+            element(panel, 'p', tPrev.lossWarning || t('zoneRisk')).className = 'plan-warning';
+          }
+        };
         for (const [key,choiceTarget,tradeoffKey,result] of [
           ['billInstant','instant','billInstantTradeoff','billA_instant'],
           ['billQuarter','quarter','billQuarterTradeoff','billA_quarter'],
@@ -1189,11 +1204,13 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
             wfState.selectedTarget=choiceTarget;
             for (const other of answers.children) other.setAttribute('aria-pressed',String(other===choice));
             feedback.textContent=t(result);
+            refreshLagForecast(choiceTarget);
           });
           element(choice,'span',t(key));
           element(choice,'small',t(tradeoffKey)).className='choice-tradeoff';
           choice.setAttribute('aria-pressed',String(choiceTarget===target));
         }
+        if (savedValid) refreshLagForecast(target);
       } else if (offer.targets.length>1) {
         if (name==='scope') element(panel,'p',t('billScope'));
         submit.disabled=!savedValid;
@@ -1213,7 +1230,7 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
       }
     }
     if (cost.inputs.length) element(panel,'small',t('billRead')+' · +'+cost.inputs[0].tokensK+'k');
-    if (action!=='clear' && (preview.lossWarning || preview.zone==='risk')) {
+    if (action!=='clear' && !panel.querySelector('.plan-warning') && (preview.lossWarning || preview.zone==='risk')) {
       element(panel,'p',preview.lossWarning || t('zoneRisk')).className='plan-warning';
     }
     if (focus) {
@@ -1238,7 +1255,8 @@ function wayfinderMap({S,id,dialog,title,body,price,submit,t,step,forecast,legal
   return () => draw(wfState.selectedAction, wfState.last, { silentFocus: true });
 }
 
-function compareChurn({S,t,body,submit,confirm,sharedState},cost) {
+function compareChurn(ui,cost) {
+  const {S,t,body,submit,confirm,sharedState} = ui;
   const answer = S.project.materials.find(item=>item.id===S.mission.questionnaire.answer);
   const {base,cancelled,restored,newCustomers} = answer.example;
   const lost = cancelled-restored;
@@ -1264,6 +1282,7 @@ function compareChurn({S,t,body,submit,confirm,sharedState},cost) {
   submit.disabled = false;
   submit.textContent = t('churnWrite');
   submit.onclick = () => confirm(selected);
+  if (sharedState && Object.hasOwn(resultByKey, sharedState.churnSelected)) cardBudget(ui, selected);
   for (const [key,n,d,result,tradeoffKey] of [
     ['gross',cancelled,base,'churnGross','churnTradeoff_gross'],
     ['cohort',lost,base,'churnCorrect','churnTradeoff_cohort'],
@@ -1276,6 +1295,7 @@ function compareChurn({S,t,body,submit,confirm,sharedState},cost) {
       facts.dataset.choice = key;
       feedback.textContent = t(result);
       feedback.dataset.error = String(key!=='cohort');
+      cardBudget(ui, selected);
     });
     option.setAttribute('aria-pressed',String(key===selected));
     const percent = (100*n/d).toLocaleString(document.documentElement.lang,{maximumFractionDigits:2});
@@ -1298,7 +1318,7 @@ function releaseSpec(body,r,t) {
   if (r.scope!=='demo') element(details,'p',t('relMonitor'));
 }
 
-function releaseChoice({S,id,title,body,t,submit,confirm,options,sharedState}) {
+function releaseChoice({S,id,title,body,price,t,submit,confirm,options,forecast,sharedState}) {
   title.textContent='RELEASE-100 · '+t('relPlanning');
   const r=S.mission.release;
   if (id==='begin-demo') {
@@ -1343,6 +1363,7 @@ function releaseChoice({S,id,title,body,t,submit,confirm,options,sharedState}) {
       relState.previewKey=previewKey;
       for (const other of modeGroup.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===btn));
       output.textContent=t(previewKey);
+      price.textContent=forecast(id,selected)?.text || '';
     });
     element(btn,'span',t(labelKey));
     element(btn,'small',t(tradeoffKey)).className='choice-tradeoff';
@@ -1388,7 +1409,7 @@ const demoLabels={
   'pilot-pay':'demoPilotPay','pilot-events':'demoPilotEvents',
   staff:'demoStaff',pilot:'demoPilot',expand:'demoExpand','launch-approved':'demoLaunch',
   'stop-warning':'demoStopWarning','stop-integration':'demoStopIntegration','sign-off':'demoSign',
-  revise:'demoRevise',defer:'demoDefer',prepare:'demoReplan',
+  revise:'demoRevise',defer:'demoDefer',prepare:'demoReplan',postpone:'demoPostponeBtn',
   save:'couponReplace',invalid:'couponInvalid',pay:'demoPay',short:'demoShort',
   wait:'demoWait',cancel:'demoCancel',confirm:'demoConfirm',receipt:'demoReceipt',
   repeat:'demoRepeat',parallel:'demoParallel',partner:'demoPartner',
@@ -1424,7 +1445,8 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
     const hold=r.recommendation?.startsWith('stop-');
     if (r.decision) {
       title.textContent=t('demoHeld');
-      element(body,'output',t(r.decision.action));
+      const actionKey = S.hoursLeft <= 0 && !c.launchScopes.length ? 'demoPostponeAction' : r.decision.action;
+      element(body,'output',t(actionKey));
     }
     element(body,'strong',c.pr?'PR · '+c.version:t('relFailed'));
 
@@ -1471,12 +1493,21 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
       message.textContent=reply[d.last]?(allowed?'✓ ':'× ')+t(reply[d.last]):t('guestGoal');
     }
     if (d.scene==='analytics') {
-      element(body,'output',t('authAction_report')+' · '+S.project.churn.percent+'%');
-      if (d.metric) {
-        const {lost,base,percent}=d.metric;
-        element(body,'strong',formatNumber(activeLocale(), lost)+' / '+formatNumber(activeLocale(), base)+' = '+percent+'%');
-        element(body,'p',t('churnFormula'));
-        element(body,'b',t('surveyIrina')+' · '+t('demoIrina'));
+      const ch = S.project.churn;
+      if (ch?.rotated) {
+        element(body,'output',t(ch.titleKey));
+        if (d.metric) {
+          element(body,'strong',t('demoRotatedStage8Verified',{title:t(d.metric.titleKey)}));
+          element(body,'p',t(d.metric.detailKey));
+        }
+      } else {
+        element(body,'output',t('authAction_report')+' · '+ch.percent+'%');
+        if (d.metric) {
+          const {lost,base,percent,disputed}=d.metric;
+          element(body,'strong',formatNumber(activeLocale(), lost)+' / '+formatNumber(activeLocale(), base)+' = '+percent+'%');
+          element(body,'p',t(disputed ? 'churnNewFormula' : 'churnFormula'));
+          element(body,'b',t('surveyIrina')+' · '+t(disputed ? 'churnNew' : 'demoIrina'));
+        }
       }
     }
   }
@@ -1498,7 +1529,10 @@ function demoWorkshop({S,t,title,body,options,submit,confirm,price,fresh}) {
   const examples={basic:'demoExample_basic',remove:'demoExample_remove',invalid:'demoExample_invalid'};
   const renderDemoBtn=(container,{target},isPrimary)=>{
     const checked=(target==='repeat' && d.serial) || (target==='parallel' && d.concurrent);
-    const label=target==='welcome'?'WELCOME100':target==='example'?t(examples[o.example]):t(demoLabels[target]);
+    const label=target==='welcome'?'WELCOME100'
+      : target==='example'?t(examples[o.example])
+      : (target==='formula' && S.project.churn?.rotated) ? t('demoProofCheck')
+      : t(demoLabels[target]);
     const btn=button(container,'demo-'+target,(checked?'✓ ':'')+label,()=>confirm(target));
     if (isPrimary && !decision) btn.dataset.demoPrimary='1';
   };

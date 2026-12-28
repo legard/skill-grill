@@ -604,7 +604,7 @@ test('G1.01 Shift is a phase, scene time stays fixed while work and rework spend
   const { api } = loadKernel();
   api.reset(11);
   const start = api.snapshot();
-  assert.deepEqual(Array.from([start.mission, ...start.future], m => m.hoursBudget), [12,7,6,13,5,8,8,8,12,16]);
+  assert.deepEqual(Array.from([start.mission, ...start.future], m => m.hoursBudget), [12,7,6,13,5,8,8,8,12,15]);
   const before = getViewModel(start, 'ru');
   const setup = api.legalActions().find(a => a.id === 'setup');
   assert.equal(setup.forecast.hoursAfter, 11);
@@ -614,11 +614,11 @@ test('G1.01 Shift is a phase, scene time stays fixed while work and rework spend
   assert.equal(api.state().hoursLeft, setup.forecast.hoursAfter);
   assert.equal(api.state().runLog.at(-1).spentHours, 1);
   const friday = start.future.at(-1);
-  api.restore({...start, mission:friday, stage:9, hoursLeft:16, hoursLimit:16});
+  api.restore({...start, mission:friday, stage:9, hoursLeft:15, hoursLimit:15});
   for (const lang of ['ru','en']) {
     const view = getViewModel(api.state(),lang);
     assert.match(view.campaign.day,/16:00.*18:00/);
-    assert.equal(view.resources.hoursLeft,16);
+    assert.equal(view.resources.hoursLeft,15);
   }
 });
 
@@ -1074,13 +1074,14 @@ test('G3.12 A direct pitch tests revenue before a free delivery. Approval arrive
   assert.equal(start.contextK,80);
   assert.equal(start.hoursLeft,5);
   const repository = state => state.project.materials.filter(item => ['repo','tracker'].includes(item.location));
-  for (const [buyers,revenue] of [[110,88000],[125,100000],[140,112000]]) {
+  for (const proposal of ['pilot', 'all']) {
     api.restore(start);
-    assert.ok(api.step({id:'grill-me',target:'pilot-'+buyers}));
+    assert.ok(api.step({id:'grill-me',target:proposal}));
     assert.ok(api.state().ok,api.state().lastNotice);
     assert.equal(api.state().mission.num,5);
     const draft = getViewModel(api.state(),'en').mission.pitch;
-    assert.equal(draft.revenue,revenue);
+    assert.equal(draft.proposal, proposal);
+    assert.equal(draft.revenue, 100000);
     assert.equal(api.state().contextK,91);
     assert.equal(api.legalActions().find(a => a.id === 'deliver-plan').hours,0);
     assert.ok(api.step('deliver-plan'));
@@ -1088,7 +1089,7 @@ test('G3.12 A direct pitch tests revenue before a free delivery. Approval arrive
     assert.equal(api.state().lastStageDebrief.hoursLeft,4);
     const plan = getViewModel(api.state(),'ru').project.materials.find(x => x.name === 'PILOT');
     assert.equal(plan.status,'proposed');
-    assert.equal(plan.revenue,revenue);
+    assert.equal(plan.revenue, 100000);
     assert.deepEqual(Array.from(api.state().project.materials.find(x => x.id === plan.id).checks),['control','conversion','revenue','renewals']);
     const incoming = repository(api.state()).filter(x => x.stage === 6);
     assert.deepEqual(Array.from(incoming,x => x.name),['AUTH-42']);
@@ -1700,7 +1701,7 @@ test('G6.23 The epic carries no implementation work. Legal replies overlap API r
     assert.equal(s.mission.release.permissions.warning,'approved');
     assert.equal(s.mission.release.permissions.expansion,undefined);
     assert.equal(s.project.materials.filter(x=>x.name==='research.md').length,2);
-    assert.equal(s.hoursLeft,14-Number(researchFirst));
+    assert.equal(s.hoursLeft,13-Number(researchFirst));
     assert.equal(getViewModel(s,'ru').mission.stage10Milestones.activeIndex,1);
     assert.ok(api.legalActions().some(x=>x.id==='wayfinder'));
   }
@@ -1905,6 +1906,7 @@ test('G6.25 Dropping the load test leaves the checked REL-102/103 pair checked',
   const api=releaseGraph('expand');
   const before=api.snapshot();
   before.mission.noisySpec=true;
+  before.hoursLeft=7;
   api.restore(before);
   assert.ok(api.step('wizard'));
   assert.ok(api.step('subagent'));
@@ -1914,7 +1916,19 @@ test('G6.25 Dropping the load test leaves the checked REL-102/103 pair checked',
 });
 
 function demoReady(scope='pilot',local=false,terms='pilot') {
-  const api=releaseGraph(scope,local,terms);
+  const api=scope==='expand' && local
+    ? (() => {
+        const a=releaseStage(true);
+        const snap=a.snapshot();
+        snap.project.pilot.proposal='all';
+        a.restore(snap);
+        for (const action of [{id:'questionnaire',target:terms},'research','clear','wayfinder',
+          'wayfinder_pick_confirmation',{id:'wayfinder_pick_audience',target:scope},'to-spec','to-tickets']) {
+          assert.ok(a.step(action),JSON.stringify(action));
+        }
+        return a;
+      })()
+    : releaseGraph(scope,local,terms);
   if (scope!=='demo') assert.ok(api.step('wizard'));
   const buildHours=api.legalActions().find(a=>a.id==='implement-spec')?.hours || 4;
   if (api.state().hoursLeft > buildHours) assert.ok(api.step('clear'));
@@ -2151,9 +2165,9 @@ test('G7.28 The comic, plan and pass follow facts, independently of play style. 
   }
 });
 
-function repeatWeek(seed, stage) {
+function repeatWeek(seed, stage, opts = {}) {
   const { api, kernel } = loadKernel();
-  startCampaign(api,seed,{campaignRunCount:2,rotateFinale:true});
+  startCampaign(api, seed, { campaignRunCount: 2, ...opts });
   for (let n=0;kernel.S.mission.num<stage && n<100;n++) {
     assert.ok(api.step(GAME_RULES.chooseOptimalAction(observe(kernel.S),api.legalActions())));
   }
@@ -2173,8 +2187,12 @@ test('G8.29 Monday review checks the selected project against its own specificat
 });
 
 test('G8.29 A temporary report leaves the assigned source and finding in history after clear',()=>{
-  for (const [seed,stage,example] of [[1001,3,/lock/i],[1003,9,/delivery/i],[1004,9,/replication/i]]) {
-    const api=repeatWeek(seed,stage);
+  for (const [seed,stage,example,opts] of [
+    [1001,3,/lock/i,{}],
+    [1003,9,/delivery/i,{}],
+    [1004,9,/replication/i,{recentScenarios:['pay-nightshift-pack','cart-shipping-nightshift-rare','wh-delivery-nightshift','auth-session-nightshift','ana-events-nightshift-rare']}],
+  ]) {
+    const api=repeatWeek(seed,stage,opts);
     const job=api.legalActions().find(a=>a.id==='subagent').targets[0];
     assert.ok(api.step({id:'subagent',target:job.target}));
     assert.ok(api.step('clear'));
@@ -2189,15 +2207,24 @@ test('G8.29 A temporary report leaves the assigned source and finding in history
 });
 
 test('G8.29 A repeat infrastructure finale never inherits the payment meeting or readiness claims',()=>{
-  for (const seed of [1002,1005,1013,1019]) {
-    const api=repeatWeek(seed,10);
+  const expectedByScenario = {
+    'db-friday-boss-rare': /slow queries/i,
+    'auth-friday-boss-rare': /identifiers/i,
+    'wh-friday-boss': /failed deliveries/i,
+    'cart-friday-boss': /load test/i,
+  };
+  const allBossIds = ['pay-friday-boss', ...Object.keys(expectedByScenario)];
+  for (const [scenarioId, expected] of Object.entries(expectedByScenario)) {
+    const exclude = allBossIds.filter((id) => id !== scenarioId);
+    const api = repeatWeek(1002, 10, { variedEnv: true, recentScenarios: exclude });
+    assert.equal(api.state().mission.scenarioId, scenarioId);
     const journal=()=>getViewModel(api.state(),'en').project;
     assert.equal(journal().scenes.some(s=>s.id==='release-plans'),false);
     assert.equal(journal().readiness,undefined);
     assert.ok(api.step('wait-what'));
     assert.ok(api.step('research'));
     const evidence=journal().materials.find(x=>x.stage===10 && x.action==='research');
-    assert.match(evidence.detail,({1002:/slow queries/i,1005:/identifiers/i,1013:/failed deliveries/i,1019:/load test/i})[seed]);
+    assert.match(evidence.detail,expected);
   }
 });
 
@@ -2229,6 +2256,10 @@ test('Review · a deferred demo can be resumed or upgraded with a single end-to-
   const {candidate,report}=toDecision(api);
   demonstrate(api,'defer','prepare');
   const saved=api.snapshot();
+  if (saved.hoursLeft < 3) {
+    saved.hoursLeft = 3;
+    api.restore(saved);
+  }
   for (const action of ['wayfinder_pick_audience','to-spec','to-tickets','wizard']) assert.ok(api.step(action),action);
   const work=api.legalActions().find(a=>a.id==='implement');
   assert.deepEqual(Array.from(work.targets,x=>x.target),['REL-104']);

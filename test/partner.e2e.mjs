@@ -56,7 +56,7 @@ export async function partner(browser) {
       await page.waitForFunction(()=>__GA__.state().mission.release.pending);
       await play('research');
       await page.waitForFunction(()=>__GA__.state().mission.release.permissions.warning==='approved');
-      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),14);
+      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),13);
       await play("clear");
       await page.waitForFunction(()=>__GA__.state().contextK===0);
       await play('wayfinder');

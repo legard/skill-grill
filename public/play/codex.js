@@ -281,7 +281,10 @@ export function getCodex(locale = DEFAULT_LOCALE, policy = null) {
 
   if (policy?.projectHistory) {
     cards.find(card=>card.id==='pr').shelfEffect=t(loc,'relBuilt');
-    cards.find(card => card.id === 'wayfinder').shelfEffect = t(loc,'billCodex');
+    Object.assign(cards.find(card => card.id === 'wayfinder'), {
+      shelfEffect: t(loc, 'billCodex'),
+      avoidWhen: t(loc, 'billWayfinderNot'),
+    });
     cards.find(card => card.id === 'arch').shelfEffect = t(loc,'authCodex');
     Object.assign(cards.find(card => card.id === 'subagent'), {
       symptom:t(loc,'projectQuestion'), shelfEffect:t(loc,'projectWhen'),
@@ -480,6 +483,9 @@ function normalizeActionToCodexId(actionId) {
   if (!actionId || typeof actionId !== 'string') return '';
   if (actionId.startsWith('wayfinder_pick_')) return 'wayfinder';
   if (actionId === 'review_fix') return 'code-review';
+  if (actionId === 'await-reply') return 'questionnaire';
+  if (actionId === 'deliver-plan') return 'grill-me';
+  if (['begin-demo', 'limit-demo', 'record-blocker'].includes(actionId)) return '';
   return actionId;
 }
 
@@ -599,7 +605,9 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
     directHintEntries.length,
     Number((S && S.directHintsUsed) || 0),
   );
-  const isL2Focus = mistakes.length === 0 && tornadoCount === 0 && directHintCount > 0;
+  const r = S?.mission?.release;
+  const isStoppedLaunch = Boolean(!isDefeat && !isLogArray && r?.decision?.outcome === 'stopped');
+  const isL2Focus = !isDefeat && mistakes.length === 0 && tornadoCount === 0 && directHintCount > 0;
   let topL2SkillId = '';
   let topL2SkillCount = 0;
   for (const [cid, cnt] of Object.entries(l2SkillCounts)) {
@@ -680,7 +688,6 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
   });
 
   // Build Ship Week retrospective separately without overwriting real Tomorrow's Plan recommendations.
-  const r = S?.mission?.release;
   let workflow;
   if (r?.decision?.outcome && S?.project && Array.isArray(S.project.materials)) {
     const documents = {
@@ -729,12 +736,23 @@ export function buildTomorrowPlan(input, locale = DEFAULT_LOCALE, policy = null)
       || (typeof S.stagesCleared === 'number' && typeof S.totalStages === 'number' && S.totalStages > 0 && S.stagesCleared >= S.totalStages)
     ),
   );
-  const isMinorSlip = Boolean(isVictoryRun && !isL2Focus && tornadoCount === 0 && mistakes.length === 1);
-  const summary = isL2Focus
-    ? t(loc, 'tpSummaryCleanWithL2', { cmd: primaryCmd })
-    : (isMinorSlip
-      ? t(loc, 'tpSummaryMinorSlip', { cmd: primaryCmd })
-      : t(loc, `plan_patterns.${patternKey}.summary`));
+  const isMinorSlip = Boolean(isVictoryRun && !isL2Focus && !isStoppedLaunch && tornadoCount === 0 && mistakes.length === 1);
+  let summary;
+  if (isDefeat && mistakes.length === 0 && tornadoCount === 0) {
+    const isDeadlineLoss = Boolean(S && (S.lastCause === 'deadline' || (typeof S.hoursLeft === 'number' && S.hoursLeft <= 0)));
+    summary = t(loc, isDeadlineLoss ? 'tpSummaryDeadlineClean' : 'tpSummaryDefeatClean');
+  } else if (isStoppedLaunch && mistakes.length === 0 && tornadoCount === 0 && !isL2Focus) {
+    const nextAction = r?.decision?.action ? t(loc, r.decision.action) : t(loc, 'demoRevisit');
+    summary = t(loc, 'tpSummaryStoppedLaunch', { next: nextAction });
+  } else if (isL2Focus) {
+    summary = topL2SkillId && cardsById[topL2SkillId]
+      ? t(loc, 'tpSummaryCleanWithL2', { cmd: cardsById[topL2SkillId].cmd })
+      : t(loc, 'tpSummaryCleanWithL2Neutral');
+  } else if (isMinorSlip) {
+    summary = t(loc, 'tpSummaryMinorSlip', { cmd: primaryCmd });
+  } else {
+    summary = t(loc, `plan_patterns.${patternKey}.summary`);
+  }
 
   return {
     locale: loc,

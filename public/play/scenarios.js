@@ -1761,7 +1761,7 @@ function buildCampaignSlotQueue(tierCfg, random, {
   variedEnv = false,
   recentScenarios = [],
   replaySameProject = false,
-  rotateFinale = false,
+  replayLineup = [],
 } = {}) {
   const usedInRun = new Set();
   return CAMPAIGN_STAGE_SLOTS.slice(0, tierCfg.totalStages).map((slot) => {
@@ -1771,7 +1771,7 @@ function buildCampaignSlotQueue(tierCfg, random, {
       recentScenarios,
       usedInRun,
       replaySameProject,
-      rotateFinale,
+      replayLineup,
     });
     usedInRun.add(scenario.id);
     return buildCampaignStage(slot, scenario, tierCfg, random, {
@@ -1785,14 +1785,14 @@ export function buildCampaignQueue(tierCfg, random, {
   campaignRunCount = 0,
   recentScenarios = [],
   replaySameProject = false,
-  rotateFinale = false,
+  replayLineup = [],
 } = {}) {
   return buildCampaignSlotQueue(tierCfg, random, {
     campaignRunCount,
     variedEnv: false,
     recentScenarios,
     replaySameProject,
-    rotateFinale,
+    replayLineup,
   });
 }
 
@@ -1802,7 +1802,6 @@ export function buildVariedEnvQueue(tierCfg, random, { recentScenarios = [] } = 
     variedEnv: true,
     recentScenarios,
     replaySameProject: false,
-    rotateFinale: true,
   });
 }
 
@@ -2194,7 +2193,7 @@ export const CAMPAIGN_STAGE_SLOTS = [
     publishPr: true,
     wayfinderDestination: 'spec',
     startTokens: 96,
-    hoursBudget: 16,
+    hoursBudget: 15,
     stripBefore: 'strip_friday_boss',
     focusCap: 5,
     milestones: ['gather_inputs', 'resolve_branches_and_prototype', 'ship_pr_to_prod'],
@@ -2293,13 +2292,20 @@ export function pickCampaignScenarioForSlot(slot, random, opts = {}) {
   if (slot && slot.fixedScenarioId) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.fixedScenarioId) || SCENARIO_POOL[0];
   }
-  if (opts && opts.replaySameProject && slot && slot.curatedScenarioId) {
-    return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+  if (opts && opts.replaySameProject) {
+    const lineupId = Array.isArray(opts.replayLineup) ? opts.replayLineup[(slot?.num || 1) - 1] : null;
+    if (lineupId) {
+      const pinned = SCENARIO_POOL.find((sc) => sc.id === lineupId && sc.archetype === slot.archetype);
+      if (pinned) return pinned;
+    }
+    if (slot && slot.curatedScenarioId) {
+      return SCENARIO_POOL.find((sc) => sc.id === slot.curatedScenarioId) || SCENARIO_POOL[0];
+    }
   }
   if (
     slot
     && slot.anchorProjectScenarioId
-    && !(opts && (opts.variedEnv || opts.rotateFinale))
+    && !(opts && opts.variedEnv)
   ) {
     return SCENARIO_POOL.find((sc) => sc.id === slot.anchorProjectScenarioId) || SCENARIO_POOL[0];
   }

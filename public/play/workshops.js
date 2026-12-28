@@ -22,7 +22,10 @@ export function workshopTargets(S, id) {
   if (isPitch(S)) {
     if (id === 'grill') return [{target:'docs'}];
     if (id === 'grill-me' && !S.mission.pitch) {
-      return ['pilot','all'].flatMap(proposal => [125,110,140].map(buyers => ({target:proposal+'-'+buyers,proposal,buyers})));
+      return [
+        {target:'pilot',proposal:'pilot',buyers:125},
+        {target:'all',proposal:'all',buyers:125},
+      ];
     }
     if (id === 'deliver-plan' && S.mission.pitch) return [{target:'lena'}];
   }
@@ -191,7 +194,7 @@ export function isPitch(S) {
   return S?.campaignVersion === 3 && S.mode === 'campaign' && S.mission?.scenarioId === 'lena-pitch-offrepo';
 }
 
-export function pitchDraft({proposal,buyers}) {
+export function pitchDraft({proposal,buyers = 125}) {
   return {proposal,buyers,revenue:buyers*800,price:800,controlBuyers:100,controlPrice:1000};
 }
 

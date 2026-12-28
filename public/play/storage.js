@@ -493,7 +493,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       : 'default';
     return {
       campaignRunCount: Math.min(100000, safeNonNegNumber(raw.campaignRunCount, 0)),
-      rotateFinale: raw.rotateFinale === true,
+      lastCompletedCampaignLineup: sanitizeStringArray(raw.lastCompletedCampaignLineup).slice(0, 10),
       recentScenarios: sanitizeStringArray(raw.recentScenarios).slice(-18),
       hideBadgesFromAct1: raw.hideBadgesFromAct1 === true,
       clearedStages,
@@ -734,9 +734,9 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       ),
       seenCues: [...mergedSeenCues],
       campaignRunCount: Math.max(fresh.campaignRunCount, safeNonNegNumber(patch.campaignRunCount ?? appState.meta.campaignRunCount, 0)),
-      rotateFinale: Object.hasOwn(patch, 'rotateFinale')
-        ? Boolean(patch.rotateFinale)
-        : Boolean(fresh.rotateFinale),
+      lastCompletedCampaignLineup: Array.isArray(patch.lastCompletedCampaignLineup)
+        ? sanitizeStringArray(patch.lastCompletedCampaignLineup).slice(0, 10)
+        : (Array.isArray(fresh.lastCompletedCampaignLineup) ? fresh.lastCompletedCampaignLineup.slice(0, 10) : []),
       bossUnlocked: Boolean(fresh.bossUnlocked || appState.meta.bossUnlocked || patch.bossUnlocked),
       bossDefeated: Boolean(fresh.bossDefeated || appState.meta.bossDefeated || patch.bossDefeated),
       bossRematchCount: Math.max(
@@ -2128,6 +2128,11 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       markStageCleared(view.campaign.stageNum);
       if (view.campaign.startStage === 1) {
         recordPlayedScenarios((kernel.S && kernel.S.playedScenarios) || []);
+        const completedLineup = Array.isArray(kernel.S?.campaignLineup) && kernel.S.campaignLineup.length === 10
+          ? kernel.S.campaignLineup.slice()
+          : (Array.isArray(kernel.S?.playedScenarios) && kernel.S.playedScenarios.length === 10
+            ? kernel.S.playedScenarios.slice()
+            : []);
         const nextSummary = {
           archetypeId: view.campaign.epilogue ? view.campaign.epilogue.id : 'architect',
           archetypeTitle: view.campaign.epilogue ? view.campaign.epilogue.title : t('epilogue_architect_title'),
@@ -2136,6 +2141,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         };
         if (!saveMeta({
           campaignRunCount: (Number(appState.meta.campaignRunCount) || 0) + 1,
+          ...(completedLineup.length === 10 ? { lastCompletedCampaignLineup: completedLineup } : {}),
           bossUnlocked: true,
           bestCleanBoundaryStreak: safeNonNegNumber(view.trail?.maxCleanBoundaryStreak, 0),
           lastCampaignSummary: nextSummary,

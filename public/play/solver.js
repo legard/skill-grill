@@ -298,10 +298,12 @@ function chooseWorkshopSpecialAction(O, legalIds, opts, pick) {
     return ['questionnaire', 'wizard', 'await-reply', 'grill', 'handoff', 'implement'].find((id) => has(legalIds, id)) || pick('clear');
   }
   if (O.release && has(legalIds, 'setup')) return 'setup';
-  if (has(legalIds, 'begin-demo')) return 'begin-demo';
+  if (has(legalIds, 'begin-demo') && (!O.releaseSavedDemo || O.hoursLeft <= 0)) return 'begin-demo';
   if (O.release && O.specDone) {
     const next = ['to-tickets', 'wizard', opts.d4Force === 'implement' ? 'implement' : 'implement-spec', 'implement'].find((id) => has(legalIds, id));
-    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && O.hoursLeft > metaOf(O, next).hourCost) return pick('clear');
+    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && O.hoursLeft > metaOf(O, next).hourCost + (O.releaseSavedDemo ? 1 : 0)) return pick('clear');
+    if (next && O.hoursLeft >= metaOf(O, next).hourCost) return pick(next);
+    if (has(legalIds, 'begin-demo')) return 'begin-demo';
     return pick(next);
   }
   if (O.release && (!O.questionnaireDone || !O.researched)) {
@@ -309,7 +311,9 @@ function chooseWorkshopSpecialAction(O, legalIds, opts, pick) {
   }
   if (O.release && !O.specDone) {
     const next = legalIds.find((id) => id === 'to-spec') || legalIds.find((id) => id.startsWith('wayfinder'));
-    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && has(legalIds, 'clear')) return 'clear';
+    if (next && O.contextK + metaOf(O, next).tokenCost > 100 && O.contextK > 50 && has(legalIds, 'clear') && O.hoursLeft > metaOf(O, next).hourCost + (O.releaseSavedDemo ? 2 : 0)) return 'clear';
+    if (next && O.hoursLeft >= metaOf(O, next).hourCost) return pick(next);
+    if (has(legalIds, 'begin-demo')) return 'begin-demo';
     return pick(next);
   }
   if (O.billing) {

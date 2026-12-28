@@ -289,7 +289,7 @@ test('Issue #31 (SG-A3-17): validateAndMigrateSavedState rejects malformed stage
     assert.equal(meta.bossUnlocked, false);
     assert.equal(meta.goldenBot, false);
     assert.equal(meta.hideBadgesFromAct1, false);
-    assert.equal(meta.rotateFinale, false);
+    assert.equal('rotateFinale' in meta, false, 'rotateFinale removed in #32 must not be resurrected by string "false"');
     assert.deepEqual(meta.trophies, ['zen_master'], 'Uncatalogued trophy IDs must be stripped');
     assert.equal(meta.equippedBadge, null, 'Uncatalogued equippedBadge must be rejected');
     assert.equal(meta.selectedPersona, 'default', 'Invalid persona ID must fall back to default');

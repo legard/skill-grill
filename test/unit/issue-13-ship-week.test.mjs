@@ -39,7 +39,7 @@ function runCampaignToEnd(seed, options = {}, mode = 'optimal') {
   return { status: api.status(), state: kernel.S, steps };
 }
 
-test('Issue #13 (SG-PX-09): Rotated New Week populates all 9 readiness rows, unlocks all 5 Friday demo scenes with zero missing proofs, and supports rotateFinale option', () => {
+test('Issue #13 (SG-PX-09): Rotated New Week populates all 9 readiness rows, unlocks all 5 Friday demo scenes with zero missing proofs, and anchors Friday finale', () => {
   const run1 = runCampaignToEnd(1000, { campaignRunCount: 0, recentScenarios: [] });
   assert.equal(run1.status, 'won');
   const curatedIds = run1.state.playedScenarios.slice();
@@ -85,16 +85,16 @@ test('Issue #13 (SG-PX-09): Rotated New Week populates all 9 readiness rows, unl
     }
   }
 
-  // rotateFinale core state option rotates Stage 10 after first victory and survives save migration
+  // Friday release finale is always anchored on pay-friday-boss (rotateFinale removed cleanly)
   const { api } = loadKernel();
-  startCampaign(api, 1007, { campaignRunCount: 1, recentScenarios: curatedIds, rotateFinale: true });
+  startCampaign(api, 1007, { campaignRunCount: 1, recentScenarios: curatedIds });
   const snap = api.snapshot();
-  assert.equal(snap.rotateFinale, true);
+  assert.equal('rotateFinale' in snap, false, 'rotateFinale must be removed from campaign state');
   const future10 = snap.future.at(-1);
-  assert.notEqual(future10.scenarioId, 'pay-friday-boss', 'rotateFinale=true must rotate Stage 10 finale');
+  assert.equal(future10.scenarioId, 'pay-friday-boss', 'Stage 10 finale must always stay anchored on pay-friday-boss');
   const migrated = GAME_RULES.migrateSavedCampaign({ version: 5, state: snap });
-  assert.equal(migrated.state.rotateFinale, true);
-  assert.equal(getViewModel(migrated.state, 'en').campaign.rotateFinale, true);
+  assert.equal('rotateFinale' in migrated.state, false);
+  assert.equal('rotateFinale' in getViewModel(migrated.state, 'en').campaign, false);
 });
 
 test('Issue #13 (SG-PX-10): Single-target rubber-stamps execute directly on table, keeping Ship Week workshop modal frequency <= 25%', () => {
@@ -262,7 +262,7 @@ test('Issue #13 (SG-PX-10): Stage 5 pitch and Stage 7 sync branches produce real
       const { api } = loadKernel();
       startCampaign(api, 1000, { stageIndex: 4 });
       assert.ok(api.step('wait-what'));
-      assert.ok(api.step({ id: 'grill-me', target: `${proposal}-125` }));
+      assert.ok(api.step({ id: 'grill-me', target: proposal }));
       assert.ok(api.step('deliver-plan'));
       const s6ContextK = api.state().contextK;
       const s6Trail = (api.state().mission.trailEffects || []).map((e) => e.id);
@@ -325,7 +325,7 @@ test('Issue #13 (SG-PX-10): Stage 5 pitch and Stage 7 sync branches produce real
   }
 });
 
-test('Issue #13 (SG-PX-10): Stage 10 budget (16h) is tightened below 19h and strictly tighter than Stage 5 while cleanly winnable on optimal and cautious lines', () => {
+test('Issue #13 (SG-PX-10): Stage 10 budget (15h) is tightened below 19h and strictly tighter than Stage 5 while cleanly winnable on optimal and cautious lines', () => {
   for (const mode of ['optimal', 'cautious']) {
     const run = runCampaignToEnd(1000, { campaignRunCount: 0, recentScenarios: [] }, mode);
     assert.equal(run.status, 'won', `${mode} must win cleanly`);
@@ -335,7 +335,7 @@ test('Issue #13 (SG-PX-10): Stage 10 budget (16h) is tightened below 19h and str
     };
     const s5 = stageSummary(5);
     const s10 = stageSummary(10);
-    assert.equal(s10.budget, 16);
+    assert.equal(s10.budget, 15);
     assert.ok(s10.steps < 19, `${mode}: Stage 10 step count must be tightened below 19 (got ${s10.steps})`);
     assert.ok(s10.slack < s5.slack, `${mode}: Stage 10 slack (${(s10.slack * 100).toFixed(1)}%) must be tighter than Stage 5 (${(s5.slack * 100).toFixed(1)}%)`);
     assert.ok(s10.slack < 0.20, `${mode}: Stage 10 slack (${(s10.slack * 100).toFixed(1)}%) must be < 20% (tightened from 26%)`);

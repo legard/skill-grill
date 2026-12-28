@@ -645,8 +645,6 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         savedStageNum: saved && saved.state && saved.state.mission ? saved.state.mission.num : null,
         clearedCount: appState.clearedStages.size,
         canReplaySameProject: Boolean(appState.meta.campaignRunCount > 0 || saved),
-        canRotateFinale: Boolean(appState.meta.campaignRunCount > 0),
-        rotateFinale: Boolean(appState.meta.rotateFinale),
       },
       run: {
         bestDays: appState.runRecord.bestDays,
@@ -687,20 +685,6 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
         storage.guardIsolatedLeave(() => {
           modals.setModal(null);
           requestFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { replaySameProject: true });
-        });
-      },
-      onToggleRotateFinale: (enabled) => {
-        if (storage.canRecordPersonalProfile() && !appState.staleSession) {
-          storage.saveMeta({ rotateFinale: Boolean(enabled) });
-        }
-      },
-      onStartRotatedFinale: () => {
-        storage.guardIsolatedLeave(() => {
-          modals.setModal(null);
-          if (storage.canRecordPersonalProfile() && !appState.staleSession) {
-            storage.saveMeta({ rotateFinale: true });
-          }
-          requestFreshCampaign((kernel.S ? kernel.S.seed : appState.initialSeed) + 1, { rotateFinale: true });
         });
       },
       onPlayRun: () => {
@@ -1324,8 +1308,11 @@ function startFreshCampaign(seed, {
   fromLevelsMenu = false,
   scope = null,
   replaySameProject = false,
-  rotateFinale = null,
 } = {}) {
+  const previousCompletedLineup = replaySameProject && kernel.S && isMainCampaignState(kernel.S)
+    && G.status() === 'won' && Array.isArray(kernel.S.campaignLineup) && kernel.S.campaignLineup.length === 10
+    ? kernel.S.campaignLineup.slice()
+    : [];
   const resolvedScope = scope || (allowAutosave === false ? 'seeded' : 'personal');
   appState.activeDuelChallenge = null;
   coord.setSessionScope(resolvedScope, { forceIsolated: !allowAutosave });
@@ -1354,9 +1341,13 @@ function startFreshCampaign(seed, {
 
   const s = (seed >>> 0) || 1;
   const rng = makeRng(s);
-  const resolvedRotateFinale = rotateFinale !== null
-    ? Boolean(rotateFinale)
-    : Boolean(resolvedScope === 'personal' && stageIndex === null && appState.meta.campaignRunCount > 0 && appState.meta.rotateFinale);
+  const resolvedReplayLineup = replaySameProject
+    ? (previousCompletedLineup.length === 10
+      ? previousCompletedLineup
+      : (Array.isArray(appState.meta.lastCompletedCampaignLineup) && appState.meta.lastCompletedCampaignLineup.length === 10
+        ? appState.meta.lastCompletedCampaignLineup.slice()
+        : []))
+    : [];
   const next = {
     _rng: rng.state,
     seed: s,
@@ -1367,7 +1358,7 @@ function startFreshCampaign(seed, {
       campaignRunCount: resolvedScope === 'personal' && stageIndex === null ? appState.meta.campaignRunCount : 0,
       recentScenarios: resolvedScope === 'personal' ? appState.meta.recentScenarios : [],
       replaySameProject: Boolean(replaySameProject),
-      rotateFinale: resolvedRotateFinale,
+      replayLineup: resolvedReplayLineup,
       hideBadgesFromAct1: appState.meta.hideBadgesFromAct1,
     }),
   };
