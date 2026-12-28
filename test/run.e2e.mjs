@@ -1325,7 +1325,7 @@ export async function runUxPolishM4(browser) {
 // 8. Wave M5: Skill Codex lessonReview & Skill Mastery parity in Run Mode (including Overtime)
 export async function runCodexLessonReviewAndMastery(browser) {
   const { ctx, page, consoleErrors, pageErrors, failedResources } = await openRunPage(browser, {
-    url: `${BASE_URL}/?mode=run&seed=42&lang=en&fast=1`,
+    url: `${BASE_URL}/?mode=run&lang=en&fast=1`,
   });
   try {
     await page.waitForSelector('#run-map-panel:not([hidden])');
