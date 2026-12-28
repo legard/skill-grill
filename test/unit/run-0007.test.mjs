@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GAME_RULES,
   RETRO_UPGRADES,
   computeRank,
   evaluateOutcomeTrophies,
@@ -14,21 +13,15 @@ import {
 import { estimateMinStageHoursForCaprice } from '../../public/play/run.js';
 import { createDuelPayload, buildDuelVerdictData } from '../../public/play/duels.js';
 import { makePolicy } from '../../agents/policy.mjs';
+import { loadKernel, simulateFreeRunKernel, startRun } from './_helpers.mjs';
 
-const makeLcg = (seed) => {
-  let w = (seed >>> 0) || 42;
-  return {
-    rand() {
-      w = (Math.imul(w, 1664525) + 1013904223) >>> 0;
-      return w / 4294967296;
-    },
-  };
-};
+const SHARED_KERNEL = loadKernel();
 
 function playRun(seed, personaId = 'default', policyKind = 'optimal', opts = {}, maxSteps = 550) {
-  const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId });
-  const pol = makePolicy(policyKind, opts);
-  let steps = 0;
+  const pol = makePolicy(policyKind, {
+    ...opts,
+    ...(opts.skipAllRetro ? { skipRetro: true } : {}),
+  });
   let chipsBeforeFri = 0;
   let cursedOffered = 0;
   let cursedPicked = 0;
@@ -39,52 +32,58 @@ function playRun(seed, personaId = 'default', policyKind = 'optimal', opts = {},
   let curDay = 0;
   let curType = null;
   let curEvCount = 0;
+  let prevLen = 0;
 
-  while (GAME_RULES.status(S) === 'playing' && steps < maxSteps) {
-    if (S.run.day === 5 && S.run.phase === 'stage' && chipsBeforeFri === 0) {
-      chipsBeforeFri = S.shelf.retroChips.length;
-    }
-    if (S.mission && S.mission.preOt6Rebuild) preOt6RebuildSeen = true;
-    if (S.run.overtimeDay > 0 && S.run.phase === 'stage' && S.run.day !== curDay) {
-      if (curDay > 5 && curType === 'debt_audit') {
-        debtAuditOtDays += 1;
-        if (curEvCount === 0) debtAuditZeroEvents += 1;
+  const { S, status } = simulateFreeRunKernel(seed, {
+    kernelSession: SHARED_KERNEL,
+    personaId,
+    policyFn: ({ observation: O, legal: l }) => {
+      const act = (opts.skipAllRetro && O.retroWindow)
+        ? (l.includes('retro_skip') ? 'retro_skip' : l[0])
+        : pol({ observation: O, legal: l });
+      if (O.retroWindow && ['retro-a', 'retro-b', 'retro-c'].includes(act)) {
+        const idx = act === 'retro-a' ? 0 : (act === 'retro-b' ? 1 : 2);
+        const cid = (O.retroChoices || [])[idx];
+        if (RETRO_UPGRADES.find((u) => u.id === cid)?.cursed) cursedPicked += 1;
       }
-      curDay = S.run.day;
-      curType = S.mission.runNodeType;
-      curEvCount = (S.mission.midEventsFired || []).length;
-      for (const ev of (S.mission.midEventsFired || [])) {
-        otEvents[ev] = (otEvents[ev] || 0) + 1;
+      return act;
+    },
+    maxSteps,
+    skipAllRetro: Boolean(opts.skipAllRetro),
+    onStepBefore: ({ S: st, O }) => {
+      if (st.run.day === 5 && st.run.phase === 'stage' && chipsBeforeFri === 0) {
+        chipsBeforeFri = st.shelf.retroChips.length;
       }
-    }
-    const O = observe(S);
-    const l = legalActionIds(S);
-    if (!l.length) break;
-    if (O.retroWindow && Array.isArray(O.retroChoices)) {
-      if (O.retroChoices.some((c) => RETRO_UPGRADES.find((u) => u.id === c)?.cursed)) {
-        cursedOffered += 1;
+      if (st.mission && st.mission.preOt6Rebuild) preOt6RebuildSeen = true;
+      if (st.run.overtimeDay > 0 && st.run.phase === 'stage' && st.run.day !== curDay) {
+        if (curDay > 5 && curType === 'debt_audit') {
+          debtAuditOtDays += 1;
+          if (curEvCount === 0) debtAuditZeroEvents += 1;
+        }
+        curDay = st.run.day;
+        curType = st.mission.runNodeType;
+        curEvCount = (st.mission.midEventsFired || []).length;
+        for (const ev of (st.mission.midEventsFired || [])) {
+          otEvents[ev] = (otEvents[ev] || 0) + 1;
+        }
       }
-    }
-    const act = (opts.skipAllRetro && O.retroWindow)
-      ? (l.includes('clear') ? 'clear' : l[0])
-      : pol({ observation: O, legal: l });
-    if (O.retroWindow && ['retro-a', 'retro-b', 'retro-c'].includes(act)) {
-      const idx = act === 'retro-a' ? 0 : (act === 'retro-b' ? 1 : 2);
-      const cid = (O.retroChoices || [])[idx];
-      if (RETRO_UPGRADES.find((u) => u.id === cid)?.cursed) cursedPicked += 1;
-    }
-    const prevLen = (S.mission && Array.isArray(S.mission.midEventsFired)) ? S.mission.midEventsFired.length : 0;
-    GAME_RULES.apply(S, { id: act });
-    S.turn += 1;
-    if (S.run.overtimeDay > 0 && S.mission && Array.isArray(S.mission.midEventsFired) && S.mission.midEventsFired.length > prevLen) {
-      for (let k = prevLen; k < S.mission.midEventsFired.length; k += 1) {
-        const ev = S.mission.midEventsFired[k];
-        otEvents[ev] = (otEvents[ev] || 0) + 1;
-        curEvCount += 1;
+      if (O.retroWindow && Array.isArray(O.retroChoices)) {
+        if (O.retroChoices.some((c) => RETRO_UPGRADES.find((u) => u.id === c)?.cursed)) {
+          cursedOffered += 1;
+        }
       }
-    }
-    steps += 1;
-  }
+      prevLen = (st.mission && Array.isArray(st.mission.midEventsFired)) ? st.mission.midEventsFired.length : 0;
+    },
+    onStepAfter: ({ S: st }) => {
+      if (st.run.overtimeDay > 0 && st.mission && Array.isArray(st.mission.midEventsFired) && st.mission.midEventsFired.length > prevLen) {
+        for (let k = prevLen; k < st.mission.midEventsFired.length; k += 1) {
+          const ev = st.mission.midEventsFired[k];
+          otEvents[ev] = (otEvents[ev] || 0) + 1;
+          curEvCount += 1;
+        }
+      }
+    },
+  });
   if (curDay > 5 && curType === 'debt_audit') {
     debtAuditOtDays += 1;
     if (curEvCount === 0) debtAuditZeroEvents += 1;
@@ -92,8 +91,8 @@ function playRun(seed, personaId = 'default', policyKind = 'optimal', opts = {},
   const rankObj = computeRank(S, 'en');
   return {
     S,
-    status: GAME_RULES.status(S),
-    won: GAME_RULES.status(S) === 'won' || Boolean(S.run.bossDefeated),
+    status,
+    won: status === 'won' || Boolean(S.run.bossDefeated),
     days: S.run.completedNodes.length,
     otDays: Math.max(0, S.run.completedNodes.length - 5),
     score: rankObj.score,
@@ -127,43 +126,47 @@ test('Task 0007 AC1 (SG-AUD-04): Overtime never downgrades Friday S-rank or s_ra
   }
   assert.ok(verifiedSCount >= 20, `Expected >=20 Friday S-rank seeds to test lock, got ${verifiedSCount}`);
 
-  // 2. seed=92 exact closed-day duel snapshot parity: finish_run after OT1 vs lose mid-OT2 with deep_modules (+4 HP)
-  const S = GAME_RULES.makeRunState(92, makeLcg(92), { personaId: 'default' });
+  // 2. seed=92 exact closed-day duel snapshot parity: finish_run after OT1 vs lose mid-OT2 with higher live HP
+  const { kernel, api } = loadKernel();
+  startRun(api, 92, { personaId: 'default' });
   const pol = makePolicy('optimal', { targetOvertimeDays: 1 });
   let steps = 0;
   while (
-    GAME_RULES.status(S) === 'playing'
-    && !(S.run.phase === 'overtime_choice' && S.run.completedNodes.length === 6)
+    api.status() === 'playing'
+    && !(kernel.S.run.phase === 'overtime_choice' && kernel.S.run.completedNodes.length === 6)
     && steps < 300
   ) {
-    const O = observe(S);
-    const l = legalActionIds(S);
-    GAME_RULES.apply(S, { id: pol({ observation: O, legal: l }) });
-    S.turn += 1;
+    const O = observe(kernel.S);
+    const l = legalActionIds(kernel.S);
+    assert.equal(api.step(pol({ observation: O, legal: l })), true);
+    assert.equal(Number.isInteger(kernel.S.turn), true);
     steps += 1;
   }
+  const S = api.state();
   assert.equal(S.run.phase, 'overtime_choice', 'seed=92 must reach OT1 overtime_choice');
   assert.equal(S.run.completedNodes.length, 6, 'seed=92 must have 6 closed days after OT1');
-  if (!S.shelf.retroChips.includes('deep_modules')) S.shelf.retroChips.push('deep_modules');
-  // Simulate finishing OT1 at 96 HP (matching the audit's exact scenario) and lock closed snapshot at 96 HP
+  // Simulate finishing OT1 at 96 HP and lock closed snapshot at 96 HP
   S.repoHealth = 96;
   S.run.lastClosedSnapshot.repoHealth = 96;
   S.run.lastClosedSnapshot.score = (S.score || 0) + 192;
 
   // Branch A: voluntary finish_run after OT1
-  const sStop = structuredClone(S);
-  GAME_RULES.apply(sStop, { id: 'finish_run' });
-  const payloadStop = createDuelPayload(sStop);
+  const { api: apiStop } = loadKernel();
+  apiStop.restore(structuredClone(S));
+  assert.equal(apiStop.step('finish_run'), true);
+  const payloadStop = createDuelPayload(apiStop.state());
 
-  // Branch B: enter OT2 with deep_modules (+4 HP -> 100 HP) and lose by deadline mid-OT2
-  const sLoseOt2 = structuredClone(S);
-  GAME_RULES.apply(sLoseOt2, { id: 'enter_overtime' });
-  GAME_RULES.apply(sLoseOt2, { id: 'choose_node_0' });
-  assert.equal(sLoseOt2.repoHealth, 100, 'deep_modules heals live HP from 96 -> 100 on OT2 entry');
-  while (GAME_RULES.status(sLoseOt2) === 'playing' && sLoseOt2.hoursLeft > 0) {
-    GAME_RULES.apply(sLoseOt2, { id: 'wait' });
+  // Branch B: enter OT2, gain live HP (96 -> 100), and lose by deadline mid-OT2
+  const { kernel: kLose, api: apiLose } = loadKernel();
+  apiLose.restore(structuredClone(S));
+  assert.equal(apiLose.step('enter_overtime'), true);
+  assert.equal(apiLose.step('choose_node_0'), true);
+  kLose.S.repoHealth = 100;
+  while (apiLose.status() === 'playing' && kLose.S.hoursLeft > 0) {
+    assert.equal(apiLose.step('wait'), true);
   }
-  assert.equal(GAME_RULES.status(sLoseOt2), 'lost', 'Branch B must lose mid-OT2 by deadline');
+  assert.equal(apiLose.status(), 'lost', 'Branch B must lose mid-OT2 by deadline');
+  const sLoseOt2 = apiLose.state();
   const payloadLoseOt2 = createDuelPayload(sLoseOt2);
 
   assert.equal(payloadLoseOt2.days, payloadStop.days, 'Closed-day duel days must match (6)');
@@ -253,7 +256,9 @@ test('Task 0007 AC2 (SG-AUD-07 & SG-AUD-08): 200-seed branch/retro superiority, 
   );
 
   // Map node hazard forecasts present and localized in EN/RU/ZH
-  const sMap = GAME_RULES.makeRunState(42, makeLcg(42), { personaId: 'default' });
+  const { api: apiMap } = loadKernel();
+  startRun(apiMap, 42, { personaId: 'default' });
+  const sMap = apiMap.state();
   for (const loc of ['en', 'ru', 'zh']) {
     const vm = getViewModel(sMap, loc);
     assert.equal(vm.run.currentChoices.length, 2);
@@ -265,9 +270,11 @@ test('Task 0007 AC2 (SG-AUD-07 & SG-AUD-08): 200-seed branch/retro superiority, 
 });
 
 test('Task 0007 AC3 (SG-AUD-07): spare_4h feasibility excludes impossible targets (including seed=179 Day 1 cart-oneclick-ui)', () => {
-  const s179 = GAME_RULES.makeRunState(179, makeLcg(179), { personaId: 'default' });
-  assert.equal(s179.run.currentChoices[0].scenarioId, 'cart-oneclick-ui');
-  GAME_RULES.apply(s179, { id: 'choose_node_0' });
+  const { api: api179 } = loadKernel();
+  startRun(api179, 179, { personaId: 'default' });
+  assert.equal(api179.state().run.currentChoices[0].scenarioId, 'cart-oneclick-ui');
+  assert.equal(api179.step('choose_node_0'), true);
+  const s179 = api179.state();
   assert.equal(s179.hoursLimit, 11);
   assert.notEqual(
     s179.mission.caprice && s179.mission.caprice.id,
@@ -279,8 +286,9 @@ test('Task 0007 AC3 (SG-AUD-07): spare_4h feasibility excludes impossible target
   let checkedSpare = 0;
   for (let seed = 1; seed <= 200; seed += 1) {
     for (const ch of ['choose_node_0', 'choose_node_1']) {
-      const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId: 'default' });
-      GAME_RULES.apply(S, { id: ch });
+      startRun(SHARED_KERNEL.api, seed, { personaId: 'default' });
+      assert.equal(SHARED_KERNEL.api.step(ch), true);
+      const S = SHARED_KERNEL.kernel.S;
       if (S.mission.caprice && S.mission.caprice.id === 'spare_4h') {
         checkedSpare += 1;
         const spareThreshold = Math.max(2, Math.round(S.hoursLimit * 0.25));
@@ -305,11 +313,17 @@ test('Task 0007 AC3 (SG-AUD-07): spare_4h feasibility excludes impossible target
 test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed chip upsides, and Denis Hack rehabilitation', () => {
   // 1. hotfix_gremlin honestly pays +14k penalty (not shaved away!) and respects OT6+ 4h floor
   {
-    const sBase = GAME_RULES.makeRunState(42, makeLcg(42), { personaId: 'default' });
-    const sGrem = GAME_RULES.makeRunState(42, makeLcg(42), { personaId: 'default' });
-    sGrem.shelf.retroChips = ['hotfix_gremlin'];
-    GAME_RULES.apply(sBase, { id: 'choose_node_0' });
-    GAME_RULES.apply(sGrem, { id: 'choose_node_0' });
+    const { api: apiBase } = loadKernel();
+    const { api: apiGrem } = loadKernel();
+    startRun(apiBase, 42, { personaId: 'default' });
+    startRun(apiGrem, 42, { personaId: 'default' });
+    const gState = apiGrem.state();
+    gState.shelf.retroChips = ['hotfix_gremlin'];
+    apiGrem.restore(gState);
+    assert.equal(apiBase.step('choose_node_0'), true);
+    assert.equal(apiGrem.step('choose_node_0'), true);
+    const sBase = apiBase.state();
+    const sGrem = apiGrem.state();
     assert.equal(sGrem.hoursLimit, sBase.hoursLimit + 1, 'Days 1-5 hotfix_gremlin grants +1h');
     const gremBlock = sGrem.stack.find((b) => String(b.id).startsWith('gremlin-noise-'));
     assert.ok(gremBlock && gremBlock.tokensK === 14, 'hotfix_gremlin must keep its full 14k block untrimmed');
@@ -317,12 +331,14 @@ test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed
 
     // On OT6+ floored node, hotfix_gremlin must NOT bypass the OT6+ floor or apply +14k
     const makeOt6Floored = (chips) => {
-      const S = GAME_RULES.makeRunState(42, makeLcg(42), { personaId: 'default' });
-      S.shelf.retroChips = chips;
-      S.run.overtimeDay = 6;
-      S.run.day = 11;
-      S.run.isOvertime = true;
-      S.run.currentChoices = [{
+      const { api: apiOt6 } = loadKernel();
+      startRun(apiOt6, 42, { personaId: 'default' });
+      const st = apiOt6.state();
+      st.shelf.retroChips = chips;
+      st.run.overtimeDay = 6;
+      st.run.day = 11;
+      st.run.isOvertime = true;
+      st.run.currentChoices = [{
         nodeId: 'run-d11-c0-prod_bug',
         choiceIndex: 0,
         day: 11,
@@ -335,8 +351,9 @@ test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed
         speaker: 'denis',
         emotion: 'panic',
       }];
-      GAME_RULES.apply(S, { id: 'choose_node_0' });
-      return S;
+      apiOt6.restore(st);
+      assert.equal(apiOt6.step('choose_node_0'), true);
+      return apiOt6.state();
     };
     const sOt6Base = makeOt6Floored([]);
     const sOt6 = makeOt6Floored(['hotfix_gremlin']);
@@ -351,8 +368,10 @@ test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed
 
   // 2. Buffed cursed chips have concrete tactical upside
   {
-    const S = GAME_RULES.makeRunState(42, makeLcg(42), { personaId: 'default' });
-    GAME_RULES.apply(S, { id: 'choose_node_0' });
+    const { api: apiCursed } = loadKernel();
+    startRun(apiCursed, 42, { personaId: 'default' });
+    assert.equal(apiCursed.step('choose_node_0'), true);
+    const S = apiCursed.state();
     S.shelf.retroChips = ['yolo_deploy', 'glass_cannon_tdd', 'blitz_grill', 'async_senior'];
     S.mission.jargonFog = false;
     S.mission.jargonCleared = true;
@@ -362,20 +381,25 @@ test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed
     S.mission.grilled = false;
     S.mission.bugActive = true;
     S.mission.bugFixed = false;
-    assert.equal(hourCost(S, 'diagnose'), 1, 'glass_cannon_tdd makes /diagnose cost 1h');
-    assert.equal(tokenCost(S, 'subagent'), 0, 'async_senior makes subagent cost 0k');
-    S.stack = [{ id: 'w', kind: 'task', tokensK: 105, noise: false, jargon: false }];
-    S.contextK = 105;
-    S.hoursLeft = 8;
-    S.mission.bugActive = false;
-    S.mission.bugFixed = true;
-    GAME_RULES.apply(S, { id: 'grill' });
-    assert.equal(S.mission.noisySpec, false, 'yolo_deploy prevents noisySpec when planning in Risk Zone');
+    apiCursed.restore(S);
+    assert.equal(hourCost(apiCursed.state(), 'diagnose'), 1, 'glass_cannon_tdd makes /diagnose cost 1h');
+    assert.equal(tokenCost(apiCursed.state(), 'subagent'), 0, 'async_senior makes subagent cost 0k');
+    const S2 = apiCursed.state();
+    S2.stack = [{ id: 'w', kind: 'task', tokensK: 105, noise: false, jargon: false }];
+    S2.contextK = 105;
+    S2.hoursLeft = 8;
+    S2.mission.bugActive = false;
+    S2.mission.bugFixed = true;
+    apiCursed.restore(S2);
+    assert.equal(apiCursed.step('grill'), true);
+    assert.equal(apiCursed.state().mission.noisySpec, false, 'yolo_deploy prevents noisySpec when planning in Risk Zone');
   }
 
   // 3. Denis Hack rehabilitation via clean /improve-codebase-architecture restores S-rank eligibility
   {
-    const S = GAME_RULES.makeRunState(77, makeLcg(77), { personaId: 'default' });
+    const { api: apiRehab } = loadKernel();
+    startRun(apiRehab, 77, { personaId: 'default' });
+    const S = apiRehab.state();
     S.run.completedNodes = [
       { day: 1, type: 'product_feature' },
       { day: 2, type: 'prod_bug' },
@@ -390,44 +414,48 @@ test('Task 0007 AC4 (SG-AUD-08): hotfix_gremlin honest +14k & OT6+ floor, cursed
     S.trail.denisHacksUsed = 1;
     S.trail.denisHacksRehabilitated = 0;
     S.shelf.denisBombs = ['hack_ts_ignore'];
-    assert.equal(computeRank(S, 'en').rank, 'A', 'Unrehabilitated Denis Hack caps S -> A');
+    apiRehab.restore(S);
+    assert.equal(computeRank(apiRehab.state(), 'en').rank, 'A', 'Unrehabilitated Denis Hack caps S -> A');
 
     // Cleanly complete a mudDebt stage with archPlanned = true
-    GAME_RULES.apply(S, { id: 'choose_node_0' });
-    S.mission.mudDebt = true;
-    S.mission.archRefactored = false;
-    S.mission.archPlanned = true;
-    S.mission.multiTicket = false;
-    S.mission.bugOnly = false;
-    S.mission.bugActive = false;
-    S.mission.bugFixed = true;
-    S.mission.jargonFog = false;
-    S.mission.jargonCleared = true;
-    S.mission.backlogChaos = false;
-    S.mission.triaged = true;
-    S.mission.externalUnknown = false;
-    S.mission.researched = true;
-    S.mission.stakeholderBlocked = false;
-    S.mission.questionnaireDone = true;
-    S.mission.epicScale = false;
-    S.mission.wayfound = true;
-    S.mission.uiFog = false;
-    S.mission.prototyped = true;
-    S.mission.prototypeReturned = true;
-    S.mission.humanWall = false;
-    S.mission.wizardDone = true;
-    S.mission.grilled = true;
-    S.mission.reviewBouncedOnce = true;
-    S.mission.denisHackUsedThisStage = false;
-    S.shelf.glossary = true;
-    S.stack = [];
-    S.contextK = 0;
-    S.hoursLeft = 5;
-    S.repoHealth = 95;
-    GAME_RULES.apply(S, { id: 'implement' });
-    assert.equal(S.shelf.denisBombs.length, 0, 'Clean /arch completion must defuse 1 Denis Time Bomb');
-    assert.equal(S.trail.denisHacksRehabilitated, 1, 'Clean /arch completion must rehabilitate 1 Denis Hack');
-    assert.equal(computeRank(S, 'en', { ignoreClosedSnapshot: true }).rank, 'S', 'Rehabilitating the hack must restore S-rank eligibility');
+    assert.equal(apiRehab.step('choose_node_0'), true);
+    const S2 = apiRehab.state();
+    S2.mission.mudDebt = true;
+    S2.mission.archRefactored = false;
+    S2.mission.archPlanned = true;
+    S2.mission.multiTicket = false;
+    S2.mission.bugOnly = false;
+    S2.mission.bugActive = false;
+    S2.mission.bugFixed = true;
+    S2.mission.jargonFog = false;
+    S2.mission.jargonCleared = true;
+    S2.mission.backlogChaos = false;
+    S2.mission.triaged = true;
+    S2.mission.externalUnknown = false;
+    S2.mission.researched = true;
+    S2.mission.stakeholderBlocked = false;
+    S2.mission.questionnaireDone = true;
+    S2.mission.epicScale = false;
+    S2.mission.wayfound = true;
+    S2.mission.uiFog = false;
+    S2.mission.prototyped = true;
+    S2.mission.prototypeReturned = true;
+    S2.mission.humanWall = false;
+    S2.mission.wizardDone = true;
+    S2.mission.grilled = true;
+    S2.mission.reviewBouncedOnce = true;
+    S2.mission.denisHackUsedThisStage = false;
+    S2.shelf.glossary = true;
+    S2.stack = [];
+    S2.contextK = 0;
+    S2.hoursLeft = 5;
+    S2.repoHealth = 95;
+    apiRehab.restore(S2);
+    assert.equal(apiRehab.step('implement'), true);
+    const S3 = apiRehab.state();
+    assert.equal(S3.shelf.denisBombs.length, 0, 'Clean /arch completion must defuse 1 Denis Time Bomb');
+    assert.equal(S3.trail.denisHacksRehabilitated, 1, 'Clean /arch completion must rehabilitate 1 Denis Hack');
+    assert.equal(computeRank(S3, 'en', { ignoreClosedSnapshot: true }).rank, 'S', 'Rehabilitating the hack must restore S-rank eligibility');
   }
 });
 

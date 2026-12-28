@@ -1029,7 +1029,7 @@ function getActiveSynergies(S, locale = DEFAULT_LOCALE) {
   const triggeredStage = (S.synergyState && S.synergyState.triggeredThisStage) || [];
   const isOt6OrPre = Boolean(
     S.run && S.run.active
-    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild)),
+    && ((S.run.overtimeDay || 0) >= 6 || (S.mission && S.mission.preOt6Rebuild) || (S.mission && S.mission.freeActionsCap === 0)),
   );
   return owned.map((id) => {
     const def = RETRO_UPGRADES.find((u) => u.id === id);
@@ -3633,7 +3633,7 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       bugOnly: Boolean(m.bugOnly),
       publishPr: m.publishPr,
       noisySpec: Boolean(m.noisySpec),
-      caprice: (policy.hasLenaCaprices && m.caprice) ? localizeCaprice(m.caprice, loc, { grantsRetroBonus: capriceGrantsRetroBonus(S), hoursLimit: S.hoursLimit }) : null,
+      caprice: (policy.hasLenaCaprices && m.caprice) ? localizeCaprice(m.caprice, loc, { grantsRetroBonus: capriceGrantsRetroBonus(S), hoursLimit: S.hoursLimit, mission: m }) : null,
       capriceDone: Boolean(policy.hasLenaCaprices && m.capriceDone),
       complications: (m.complications || []).map((c) => ({
         ...c,
