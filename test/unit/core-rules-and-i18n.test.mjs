@@ -453,7 +453,6 @@ test('Ticket 03 (Slice 1): Stack, Shelf, Symptoms, Trail, Rank are locale-agnost
   sAll.mission.trailEffects = [
     { id: 'missing-glossary-jargon', msgKey: 'core_trail_missing_glossary' },
     { id: 'unresolved-debt-tax', msgKey: 'core_trail_debt_tax', msgParams: { taxK: 6, riskAdd: 14 } },
-    { id: 'debt-echo-bug', msgKey: 'core_trail_debt_echo_bug' },
     { id: 'fresh-glossary-overtime', msgKey: 'core_trail_fresh_glossary_overtime' },
   ];
   const vmAllEn = getViewModel(sAll, 'en');

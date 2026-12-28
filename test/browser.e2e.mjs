@@ -27,6 +27,7 @@ import { issue29UiContrastE2e } from './issue29-ui-contrast.e2e.mjs';
 import { issue30SaveIsolationE2e } from './issue30-save-isolation.e2e.mjs';
 import { issue31LazyDuelsE2e } from './issue31-lazy-duels.e2e.mjs';
 import { issue35UxPolishE2e } from './issue35-ux-polish.e2e.mjs';
+import { issue38GuideAndTourColdStart } from './issue38-guide-i18n.e2e.mjs';
 import { partner } from './partner.e2e.mjs';
 import { perf0010ColdStartAndRuntime } from './perf-0010.e2e.mjs';
 import { projectWeek, reviewWeek } from './project.e2e.mjs';
@@ -1318,6 +1319,7 @@ export const SUITE_REGISTRY = [
   { id: 'issue30-save-isolation', groups: ['campaign', 'campaign-3'], fn: issue30SaveIsolationE2e },
   { id: 'issue31-lazy-duels', groups: ['campaign', 'campaign-1'], fn: issue31LazyDuelsE2e },
   { id: 'issue35-ux-polish', groups: ['campaign', 'campaign-1'], fn: issue35UxPolishE2e },
+  { id: 'issue38-guide-i18n', groups: ['campaign', 'campaign-3'], fn: issue38GuideAndTourColdStart },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },
   { id: 'daily-smoke', groups: ['smoke'], fn: dailySmoke },
   { id: 'boss-smoke', groups: ['smoke'], fn: bossSmoke },

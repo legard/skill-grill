@@ -3820,26 +3820,12 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     'titleEn', 'strips', 'lessons', 'codex_categories', 'codex_cards', 'codex_boundaries', 'codex_symptom_chips', 'plan_patterns',
   ]);
 
-  // Keys whose JS/HTML references were removed in #37 and whose JSON deletion is delegated to #38 (parallel file split)
-  const pendingIssue38KeyDeletion = new Set([
-    'wayfinderChoiceHelpBody',
-    'wfNoBonus',
-    'wfHelpTitle',
-    'guideRouteBugPathV2',
-    'guideRulesS5Li3V2',
-    'guideRulesS4Li4V2',
-    'core_trail_debt_echo_bug',
-    'meterHoursStage',
-    'cardStageFx_s10_wf_visibility',
-    'glossaryChoiceHelpBodyV2',
-  ]);
 
   const findDeadKeys = (catalog) => {
     const dead = [];
     for (const k of Object.keys(catalog)) {
       if (allowedStructuredOrMeta.has(k)) continue;
       if (allowedDynamicKeys.has(k)) continue;
-      if (pendingIssue38KeyDeletion.has(k)) continue;
       const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const literalUse = new RegExp(`['"\`]${escaped}['"\`]`).test(codeSources)
         || new RegExp(`data-i18n(?:-[a-z]+)?="${escaped}"`).test(codeSources);
