@@ -76,12 +76,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Re-verify CI SHA still matches refs/heads/main
+        id: head-recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          MAIN_HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ ! "$MAIN_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Failed to resolve refs/heads/main SHA (got: $MAIN_HEAD_SHA)"
+            exit 1
+          fi
+          if [ "$MAIN_HEAD_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::notice::Skipping GitHub Pages publish: verified CI SHA ${EXPECTED_SHA} no longer matches current refs/heads/main (${MAIN_HEAD_SHA})."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Re-verified CI SHA ${EXPECTED_SHA} still matches current refs/heads/main."
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.head-recheck.outputs.should_deploy == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -604,6 +604,129 @@ export async function issue30SaveIsolationE2e(browser) {
     }
   }
 
+  // 7. R1-F8: Multi-tab TOCTOU races while confirmLeaveIsolated or overwrite confirm modal is open
+  {
+    const { ctx, page: tabA } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const tabB = await ctx.newPage();
+    const errors = [];
+    tabA.on('pageerror', (e) => errors.push(e.message));
+    tabB.on('pageerror', (e) => errors.push(e.message));
+    try {
+      const archiveDate = isoDaysAgo(2);
+
+      // 7a. Archive Daily opens confirmLeaveIsolated while today DAILY_SAVE_KEY is empty ->
+      //     Tab B writes turn-1 rev-2 Daily save -> clicking #confirm-yes resumes Tab B save!
+      await tabA.goto(`${BASE_URL}/play/?mode=daily&date=${archiveDate}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabA.waitForFunction(() => window.__GA_READY__ === true);
+      await stepFirstNonBoundary(tabA);
+      await tabA.click('#modes-btn');
+      await tabA.waitForSelector('#modes-modal:not([hidden]) [data-mode-action="start-daily"]');
+      await tabA.click('#modes-modal [data-mode-action="start-daily"]');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+
+      await tabB.goto(`${BASE_URL}/play/?mode=daily&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+      await stepFirstNonBoundary(tabB);
+      const tabBDaily = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-daily-v1')));
+      assert.ok(tabBDaily && tabBDaily.rev >= 2 && tabBDaily.state.turn >= 1, '7a: Tab B must save turn-1 rev-2 Daily');
+
+      await tabA.click('#confirm-yes');
+      await tabA.waitForFunction((sid) => {
+        const s = window.__GA__.state();
+        const saved = JSON.parse(localStorage.getItem('skill-grill-daily-v1') || '{}');
+        return s.daily?.active && s.turn >= 1 && saved.sessionId === sid;
+      }, tabBDaily.sessionId);
+      const tabADailyAfter = await tabA.evaluate(() => ({
+        turn: window.__GA__.state().turn,
+        dateStr: window.__GA__.state().daily?.dateStr,
+        savedSession: JSON.parse(localStorage.getItem('skill-grill-daily-v1') || '{}').sessionId,
+      }));
+      assert.equal(tabADailyAfter.dateStr, tabBDaily.dateStr, '7a: Tab A must switch to today Daily');
+      assert.equal(tabADailyAfter.turn, tabBDaily.state.turn, '7a: Tab A must resume Tab B turn-1 Daily instead of overwriting with turn 0');
+      assert.equal(tabADailyAfter.savedSession, tabBDaily.sessionId, '7a: Tab B daily sessionId must be preserved');
+
+      // 7b. Same TOCTOU race for Run (onPlayRun while RUN_SAVE_KEY is empty -> Tab B creates Run save -> Tab A resumes it)
+      await tabA.evaluate(() => localStorage.removeItem('skill-grill-run-v1'));
+      await tabA.goto(`${BASE_URL}/play/?mode=daily&date=${archiveDate}&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabA.waitForFunction(() => window.__GA_READY__ === true);
+      await stepFirstNonBoundary(tabA);
+      await tabA.click('#modes-btn');
+      await tabA.waitForSelector('#modes-modal:not([hidden]) .mode-run .mode-run-play-btn');
+      await tabA.click('#modes-modal .mode-run .mode-run-play-btn');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+
+      await tabB.goto(`${BASE_URL}/play/?mode=run&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+      await tabB.locator('#run-fork-grid .run-node-btn').first().click();
+      await tabB.waitForFunction(() => window.__GA__.state().run?.phase === 'stage');
+      await stepFirstNonBoundary(tabB);
+      const tabBRun = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-run-v1')));
+      assert.ok(tabBRun && tabBRun.state.turn >= 1, '7b: Tab B must save Run progress');
+
+      await tabA.click('#confirm-yes');
+      await tabA.waitForFunction((seed) => window.__GA__.state().run?.active && window.__GA__.state().seed === seed, tabBRun.state.seed);
+      const tabARunAfter = await tabA.evaluate(() => ({
+        seed: window.__GA__.state().seed,
+        turn: window.__GA__.state().turn,
+        savedSession: JSON.parse(localStorage.getItem('skill-grill-run-v1') || '{}').sessionId,
+      }));
+      assert.equal(tabARunAfter.turn, tabBRun.state.turn, '7b: Tab A must resume Tab B Run turn instead of overwriting');
+      assert.equal(tabARunAfter.savedSession, tabBRun.sessionId, '7b: Tab B Run sessionId must be preserved');
+
+      // 7c. Explicit overwrite prompt (requestStartNewRun & requestFreshCampaign):
+      //     Tab B advances rev while confirm modal is open -> clicking #confirm-yes MUST re-prompt instead of overwriting!
+      await tabA.click('#modes-btn');
+      await tabA.waitForSelector('#modes-modal:not([hidden]) [data-mode-action="new-run"]');
+      await tabA.click('#modes-modal [data-mode-action="new-run"]');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+
+      // Tab B advances another turn, bumping RUN_SAVE_KEY rev while Tab A confirm modal is open
+      await stepFirstNonBoundary(tabB);
+      const tabBRunAdvanced = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-run-v1')));
+      assert.ok(tabBRunAdvanced.rev > tabBRun.rev, '7c: Tab B must bump Run save rev');
+
+      await tabA.click('#confirm-yes');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+      const afterStaleConfirmRun = await tabA.evaluate(() => ({
+        confirmHidden: document.getElementById('confirm-modal')?.hidden,
+        saved: JSON.parse(localStorage.getItem('skill-grill-run-v1') || '{}'),
+      }));
+      assert.equal(afterStaleConfirmRun.confirmHidden, false, '7c: confirming stale Run overwrite must re-open confirmation modal');
+      assert.equal(afterStaleConfirmRun.saved.rev, tabBRunAdvanced.rev, '7c: Tab B advanced Run save must NOT be overwritten on stale confirm');
+      await tabA.click('#confirm-no');
+
+      // 7d. Explicit Campaign overwrite prompt (requestFreshCampaign): Tab B advances Campaign while confirm modal is open -> re-prompts!
+      await tabB.goto(`${BASE_URL}/play/?mode=campaign&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await tabB.waitForFunction(() => window.__GA_READY__ === true);
+      await stepFirstNonBoundary(tabB);
+      const campB1 = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-campaign-v3')));
+
+      await tabA.click('#modes-btn');
+      await tabA.waitForSelector('#modes-modal:not([hidden]) [data-mode-action="replay-same-project"]');
+      await tabA.click('#modes-modal [data-mode-action="replay-same-project"]');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+
+      await stepFirstNonBoundary(tabB);
+      const campB2 = await tabB.evaluate(() => JSON.parse(localStorage.getItem('skill-grill-campaign-v3')));
+      assert.ok(campB2.rev > campB1.rev, '7d: Tab B must bump Campaign save rev');
+
+      await tabA.click('#confirm-yes');
+      await tabA.waitForSelector('#confirm-modal:not([hidden])');
+      const afterStaleConfirmCamp = await tabA.evaluate(() => ({
+        confirmHidden: document.getElementById('confirm-modal')?.hidden,
+        saved: JSON.parse(localStorage.getItem('skill-grill-campaign-v3') || '{}'),
+      }));
+      assert.equal(afterStaleConfirmCamp.confirmHidden, false, '7d: confirming stale Campaign overwrite must re-open confirmation modal');
+      assert.equal(afterStaleConfirmCamp.saved.rev, campB2.rev, '7d: Tab B advanced Campaign save must NOT be overwritten on stale confirm');
+
+      assert.deepEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  }
+
   console.log('✓ issue30-save-isolation-e2e (5 overwrite guards, stale recovery + global reset dialogs/URL, quota & 4-slot corrupt JSON, archive retry win, ?codex=1/seeded F5, full sessionScope + locked ?mode=boss)');
 }
 

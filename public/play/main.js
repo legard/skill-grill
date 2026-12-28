@@ -733,15 +733,10 @@ function buildModesRenderArgs(view, { focusPersonaId = null } = {}) {
           modals.setModal(null);
           return;
         }
-        const liveSavedRun = storage.loadSavedFreeRun();
-        if (liveSavedRun || liveInPersonalRun) {
-          storage.guardIsolatedLeave(() => {
-            modals.setModal(null);
-            if (!storage.resumeSavedFreeRun()) startFreeRun();
-          });
-          return;
-        }
-        storage.guardIsolatedLeave(() => startFreeRun());
+        storage.guardIsolatedLeave(() => {
+          modals.setModal(null);
+          if (!storage.resumeSavedFreeRun()) startFreeRun();
+        });
       },
       onStartNewRun: () => storage.requestStartNewFreeRun(),
       onPlayDaily: () => storage.requestPlayDailyFromModes(today),
@@ -1459,13 +1454,20 @@ function requestFreshCampaign(seed, opts = {}) {
     stageNum,
     saved && saved.state && saved.state.mission ? (Number(saved.state.mission.num) || 1) : 1,
   );
+  const confirmedSnapshot = coord.captureSlotSnapshot('campaign');
   coord.openConfirmModal({
     titleKey: 'confirmTitle',
     textKey,
     textParams: { n: promptStage, target: (opts.stageIndex ?? 0) + 1 },
     yesKey: opts.stageIndex == null ? 'confirmYes' : 'confirmStageBtn',
     noKey: 'confirmNo',
-    run: () => startFreshCampaign(seed, opts),
+    run: () => {
+      if (coord.hasSlotChangedSince('campaign', confirmedSnapshot)) {
+        requestFreshCampaign(seed, opts);
+        return;
+      }
+      startFreshCampaign(seed, opts);
+    },
   });
 }
 

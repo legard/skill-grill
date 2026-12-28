@@ -129,16 +129,30 @@ describe('Issue #28 — CI E2E sharding, Pages HEAD guard, smoke/seams wiring & 
     const packageSection = deployYml.slice(packageIdx, deployIdx);
     const deploySection = deployYml.slice(deployIdx);
 
-    // HEAD guard checks refs/heads/main against workflow_run.head_sha and gates deploy job
-    assert.match(packageSection, /git\/ref\/heads\/main/, 'package job must query refs/heads/main HEAD');
-    assert.match(packageSection, /EXPECTED_SHA:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/, 'package job must compare workflow_run.head_sha');
-    assert.match(packageSection, /should_deploy=/, 'package job must export should_deploy output');
-    assert.match(deploySection, /if:\s*needs\.package\.outputs\.should_deploy\s*==\s*'true'/, 'deploy job must be gated by should_deploy == true');
+    // HEAD guard checks refs/heads/main against workflow_run.head_sha in BOTH package and deploy (post-approval recheck)
+    for (const [label, section] of [['package', packageSection], ['deploy', deploySection]]) {
+      assert.match(section, /git\/ref\/heads\/main/, `${label} job must query refs/heads/main HEAD`);
+      assert.match(section, /EXPECTED_SHA:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/, `${label} job must compare workflow_run.head_sha`);
+      assert.match(section, /\^\[0-9a-f\]\{40\}\$/, `${label} job must validate 40-hex SHA format`);
+      assert.match(section, /exit 1/, `${label} job must fail closed on invalid/failed SHA lookup`);
+      assert.match(section, /should_deploy=false/, `${label} job must set should_deploy=false on HEAD mismatch`);
+      assert.match(section, /should_deploy=true/, `${label} job must set should_deploy=true on HEAD match`);
+    }
+    assert.match(deploySection, /if:\s*needs\.package\.outputs\.should_deploy\s*==\s*'true'/, 'deploy job must be gated by package should_deploy == true');
+    const recheckIdx = deploySection.indexOf('id: head-recheck');
+    const deployPagesIdx = deploySection.indexOf('uses: actions/deploy-pages@');
+    assert.ok(recheckIdx > 0 && deployPagesIdx > recheckIdx, 'deploy job must run head-recheck step before actions/deploy-pages');
+    assert.match(
+      deploySection.slice(recheckIdx, deployPagesIdx),
+      /if:\s*steps\.head-recheck\.outputs\.should_deploy\s*==\s*'true'/,
+      'actions/deploy-pages must be gated by steps.head-recheck.outputs.should_deploy == true',
+    );
 
     // Least-privilege permissions preserved: pages:write and id-token:write strictly in deploy job
     assert.equal(/pages:\s*write|id-token:\s*write/.test(topSection), false, 'Top-level workflow permissions must not grant pages/id-token write');
     assert.equal(/pages:\s*write|id-token:\s*write/.test(packageSection), false, 'package job must not grant pages/id-token write');
     assert.match(packageSection, /contents:\s*read/, 'package job must keep contents: read');
+    assert.match(deploySection, /contents:\s*read/, 'deploy job must declare contents: read for head-recheck');
     assert.match(deploySection, /pages:\s*write/, 'deploy job must keep pages: write');
     assert.match(deploySection, /id-token:\s*write/, 'deploy job must keep id-token: write');
   });

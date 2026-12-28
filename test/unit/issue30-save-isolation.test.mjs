@@ -536,3 +536,197 @@ test('Issue #30: live overwrite guards detect foreign-tab saves on #end and midn
     h.cleanup();
   }
 });
+
+test('Issue #30 (R1-F8): TOCTOU confirm-modal races resume newly created saves and re-prompt on concurrent Tab B updates', () => {
+  const h = createHarness();
+  try {
+    const today = getTodayDateStr();
+    const yesterdayDate = new Date(`${today}T12:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+    // 1. Archive Daily (isolated, turn 1) opens confirmLeaveIsolated while today DAILY_SAVE_KEY is empty;
+    //    Tab B writes today turn-1 rev-2 save before confirm -> accepting resumes Tab B instead of starting turn 0
+    startDaily(h.G, yesterday);
+    const archSnap = h.G.snapshot();
+    archSnap.turn = 1;
+    h.G.restore(archSnap);
+    h.storage.setSessionScope('archive');
+    assert.equal(h.storage.hasUnsavedIsolatedProgress(), true);
+
+    h.storage.requestPlayDailyFromModes(today);
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmLeaveIsolated');
+
+    // Simulate Tab B writing a live today Daily save while confirmLeaveIsolated is open
+    const tabBKernel = loadKernel();
+    startDaily(tabBKernel.api, today, { startedAsLiveToday: true });
+    const tabBSnap = tabBKernel.api.snapshot();
+    tabBSnap.turn = 1;
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-daily-live',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: tabBSnap,
+    }));
+
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'Must resume Tab B daily save instead of calling startDailyGrill');
+    assert.equal(h.G.state().turn, 1, 'Resumed daily state must preserve Tab B turn 1');
+    assert.equal(JSON.parse(h.store.getItem(DAILY_SAVE_KEY)).sessionId, 'tabB-daily-live');
+
+    // 2. Archive Daily opens confirmLeaveIsolated while DAILY_SAVE_KEY is empty -> Tab B writes overnight save -> re-prompts confirmOvernightDaily
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    h.store.removeItem(DAILY_SAVE_KEY);
+    h.G.restore(archSnap);
+    h.storage.setSessionScope('archive');
+    h.storage.requestPlayDailyFromModes(today);
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmLeaveIsolated');
+
+    const ovKernel = loadKernel();
+    startDaily(ovKernel.api, yesterday, { startedAsLiveToday: true });
+    const ovSnap = ovKernel.api.snapshot();
+    ovSnap.turn = 1;
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-overnight',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: yesterday,
+      startedAsLiveToday: true,
+      state: ovSnap,
+    }));
+
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'Must not overwrite newly appeared overnight Daily save');
+    assert.equal(h.confirmCalls.length, 2, 'Must open confirmOvernightDaily instead of starting today');
+    assert.equal(h.confirmCalls[1].textKey, 'confirmOvernightDaily');
+
+    // 3. Explicit replacement flows (Daily, Run, Boss): Tab B advances rev while confirm modal is open -> re-prompts instead of overwriting
+    // 3a. requestStartNewDaily
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    h.G.reset(1);
+    h.storage.setSessionScope('personal');
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-daily-r1',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: tabBSnap,
+    }));
+    h.storage.requestStartNewDaily(null, { expectedToday: today });
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOverwriteOtherTabDaily');
+    // Tab B advances rev 2 -> 3 while confirm modal is open
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-daily-r1',
+      writerId: 'other-tab-writer',
+      rev: 3,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: { ...tabBSnap, turn: 2 },
+    }));
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'requestStartNewDaily must not overwrite after Tab B rev bump');
+    assert.equal(h.confirmCalls.length, 2, 'requestStartNewDaily must re-prompt with fresh overwrite modal');
+    assert.equal(h.confirmCalls[1].textKey, 'confirmOverwriteOtherTabDaily');
+
+    // 3b. requestStartNewFreeRun
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    const runK = loadKernel();
+    startRun(runK.api, 77);
+    const runSnap1 = runK.api.snapshot();
+    runSnap1.turn = 1;
+    h.store.setItem(RUN_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-run-1',
+      writerId: 'other-tab-writer',
+      rev: 1,
+      state: runSnap1,
+    }));
+    h.storage.requestStartNewFreeRun();
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOverwriteOtherTabRun');
+    h.store.setItem(RUN_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-run-2',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      state: { ...runSnap1, turn: 2 },
+    }));
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'requestStartNewFreeRun must not overwrite after Tab B sessionId/rev change');
+    assert.equal(h.confirmCalls.length, 2, 'requestStartNewFreeRun must re-prompt');
+    assert.equal(h.confirmCalls[1].textKey, 'confirmOverwriteOtherTabRun');
+
+    // 3c. requestStartNewBoss
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    const bossK = loadKernel();
+    startBoss(bossK.api, 55);
+    const bossSnap1 = bossK.api.snapshot();
+    bossSnap1.turn = 1;
+    h.store.setItem(BOSS_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-boss-1',
+      writerId: 'other-tab-writer',
+      rev: 1,
+      state: bossSnap1,
+    }));
+    h.storage.requestStartNewBoss();
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOverwriteOtherTabBoss');
+    h.store.setItem(BOSS_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-boss-1',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      state: { ...bossSnap1, turn: 2 },
+    }));
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'requestStartNewBoss must not overwrite after Tab B rev bump');
+    assert.equal(h.confirmCalls.length, 2, 'requestStartNewBoss must re-prompt');
+    assert.equal(h.confirmCalls[1].textKey, 'confirmOverwriteOtherTabBoss');
+
+    // 3d. requestPlayOwnDailyForStreak overnight confirm -> Tab B creates today save -> resumes today save
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-overnight-own',
+      writerId: 'other-tab-writer',
+      rev: 1,
+      dateStr: yesterday,
+      startedAsLiveToday: true,
+      state: ovSnap,
+    }));
+    h.storage.requestPlayOwnDailyForStreak();
+    assert.equal(h.confirmCalls.length, 1);
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOvernightDaily');
+    h.store.setItem(DAILY_SAVE_KEY, JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-today-own',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: tabBSnap,
+    }));
+    h.confirmCalls[0].run();
+    assert.equal(h.startCalls.length, 0, 'requestPlayOwnDailyForStreak must resume newly created today save');
+    assert.equal(h.G.state().daily?.dateStr, today);
+    assert.equal(h.G.state().turn, 1);
+  } finally {
+    h.cleanup();
+  }
+});
