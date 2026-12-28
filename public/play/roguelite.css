@@ -69,9 +69,11 @@
 }
 
 .daily-culprit {
-  display: inline;
+  display: block;
+  width: 100%;
   font-style: italic;
   font-weight: 500;
+  font-size: 11px;
   opacity: 0.9;
 }
 
@@ -90,20 +92,6 @@
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.25;
-}
-
-.daily-archive-note-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  background: #ffe174;
-  color: #241f3a;
-  border-radius: 4px;
-  font-family: var(--comic-mono);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 #stage[data-shift="night"] .daily-archive-note {
@@ -245,14 +233,6 @@
 .duel-goal-chip.is-guest-note {
   background: #ece8ff;
   color: #2c2052;
-}
-
-.daily-culprit {
-  display: block;
-  width: 100%;
-  font-style: italic;
-  font-size: 11px;
-  opacity: 0.9;
 }
 
 .daily-archive-banner {
@@ -428,18 +408,6 @@
 #stage[data-shift="night"] .modal-card .daily-archive-chips .archive-day-btn.is-cleared .archive-day-status {
   background: #225c46;
   color: #d7ffec;
-}
-
-.daily-archive-progress {
-  padding: 7px 9px;
-  background: #f5f0e4;
-  border: 1.5px dashed var(--ga-ink);
-  font-family: var(--comic-mono);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ga-ink);
-  line-height: 1.35;
-  overflow-wrap: break-word;
 }
 
 .end-duel-verdict {
@@ -638,6 +606,9 @@
   padding: 2px 8px;
   border: 2px solid var(--ga-ink);
   border-radius: 6px;
+}
+
+.run-seed-pill {
   background: var(--ga-surface);
   color: var(--ga-ink);
 }
@@ -1267,11 +1238,7 @@
   color: #ffe174;
 }
 
-/* Left-Rail Run Build Summary inside #bot-world (replaces redundant desktop #run-map-build-bar) */
-.run-map-build-bar[hidden] {
-  display: none;
-}
-
+/* Left-Rail Run Build Summary inside #bot-world */
 .run-build-summary {
   display: flex;
   flex-direction: column;
@@ -1512,27 +1479,6 @@
   background: rgba(36, 31, 58, 0.04);
   border: 1.5px dashed rgba(36, 31, 58, 0.28);
   color: var(--panel-muted-fg);
-}
-
-/* Tier 3: Bottom Build Card Tray (legacy fallback, hidden on desktop) */
-.run-map-build-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--comic-manila-day);
-  border: 2px solid rgba(36, 31, 58, 0.28);
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ga-ink);
-}
-
-@media (min-width: 781px) {
-  .run-map-build-bar {
-    display: none;
-  }
 }
 
 .run-build-chip {
@@ -1783,7 +1729,6 @@
   opacity: 0.92;
 }
 
-.run-persona-pill,
 .mission-persona-pill {
   display: inline-flex;
   align-items: center;
@@ -2463,10 +2408,6 @@
 }
 
 /* --- #modes-modal: 4 Cutscene Panel Headers + 4 Persona Mini-Portraits --- */
-.modes-modal {
-  width: min(1100px, 96vw);
-}
-
 .mode-card-cover {
   position: relative;
   width: calc(100% + 18px);
@@ -2559,11 +2500,6 @@
 .modal-card .mode-card p,
 .modal-card .mode-card-legend {
   color: var(--modal-card-muted-fg);
-}
-
-.modal-card .daily-archive-progress {
-  background: var(--modal-card-sub-bg);
-  color: var(--modal-card-fg);
 }
 
 .modal-card .mode-card.is-active {
@@ -2870,11 +2806,6 @@
     overflow-y: visible;
   }
 
-  .run-map-build-bar {
-    padding: 8px;
-    gap: 6px;
-  }
-
   .run-build-chip {
     flex: 1 1 100%;
   }
@@ -2897,7 +2828,7 @@
   }
 }
 
-@media (max-height: 440px) and (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 500px) {
 .modal-card.review-choice-modal {
     max-height: 94dvh;
     padding: 8px 12px;

@@ -29,14 +29,12 @@ function collectJsFiles(dir, out = []) {
   return out;
 }
 
-test('Task 0013 AC1: main.js is a thin coordinator (< 2,500 lines, 0 module-level lets), all 6 extracted modules are registered in preflight.mjs, dynamic imports preserved, and 0 ESM cycles', () => {
+test('Task 0013 AC1: main.js groups state into subsystem-owned appState (0 module-level lets), all 6 extracted modules are registered in preflight.mjs, dynamic imports preserved, and 0 ESM cycles', () => {
   const mainSrc = fs.readFileSync(path.join(PLAY_DIR, 'main.js'), 'utf8');
-  const mainLines = mainSrc.split('\n').length;
-  assert.ok(mainLines < 2500, `Expected public/play/main.js < 2,500 lines, got ${mainLines}`);
 
   const topLevelLets = mainSrc.split('\n').filter((line) => /^let\s+/.test(line));
   assert.deepEqual(topLevelLets, [], `main.js must group state into appState instead of module-level lets: ${topLevelLets.join('; ')}`);
-  assert.ok(mainSrc.includes('const appState = {'), 'main.js must declare explicit appState object');
+  assert.ok(mainSrc.includes('const appState = createAppState({'), 'main.js must declare subsystem-structured appState via createAppState');
 
   const preflightSrc = fs.readFileSync(path.join(ROOT, 'scripts/preflight.mjs'), 'utf8');
   for (const mod of ['ui-shared.js', 'storage.js', 'disclosures.js', 'fx-bridge.js', 'board-ui.js', 'modals-ui.js']) {

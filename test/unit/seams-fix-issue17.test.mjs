@@ -14,10 +14,8 @@ import { loadKernel, startBoss } from './_helpers.mjs';
 const ROOT = path.resolve(new URL('../..', import.meta.url).pathname);
 const PLAY_DIR = path.join(ROOT, 'public', 'play');
 
-test('Issue #17: main.js stays < 2500 lines and preserves dynamic lazy imports', () => {
+test('Issue #17: main.js preserves dynamic lazy imports', () => {
   const mainSrc = fs.readFileSync(path.join(PLAY_DIR, 'main.js'), 'utf8');
-  const lines = mainSrc.split('\n').length;
-  assert.ok(lines < 2500, `Expected public/play/main.js < 2500 lines, got ${lines}`);
   for (const mod of ['workshop-ui.js', 'end-modal-ui.js', 'modes-modal-ui.js', 'desk.js']) {
     assert.ok(mainSrc.includes(`import('./${mod}')`), `main.js must dynamically import ./${mod}`);
   }

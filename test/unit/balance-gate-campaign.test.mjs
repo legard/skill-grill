@@ -1921,11 +1921,11 @@ test('Visual Redesign Ticket 10 (Slice 1): Free Run Map 3-tier board removes dat
   const ru = JSON.parse(readFileSync(path.join(gameDir, 'i18n/ru.json'), 'utf8'));
   const en = JSON.parse(readFileSync(path.join(gameDir, 'i18n/en.json'), 'utf8'));
 
-  // 1. #run-map-overtime-strip is strictly above #run-fork-grid, which is above #run-map-build-bar
+  // 1. #run-map-overtime-strip is strictly above #run-fork-grid, and legacy #run-map-build-bar is removed
   const otIdx = html.indexOf('id="run-map-overtime-strip"');
   const forkIdx = html.indexOf('id="run-fork-grid"');
-  const buildIdx = html.indexOf('id="run-map-build-bar"');
-  assert.ok(otIdx > 0 && forkIdx > otIdx && buildIdx > forkIdx, 'index.html must order #run-map-overtime-strip < #run-fork-grid < #run-map-build-bar');
+  assert.ok(otIdx > 0 && forkIdx > otIdx, 'index.html must order #run-map-overtime-strip < #run-fork-grid');
+  assert.equal(html.includes('id="run-map-build-bar"'), false, 'Legacy hidden #run-map-build-bar must be removed from index.html');
 
   // 2. renderRunMap must NOT set data-primary on choose_node_0 (equal-weight tactical fork)
   const fnStart = runMapUiSrc.indexOf('export function renderRunMap(');
@@ -2123,8 +2123,8 @@ test('Visual Redesign Ticket 11 (Slice 2): ADR 0006 #end 2-column spread, single
   assert.ok(pngBody.includes('Oswald'), 'Release Pass PNG must use Oswald display font');
   assert.ok(pngBody.includes('Onest'), 'Release Pass PNG must use Onest UI font');
 
-  // 5. scene.css defines >= 900px 2-column spread and boss-defeat single-column collapse
-  assert.match(sceneCss, /@media\s*\(min-width:\s*900px\)/, 'scene.css must define @media (min-width: 900px) for #end 2-column spread');
+  // 5. scene.css defines desktop 2-column spread (consolidated into @media (min-width: 781px)) and boss-defeat single-column collapse
+  assert.match(sceneCss, /@media\s*\(min-width:\s*781px\)[\s\S]*?\.end-body-scroll\s*\{[\s\S]{0,160}grid-template-columns:/, 'scene.css must define desktop #end 2-column spread');
   assert.match(sceneCss, /\.end-card\.is-boss-defeat/, 'scene.css must style .end-card.is-boss-defeat single centered column');
 });
 
@@ -2399,7 +2399,6 @@ test('Visual Redesign Ticket 09 (Slice 1): Mobile M2 DOM landmarks, i18n keys, 9
 
   // 3. scene.css Mobile M2 layout rules
   assert.match(sceneCss, /grid-template-columns\s*:\s*92px\s+minmax\(0,\s*1fr\)/, 'scene.css must define 92px + 1fr mobile two-world grid');
-  assert.match(sceneCss, /#hand-feedback\s*\{[\s\S]{0,120}display\s*:\s*none\s*!important/, 'scene.css must remove duplicate #hand-feedback from mobile layout flow');
   assert.match(sceneCss, /\.mobile-confirm-dock(?::not\(\[hidden\]\))?\s*\{/, 'scene.css must style #mobile-confirm-dock');
   assert.match(sceneCss, /#hand-cards\s+\.c-info-trigger\s*\{[\s\S]{0,120}display\s*:\s*none/, 'scene.css must hide card ? triggers on mobile <=780px');
 });
@@ -3203,7 +3202,6 @@ test('Audit Ticket 11: single feedback render, dead code/CSS cleanup & exact /re
   ]) {
     assert.doesNotMatch(cssSrc, deadCss, `scene.css must not keep removed dead selector/keyframe matching ${deadCss}`);
   }
-  assert.match(cssSrc, /#hand-feedback\s*\{[\s\S]{0,80}display\s*:\s*none\s*!important/, 'scene.css must preserve final #hand-feedback hide rule');
 
   // 5. Protected public/compatibility contracts remain untouched
   const { api: vmApi } = loadKernel();

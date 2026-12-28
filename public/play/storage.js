@@ -47,7 +47,6 @@ import {
   isMainCampaignState,
   isPlainObject,
   makeRng,
-  normalizeLegacySavedStatePortraits,
   safeNonNegNumber,
   sanitizeNumberArray,
   sanitizeStringArray,
@@ -313,22 +312,6 @@ export function validateAndMigrateSavedState(st) {
     );
     if (!allOptionsValid) return null;
   }
-  const patchLegacyMsgDesc = (desc) => {
-    if (!isPlainObject(desc) || typeof desc.key !== 'string') return;
-    if (desc.key === 'notice_clear_lost_compact' || desc.key === 'notice_compact_early') {
-      const hasAsyncSenior = Array.isArray(st.shelf.retroChips) && st.shelf.retroChips.includes('async_senior');
-      const smartMax = Math.min((st.mission && st.mission.smartZoneOverride) || 100, hasAsyncSenior ? 85 : 100);
-      const fallbackMinK = Math.min(85, Math.max(60, smartMax - 5));
-      if (!isPlainObject(desc.params)) desc.params = {};
-      if (desc.params.minK === undefined) desc.params.minK = fallbackMinK;
-    }
-  };
-  patchLegacyMsgDesc(st.lastConsequence);
-  if (Array.isArray(st.events)) {
-    for (const ev of st.events) {
-      if (isPlainObject(ev)) patchLegacyMsgDesc(ev.consequence);
-    }
-  }
   if (!isPlainObject(st.synergyState)) st.synergyState = { usesThisStage: {}, triggeredThisStep: [] };
   if (!isPlainObject(st.settings)) st.settings = { hideBadgesFromAct1: false };
   st.settings.hideBadgesFromAct1 = st.settings.hideBadgesFromAct1 === true;
@@ -373,7 +356,6 @@ export function validateAndMigrateSavedState(st) {
     if (typeof GAME_RULES.reconcileSavedPersona === 'function') {
       GAME_RULES.reconcileSavedPersona(st);
     }
-    normalizeLegacySavedStatePortraits(st);
     if (GAME_RULES.status(st) !== 'playing') return null;
     if (st.handSlots.length === 0 && typeof GAME_RULES.syncHandSlots === 'function') {
       GAME_RULES.syncHandSlots(st);
@@ -1623,12 +1605,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         && kernel.S.turn === 0
       ) {
         coord.maybeOpenStripForCurrentState();
-        if (!appState.activeComic && appState.seenStrips.has('strip_act1_open')) {
-          const view = getViewModel(kernel.S, appState.currentLocale);
-          if (coord.shouldAutoStartSpotlightTour('strip_act1_open', false, false, view)) {
-            coord.startSpotlightTour();
-          }
-        }
       }
       return true;
     } catch {

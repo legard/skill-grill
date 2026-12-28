@@ -525,10 +525,11 @@
 
 .tp-rec-cmd, .fate-item {
   display: flex;
-  align-items: center;
   gap: 8px;
   overflow-wrap: anywhere;
 }
+
+.tp-rec-cmd { align-items: center; }
 
 .tp-rec-cmd img, .fate-item img {
   width: 44px;
@@ -963,12 +964,13 @@
 }
 
 #guide .guide-playbook h3, .guide-ref-body h4 {
-  color: var(--modal-accent-fg);
   font: 700 1.36em/1.2 var(--ga-font);
   text-transform: uppercase;
   margin: 0 0 7px;
   letter-spacing: .025em;
 }
+
+#guide .guide-playbook h3 { color: var(--modal-accent-fg); }
 
 .guide-routes-strip { background: var(--modal-bg); color: var(--modal-fg); }
 
@@ -1025,8 +1027,9 @@
 
 .guide-route-path code, .guide-ref-body code, .guide-basics code {
   font: 700 .94em var(--comic-mono);
-  color: var(--ga-accent);
 }
+
+.guide-route-path code, .guide-ref-body code { color: var(--ga-accent); }
 
 .guide-route-path code { display: inline-block; max-width: 100%; }
 
@@ -1304,14 +1307,6 @@
   padding: 0 4px;
 }
 
-.guide-note {
-  margin: 8px 0 0;
-  padding: 7px 9px;
-  background: #fff;
-  border: 2px solid var(--ga-ink);
-  font-size: 12px;
-}
-
 .guide-keys {
   margin: 8px 0 12px;
   padding: 8px 10px;
@@ -1491,13 +1486,6 @@
   margin: 8px 0 10px;
 }
 
-.end-actions .ga-button {
-  flex: 1 1 calc(50% - 6px);
-  min-width: 140px;
-  padding: 8px 10px;
-  font-size: 12.5px;
-}
-
 .debrief {
   font-size: 12.5px;
   line-height: 1.4;
@@ -1580,7 +1568,9 @@
   overflow-wrap: anywhere;
 }
 
-.result-progress, .result-task, .result-stats { display: flex; gap: 6px; }
+.result-progress, .result-task, .result-stats { display: flex; }
+
+.result-progress, .result-stats { gap: 6px; }
 
 .result-progress span {
   flex: 1;
@@ -2303,11 +2293,14 @@
   min-width: 0;
   max-width: 100%;
   min-height: 36px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.end-actions .ga-button {
   padding: 6px 11px;
   font-size: 12px;
   font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
 }
 
 .end-actions .end-sec-btn {
@@ -2356,7 +2349,7 @@
 
 .modal-card h2, .modal-card h3 { color: var(--modal-fg); }
 
-.modal-card .levels-sub, .modal-card #confirm-text, .modal-card .debrief, .modal-card .debrief-summary, .modal-card .debrief-truncated, .modal-card .guide-scroll-hint {
+.modal-card #confirm-text, .modal-card .debrief, .modal-card .debrief-summary, .modal-card .debrief-truncated, .modal-card .guide-scroll-hint {
   color: var(--modal-fg);
 }
 
@@ -2380,7 +2373,7 @@
   color: var(--modal-btn-hover-fg);
 }
 
-.modal-card .codex-card, .modal-card .trophy-card, .modal-card .comic-row-item, .modal-card .setting-toggle, .modal-card .end-team-fates, .modal-card .end-trophies-box, .modal-card .debrief-list li, .modal-card .codex-show-all, .modal-card .codex-model-note, .modal-card .trophies-rewards-bar, .modal-card .guide-note {
+.modal-card .codex-card, .modal-card .trophy-card, .modal-card .comic-row-item, .modal-card .setting-toggle, .modal-card .end-team-fates, .modal-card .end-trophies-box, .modal-card .debrief-list li, .modal-card .codex-show-all, .modal-card .codex-model-note, .modal-card .trophies-rewards-bar {
   background: var(--modal-card-bg);
   color: var(--modal-card-fg);
   border-color: var(--ga-ink);
@@ -3043,9 +3036,10 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
 .book-actions, .book-pills, .book-stats {
   display: flex;
   align-items: center;
-  gap: 0 18px;
   flex-wrap: wrap;
 }
+
+.book-actions, .book-stats { gap: 0 18px; }
 
 .book-stats { justify-content: space-between; margin: 0 0 7px; }
 
@@ -3485,16 +3479,16 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   white-space: nowrap;
   min-width: 38px;
   min-height: 36px;
-  padding: 4px 10px;
   border: 2px solid #ffe174;
   border-radius: 8px;
   background: #332c52;
   color: #fffdf4;
-  font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
   box-shadow: none;
 }
+
+#scene-modal .scene-locale-btn { font-size: 12px; padding: 4px 10px; }
 
 #scene-modal .scene-close-x { font-size: 18px; padding: 2px 10px; }
 
@@ -3745,9 +3739,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
     font-size: 10.5px;
     min-height: 26px;
   }
-}
 
-@media (min-width: 900px) {
   .end-card { width: min(1040px, 95vw); max-height: min(92dvh, 740px); }
 
   .end-card.is-boss-defeat { width: min(620px, 94vw); }
@@ -3792,7 +3784,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   #guide .guide-header { border-bottom: 3px solid var(--modal-border); }
 }
 
-@media (min-width: 851px) and (max-height: 800px) {
+@media (min-width: 781px) and (max-width: 1380px), (min-width: 781px) and (max-height: 860px) {
   .book-comic header { padding-block: 6px; margin-bottom: 6px; }
 
   .book-comic header img { height: clamp(72px, 11vh, 88px); }
@@ -3838,7 +3830,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   }
 }
 
-@media (max-width: 850px) {
+@media (max-width: 780px) {
   .lesson-summary { grid-template-columns: minmax(0,1fr); }
 
   .book-comic header b { font-size: 30px; }
@@ -3868,13 +3860,9 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   .book-path li { padding: 5px; gap: 6px; }
 
   #book-routes { order: 2; }
-}
 
-@media (max-width: 780px), (max-height: 460px) {
   #next-modes .illustrated-notes { grid-template-columns: 1fr; }
-}
 
-@media (max-width: 780px) {
   .guide-team ul { grid-template-columns: minmax(0, 1fr); }
 
   .guide-playbook, #codex-modal .codex-grid { grid-template-columns: minmax(0, 1fr); }
@@ -3914,8 +3902,6 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   .guide-ref-section small { font-size: 13px; }
 
   .guide-ref-section summary strong { font-size: 18px; }
-
-  #codex-modal .guide-header { gap: 5px; }
 
   #codex-modal .codex-title-group { flex: 1 1 200px; gap: 5px; }
 
@@ -4262,7 +4248,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   #scene-modal .scene-ok-btn { width: 100%; text-align: center; }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 480px) {
   .menu-sections-grid { grid-template-columns: 1fr; }
 
   .menu-settings-row.audio-row { grid-template-columns: 1fr 1fr; }
@@ -4275,9 +4261,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
     width: 100%;
     text-align: center;
   }
-}
 
-@media (max-width: 480px) {
   .book-path .book-actions { gap: 0 10px; }
 
   .book-path .done { border-width: 1px; padding: 3px 5px; }
@@ -4299,7 +4283,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   .comic-head-actions .comic-counter { min-width: 0; }
 }
 
-@media (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px) {
   #guide, #codex-modal {
     max-height: 98dvh;
     padding: 6px 10px;
@@ -4325,9 +4309,7 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   .result-task .portrait-frame { width: 54px; }
 
   .result-stats > div { padding: 3px; }
-}
 
-@media (max-width: 780px) and (max-height: 500px) {
   .codex-tabs { grid-template-columns: .65fr repeat(4, 1fr); }
 
   #codex-modal .codex-tab-btn:first-child { grid-row: auto; }
@@ -4336,16 +4318,12 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
 
   #codex-search { font-size: 14px; }
 
-  #codex-modal .codex-footer, #guide .guide-keys { display: none; }
-}
+  #codex-modal .codex-footer { display: none; }
 
-@media (max-width: 500px) and (max-height: 500px) {
   #codex-modal, #guide { overflow-y: auto; }
 
   #codex-modal .codex-scroll, #guide .guide-body { min-height: 160px; }
-}
 
-@media (min-width: 781px) and (max-width: 960px) and (max-height: 460px) {
   #end.is-ship-week-v2 { width: 96vw; max-height: 96dvh; }
 
   #end.is-ship-week-v2 .end-head-fixed { padding: 6px 10px; }

@@ -62,6 +62,7 @@ import {
   clearAssetCooldown,
   copyToClipboard,
   escapeHtml,
+  flashButtonLabel,
   isAssetCoolingDown,
   isMainCampaignState,
   makePanelFallbackSvg,
@@ -1046,7 +1047,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (!ui.end.hidden) return ui.end;
     if (!ui.reviewChoiceModal.hidden) return ui.reviewChoiceModal;
     if (ui.glossaryChoiceModal && !ui.glossaryChoiceModal.hidden) return ui.glossaryChoiceModal;
-    if (ui.wayfinderChoiceModal && !ui.wayfinderChoiceModal.hidden) return ui.wayfinderChoiceModal;
     if (!ui.overtimeModal.hidden) return ui.overtimeModal;
     return null;
   }
@@ -1095,7 +1095,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.comicOverlay,
       ui.reviewChoiceModal,
       ui.glossaryChoiceModal,
-      ui.wayfinderChoiceModal,
       ui.overtimeModal,
       ui.end,
       ui.menu,
@@ -1823,14 +1822,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         copyCertBtn.addEventListener('click', async () => {
           soundEngine.playClick();
           const ok = await copyToClipboard(bossCertJson);
-          if (ok) {
-            copyCertBtn.textContent = t('bossCertCopied');
-          } else {
+          if (!ok) {
             const pre = ui.trophiesRewardsBar.querySelector('#trophy-boss-cert-pre');
             if (pre) selectElementText(pre);
-            copyCertBtn.textContent = t('copyFailedBtn');
           }
-          setTimeout(() => { copyCertBtn.textContent = t('bossCertCopyBtn'); }, 2200);
+          flashButtonLabel(copyCertBtn, ok ? t('bossCertCopied') : t('copyFailedBtn'), () => t('bossCertCopyBtn'), 2200);
         });
       }
     }
@@ -1915,15 +1911,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ? getPayload()
         : (useExample ? promptExample : cmd);
       const ok = await copyToClipboard(payload);
-      if (ok) {
-        btn.textContent = t('copiedCmdBtn');
-      } else {
-        if (typeof fallbackElFn === 'function') selectElementText(fallbackElFn());
-        btn.textContent = t('copyFailedBtn');
-      }
-      setTimeout(() => {
-        btn.textContent = formatLabel(copyExampleLabel || t('copyExampleBtn'), copyCmdLabel || t('copyCmdBtn'));
-      }, 2200);
+      if (!ok && typeof fallbackElFn === 'function') selectElementText(fallbackElFn());
+      flashButtonLabel(
+        btn,
+        ok ? t('copiedCmdBtn') : t('copyFailedBtn'),
+        () => formatLabel(copyExampleLabel || t('copyExampleBtn'), copyCmdLabel || t('copyCmdBtn')),
+        2200,
+      );
     });
     return btn;
   }
@@ -2281,8 +2275,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       soundEngine.playClick();
       const bundle = buildTomorrowPlanBundle(plan, kernel.S, appState.tomorrowTaskDraft, appState.currentLocale);
       const ok = await copyToClipboard(bundle);
-      copyAllBtn.textContent = ok ? t('tpCopyAllDone') : t('copyFailedBtn');
-      setTimeout(() => { copyAllBtn.textContent = t('tpCopyAllBtn'); }, 2400);
+      flashButtonLabel(copyAllBtn, ok ? t('tpCopyAllDone') : t('copyFailedBtn'), () => t('tpCopyAllBtn'), 2400);
     });
     container.appendChild(copyAllBtn);
 
@@ -2309,13 +2302,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       installCopyBtn.addEventListener('click', async () => {
         soundEngine.playClick();
         const ok = await copyToClipboard(INSTALL_SKILLS_CMD);
-        if (ok) {
-          installCopyBtn.textContent = t('copiedCmdBtn');
-        } else {
-          selectElementText(installCmdEl);
-          installCopyBtn.textContent = t('copyFailedBtn');
-        }
-        setTimeout(() => { installCopyBtn.textContent = t('tpInstallCopyBtn'); }, 2200);
+        if (!ok) selectElementText(installCmdEl);
+        flashButtonLabel(installCopyBtn, ok ? t('copiedCmdBtn') : t('copyFailedBtn'), () => t('tpInstallCopyBtn'), 2200);
       });
     }
     container.appendChild(installBox);
@@ -2348,8 +2336,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       soundEngine.playClick();
       const md = buildAgentsMdSnippet(plan, kernel.S, appState.currentLocale);
       const ok = await copyToClipboard(md);
-      agentsBtn.textContent = ok ? t('copyAgentsMdDone') : t('copyFailedBtn');
-      setTimeout(() => { agentsBtn.textContent = t('copyAgentsMdBtn'); }, 2400);
+      flashButtonLabel(agentsBtn, ok ? t('copyAgentsMdDone') : t('copyFailedBtn'), () => t('copyAgentsMdBtn'), 2400);
     });
     agentsDet.append(agentsSummary, agentsPre, agentsBtn);
     container.appendChild(agentsDet);
@@ -2810,7 +2797,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     ui.glossaryImpact.hidden = !gc.impact;
     ui.glossaryImpact.textContent = gc.impact || '';
     if (ui.glossaryChoiceHelpBody) {
-      ui.glossaryChoiceHelpBody.textContent = t(view.policy.projectHistory ? 'couponRead' : isNeutralV2 ? 'glossaryChoiceHelpBodyV2' : 'glossaryChoiceHelpBody');
+      ui.glossaryChoiceHelpBody.textContent = t('couponRead');
     }
     ui.glossaryChoiceActions.innerHTML = '';
 
@@ -2826,47 +2813,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         + `<span class="review-opt-sub glossary-opt-line">${escapeHtml(opt.line)}</span>`;
       btn.addEventListener('click', () => coord.stepAction(opt.id));
       ui.glossaryChoiceActions.appendChild(btn);
-    });
-  }
-
-  function renderWayfinderChoiceModal(view) {
-    if (!ui.wayfinderChoiceModal) return;
-    if (view.policy && view.policy.directWayfinderBranchCards) {
-      ui.wayfinderChoiceModal.hidden = true;
-      return;
-    }
-    const wc = view.mission.pendingWayfinderChoice;
-    const shouldShow = Boolean(
-      view.status === 'playing'
-      && wc
-      && appState.activeModal === null
-      && !appState.activeComic
-      && !appState.activeTour
-    );
-    ui.wayfinderChoiceModal.hidden = !shouldShow;
-    if (!shouldShow) return;
-
-    coord.renderPortraitInto(ui.wayfinderChoicePortrait, wc.speaker || 'matt', wc.emotion || 'explain');
-    if (ui.wayfinderChoiceDest) {
-      ui.wayfinderChoiceDest.textContent = `/wayfinder · ${wc.destinationLabel || ''}`;
-    }
-    ui.wayfinderChoiceTitle.textContent = wc.title || '';
-    ui.wayfinderChoiceText.textContent = wc.prompt || '';
-    ui.wayfinderChoiceActions.innerHTML = '';
-
-    (wc.options || []).forEach((opt, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ga-button review-opt-btn';
-      if (idx === 0) btn.dataset.primary = '';
-      btn.dataset.gaAction = opt.id;
-      const typeLabel = opt.typeLabel || opt.type || 'task';
-      btn.innerHTML =
-        `<div class="review-opt-top"><span class="review-opt-cost wf-opt-type">[${escapeHtml(typeLabel)}]</span><span class="hk-pill">${idx + 1}</span></div>`
-        + `<span class="review-opt-title">${escapeHtml(opt.title)}</span>`
-        + `<span class="review-opt-sub">${escapeHtml(opt.fogHint || t('wfNoBonus'))}</span>`;
-      btn.addEventListener('click', () => coord.stepAction(opt.id));
-      ui.wayfinderChoiceActions.appendChild(btn);
     });
   }
 
@@ -3931,17 +3877,14 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const txt = ui.dailyShareCopyBtn.dataset.shareText || ui.dailySharePreview.textContent || '';
       const ok = await copyToClipboard(txt);
       if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
-      if (ok) {
-        ui.dailyShareCopyBtn.textContent = t('dailyShareCopied');
-      } else {
-        selectElementText(ui.dailySharePreview);
-        ui.dailyShareCopyBtn.textContent = t('copyFailedBtn');
-      }
-      setTimeout(() => {
-        if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-          ui.dailyShareCopyBtn.textContent = t('dailyShareCopyBtn');
-        }
-      }, 2400);
+      if (!ok) selectElementText(ui.dailySharePreview);
+      flashButtonLabel(
+        ui.dailyShareCopyBtn,
+        ok ? t('dailyShareCopied') : t('copyFailedBtn'),
+        () => t('dailyShareCopyBtn'),
+        2400,
+        () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken,
+      );
     });
     ui.comicPanels.addEventListener('click', () => advanceComicPanel(1));
     ui.comicPrev.addEventListener('click', () => advanceComicPanel(-1));
@@ -3988,20 +3931,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         });
         const res = await coord.generateAndShareResultPng(view);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
+        const sameSession = () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken;
         if (res === 'shared' || res === 'downloaded') {
-          ui.endSharePngBtn.textContent = pass.readyStatus;
-          setTimeout(() => {
-            if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-              ui.endSharePngBtn.textContent = t('sharePngBtn');
-            }
-          }, 2200);
+          flashButtonLabel(ui.endSharePngBtn, pass.readyStatus, () => t('sharePngBtn'), 2200, sameSession);
         } else if (res === 'failed') {
-          ui.endSharePngBtn.textContent = pass.failedStatus;
-          setTimeout(() => {
-            if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-              ui.endSharePngBtn.textContent = t('sharePngBtn');
-            }
-          }, 2200);
+          flashButtonLabel(ui.endSharePngBtn, pass.failedStatus, () => t('sharePngBtn'), 2200, sameSession);
         }
       });
     }
@@ -4015,12 +3949,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         const shareText = buildDuelShareText(view, url, appState.currentLocale);
         const ok = await copyToClipboard(shareText);
         if (startResetGen !== appState.localResetGeneration || startRunToken !== appState.currentRunToken || coord.isResetGenerationStale()) return;
-        ui.endDuelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
-        setTimeout(() => {
-          if (startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken) {
-            ui.endDuelBtn.textContent = t('duelChallengeBtn');
-          }
-        }, 2400);
+        flashButtonLabel(
+          ui.endDuelBtn,
+          ok ? t('duelChallengeCopied') : t('copyFailedBtn'),
+          () => t('duelChallengeBtn'),
+          2400,
+          () => startResetGen === appState.localResetGeneration && startRunToken === appState.currentRunToken,
+        );
       });
     }
     ui.menuComicsBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('comics'); });
@@ -4280,7 +4215,6 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     renderStageResult,
     renderTomorrowPlanInto,
     renderTrophiesModal,
-    renderWayfinderChoiceModal,
     resultReplayKey,
     scheduleLazyModulePrefetch,
     sessionChange,

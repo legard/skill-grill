@@ -1165,7 +1165,6 @@ const STAGE_CARD_EFFECT_KEYS = {
     questionnaire: 'cardStageFx_s10_questionnaire',
     'await-reply': 'cardStageFx_s10_await',
     wayfinder: 'cardStageFx_s10_wayfinder',
-    wayfinder_pick_visibility: 'cardStageFx_s10_wf_visibility',
     wayfinder_pick_confirmation: 'cardStageFx_s10_wf_confirmation',
     wayfinder_pick_audience: 'cardStageFx_s10_wf_audience',
     prototype: 'cardStageFx_s10_prototype',

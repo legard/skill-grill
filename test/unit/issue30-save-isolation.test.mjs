@@ -187,7 +187,6 @@ function createHarness({ initialUrl = 'https://example.test/play/?lang=en', thro
     renderTrophiesModal() {},
     addStageReview() {},
     maybeOpenStripForCurrentState() {},
-    shouldAutoStartSpotlightTour() { return false; },
     startSpotlightTour() {},
     getExplicitUrlLocale() { return null; },
     switchLocale() {},

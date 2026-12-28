@@ -13,6 +13,7 @@ import {
   FALLBACK_CJK_STACK,
   PORTRAIT_FALLBACK_EMOTIONS,
   escapeHtml,
+  flashButtonLabel,
   illustratedNotes,
   readCssFontVar,
   toSafeNonNegInt,
@@ -1010,8 +1011,7 @@ function buildBossEndSpec(view, { elements, data, commands }, { won }) {
           cb.addEventListener('click', async () => {
             playClick();
             const ok = await copyToClipboard(boss.certificateJson);
-            cb.textContent = ok ? t('bossCertCopied') : t('copyFailedBtn');
-            setTimeout(() => { cb.textContent = t('bossCertCopyBtn'); }, 2200);
+            flashButtonLabel(cb, ok ? t('bossCertCopied') : t('copyFailedBtn'), () => t('bossCertCopyBtn'), 2200);
           });
         }
       }

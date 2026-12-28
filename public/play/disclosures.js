@@ -228,13 +228,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     }
   }
 
-  function shouldAutoStartSpotlightTour() {
-    // ADR 0010: Play-first onboarding — 4-step Spotlight Tour never auto-starts silently after strip_act1_open;
-    // instead, a non-blocking tour choice prompt is offered after closing the opening comic, and the tour
-    // remains available on demand from Rules (#guide-tour-btn) in all modes.
-    return false;
-  }
-
   function shouldOfferTourChoice(stripId, wasRewatch, fromGallery, view) {
     if (stripId !== 'strip_act1_open' || wasRewatch || fromGallery) return false;
     if (appState.fastMode || appState.activeTour || appState.activeModal) return false;
@@ -744,7 +737,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
         left = minLeft;
         top = Math.max(8, Math.min(window.innerHeight - realH - 10, r.top - 8));
       } else {
-        const missionEl = ui.missionCallout || document.getElementById('mission-callout');
+        const missionEl = ui.missionBox || document.getElementById('mission-callout');
         const missionRect = missionEl && missionEl.contains(anchor) ? missionEl.getBoundingClientRect() : null;
         const preferMaxRight = missionRect && (missionRect.right - minLeft >= realW)
           ? missionRect.right
@@ -1418,19 +1411,19 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       return blk && anchor ? { anchor, payload: buildStackBlockDisclosurePayload(blk) } : null;
     },
     'run-map-persona': (_meta, view) => {
-      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const root = ui.runBuildSummary && !ui.runBuildSummary.hidden ? ui.runBuildSummary : null;
       const anchor = root && root.querySelector('[data-run-build="persona"]');
       if (!anchor || ui.runMapPanel.hidden) return null;
       const payload = buildPersonaDisclosurePayload(view);
       return payload ? { anchor, payload } : null;
     },
     'run-map-files': (_meta, view) => {
-      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const root = ui.runBuildSummary && !ui.runBuildSummary.hidden ? ui.runBuildSummary : null;
       const anchor = root && root.querySelector('[data-run-build="files"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapFilesDisclosurePayload(view) } : null;
     },
     'run-map-guardrails': (_meta, view) => {
-      const root = (ui.runBuildSummary && !ui.runBuildSummary.hidden) ? ui.runBuildSummary : ui.runMapBuildBar;
+      const root = ui.runBuildSummary && !ui.runBuildSummary.hidden ? ui.runBuildSummary : null;
       const anchor = root && root.querySelector('[data-run-build="guardrails"]');
       return anchor && !ui.runMapPanel.hidden ? { anchor, payload: buildRunMapGuardrailsDisclosurePayload(view) } : null;
     },
@@ -2070,7 +2063,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     resolveCustomDisclosureFromMeta,
     restorePinnedInfoAfterLocaleSwitch,
     restoreTourMobileShelf,
-    shouldAutoStartSpotlightTour,
     shouldOfferTourChoice,
     showCardInfo,
     showCustomInfo,

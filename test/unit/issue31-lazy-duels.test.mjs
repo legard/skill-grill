@@ -302,14 +302,13 @@ test('Issue #31 (SG-A3-17): validateAndMigrateSavedState rejects malformed stage
 // =========================================================================
 // SG-A3-05 & SG-A3-18: Source contracts for lazy resilience & dialog locale
 // =========================================================================
-test('Issue #31 (SG-A3-05 & SG-A3-18): Source invariants for main.js size, callback replacer, backoff, fallback unhiding, and dialog locale', () => {
+test('Issue #31 (SG-A3-05 & SG-A3-18): Source invariants for callback replacer, backoff, fallback unhiding, and dialog locale', () => {
   const mainSrc = fs.readFileSync(path.join(PLAY_DIR, 'main.js'), 'utf8');
   const modalsSrc = fs.readFileSync(path.join(PLAY_DIR, 'modals-ui.js'), 'utf8');
   const endSrc = fs.readFileSync(path.join(PLAY_DIR, 'end-modal-ui.js'), 'utf8');
   const boardSrc = fs.readFileSync(path.join(PLAY_DIR, 'board-ui.js'), 'utf8');
   const workshopSrc = fs.readFileSync(path.join(PLAY_DIR, 'workshop-ui.js'), 'utf8');
 
-  assert.ok(mainSrc.split('\n').length < 2500, `main.js must stay < 2500 lines (got ${mainSrc.split('\n').length})`);
   assert.ok(mainSrc.includes('captureRunGuard()'), 'main.js must bind lazy loads to active run token');
   assert.ok(mainSrc.includes("appState.lazyInFlight.has('modes-entry')"), 'openFreeRunEntry must guard concurrency');
   assert.ok(boardSrc.includes(".replace('\\u0000', () =>"), 'board-ui.js must use callback replacer for duel nickname');

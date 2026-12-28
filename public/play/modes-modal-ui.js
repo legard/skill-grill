@@ -5,7 +5,7 @@
 
 import { PERSONAS } from './rules.js';
 import { formatDate, formatUnit } from './i18n/plural.js';
-import { PERSONA_AVATARS, escapeHtml } from './ui-shared.js';
+import { PERSONA_AVATARS, escapeHtml, flashButtonLabel } from './ui-shared.js';
 
 export { PERSONA_AVATARS };
 
@@ -459,8 +459,7 @@ export function renderModesModal({ container, data, commands }) {
       copyBtn.addEventListener('click', async () => {
         playClick();
         const ok = await onCopyTodayDailyShare();
-        copyBtn.textContent = ok ? t('dailyShareCopied') : t('copyFailedBtn');
-        setTimeout(() => { copyBtn.textContent = t('dailyShareCopyBtn'); }, 2200);
+        flashButtonLabel(copyBtn, ok ? t('dailyShareCopied') : t('copyFailedBtn'), () => t('dailyShareCopyBtn'), 2200);
       });
     }
     if (pngBtn && typeof onExportTodayDailyPng === 'function') {
@@ -468,8 +467,7 @@ export function renderModesModal({ container, data, commands }) {
         playClick();
         const statusLabel = await onExportTodayDailyPng();
         if (statusLabel) {
-          pngBtn.textContent = statusLabel;
-          setTimeout(() => { pngBtn.textContent = t('sharePngBtn'); }, 2200);
+          flashButtonLabel(pngBtn, statusLabel, () => t('sharePngBtn'), 2200);
         }
       });
     }
@@ -477,8 +475,7 @@ export function renderModesModal({ container, data, commands }) {
       duelBtn.addEventListener('click', async () => {
         playClick();
         const ok = await onCopyTodayDailyDuel();
-        duelBtn.textContent = ok ? t('duelChallengeCopied') : t('copyFailedBtn');
-        setTimeout(() => { duelBtn.textContent = t('duelChallengeBtn'); }, 2200);
+        flashButtonLabel(duelBtn, ok ? t('duelChallengeCopied') : t('copyFailedBtn'), () => t('duelChallengeBtn'), 2200);
       });
     }
     dailyPanel.appendChild(shareCard);

@@ -8,11 +8,13 @@
 [hidden] { display: none !important; }
 
 .ga-button, .ga-menu {
+  border: var(--ga-border) solid var(--ga-ink);
+  box-shadow: var(--ga-shadow);
+}
+.ga-menu {
   color: var(--ga-ink);
   background: var(--ga-surface);
-  border: var(--ga-border) solid var(--ga-ink);
   border-radius: var(--ga-radius-edge);
-  box-shadow: var(--ga-shadow);
 }
 .ga-button {
   appearance: none;
@@ -53,11 +55,11 @@
 .ga-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ga-space-sm); }
 .ga-menu .ga-button { inline-size: 100%; text-align: start; }
 
-@media (min-width: 700px) {
+@media (min-width: 781px) {
   :root { font-size: var(--ga-type-readable); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --ga-fast: 0ms; --ga-action: 0ms; --ga-idle: 0ms; }
+  :root { --ga-fast: 0ms; }
   .ga-button { transition: none; }
 }

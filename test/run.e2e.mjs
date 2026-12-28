@@ -1143,8 +1143,6 @@ export async function runUxPolishM4(browser) {
           }
           const reviewPush = document.querySelector('#review-choice-modal:not([hidden]) [data-ga-action="review_push"]');
           if (reviewPush) { reviewPush.click(); return false; }
-          const wfBtn = document.querySelector('#wayfinder-choice-modal:not([hidden]) button[data-ga-action]');
-          if (wfBtn) { wfBtn.click(); return false; }
           const glossBtn = document.querySelector('#glossary-choice-modal:not([hidden]) button[data-ga-action]');
           if (glossBtn) { glossBtn.click(); return false; }
           // Prefer high-token or wait/implement moves to force an organic Overtime stop
@@ -1291,11 +1289,11 @@ export async function runUxPolishM4(browser) {
       await page.waitForSelector('#denis-hack-pocket:not([hidden]) .denis-hack-btn');
 
       const wfMobile = await page.evaluate(() => ({
-        modalHidden: Boolean(document.getElementById('wayfinder-choice-modal')?.hidden),
+        modalRemoved: document.getElementById('wayfinder-choice-modal') === null,
         branchCount: document.querySelectorAll('#hand-cards .playing-card.is-wayfinder-branch-card').length,
         denisVisible: !document.getElementById('denis-hack-pocket')?.hidden,
       }));
-      assert.equal(wfMobile.modalHidden, true, '390x844 roguelite_v1 must keep #wayfinder-choice-modal hidden');
+      assert.equal(wfMobile.modalRemoved, true, '390x844 roguelite_v1 must not render removed legacy #wayfinder-choice-modal');
       assert.ok(wfMobile.branchCount >= 2, `Expected >=2 direct Wayfinder branch cards, got ${wfMobile.branchCount}`);
       assert.equal(wfMobile.denisVisible, true, 'Denis Hack pocket must coexist with direct Wayfinder branch cards');
 

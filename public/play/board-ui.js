@@ -42,7 +42,6 @@ import {
   getRetroCardArtFile,
   getTodayDateStr,
   isMainCampaignState,
-  normalizeLegacyScenarioIntro,
   setHtmlIfChanged,
   setTextIfChanged,
   shelfArtwork,
@@ -988,7 +987,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : '')
       + `<button type="button" class="measure measure-hours info-disclosure-btn" data-stat-id="hours" data-ga-level="${hoursLevel}" aria-expanded="false" aria-controls="card-info">`
       + (!hasDesk && isFocusedTablePolicy ? deskProp(friday, urgent) : '')
-      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : isFocusedTablePolicy ? 'meterHoursStage' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
+      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
       + `</button>`
       + (showRepoHealth
         ? `<button type="button" class="measure info-disclosure-btn" data-stat-id="health" data-ga-level="${healthLevel}" aria-expanded="false" aria-controls="card-info">`
@@ -1206,8 +1205,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.missionSymptoms.innerHTML = '';
     } else {
       if (ui.retroHeaderActions) ui.retroHeaderActions.hidden = true;
-      const rawIntro = mission.intro || { speaker: 'lena', emotion: 'pitch', text: '' };
-      const intro = normalizeLegacyScenarioIntro(rawIntro, mission.scenarioId || (S.mission && S.mission.scenarioId));
+      const intro = mission.intro || { speaker: 'lena', emotion: 'pitch', text: '' };
       const overload = feedback.notice === 'tacticalTornado' && !feedback.rolledBack;
       const urgent = resources.hoursLeft <= 2;
       let expression = intro.emotion;
@@ -2248,7 +2246,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     coord.renderReviewChoiceModal(view);
     coord.renderGlossaryChoiceModal(view);
-    coord.renderWayfinderChoiceModal(view);
     coord.renderOvertimeModal(view);
 
     // 8. End Modal, Backdrop & Dialog Focus/Inert (F7)
@@ -2520,7 +2517,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         ? actions.focused
         : (Array.isArray(actions.skillSlots) && actions.skillSlots.length ? actions.skillSlots : actions.skills));
     const shelfFull = Boolean(!isCampaignRetro && isRogueliteSlots && mission.retroWindow && (view.synergies || []).length >= (view.maxRetroSlots || 4));
-    ui.handCards.style.setProperty('--card-count', String(Math.max(1, handList.length)));
+    const cardCountStr = String(Math.max(1, handList.length));
+    ui.handCards.dataset.cardCount = cardCountStr;
+    ui.handCards.style.setProperty('--card-count', cardCountStr);
     ui.handCards.classList.toggle('is-focused-row', isFocusedTable);
     ui.handCards.classList.toggle('is-retro-hand', Boolean(mission.retroWindow));
     ui.stage.classList.toggle('in-retro-window', Boolean(mission.retroWindow));

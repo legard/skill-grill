@@ -182,7 +182,6 @@ export async function playWorkshop(page,id) {
     await page.click('#pitch-control');
   }
   if (id === 'questionnaire') await page.click('#survey-irina');
-  if (id === 'wizard' && await page.isVisible('#wizard-demo')) await page.click('#wizard-demo');
   if (id === 'prototype') {
     for (const op of ['welcome','replace','invalid','remove']) await page.click('#coupon-'+op);
   }
