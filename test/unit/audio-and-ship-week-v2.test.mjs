@@ -2456,8 +2456,10 @@ test('Ship Week v2 T04 (Slice 4): neutral Stage 4 GLOSSARY.md choice (Option A/B
 
   const ru = JSON.parse(readFileSync(new URL('../../public/play/i18n/ru.json', import.meta.url), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('../../public/play/i18n/en.json', import.meta.url), 'utf8'));
-  assert.equal(/\+10|очков/i.test(ru.couponRead), false, 'RU glossary help must not mention +10 score');
-  assert.equal(/\+10|score/i.test(en.couponRead), false, 'EN glossary help must not mention +10 score');
+  assert.equal(/\+10|очков/i.test(ru.couponRead), false, 'RU Ship Week glossary help must not mention +10 score');
+  assert.equal(/\+10|score/i.test(en.couponRead), false, 'EN Ship Week glossary help must not mention +10 score');
+  assert.equal(/\+10|очков/i.test(ru.glossaryChoiceHelpBody), false, 'RU glossary help must not mention +10 score');
+  assert.equal(/\+10|score/i.test(en.glossaryChoiceHelpBody), false, 'EN glossary help must not mention +10 score');
 });
 
 test('Ship Week v2 Ticket 03 — Slice 1: contextual shouldOpenCampaignRetro, retroWindow (retro-a/b, retro-log, retro_skip), no -4k tookRetro, no salvage, Practice preview', () => {

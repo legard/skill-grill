@@ -9,10 +9,16 @@ import {
   runPreflight,
   verifyAssetManifest,
   verifyI18nHtmlTags,
+  verifyLandingHtmlAlignment,
   verifyLocalLinks,
+  verifyPlayHtmlAlignment,
+  verifyPlayJsI18nKeys,
+  verifyPlaySlashCommands,
 } from '../../scripts/preflight.mjs';
+import { matchesTerm } from '../lib/i18n-check.mjs';
 
 const REQUIRED_LANDING = [
+  '.nojekyll',
   'index.html',
   'landing.js',
   'favicon.svg',
@@ -136,18 +142,27 @@ function createValidFixture(t) {
   };
   writeFile(dir, 'public/play/assets/manifest.json', JSON.stringify(manifest, null, 2));
 
-  // Valid HTML & CSS with local relative links + external/fragment/data URIs
+  // Valid HTML & CSS with local relative links + external/fragment/data URIs + landing EN copy
   writeFile(
     dir,
     'public/index.html',
     `<!doctype html>
 <html lang="en">
 <head>
+  <title>Skill Grill</title>
   <link rel="icon" href="./favicon.svg">
   <link rel="stylesheet" href="./play/style-pack/tokens.css">
   <link rel="canonical" href="https://example.com/skill-grill/">
 </head>
 <body>
+  <span id="brand-name">Skill Grill</span>
+  <h1 id="hero-title">Skill <span>Grill</span></h1>
+  <p id="hero-desc">Ship with Bot before Friday.</p>
+  <span id="label-campaign">Ship Week</span>
+  <span id="label-run">Open Run</span>
+  <span id="label-daily">Daily Grill</span>
+  <span id="label-codex">Skill Codex</span>
+  <div id="hero-about"><p>10 stages.</p><p>Guide Bot clearly.</p></div>
   <img src="./play/assets/cards/sample.webp" alt="">
   <a href="./play/?mode=campaign&lang=en">Play</a>
   <a href="#top">Top</a>
@@ -337,7 +352,7 @@ describe('preflight checks', () => {
     assert.equal(res.ok, true, `Expected real repo preflight to pass, got errors: ${res.errors.join('; ')}`);
     assert.equal(res.errors.length, 0);
     assert.equal(res.verifiedAssets, 122);
-    assert.equal(res.checkedHtmlKeys, 75, `Expected 75 data-i18n-html keys verified, got ${res.checkedHtmlKeys}`);
+    assert.equal(res.checkedHtmlKeys, 76, `Expected 76 data-i18n-html keys verified, got ${res.checkedHtmlKeys}`);
     assert.ok(res.checkedLinks > 40, `Expected >40 checked local HTML/CSS links, got ${res.checkedLinks}`);
   });
 
@@ -509,8 +524,8 @@ describe('preflight checks', () => {
   <link rel="stylesheet" href="roguelite.css">
 </head>
 <body>
-  <p data-i18n-html="safeTip"><b>Tip</b> <code>/clear</code><br>done</p>
-  <p data-i18n-html="mappedTip"><b>Base</b></p>
+  <p data-i18n-html="safeTip"><b>Tip</b> run <code>/clear</code><br>Next line.</p>
+  <p data-i18n-html="mappedTip"><b>Base</b> note.</p>
   <script src="ga-kernel.js"></script>
   <script type="module" src="main.js"></script>
 </body>
@@ -577,5 +592,133 @@ describe('preflight checks', () => {
     const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
     assert.equal(failPreflight.ok, false);
     assert.ok(failPreflight.errors.some((e) => /i18n html whitelist/i.test(e)));
+  });
+
+  test('Issue #38 Guard 1: verifyPlayJsI18nKeys & runPreflight reject missing literal t()/i18nT()/*Key references', async (t) => {
+    const dir = createValidFixture(t);
+    writeFile(
+      dir,
+      'public/play/disclosures.js',
+      "export function demo(t, i18nT, loc) { return [t('missingCardAria'), i18nT(loc, 'missingTwoArgKey'), { msgKey: 'missingPropKey', phaseKey: 'nonI18nDomainPhase' }]; }\n",
+    );
+
+    const jsRes = verifyPlayJsI18nKeys({
+      gameDir: path.join(dir, 'public/play'),
+      enPath: path.join(dir, 'public/play/i18n/en.json'),
+    });
+    assert.ok(jsRes.errors.some((e) => /missingCardAria/.test(e)), `Expected missingCardAria error, got: ${jsRes.errors.join('; ')}`);
+    assert.ok(jsRes.errors.some((e) => /missingTwoArgKey/.test(e)), `Expected missingTwoArgKey error, got: ${jsRes.errors.join('; ')}`);
+    assert.ok(jsRes.errors.some((e) => /missingPropKey/.test(e)), `Expected missingPropKey error, got: ${jsRes.errors.join('; ')}`);
+    assert.equal(jsRes.errors.some((e) => /nonI18nDomainPhase/.test(e)), false, 'Structural phaseKey must not false-trigger');
+
+    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(failPreflight.ok, false);
+    assert.ok(failPreflight.errors.some((e) => /missingCardAria/.test(e)));
+  });
+
+  test('Issue #38 Guard 2: verifyLandingHtmlAlignment & verifyPlayHtmlAlignment catch HTML fallback drift and missing keys', async (t) => {
+    const dir = createValidFixture(t);
+    // Drift public/index.html #hero-desc from landing-en.json
+    const landingHtmlPath = path.join(dir, 'public/index.html');
+    fs.writeFileSync(
+      landingHtmlPath,
+      fs.readFileSync(landingHtmlPath, 'utf8').replace('Ship with Bot before Friday.', 'Stale landing description.'),
+    );
+    const landingRes = verifyLandingHtmlAlignment({
+      landingHtmlPath,
+      landingEn: JSON.parse(fs.readFileSync(path.join(dir, 'public/i18n/landing-en.json'), 'utf8')),
+    });
+    assert.ok(landingRes.errors.some((e) => /landing HTML drift \(desc\)/.test(e)), `Expected landing desc drift, got: ${landingRes.errors.join('; ')}`);
+
+    // Drift public/play/index.html fallback text & add missing data-i18n key
+    const playHtmlPath = path.join(dir, 'public/play/index.html');
+    fs.writeFileSync(
+      playHtmlPath,
+      fs.readFileSync(playHtmlPath, 'utf8').replace(
+        '</body>',
+        '  <span data-i18n="campaign">Drifted Campaign Name</span>\n  <span data-i18n="nonExistentPlayKey">Ghost</span>\n</body>',
+      ),
+    );
+    const playRes = verifyPlayHtmlAlignment({
+      playHtmlPath,
+      enPath: path.join(dir, 'public/play/i18n/en.json'),
+    });
+    assert.ok(playRes.errors.some((e) => /play HTML drift.*campaign/.test(e)), `Expected play HTML drift error, got: ${playRes.errors.join('; ')}`);
+    assert.ok(playRes.errors.some((e) => /play HTML missing i18n key.*nonExistentPlayKey/.test(e)), `Expected missing key error, got: ${playRes.errors.join('; ')}`);
+
+    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(failPreflight.ok, false);
+    assert.ok(failPreflight.errors.some((e) => /landing HTML drift/.test(e)));
+    assert.ok(failPreflight.errors.some((e) => /play HTML drift/.test(e)));
+  });
+
+  test('Issue #38 Guard 3: verifyPlaySlashCommands rejects non-canonical slash commands across en/zh/ru', async (t) => {
+    const dir = createValidFixture(t);
+    const patchLocale = (loc, extra) => {
+      const p = path.join(dir, `public/play/i18n/${loc}.json`);
+      const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      Object.assign(data, extra);
+      fs.writeFileSync(p, JSON.stringify(data, null, 2));
+    };
+    patchLocale('en', { badCmdTip: 'Use /questionnaire and /grill-with-docs before /diagnose.' });
+    patchLocale('zh', { badCmdTip: '请先运行 /grill 与 /to-questionnaire。' });
+    patchLocale('ru', { badCmdTip: 'Сначала запусти /diagnosing-bugs и /clear.' });
+
+    const slashRes = verifyPlaySlashCommands({ i18nDir: path.join(dir, 'public/play/i18n') });
+    assert.ok(slashRes.errors.some((e) => /en \/badCmdTip.*"\/questionnaire"/.test(e)), `Expected /questionnaire rejection, got: ${slashRes.errors.join('; ')}`);
+    assert.ok(slashRes.errors.some((e) => /en \/badCmdTip.*"\/diagnose"/.test(e)), `Expected /diagnose rejection, got: ${slashRes.errors.join('; ')}`);
+    assert.ok(slashRes.errors.some((e) => /zh \/badCmdTip.*"\/grill"/.test(e)), `Expected /grill rejection, got: ${slashRes.errors.join('; ')}`);
+    assert.equal(slashRes.errors.some((e) => /\/grill-with-docs|\/to-questionnaire|\/diagnosing-bugs|\/clear/.test(e)), false, 'Canonical commands must pass');
+
+    const failPreflight = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(failPreflight.ok, false);
+    assert.ok(failPreflight.errors.some((e) => /i18n slash command/.test(e)));
+  });
+
+  test('Issue #38 Guard 4: runPreflight fails when public/.nojekyll is missing', async (t) => {
+    const dir = createValidFixture(t);
+    fs.unlinkSync(path.join(dir, 'public/.nojekyll'));
+
+    const res = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /Missing runtime files in public\/:.*\.nojekyll/.test(e)), `Expected .nojekyll error, got: ${res.errors.join('; ')}`);
+  });
+
+  test('Issue #38 Guard 5: global glossary avoid scan catches violations on unmapped keys and respects Cyrillic word boundaries', async (t) => {
+    // Unit verification of Unicode/Cyrillic word boundaries
+    assert.equal(matchesTerm('Апперкот по боссу', 'перк'), false, 'Cyrillic boundary must NOT match перк inside Апперкот');
+    assert.equal(matchesTerm('Новый перк для Бота', 'перк'), true, 'Cyrillic boundary MUST match standalone перк');
+    assert.equal(matchesTerm('挑一处浅接缝合并', '接缝'), true, 'CJK substring MUST match 接缝');
+
+    const dir = createValidFixture(t);
+    const glossaryPath = path.join(dir, 'test/fixtures/glossary.json');
+    const glossary = JSON.parse(fs.readFileSync(glossaryPath, 'utf8'));
+    glossary.terms.mode_free_run.locales.en.avoid = ['Forbidden Mode'];
+    glossary.terms.mode_free_run.locales.zh.avoid = ['接缝'];
+    glossary.terms.mode_free_run.locales.ru.avoid = ['перк'];
+    fs.writeFileSync(glossaryPath, JSON.stringify(glossary, null, 2));
+
+    const patchLocale = (loc, extra) => {
+      const p = path.join(dir, `public/play/i18n/${loc}.json`);
+      const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      Object.assign(data, extra);
+      fs.writeFileSync(p, JSON.stringify(data, null, 2));
+    };
+    // Safe RU word containing substring "перк" must PASS
+    patchLocale('en', { unmappedOk: 'Normal tactical uppercut move.' });
+    patchLocale('zh', { unmappedOk: '普通模块边界战术动作。' });
+    patchLocale('ru', { unmappedOk: 'Апперкот по Тёмному Мэтту.' });
+    const okRes = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(okRes.ok, true, `Expected Апперкот to pass Cyrillic word boundary check, got: ${okRes.errors.join('; ')}`);
+
+    // Forbidden avoid terms on an unmapped key MUST FAIL across all 3 locales
+    patchLocale('en', { unmappedLeak: 'Try Forbidden Mode next.' });
+    patchLocale('zh', { unmappedLeak: '这里有浅接缝需要重构。' });
+    patchLocale('ru', { unmappedLeak: 'Возьми новый перк после этапа.' });
+    const failRes = await runPreflight({ rootDir: dir, skipBrowser: true, quiet: true, nodeVersion: PINNED_NODE_22 });
+    assert.equal(failRes.ok, false);
+    assert.ok(failRes.errors.some((e) => /mode_free_run en \/unmappedLeak.*Forbidden Mode/.test(e)), `Expected EN global avoid error, got: ${failRes.errors.join('; ')}`);
+    assert.ok(failRes.errors.some((e) => /mode_free_run zh \/unmappedLeak.*接缝/.test(e)), `Expected ZH global avoid error, got: ${failRes.errors.join('; ')}`);
+    assert.ok(failRes.errors.some((e) => /mode_free_run ru \/unmappedLeak.*перк/.test(e)), `Expected RU global avoid error, got: ${failRes.errors.join('; ')}`);
   });
 });

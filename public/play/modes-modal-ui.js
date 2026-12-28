@@ -430,7 +430,7 @@ export function renderModesModal({ container, data, commands }) {
     shareCard.className = 'modes-daily-share-card';
     shareCard.innerHTML =
       `<div class="modes-daily-share-head">`
-      + `<strong>${escapeHtml(t('modesDailyTodayResultHead', { rank: ts.rank, score: ts.score, hp: ts.repoHealth }))}</strong>`
+      + `<strong>${escapeHtml(t('modesDailyTodayResultHead', { rank: ts.rank, points: formatUnit(locale, 'point', ts.score), hp: ts.repoHealth }))}</strong>`
       + `<label class="modes-daily-nick-wrap" for="modes-daily-nick-input">`
       + `<span>${escapeHtml(t('duelNickLabel'))}</span>`
       + `<input type="text" id="modes-daily-nick-input" class="end-duel-nick-input" maxlength="24" autocomplete="nickname" value="${escapeHtml(ts.nickname || '')}" placeholder="${escapeHtml(t('duelNickPlaceholder'))}">`

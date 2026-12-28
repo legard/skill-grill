@@ -276,10 +276,15 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
 
   function resolveTourStepText(step) {
     if (!step) return '';
-    if ((window.innerWidth <= 780 || isTouchPrimaryViewport()) && typeof step.mobileText === 'string' && step.mobileText) {
-      return stripTouchHotkeyHints(step.mobileText);
-    }
-    return stripTouchHotkeyHints(step.text || '');
+    const raw = ((window.innerWidth <= 780 || isTouchPrimaryViewport()) && typeof step.mobileText === 'string' && step.mobileText)
+      ? step.mobileText
+      : (step.text || '');
+    const view = kernel.S ? getViewModel(kernel.S, appState.currentLocale) : null;
+    const smartMax = Number(view?.resources?.smartMax) || 100;
+    const interpolated = raw
+      .replaceAll('{smartMax}', String(smartMax))
+      .replaceAll('{riskStart}', String(smartMax + 1));
+    return stripTouchHotkeyHints(interpolated);
   }
 
   function startSpotlightTour() {

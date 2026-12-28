@@ -133,7 +133,7 @@
           </div>
 
           <div class="flask-wrap" id="flask-wrap">
-            <button type="button" class="mobile-flask-opener" id="mobile-flask-opener" hidden data-i18n-aria="mobileFlaskOpenAria" aria-label="Open Context Stack blocks" aria-expanded="false" aria-controls="stack-blocks-sheet-wrap"></button>
+            <button type="button" class="mobile-flask-opener" id="mobile-flask-opener" hidden data-i18n-aria="mobileFlaskOpenAria" aria-label="Open Bot's Context Stack blocks" aria-expanded="false" aria-controls="stack-blocks-sheet-wrap"></button>
             <div class="flask-ruler" aria-hidden="true">
               <span class="ruler-mark m145" id="flask-mark-dumb"><span class="ruler-k">145k</span><span class="ruler-lbl" data-i18n="flaskMarkDumb">DUMB</span></span>
               <span class="ruler-mark m100" id="flask-mark-smart"><span class="ruler-k" id="flask-mark-smart-k">100k</span><span class="ruler-lbl" data-i18n="flaskMarkSmart">SMART</span></span>
@@ -206,7 +206,7 @@
           <button type="button" class="ga-button tool-btn tool-mode" id="modes-btn" data-i18n="modesBtn" data-i18n-title="modesBtnTitle" title="Choose mode: Ship Week, Free Run, Daily Grill">Modes ▾</button>
           <button type="button" class="ga-button tool-btn tool-codex" id="codex-btn" data-i18n="codexBtn" data-i18n-title="codexBtnTitle" title="Open Skill Codex (20 skills + 5 phase boundaries)">Codex</button>
           <span class="tool-matt-group">
-            <button type="button" class="ga-button tool-btn tool-matt" id="hint-btn" aria-keyshortcuts="P" data-i18n-title="hintBtnTitle" title="Ask Matt (P): 1st click — symptom cue (no penalty); 2nd — reveal card (caps run rank at A, even after Retry)">Ask Matt</button>
+            <button type="button" class="ga-button tool-btn tool-matt" id="hint-btn" aria-keyshortcuts="P" data-i18n-title="hintBtnTitle" title="Ask Matt (P): 1st click — symptom cue (no penalty); 2nd — show card (caps run rank at A)">Ask Matt</button>
             <button type="button" class="tool-matt-info info-disclosure-btn" id="hint-info-btn" aria-expanded="false" aria-controls="card-info" data-i18n-title="hintInfoBtnAria" data-i18n-aria="hintInfoBtnAria" title="How Ask Matt works" aria-label="How Ask Matt works">ⓘ</button>
           </span>
           <button type="button" class="ga-button tool-btn" id="guide-btn" aria-keyshortcuts="?" data-i18n-title="guideBtnTitle" data-i18n-aria="guideBtnTitle" title="Game Rules (?)" aria-label="Game Rules (?)"><span class="guide-btn-full" data-i18n="guideBtn">Rules ?</span><span class="guide-btn-compact" aria-hidden="true">?</span></button>
@@ -543,7 +543,7 @@
       <div class="review-choice-actions" id="glossary-choice-actions"></div>
       <details class="choice-modal-help" id="glossary-choice-help">
         <summary data-i18n="glossaryHelpTitle">ⓘ What stays after /clear?</summary>
-        <p id="glossary-choice-help-body" data-i18n="glossaryChoiceHelpBody">Saving a term to GLOSSARY.md is free (0h, 0k), and the wording is tested after your next /clear: precise wording earns +10 score on build, while vague wording triggers a review mismatch.</p>
+        <p id="glossary-choice-help-body" data-i18n="glossaryChoiceHelpBody">Saving a term to GLOSSARY.md is free (0h, 0k), and the wording is tested after your next /clear: precise wording keeps the build clean, while vague wording triggers a review mismatch.</p>
       </details>
     </section>
 
@@ -672,7 +672,7 @@
       </div>
 
       <button class="ga-button tab-btn" type="button" id="retry-deadline" hidden></button>
-      <button class="ga-button tab-btn" type="button" id="copy-diagnostics" data-i18n="diagnosticCopy">Copy game details</button>
+      <button class="ga-button tab-btn" type="button" id="copy-diagnostics" data-i18n="diagnosticCopy">Copy game details for a bug report</button>
       <output id="diagnostic-result"></output>
       <div class="menu-settings-block">
         <div class="menu-mute-banner" id="menu-mute-banner" role="status" hidden>
@@ -755,7 +755,7 @@
         <span id="codex-count" role="status"></span>
         <div id="codex-format-toggle" class="codex-format-toggle" role="group" data-i18n-aria="codexFormatAria" aria-label="Prompt format">
           <button type="button" class="codex-format-btn" data-prompt-format="plain" aria-pressed="true" data-i18n="codexFormatPlain">Plain chat prompt</button>
-          <button type="button" class="codex-format-btn" data-prompt-format="slash" aria-pressed="false" data-i18n="codexFormatSlash">mattpocock/skills /cmd</button>
+          <button type="button" class="codex-format-btn" data-prompt-format="slash" aria-pressed="false" data-i18n="codexFormatSlash">mattpocock/skills slash</button>
         </div>
         <label class="codex-show-all" for="codex-show-all">
           <input type="checkbox" id="codex-show-all">
@@ -853,7 +853,7 @@
         <button type="button" class="ga-button tab-btn" data-primary id="resume-campaign-btn" hidden>Resume Ship Week</button>
         <button type="button" class="ga-button tab-btn" id="start-campaign-btn" data-i18n="startCampaignBtn">New Ship Week (Stage 1)</button>
       </div>
-      <p class="levels-sub" data-i18n="levelsSub">Choose a stage to start your campaign. Progress saves automatically.</p>
+      <p class="levels-sub" data-i18n="levelsSub">Choose a starting stage. Your campaign saves automatically and continues through release.</p>
       <div id="levels-grid" class="levels-grid"></div>
     </section>
 
@@ -936,7 +936,7 @@
               </div>
               <div class="guide-matt">
                 <img src="assets/characters/matt-explain.webp" width="64" height="64" alt="" loading="lazy" decoding="async">
-                <p data-i18n-html="guideQuickHelp4"><b>Ask Matt (P)</b> The first clue is free. Revealing the card caps your run at rank A, even after a retry.</p>
+                <p data-i18n-html="guideQuickHelp4"><b>Ask Matt (P)</b> The first clue is free. Revealing the card caps your run at rank A.</p>
               </div>
             </div>
           </div>
@@ -992,7 +992,7 @@
                 <li data-i18n-html="guideRef2Review"><b><code>/code-review</code>:</b> max <b>1 bounce/stage</b>. Fix takes <code>1h</code> (<code>2h</code> if compacted or <code>/implement-spec</code>). Fan-out at <code>Repo Health &lt; 60%</code> adds <code>+18%</code> risk. Guaranteed Risk Zone (<code>−5%/−10%</code>) and compacted-close (<code>−4%</code>) Repo Health costs still apply on Fix.</li>
                 <li data-i18n-html="guideRef2NoisySpec"><b>Noisy Spec:</b> triggered when grilling, <code>/to-spec</code>, or <code>/to-tickets</code> ends inside the Risk Zone (or via Denis's shortcut). Survives <code>/clear</code> and adds <code>+15%</code> risk to <code>/implement</code> and <code>+25%</code> to <code>/implement-spec</code>.</li>
                 <li id="guide-conflict" data-i18n-html="guideConflict"><b>Conflict on /implement-spec.</b> A noisy spec, compaction before writing the spec, a missing glossary, a chat-only plan or debt triggers a conflict. A Night Shift <code>Subagent</code> check cuts the risk from 100% to 45%. The main chat's Risk Zone alone has no effect on parallel work.</li>
-                <li data-i18n-html="guideRef2Glossary"><b><code>GLOSSARY.md</code> choice:</b> free (<code>0h</code>, <code>0k</code>) wording check tested after your next <code>/clear</code> — precise wording grants <code>+10</code> score on build, while vague wording triggers a review mismatch.</li>
+                <li data-i18n-html="guideRef2Glossary"><b><code>GLOSSARY.md</code> choice:</b> free (<code>0h</code>, <code>0k</code>) wording check tested after your next <code>/clear</code> — precise wording keeps the build clean, while vague wording triggers a review mismatch.</li>
               </ul>
               <h4 data-i18n="guideRulesH4">Choosing your next move</h4>
               <ol class="guide-ref-cards guide-ref-cards-2col">
@@ -1012,7 +1012,7 @@
             <div class="guide-ref-body">
               <ul class="guide-ref-cards guide-ref-cards-2col">
                 <li data-i18n-html="guideRef3Carry"><b>Cross-stage carryover:</b> skipping <code>GLOSSARY.md</code> adds <code>+14k</code> drift on later stages; <b>Denis's Time Bomb</b> persists across the run; unresolved tech debt leaves a <b>Debt Tax</b> trail; clean <code>/retro</code> grants a <code>−4k</code> start bonus.</li>
-                <li data-i18n-html="guideRef3DebtBug"><b>Ball of Mud &amp; Echo-Bug:</b> clear tech debt in 3 steps (<code>Survey → /grill-with-docs → build</code>) or pay recurring token/risk tax; skipping bugs or dirty fixes can trigger an echo-bug later.</li>
+                <li data-i18n-html="guideRef3DebtBug"><b>Ball of Mud &amp; Debt Tax:</b> clear tech debt in 3 steps (<code>/improve-codebase-architecture → /grill-with-docs → build</code>) or carry a recurring token and review-risk Debt Tax on later stages.</li>
                 <li data-i18n-html="guideRef3Events"><b>Challenges, Shortcuts, Events &amp; Check Shift:</b> Lena's Challenges give bonus rewards (forfeited if you use Denis's Shortcut); Mid-Stage Events can add OAuth walls or jargon bursts; <b>Check Shift</b> keeps Level 1 cues free while locking Level 2 direct spoilers.</li>
                 <li data-i18n-html="guideRef3Retro"><b><code>/retro</code> slots &amp; Salvage:</b> pick a guardrail or click <b>Skip /retro</b> (clearing context via <code>/clear</code> inside <code>/retro</code> drops live picks to 1 session-log card). Slots hold 4 guardrails (5 for Lena); full slots unlock <b>Replace</b> or <b>Salvage</b> (<code>+1h</code>, or <code>+15%</code> / <code>+8%</code> Repo Health in Overtime — also defusing 1 Time Bomb). Risky Guardrails stay locked until all slots are full.</li>
                 <li data-i18n-html="guideRef3Order"><b>Blocker order:</b> Jargon Fog → Triage → Bug → Research/Questionnaire → Wayfinder → Prototype → Human Wall. (In Ship Week Stage 1, <b>Tutorial Shield</b> rolls back the first mistake of each type with 0 loss.)</li>
@@ -1041,7 +1041,7 @@
             </summary>
             <div class="guide-ref-body">
               <ul class="guide-ref-cards">
-                <li data-i18n-html="guideRef4Score"><b>Score &amp; Ranks:</b> total = base move/stage score + <code>Repo Health × 2</code>. <b>S</b>: score <code>≥ 180×N + 160</code>, <code>Repo Health ≥ 85%</code>, <code>0</code> Tornadoes, <code>0</code> Denis's Shortcuts, within mistake limit (<code>≤ 1</code>, Daily <code>0</code>), and <code>0</code> Level 2 Ask Matt reveals. <b>A</b>: <code>0</code> Tornadoes, <code>Repo Health ≥ 65%</code>, score <code>≥ 130×N + 130</code> (or S capped by L2/Shortcut). <b>B</b>: <code>Repo Health ≥ 40%</code>. <b>C</b>: <code>&lt; 40%</code>.</li>
+                <li data-i18n-html="guideRef4Score"><b>Score &amp; Ranks:</b> total = base move/stage score + <code>Repo Health × 2</code>. <b>S</b>: score <code>≥ 180×N + 160</code> (calibrated dynamically in Daily Grill), <code>Repo Health ≥ 85%</code>, <code>0</code> Tornadoes, <code>0</code> Denis's Shortcuts, within mistake limit (<code>≤ 1</code>, Daily <code>0</code>), and <code>0</code> Level 2 Ask Matt reveals. <b>A</b>: <code>0</code> Tornadoes, <code>Repo Health ≥ 65%</code>, score <code>≥ 130×N + 130</code> (or S capped by L2/Shortcut). <b>B</b>: <code>Repo Health ≥ 40%</code>. <b>C</b>: <code>&lt; 40%</code>.</li>
                 <li data-i18n-html="guideRef4Damage"><b>Damage scaling:</b> Free Run and Daily Grill mistakes deal <code>×1.25</code> Repo Health damage (Overtime and YOLO Deploy scale further).</li>
                 <li data-i18n-html="guideRef4Retry"><b>Rank caps &amp; recovery:</b> a Level 2 Ask Matt reveal caps the run at <code>A</code>. In Free Run, Denis's Shortcut leaves a Time Bomb, which you can defuse via a clean <code>/improve-codebase-architecture</code> stage or <code>/retro</code> Salvage (+Repo Health) to restore <code>S</code>-rank eligibility.</li>
               </ul>
