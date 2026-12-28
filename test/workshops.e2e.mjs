@@ -97,10 +97,8 @@ export async function workshops(browser) {
       await activate('#pitch-explain');
       await activate('#pitch-all');
       assert.equal(await page.locator('#pitch-proof').count(), 0, '1-button #pitch-proof chain must not exist');
-      for (const [key,amount] of [['Home',88000],['ArrowRight',100000],['End',112000]]) {
-        await page.press('#pitch-buyers',key);
-        assert.ok((await page.innerText('#workshop output')).includes(formatNumber(lang, amount)));
-      }
+      assert.equal(await page.locator('#pitch-buyers').count(), 0, 'Cosmetic #pitch-buyers slider must be removed');
+      assert.ok((await page.innerText('#workshop output')).includes(formatNumber(lang, 100000)));
       await activate('#pitch-control');
       await activate('#workshop-submit');
       assert.equal(await page.evaluate(() => __GA__.state().contextK),97);

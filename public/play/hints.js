@@ -598,6 +598,8 @@ export function createHintsSubsystem(deps) {
 
     const hintKey = S.project && actionId === 'diagnose'
       ? 'raceHint'
+      : (S.mission.billing && actionId === 'wayfinder')
+        ? 'billWayfinderHint'
       : (S.mission.billing && S.mission.wayfound && actionId === 'to-spec')
         ? 'billHint'
         : isAnalytics(S) && actionId === 'wizard'

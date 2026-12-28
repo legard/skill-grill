@@ -1265,10 +1265,10 @@ test('SCENARIO_POOL has 42+ cases across 6 domains, curated run 0 vs shuffled re
   const run1Acts = [api.state().mission.act, ...api.state().future.map((m) => m.act)];
   assert.deepEqual(run1Acts, STAGE_SLOTS.map((s) => s.act));
 
-  // Explicit rotateFinale=true rotates Stage 6 and Stage 10 too (used by variedEnv / infrastructure finale tests)
-  startCampaign(api, 11, { campaignRunCount: 1, recentScenarios: run0Ids, rotateFinale: true });
+  // Headless variedEnv=true rotates Stage 6 and Stage 10 too (used by benchmark / infrastructure finale tests)
+  startCampaign(api, 11, { campaignRunCount: 1, recentScenarios: run0Ids, variedEnv: true });
   const rotIds = [api.state().mission.scenarioId, ...api.state().future.map((m) => m.scenarioId)];
-  assert.equal(rotIds.filter((id, i) => i !== 4 && id === run0Ids[i]).length, 0, 'rotateFinale must rotate all non-Stage-5 slots');
+  assert.equal(rotIds.filter((id, i) => i !== 4 && id === run0Ids[i]).length, 0, 'variedEnv must rotate all non-Stage-5 slots');
 });
 
 // =========================================================================

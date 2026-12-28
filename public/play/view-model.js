@@ -1096,7 +1096,16 @@ function resolveLearnCopyKey(S, actId, field, loc = 'en') {
     return null;
   }
 
+  if (field === 'when' && S && getModePolicy(S).projectHistory) {
+    if ((S.mission?.billing || S.mission?.release) && (rawId === 'wayfinder' || isWfPick)) {
+      return 'billWayfinderWhen';
+    }
+  }
+
   if (field === 'not' && S && getModePolicy(S).projectHistory) {
+    if ((S.mission?.billing || S.mission?.release) && (rawId === 'wayfinder' || isWfPick)) {
+      return 'billWayfinderNot';
+    }
     if (S.mission?.release) {
       const relNot = releaseLesson(rawId, 'not');
       if (relNot) return relNot;
@@ -2463,6 +2472,8 @@ function observe(S) {
     stage: S.stage,
     ...(isAnalytics(S) && {analytics:true}),
     ...(m.release && {release:true}),
+    ...(m.release?.savedDemo && {releaseSavedDemo:true}),
+    ...(m.release?.candidate && {releaseHasCandidate:true}),
     ...(m.billing && {billing:true}),
     levelNum: m.num,
     act: m.act,
@@ -3429,7 +3440,6 @@ function getViewModel(S, locale = DEFAULT_LOCALE) {
       stagesCleared: S.stagesCleared,
       startStage: S.campaignStart || 1,
       campaignRunCount: S.campaignRunCount,
-      rotateFinale: Boolean(S.rotateFinale),
       showSymptomBadges: S.showSymptomBadges,
       hideBadgesFromAct1: Boolean(mode === 'boss' && S.settings && S.settings.hideBadgesFromAct1),
       hardcoreQualified: false,

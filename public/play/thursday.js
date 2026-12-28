@@ -364,12 +364,21 @@ export function verifyReport(S, { fixedReview = false } = {}) {
   const finalCalc = fixedReview && packet.calculation?.formula !== 'cohort'
     ? calculate(packet.example, 'cohort')
     : packet.calculation;
+  const disputed = finalCalc.formula !== 'cohort';
   const record = appendMaterial(S,m,{
-    name:`ANALYTICS-108 · ${finalCalc.percent}%`,status:'verified',source:packet.id,detailKey:'churnResult',
-    checks:['/tdd','/code-review','A / B'],isolation,connection:analyticsAccess.id,
+    name:`ANALYTICS-108 · ${finalCalc.percent}%`,
+    status:disputed ? 'disputed' : 'verified',
+    source:packet.id,
+    detailKey:disputed ? 'churnResultDisputed' : 'churnResult',
+    ...(disputed && { params: { lost: finalCalc.lost, base: finalCalc.base, percent: finalCalc.percent } }),
+    checks:['/tdd','/code-review','A / B'],
+    limits:disputed ? ['churnDisputedLimit'] : [],
+    isolation,
+    connection:analyticsAccess.id,
     calculation:finalCalc,
+    disputed,
   });
   if (!access) S.project.reportAccess = {rights};
   S.project.churn = {id:record.id,...record.calculation,environment:analyticsAccess.environment,
-    scope:'own-project',isolation,definition:m.definition,packet:packet.id};
+    scope:'own-project',isolation,definition:m.definition,packet:packet.id,disputed};
 }

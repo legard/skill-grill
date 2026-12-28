@@ -131,16 +131,23 @@ export function demoMove(S,target) {
   }
   if (target==='formula') {
     markOptional('analytics:formula');
-    const {lost,base,percent}=S.project.churn;
-    d.metric={lost,base,percent};
-    if (!S.project.seen.includes('demo-98')) react('demo-praise',[
-      {author:'irina',key:'demoIrina'},{author:'denis',key:'demoPraise'},
-    ]);
+    const ch=S.project.churn;
+    if (ch?.rotated) {
+      d.metric={rotated:true,task:ch.task,titleKey:ch.titleKey,detailKey:ch.detailKey};
+    } else if (ch) {
+      const {lost,base,percent,formula,disputed}=ch;
+      d.metric={lost,base,percent,formula,disputed:Boolean(disputed)};
+      if (!disputed && !S.project.seen.includes('demo-98')) react('demo-praise',[
+        {author:'irina',key:'demoIrina'},{author:'denis',key:'demoPraise'},
+      ]);
+    }
   }
   if (target==='exit') {
     if (!d.metric && S.project.churn) {
-      const {lost,base,percent}=S.project.churn;
-      d.metric={lost,base,percent};
+      const ch=S.project.churn;
+      d.metric=ch.rotated
+        ? {rotated:true,task:ch.task,titleKey:ch.titleKey,detailKey:ch.detailKey}
+        : {lost:ch.lost,base:ch.base,percent:ch.percent,formula:ch.formula,disputed:Boolean(ch.disputed)};
     }
     d.completed.push('analytics');
     const refund=r.candidate.safeScenes.includes('refund') && o?.charges===1;
@@ -225,25 +232,54 @@ export function releaseView(r) {
 export const recovery={
   warning:{owner:'lena',consequence:'demoWarningRisk',action:'demoLegal',check:'demoNoticeCheck'},
   integration:{owner:'denis',consequence:'demoIntegrationRisk',action:'demoRepair',check:'demoRecheck'},
+  hours:{owner:'lena',consequence:'demoPostponeRisk',action:'demoPostponeAction',check:'demoPostponeCheck'},
 };
+
+function readyLaunchScopes(r) {
+  const c=r.candidate;
+  if (!c || c.blockers.length) return [];
+  return c.launchScopes.filter(scope=>!c.blockers.length && c.pr && r.monitor && r.stop && r.rollback &&
+    r.permissions.warning==='approved' && (scope!=='expand' || r.permissions.expansion==='approved'));
+}
 
 function decisions(r,hours) {
   const c=r.candidate;
-  if (r.decision?.outcome===null) return c.scope==='demo' && hours>0?['prepare','revise']:['revise'];
+  const ready=readyLaunchScopes(r);
+  if (r.decision?.outcome===null) {
+    if (c.scope==='demo' && hours>0) return ['prepare','revise'];
+    if (!ready.length) return ['postpone','revise'];
+    return ['revise'];
+  }
   if (r.recommendation) return [r.recommendation.startsWith('stop-')?'sign-off':'launch-approved','revise'];
   if (c.blockers.length) return c.blockers.map(x=>'stop-'+x);
-  return c.launchScopes.filter(scope=>!c.blockers.length && c.pr && r.monitor && r.stop && r.rollback &&
-    r.permissions.warning==='approved' && (scope!=='expand' || r.permissions.expansion==='approved')).concat('defer');
+  return ready.concat('defer');
 }
 
 function decide(S,target) {
   const m=S.mission,r=m.release,c=r.candidate;
   if (target==='defer') {
+    const action=S.hoursLeft<=0 && !readyLaunchScopes(r).length
+      ? 'demoPostponeAction'
+      : (c.scope==='demo'?'demoPrepare':'demoRevisit');
     r.recommendation='defer';
     r.launched=false;
-    r.decision={outcome:null,owner:'lena',action:c.scope==='demo'?'demoPrepare':'demoRevisit'};
-    appendMaterial(S,m,{name:'RELEASE-100/next',status:'proposed',author:'lena',source:r.report,
-      detailKey:r.decision.action});
+    r.decision={outcome:null,owner:'lena',action};
+    const alreadyLogged=S.project.materials.some(x=>x.task===m.scenarioId && x.name==='RELEASE-100/next' && x.source===r.report);
+    if (!alreadyLogged) {
+      appendMaterial(S,m,{name:'RELEASE-100/next',status:'proposed',author:'lena',source:r.report,
+        detailKey:action});
+    }
+    return;
+  }
+  if (target==='postpone') {
+    r.launched=false;
+    r.decision={outcome:'stopped',blocker:'hours',...recovery.hours};
+    const src=r.report || c.failure;
+    const alreadyHeld=S.project.materials.some(x=>x.task===m.scenarioId && x.name==='RELEASE-100/hold' && x.source===src);
+    if (!alreadyHeld) {
+      appendMaterial(S,m,{name:'RELEASE-100/hold',status:'agreed',author:r.decision.owner,source:src,
+        detailKey:r.decision.check,...r.decision});
+    }
     return;
   }
   if (target==='prepare') {

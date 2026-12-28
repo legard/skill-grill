@@ -225,7 +225,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
   const hours = typeof rulesApi.hourCost === 'function' ? rulesApi.hourCost(S, actId) : 0;
   const policy = typeof rulesApi.getModePolicy === 'function' ? rulesApi.getModePolicy(S) : getModePolicy(S);
   const isDeclarative = Boolean(policy && policy.declarativeForecast);
-  const rawTokenCost = typeof rulesApi.tokenCost === 'function' ? rulesApi.tokenCost(S, actId) : 0;
+  const rawTokenCost = typeof rulesApi.tokenCost === 'function' ? rulesApi.tokenCost(S, actId, target) : 0;
   const nominalAddK = Number.isFinite(rawTokenCost) ? rawTokenCost : 0;
   const rawNextK = Math.max(0, curK + nominalAddK);
 
@@ -351,7 +351,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
     }
 
     if (typeof rulesApi.tokenCost !== 'function') return null;
-    const addK = rulesApi.tokenCost(S, actId);
+    const addK = rulesApi.tokenCost(S, actId, target);
     if (!Number.isFinite(addK)) return null;
     const calcRawNextK = Math.max(0, curK + addK);
     const willTornado = calcRawNextK > riskMax;
@@ -541,7 +541,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
     };
   }
   if (typeof rulesApi.tokenCost !== 'function') return null;
-  const addK = rulesApi.tokenCost(S, actId);
+  const addK = rulesApi.tokenCost(S, actId, target);
   if (!Number.isFinite(addK)) return null;
   const nextK = Math.max(0, curK + addK);
   return {

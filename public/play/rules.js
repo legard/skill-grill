@@ -1152,9 +1152,30 @@ function requiredInputs(S,id) {
   return projectInputs(S,id);
 }
 
-export function tokenCost(S, actionId) {
+function targetAdjustedWorkTokens(S, actionId, target, base) {
+  const m = S && S.mission;
+  if (!m || !target) return base;
+  if (m.auth && actionId === 'grill' && target === 'allow_b') return Math.max(4, base - 6);
+  if (m.billing && actionId === 'wayfinder_pick_lag') {
+    if (target === 'daily') return Math.max(2, base - 4);
+    if (target === 'instant') return base + 12;
+  }
+  if (isAnalytics(S) && actionId === 'questionnaire') {
+    if (target === 'irina-brief') return Math.max(4, base - 4);
+    if (target === 'denis') return Math.max(4, base - 4) + 14;
+  }
+  if (isAnalytics(S) && actionId === 'grill' && (target === 'gross' || target === 'new')) {
+    return Math.max(4, base - 4);
+  }
+  if (m.release && actionId === 'prototype' && target === 'short-path') {
+    return Math.max(4, base - 6);
+  }
+  return base;
+}
+
+export function tokenCost(S, actionId, target = undefined) {
   if (isPitch(S) && actionId === 'grill') return 8;
-  const base = workTokens(S,actionId);
+  const base = targetAdjustedWorkTokens(S, actionId, target, workTokens(S, actionId));
   if (!getModePolicy(S).projectHistory) return base;
   return requiredInputs(S, actionId).reduce((sum, input) => sum + input.tokensK, base);
 }
@@ -2006,7 +2027,7 @@ export function syncHandSlots(S) {
 export function campaignForecast(S, id, target) {
   const m = S.mission;
   const hours = hourCost(S, id);
-  const cost = tokenCost(S, id);
+  const cost = tokenCost(S, id, target);
   const nextK = id === 'clear' ? 0 : id === 'compact' ? getCompactAfterK(S)
     : id === 'handoff' ? getHandoffPreview(S,target).nextK : id === 'subagent' ? getSubagentNetAfterK(S)
     : S.contextK + cost;
@@ -3444,10 +3465,11 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
         campaignRunCount,
         recentScenarios,
         replaySameProject: Boolean(options.replaySameProject),
-        rotateFinale: Boolean(options.rotateFinale),
+        replayLineup: Array.isArray(options.replayLineup) ? options.replayLineup : [],
       });
 
   const idx = clamp(startStageIndex, 0, queue.length - 1);
+  const campaignLineup = queue.map((mission) => mission.scenarioId);
   queue.forEach(prepareSources);
   const current = queue[idx];
   // Campaign stages do not use Lena Caprices.
@@ -3473,7 +3495,7 @@ function campaignBase(seed, tier, random, startStageIndex = 0, options = {}) {
     stage: idx,
     campaignStart: idx + 1,
     campaignRunCount,
-    rotateFinale: Boolean(options.rotateFinale),
+    campaignLineup,
     persona: stripPersonaForState(PERSONAS[0]),
     totalStages: queue.length - idx,
     campaignTotal: queue.length,
@@ -6319,9 +6341,10 @@ function applyAction(S, act, tools = null) {
   if (applyBoundaryOrWaitAction(S, act, id, m, cost, hCost)) return;
 
   // Phase 4: Dumb Zone / Tactical Tornado guard (checked BEFORE landing any repo skill)
-  if (S.contextK + cost > ZONE_THRESHOLDS.RISK_MAX) {
+  const targetCheckCost = act.target ? tokenCost(S, id, act.target) : cost;
+  if (S.contextK + targetCheckCost > ZONE_THRESHOLDS.RISK_MAX) {
     if (tryCampaignTddSeamsIntercept(S, id, hCost, 'dumb')) return;
-    triggerTacticalTornado(S, id, cost);
+    triggerTacticalTornado(S, id, targetCheckCost);
     return;
   }
 
@@ -7083,7 +7106,8 @@ function normalizeCampaignStateV5(rawState) {
   if (!Array.isArray(st.retriedStages)) st.retriedStages = [];
   if (!Array.isArray(st.failedAttemptPatterns)) st.failedAttemptPatterns = [];
   if (typeof st.stepSeq !== 'number') st.stepSeq = 0;
-  st.rotateFinale = Boolean(st.rotateFinale);
+  delete st.rotateFinale;
+  if (!Array.isArray(st.campaignLineup)) st.campaignLineup = [];
   if (st.peakContextStage === undefined) st.peakContextStage = null;
   if (st.trail && typeof st.trail === 'object') {
     if (typeof st.trail.riskZoneEntries !== 'number') st.trail.riskZoneEntries = 0;
