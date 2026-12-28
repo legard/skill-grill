@@ -18,6 +18,10 @@ const UNIT_FORMS = {
   move: { en: ['move', 'moves'], zh: '步', ru: ['ход', 'хода', 'ходов'] },
   session: { en: ['session', 'sessions'], zh: '次会话', ru: ['сессия', 'сессии', 'сессий'] },
   win: { en: ['win', 'wins'], zh: '场胜利', ru: ['победа', 'победы', 'побед'] },
+  item: { en: ['item', 'items'], zh: '件物品', ru: ['предмет', 'предмета', 'предметов'] },
+  newItem: { en: ['new item', 'new items'], zh: '件新物品', ru: ['новый предмет', 'новых предмета', 'новых предметов'] },
+  threat: { en: ['threat', 'threats'], zh: '项威胁', ru: ['угроза', 'угрозы', 'угроз'] },
+  point: { en: ['pt', 'pts'], zh: '分', ru: ['очко', 'очка', 'очков'] },
 };
 
 function isRuLocale(locale) {

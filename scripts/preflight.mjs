@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localizationDiagnostics, tableProblems } from '../test/lib/i18n-check.mjs';
+import { localizationDiagnostics, matchesTerm, tableProblems } from '../test/lib/i18n-check.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -21,6 +21,7 @@ const SUPPORTED_LOCALES = ['en', 'zh', 'ru'];
 const GLOSSARY_REL_PATH = 'test/fixtures/glossary.json';
 
 const REQUIRED_LANDING_FILES = [
+  '.nojekyll',
   'index.html',
   'landing.js',
   'favicon.svg',
@@ -125,13 +126,377 @@ function foldedText(text) {
 }
 
 function matchesGlossaryTerm(text, term) {
-  const normalized = foldedText(term);
-  const pattern = normalized.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const edge = '[\\p{L}\\p{M}\\p{N}]';
-  const bounded = /^[\p{Script=Latin}\p{M}\d]/u.test(normalized)
-    && /[\p{Script=Latin}\p{M}\d]$/u.test(normalized);
-  return new RegExp(bounded ? `(?<!${edge})${pattern}(?!${edge})` : pattern, 'u')
-    .test(normalizeProse(text).toLowerCase());
+  return matchesTerm(text, term);
+}
+
+function decodeHtmlEntities(text) {
+  return String(text)
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, '\u00A0');
+}
+
+function normalizeHtmlText(text) {
+  return decodeHtmlEntities(text).replace(/\s+/gu, ' ').trim();
+}
+
+function resolveDottedKey(obj, dotted) {
+  if (!isPlainObject(obj) || typeof dotted !== 'string' || !dotted) return undefined;
+  if (Object.hasOwn(obj, dotted)) return obj[dotted];
+  let cur = obj;
+  for (const part of dotted.split('.')) {
+    if (cur && typeof cur === 'object' && Object.hasOwn(cur, part)) {
+      cur = cur[part];
+    } else {
+      return undefined;
+    }
+  }
+  return cur;
+}
+
+export const CANONICAL_PLAY_SLASH_COMMANDS = Object.freeze(new Set([
+  // 20 mattpocock/skills + 3 slash phase boundaries
+  '/setup-matt-pocock-skills',
+  '/grill-with-docs',
+  '/grill-me',
+  '/prototype',
+  '/to-spec',
+  '/to-tickets',
+  '/wayfinder',
+  '/to-questionnaire',
+  '/implement',
+  '/implement-spec',
+  '/tdd',
+  '/code-review',
+  '/pr',
+  '/retro',
+  '/triage',
+  '/diagnosing-bugs',
+  '/improve-codebase-architecture',
+  '/research',
+  '/wizard',
+  '/wait-what',
+  '/clear',
+  '/handoff',
+  '/compact',
+  // Cascade-only mattpocock/skills steps
+  '/grilling',
+  '/domain-modeling',
+  '/regression-test',
+  '/codebase-design',
+]));
+
+const NON_I18N_KEY_PROPS = new Set([
+  'phaseKey',
+  'basePhaseKey',
+  'patternKey',
+  'storageKey',
+  'cacheKey',
+  'sessionKey',
+  'stateKey',
+  'metaKey',
+  'milestoneKey',
+  'groupKey',
+  'sortKey',
+  'dedupeKey',
+]);
+
+export function verifyLandingHtmlAlignment({ landingHtmlPath, landingEn }) {
+  const errors = [];
+  let checkedFields = 0;
+  if (!landingHtmlPath || !fs.existsSync(landingHtmlPath) || !isPlainObject(landingEn)) {
+    return { errors, checkedFields };
+  }
+  const html = fs.readFileSync(landingHtmlPath, 'utf8');
+  if (!/\bid="brand-name"|\bid="hero-title"/i.test(html)) {
+    return { errors, checkedFields };
+  }
+
+  const byId = (id) => {
+    const m = new RegExp(`<([a-z0-9-]+)\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)<\\/\\1>`, 'i').exec(html);
+    return m ? decodeHtmlEntities(m[2]) : null;
+  };
+  const compare = (field, actual, expected) => {
+    if (expected === undefined) return;
+    checkedFields += 1;
+    if (actual !== expected) {
+      errors.push(`landing HTML drift (${field}): index.html has ${JSON.stringify(actual)} vs landing-en.json ${JSON.stringify(expected)}`);
+    }
+  };
+
+  const titleMatch = /<title>([\s\S]*?)<\/title>/i.exec(html);
+  compare('pageTitle', titleMatch ? decodeHtmlEntities(titleMatch[1]) : null, landingEn.pageTitle);
+  compare('brand', byId('brand-name'), landingEn.brand);
+  compare('genre', byId('hero-genre'), landingEn.genre);
+  compare('sub', byId('hero-sub'), landingEn.sub);
+  compare('desc', byId('hero-desc'), landingEn.desc);
+  compare('campaign', byId('label-campaign'), landingEn.campaign);
+  compare('campaignCue', byId('campaign-cue'), landingEn.campaignCue);
+  compare('run', byId('label-run'), landingEn.run);
+  compare('daily', byId('label-daily'), landingEn.daily);
+  compare('codex', byId('label-codex'), landingEn.codex);
+  compare('sourcePrefix', byId('source-prefix'), landingEn.sourcePrefix);
+  compare('footerPrefix', byId('footer-prefix'), landingEn.footerPrefix);
+  compare('returningHeading (#returning-kicker)', byId('returning-kicker'), landingEn.returningHeading);
+
+  const heroTitle = byId('hero-title');
+  const heroSpan = /^([\s\S]*?)<span>([\s\S]*?)<\/span>$/i.exec(heroTitle || '');
+  compare('titleLead', heroSpan ? heroSpan[1] : null, landingEn.titleLead);
+  compare('titleAccent', heroSpan ? heroSpan[2] : null, landingEn.titleAccent);
+
+  const switchMatch = /<div\b[^>]*\bid="lang-switch"[^>]*\baria-label="([^"]*)"/i.exec(html);
+  compare('switchAria', switchMatch ? decodeHtmlEntities(switchMatch[1]) : null, landingEn.switchAria);
+
+  const stripMatch = /<div\b[^>]*\bid="returning-strip"([^>]*)>/i.exec(html);
+  const stripAttrs = stripMatch ? stripMatch[1] : '';
+  const tplAttrs = [
+    ['data-tpl-heading', 'returningHeading'],
+    ['data-tpl-continue', 'returningContinue'],
+    ['data-tpl-cleared', 'returningCleared'],
+    ['data-tpl-daily-done', 'returningDailyDone'],
+    ['data-tpl-daily-open', 'returningDailyOpen'],
+    ['data-tpl-streak', 'returningStreak'],
+    ['data-tpl-collection', 'returningCollection'],
+    ['data-tpl-cue-continue', 'campaignContinueCue'],
+  ];
+  for (const [attr, key] of tplAttrs) {
+    if (landingEn[key] === undefined) continue;
+    const am = new RegExp(`\\b${attr}="([^"]*)"`, 'i').exec(stripAttrs);
+    compare(`${key} (${attr})`, am ? decodeHtmlEntities(am[1]) : null, landingEn[key]);
+  }
+
+  if (Array.isArray(landingEn.about)) {
+    const aboutHtml = byId('hero-about') || '';
+    const aboutPs = [...aboutHtml.matchAll(/<p>([\s\S]*?)<\/p>/gi)].map((m) => decodeHtmlEntities(m[1]));
+    if (aboutPs.length !== landingEn.about.length) {
+      errors.push(`landing HTML drift (about): index.html has ${aboutPs.length} <p> elements vs landing-en.json ${landingEn.about.length}`);
+    } else {
+      landingEn.about.forEach((line, idx) => {
+        compare(`about[${idx}]`, aboutPs[idx], line);
+      });
+    }
+  }
+
+  return { errors, checkedFields };
+}
+
+function matchesExpectedTemplate(actual, expected, { htmlMode = false } = {}) {
+  const normActual = htmlMode ? String(actual).replace(/\s+/gu, ' ').trim() : normalizeHtmlText(actual);
+  const normExpected = htmlMode ? String(expected).replace(/\s+/gu, ' ').trim() : normalizeHtmlText(expected);
+  if (!PLACEHOLDER_RE.test(normExpected)) {
+    return normActual === normExpected;
+  }
+  PLACEHOLDER_RE.lastIndex = 0;
+  const escaped = normExpected.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const pattern = escaped.replace(/\\\{\\\{[\w.-]+\\\}\\\}|\\\{[\w.-]+\\\}/gu, '.+');
+  return new RegExp(`^${pattern}$`, 'u').test(normActual);
+}
+
+export function verifyPlayHtmlAlignment({ playHtmlPath, enPath }) {
+  const errors = [];
+  let checkedBindings = 0;
+  if (!playHtmlPath || !fs.existsSync(playHtmlPath) || !enPath || !fs.existsSync(enPath)) {
+    return { errors, checkedBindings };
+  }
+  let en;
+  try {
+    en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
+  } catch {
+    return { errors, checkedBindings };
+  }
+  if (!isPlainObject(en)) return { errors, checkedBindings };
+
+  const html = fs.readFileSync(playHtmlPath, 'utf8');
+  const titleMatch = /<title>([\s\S]*?)<\/title>/i.exec(html);
+  if (titleMatch && typeof en.docTitle === 'string') {
+    checkedBindings += 1;
+    if (!matchesExpectedTemplate(titleMatch[1], en.docTitle)) {
+      errors.push(`play HTML drift (<title> / docTitle): play/index.html has ${JSON.stringify(normalizeHtmlText(titleMatch[1]))} vs en.json ${JSON.stringify(normalizeHtmlText(en.docTitle))}`);
+    }
+  }
+
+  const openTagRe = /<([a-z][a-z0-9-]*)(\s[^>]*?)>/giu;
+  let m;
+  while ((m = openTagRe.exec(html)) !== null) {
+    const tag = m[1];
+    const attrs = m[2];
+
+    const i18nTitle = /\bdata-i18n-title="([^"]+)"/u.exec(attrs);
+    if (i18nTitle) {
+      const key = i18nTitle[1];
+      checkedBindings += 1;
+      const expected = resolveDottedKey(en, key);
+      if (typeof expected !== 'string') {
+        errors.push(`play HTML missing i18n key (data-i18n-title="${key}"): not found in en.json`);
+      } else {
+        const titleAttr = /(?<![a-z-])title="([^"]*)"/u.exec(attrs);
+        if (titleAttr && titleAttr[1].trim() && !matchesExpectedTemplate(titleAttr[1], expected)) {
+          errors.push(`play HTML drift (title / ${key}): play/index.html has ${JSON.stringify(normalizeHtmlText(titleAttr[1]))} vs en.json ${JSON.stringify(normalizeHtmlText(expected))}`);
+        }
+      }
+    }
+
+    const i18nAria = /\bdata-i18n-aria="([^"]+)"/u.exec(attrs);
+    if (i18nAria) {
+      const key = i18nAria[1];
+      checkedBindings += 1;
+      const expected = resolveDottedKey(en, key);
+      if (typeof expected !== 'string') {
+        errors.push(`play HTML missing i18n key (data-i18n-aria="${key}"): not found in en.json`);
+      } else {
+        const ariaAttr = /(?<![a-z-])aria-label="([^"]*)"/u.exec(attrs);
+        if (ariaAttr && ariaAttr[1].trim() && !matchesExpectedTemplate(ariaAttr[1], expected)) {
+          errors.push(`play HTML drift (aria-label / ${key}): play/index.html has ${JSON.stringify(normalizeHtmlText(ariaAttr[1]))} vs en.json ${JSON.stringify(normalizeHtmlText(expected))}`);
+        }
+      }
+    }
+
+    const i18nText = /\bdata-i18n="([^"]+)"/u.exec(attrs);
+    const i18nHtml = /\bdata-i18n-html="([^"]+)"/u.exec(attrs);
+    if (i18nText || i18nHtml) {
+      const isHtmlAttr = Boolean(i18nHtml);
+      const key = (i18nHtml || i18nText)[1];
+      checkedBindings += 1;
+      const expected = resolveDottedKey(en, key);
+      if (typeof expected !== 'string') {
+        errors.push(`play HTML missing i18n key (${isHtmlAttr ? 'data-i18n-html' : 'data-i18n'}="${key}"): not found in en.json`);
+        continue;
+      }
+      const start = m.index + m[0].length;
+      const closeTag = `</${tag}>`;
+      const end = html.indexOf(closeTag, start);
+      if (end === -1) continue;
+      const inner = html.slice(start, end);
+      if (!inner.trim()) continue;
+      if (!matchesExpectedTemplate(inner, expected, { htmlMode: isHtmlAttr })) {
+        errors.push(`play HTML drift (${isHtmlAttr ? 'data-i18n-html' : 'data-i18n'} / ${key}): play/index.html has ${JSON.stringify(inner.trim())} vs en.json ${JSON.stringify(expected.trim())}`);
+      }
+    }
+  }
+
+  return { errors, checkedBindings };
+}
+
+export function verifyPlayJsI18nKeys({ gameDir, enPath }) {
+  const errors = [];
+  let checkedRefs = 0;
+  if (!gameDir || !fs.existsSync(gameDir) || !enPath || !fs.existsSync(enPath)) {
+    return { errors, checkedRefs };
+  }
+  let en;
+  try {
+    en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
+  } catch {
+    return { errors, checkedRefs };
+  }
+  if (!isPlainObject(en)) return { errors, checkedRefs };
+
+  const jsFiles = walkFiles(gameDir).filter((f) => {
+    const ext = path.extname(f).toLowerCase();
+    const base = path.basename(f);
+    return ext === '.js' && base !== 'ga-kernel.js';
+  });
+
+  const reported = new Set();
+  const checkKey = (relFile, kind, key) => {
+    checkedRefs += 1;
+    if (resolveDottedKey(en, key) === undefined) {
+      const sig = `${relFile}|${key}`;
+      if (!reported.has(sig)) {
+        reported.add(sig);
+        errors.push(`i18n missing JS key in public/play/${relFile} (${kind}): "${key}" not found in en.json`);
+      }
+    }
+  };
+
+  const callOneArgRe = /(?<![.\w$])(?:t|i18nT)\(\s*(['"])([A-Za-z0-9_.-]+)\1\s*[,)]/gu;
+  const callTwoArgRe = /(?<![.\w$])(?:t|i18nT|getLocaleEntry)\(\s*[A-Za-z_$][\w$.]*\s*,\s*(['"])([A-Za-z0-9_.-]+)\1\s*[,)]/gu;
+  const keyPropRe = /\b([a-z][A-Za-z0-9]*Key)\s*[:=]\s*(['"])([A-Za-z0-9_.-]+)\2(?!\s*\+)/gu;
+
+  for (const abs of jsFiles) {
+    const rel = path.relative(gameDir, abs).split(path.sep).join('/');
+    const rawSrc = fs.readFileSync(abs, 'utf8');
+    const src = rawSrc
+      .replace(/\/\*[\s\S]*?\*\//gu, '')
+      .replace(/(^|[^:])\/\/.*$/gmu, '$1');
+
+    let m;
+    callOneArgRe.lastIndex = 0;
+    while ((m = callOneArgRe.exec(src)) !== null) {
+      checkKey(rel, 't(...)', m[2]);
+    }
+    callTwoArgRe.lastIndex = 0;
+    while ((m = callTwoArgRe.exec(src)) !== null) {
+      checkKey(rel, 't(loc,...)', m[2]);
+    }
+    keyPropRe.lastIndex = 0;
+    while ((m = keyPropRe.exec(src)) !== null) {
+      if (NON_I18N_KEY_PROPS.has(m[1])) continue;
+      checkKey(rel, m[1], m[3]);
+    }
+
+    for (const mapName of ['GUIDE_V2_TEXT_MAP', 'GUIDE_V2_HTML_MAP']) {
+      const mapMatch = src.match(new RegExp(`\\b${mapName}\\s*=\\s*Object\\.freeze\\(\\{([\\s\\S]*?)\\}\\)`, 'u'));
+      if (mapMatch) {
+        for (const entry of mapMatch[1].matchAll(/:\s*(?:"([^"]+)"|'([^']+)')/gu)) {
+          const val = (entry[1] ?? entry[2] ?? '').trim();
+          if (val) checkKey(rel, mapName, val);
+        }
+      }
+    }
+  }
+
+  return { errors, checkedRefs };
+}
+
+const STANDALONE_SLASH_CMD_RE = /(?<![\p{L}\p{N}_×/])\/[a-z][a-z0-9-]*(?![\w/-])/gu;
+const MULTI_SEG_PATH_RE = /(?<![\w/])\/[a-z][a-z0-9-]*(?:\/[a-z0-9._-]+)+/gu;
+const HTTP_ENDPOINT_RE = /\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/[a-z0-9._/-]+/gu;
+const ROUTE_ALLOW_BY_POINTER = Object.freeze({
+  '/relDocs': new Set(['/refunds']),
+  '/shelf_prev_sc_pay-checkout-setup_tickets': new Set(['/checkout']),
+});
+
+export function verifyPlaySlashCommands({ i18nDir, allowedCommands = CANONICAL_PLAY_SLASH_COMMANDS }) {
+  const errors = [];
+  let checkedCommands = 0;
+  if (!i18nDir || !fs.existsSync(i18nDir)) {
+    return { errors, checkedCommands };
+  }
+
+  for (const loc of SUPPORTED_LOCALES) {
+    const file = path.join(i18nDir, `${loc}.json`);
+    if (!fs.existsSync(file)) continue;
+    let pack;
+    try {
+      pack = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    const table = flattenEntries(pack);
+    for (const [ptr, leaf] of table.entries()) {
+      if (leaf.type !== 'string') continue;
+      const cleaned = leaf.value
+        .replace(HTML_TAG_RE, '')
+        .replace(/https?:\/\/\S+/gu, ' ')
+        .replace(HTTP_ENDPOINT_RE, ' ')
+        .replace(MULTI_SEG_PATH_RE, ' ');
+      const allowedForKey = ROUTE_ALLOW_BY_POINTER[ptr] || null;
+      for (const match of cleaned.matchAll(STANDALONE_SLASH_CMD_RE)) {
+        const cmd = match[0];
+        if (allowedForKey && allowedForKey.has(cmd)) continue;
+        checkedCommands += 1;
+        if (!allowedCommands.has(cmd)) {
+          errors.push(`i18n slash command (${loc} ${ptr}): unknown slash command "${cmd}" not in canonical mattpocock/skills whitelist`);
+        }
+      }
+    }
+  }
+
+  return { errors, checkedCommands };
 }
 
 function flattenEntries(value, pointer = '', out = new Map()) {
@@ -204,6 +569,11 @@ export function validateLandingCopy({ landingPath, landingI18nDir, glossaryPath 
   if (loadErrors.length) {
     return { errors, stringCount: 0 };
   }
+
+  // Inline English in public/index.html must stay aligned with landing-en.json
+  const landingHtmlPath = path.join(path.dirname(landingPath), 'index.html');
+  const landingHtmlCheck = verifyLandingHtmlAlignment({ landingHtmlPath, landingEn: copy.en });
+  errors.push(...landingHtmlCheck.errors);
 
   const declaredLocales = Object.keys(copy);
   const missingLocales = SUPPORTED_LOCALES.filter((loc) => !isPlainObject(copy[loc]));
@@ -670,7 +1040,7 @@ export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
       }
     }
 
-    for (const relName of ['ui-shared.js', 'main.js']) {
+    for (const relName of ['ui-shared.js', 'main.js', 'modals-ui.js']) {
       const candidatePath = path.join(publicDir, 'play', relName);
       if (!fs.existsSync(candidatePath)) continue;
       const candidateSrc = fs.readFileSync(candidatePath, 'utf8');
@@ -680,6 +1050,10 @@ export function verifyI18nHtmlTags({ publicDir, i18nDir } = {}) {
           const key = (m[1] ?? m[2] ?? '').trim();
           if (key) htmlKeys.add(key);
         }
+      }
+      for (const m of candidateSrc.matchAll(/\.innerHTML\s*=\s*t\(\s*(['"])([A-Za-z0-9_.-]+)\1/gu)) {
+        const key = (m[2] ?? '').trim();
+        if (key) htmlKeys.add(key);
       }
     }
   }
@@ -949,6 +1323,41 @@ export async function runPreflight({
   }
   if (!i18nHtmlCheck.errors.length) {
     log(`[preflight] data-i18n-html whitelist OK (${i18nHtmlCheck.checkedKeys} keys × ${SUPPORTED_LOCALES.length} locales)`);
+  }
+
+  // 6c. Literal JS i18n keys exist in en.json
+  const jsKeysCheck = verifyPlayJsI18nKeys({
+    gameDir,
+    enPath: path.join(gameDir, 'i18n', 'en.json'),
+  });
+  for (const problem of jsKeysCheck.errors) {
+    errors.push(problem);
+  }
+  if (!jsKeysCheck.errors.length) {
+    log(`[preflight] JS literal i18n keys OK (${jsKeysCheck.checkedRefs} refs verified against en.json)`);
+  }
+
+  // 6d. /play/index.html static EN alignment with en.json
+  const playHtmlCheck = verifyPlayHtmlAlignment({
+    playHtmlPath: path.join(gameDir, 'index.html'),
+    enPath: path.join(gameDir, 'i18n', 'en.json'),
+  });
+  for (const problem of playHtmlCheck.errors) {
+    errors.push(problem);
+  }
+  if (!playHtmlCheck.errors.length) {
+    log(`[preflight] /play/index.html i18n alignment OK (${playHtmlCheck.checkedBindings} bindings verified against en.json)`);
+  }
+
+  // 6e. Slash commands in /play/i18n/*.json match canonical mattpocock/skills whitelist
+  const slashCmdCheck = verifyPlaySlashCommands({
+    i18nDir: path.join(gameDir, 'i18n'),
+  });
+  for (const problem of slashCmdCheck.errors) {
+    errors.push(problem);
+  }
+  if (!slashCmdCheck.errors.length) {
+    log(`[preflight] play i18n slash command whitelist OK (${slashCmdCheck.checkedCommands} tokens across ${SUPPORTED_LOCALES.length} locales)`);
   }
 
   // 7. Landing page (public/landing.js + lightweight public/i18n/landing-{en,zh,ru}.json) i18n, byte budget & glossary validation

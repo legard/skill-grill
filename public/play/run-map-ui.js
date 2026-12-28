@@ -44,7 +44,9 @@ export function buildRunMapRouteHint(view, locale, t) {
   const haz0 = Array.isArray(c0.hazards) ? c0.hazards.length : 0;
   const haz1 = Array.isArray(c1.hazards) ? c1.hazards.length : 0;
 
-  const hazLabel = (count) => (count > 0 ? t('runMapHintHazardsCount', { n: count }) : t('runMapHintCleanNode'));
+  const hazLabel = (count) => (count > 0
+    ? t('runMapHintHazardsCount', { threats: formatUnit(locale, 'threat', count) })
+    : t('runMapHintCleanNode'));
 
   let advice;
   const auditIdx = c0.type === 'debt_audit' ? 0 : (c1.type === 'debt_audit' ? 1 : -1);

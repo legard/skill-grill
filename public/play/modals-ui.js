@@ -104,6 +104,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
   function syncGuideForPolicy(policy) {
     if (!ui.guide) return;
     const isV2 = !policy || policy.focusedTable;
+    const isProjectHistory = Boolean(policy?.projectHistory);
     appState.lastGuidePolicyId = policy?.id || 'ship_week_v3';
     ui.guide.dataset.modePolicy = appState.lastGuidePolicyId;
     ui.guide.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -111,31 +112,38 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       if (!baseKey || !GUIDE_V2_TEXT_MAP[baseKey]) return;
       el.textContent = t(isV2 ? GUIDE_V2_TEXT_MAP[baseKey] : baseKey);
     });
+    const projectHtmlOverrides = isProjectHistory
+      ? {
+        guideRouteMultiPath: () => escapeHtml(t('graphChoose')),
+        guideRulesS3Li8: () => escapeHtml(t('graphRun')),
+        guideRulesS4Li4: () => escapeHtml(t('graphTime')),
+        guideConflict: () => escapeHtml(t('graphRisk')),
+        guideRulesS3Li11: () => escapeHtml(t('billCodex')),
+        guideRouteBugPath: () => `<code>/diagnosing-bugs</code> · ${escapeHtml(t('projectDiagnostic'))}`,
+        guideRulesS5Li3: () => `<code>/handoff</code> · ${escapeHtml(t('kitWhen'))} ${escapeHtml(t('kitSession'))}`,
+        guideRulesS2Li4: () => `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}`,
+        guideCheckCost: () => `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}`,
+      }
+      : null;
+    const dailyRankBreakdown = (!isV2 && kernel.S?.daily?.active)
+      ? GAME_RULES.computeRank(kernel.S, appState.currentLocale).breakdown
+      : null;
     ui.guide.querySelectorAll('[data-i18n-html]').forEach((el) => {
       const baseKey = el.getAttribute('data-i18n-html');
-      if (['guideRouteMultiPath','guideRulesS3Li8','guideRulesS4Li4','guideConflict'].includes(baseKey) && policy?.projectHistory) {
-        const key = {guideRouteMultiPath:'graphChoose',guideRulesS3Li8:'graphRun',guideRulesS4Li4:'graphTime',guideConflict:'graphRisk'}[baseKey];
-        el.textContent = t(key);
+      if (!baseKey) return;
+      if (projectHtmlOverrides && Object.hasOwn(projectHtmlOverrides, baseKey)) {
+        el.innerHTML = projectHtmlOverrides[baseKey]();
         return;
       }
-      if (baseKey === 'guideRulesS3Li11' && policy?.projectHistory) {
-        el.textContent = t('billCodex');
+      if (baseKey === 'guideRef4Score' && dailyRankBreakdown) {
+        el.innerHTML = t('guideRef4ScoreDaily', {
+          sMin: dailyRankBreakdown.sThreshold,
+          aMin: dailyRankBreakdown.aThreshold,
+        });
         return;
       }
-      if (baseKey === 'guideRouteBugPath' && policy?.projectHistory) {
-        el.innerHTML = '<code>/diagnosing-bugs</code> · ' + escapeHtml(t('projectDiagnostic'));
-        return;
-      }
-      if (baseKey === 'guideRulesS5Li3' && policy?.projectHistory) {
-        el.innerHTML = '<code>/handoff</code> · ' + escapeHtml(t('kitWhen')) + ' ' + escapeHtml(t('kitSession'));
-        return;
-      }
-      if (['guideRulesS2Li4','guideCheckCost'].includes(baseKey)) {
-        el.innerHTML = policy?.projectHistory ? `<b>${escapeHtml(t('workBudget'))}</b> · ${escapeHtml(t('workPhases'))}` : t(baseKey);
-        return;
-      }
-      if (!baseKey || !GUIDE_V2_HTML_MAP[baseKey]) return;
-      const htmlVal = t(isV2 ? GUIDE_V2_HTML_MAP[baseKey] : baseKey);
+      const targetKey = (isV2 && GUIDE_V2_HTML_MAP[baseKey]) ? GUIDE_V2_HTML_MAP[baseKey] : baseKey;
+      const htmlVal = t(targetKey);
       el.innerHTML = baseKey === 'guideQuickHelp4' ? stripTouchHotkeyHints(htmlVal) : htmlVal;
     });
     if (ui.guideResHealthLi) ui.guideResHealthLi.hidden = isV2;
@@ -2810,7 +2818,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     ui.glossaryImpact.hidden = !gc.impact;
     ui.glossaryImpact.textContent = gc.impact || '';
     if (ui.glossaryChoiceHelpBody) {
-      ui.glossaryChoiceHelpBody.textContent = t(view.policy.projectHistory ? 'couponRead' : isNeutralV2 ? 'glossaryChoiceHelpBodyV2' : 'glossaryChoiceHelpBody');
+      ui.glossaryChoiceHelpBody.textContent = t(view.policy.projectHistory ? 'couponRead' : 'glossaryChoiceHelpBody');
     }
     ui.glossaryChoiceActions.innerHTML = '';
 
@@ -3587,7 +3595,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const menuDesk = $('#menu-desk');
     if (menuDesk) {
       menuDesk.classList.toggle('has-new-item', newCount > 0);
-      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { n: newCount });
+      if (newCount > 0) menuDesk.dataset.newItems = t('deskNewItemPill', { items: formatUnit(appState.currentLocale, 'item', newCount) });
       else delete menuDesk.dataset.newItems;
     }
     const shortcut = ui.stats ? ui.stats.querySelector('.desk-shortcut') : null;
@@ -3611,7 +3619,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       }
       badge.dataset.newItems = String(newCount);
       badge.textContent = t('deskNewItemBadge', { n: newCount });
-      const newLabel = t('deskOpenNew', { n: newCount });
+      const newLabel = t('deskOpenNew', { items: formatUnit(appState.currentLocale, 'newItem', newCount) });
       shortcut.setAttribute('title', newLabel);
       shortcut.setAttribute('aria-label', newLabel);
     } else {

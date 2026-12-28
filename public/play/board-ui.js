@@ -988,7 +988,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : '')
       + `<button type="button" class="measure measure-hours info-disclosure-btn" data-stat-id="hours" data-ga-level="${hoursLevel}" aria-expanded="false" aria-controls="card-info">`
       + (!hasDesk && isFocusedTablePolicy ? deskProp(friday, urgent) : '')
-      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : isFocusedTablePolicy ? 'meterHoursStage' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
+      + `<div class="measure-head"><span class="measure-name">${escapeHtml(t(modePolicy.projectHistory ? 'workBudget' : 'meterHours'))}</span><span class="measure-val">${escapeHtml(hoursDisplayVal)}</span></div>`
       + `</button>`
       + (showRepoHealth
         ? `<button type="button" class="measure info-disclosure-btn" data-stat-id="health" data-ga-level="${healthLevel}" aria-expanded="false" aria-controls="card-info">`

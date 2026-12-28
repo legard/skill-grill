@@ -268,18 +268,15 @@ export const GUIDE_V2_TEXT_MAP = Object.freeze({
 
 export const GUIDE_V2_HTML_MAP = Object.freeze({
   guideQuickGoal: 'guideQuickGoalV2',
-  guideRouteBugPath: 'guideRouteBugPathV2',
   guideQuickHelp4: 'guideQuickHelp4V2',
   guideRulesS2Li1: 'guideRulesS2Li1V2',
   guideRulesS2Li2: 'guideRulesS2Li2V2',
   guideRulesS2Li3: 'guideRulesS2Li3V2',
-  guideRulesS5Li3: 'guideRulesS5Li3V2',
   guideRulesS5Li4: 'guideRulesS5Li4V2',
   guideRulesS5Li5: 'guideRulesS5Li5V2',
   guideRef2Review: 'guideRef2ReviewV2',
   guideRef2NoisySpec: 'guideRef2NoisySpecV2',
   guideRef2Glossary: 'guideRef2GlossaryV2',
-  guideRulesS4Li4: 'guideRulesS4Li4V2',
   guideRef3Carry: 'guideRef3CarryV2',
   guideRef3Events: 'guideRef3EventsV2',
   guideRef3Retro: 'guideRef3RetroV2',
