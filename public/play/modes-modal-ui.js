@@ -64,6 +64,7 @@ export function renderModesModal({ container, data, commands }) {
     onPlayRun,
     onStartNewRun,
     onPlayDaily,
+    onResumeOvernightDaily,
     onStartNewDaily,
     onPlayArchiveDaily,
     onPlayBoss,
@@ -175,13 +176,19 @@ export function renderModesModal({ container, data, commands }) {
               }
             },
           }
-        : (daily.hasActiveOrSaved
+        : (daily.isOvernightPersonal && !inDaily && typeof onResumeOvernightDaily === 'function'
           ? {
-              text: t('modesStartNewBtn'),
-              action: 'new-daily',
-              onClick: onStartNewDaily,
+              text: t('modesContinueDaily', { n: daily.stageNum }),
+              action: 'continue-overnight-daily',
+              onClick: onResumeOvernightDaily,
             }
-          : null),
+          : (daily.hasActiveOrSaved && !daily.isOvernightPersonal
+            ? {
+                text: t('modesStartNewBtn'),
+                action: 'new-daily',
+                onClick: onStartNewDaily,
+              }
+            : null)),
     },
     {
       id: 'boss',

@@ -2144,10 +2144,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     renderMobileConfirmDock(view);
 
     // 7. Settings, Review Choice, Overtime & Modals
-    // Show actual saved profile state in Campaign/Run/Daily; show active fight state in Boss mode.
+    // Show actual saved profile state in personal Campaign/Run/Daily; show active fight/isolated state in Boss or isolated sessions.
     ui.toggleHideBadges.checked = isBoss
       ? Boolean(S.settings && S.settings.hideBadgesFromAct1)
-      : Boolean(appState.meta.hideBadgesFromAct1);
+      : (!coord.canRecordPersonalProfile()
+        ? Boolean(S.settings && S.settings.hideBadgesFromAct1)
+        : Boolean(appState.meta.hideBadgesFromAct1));
     if (ui.toggleHideBadgesModeNote) {
       ui.toggleHideBadgesModeNote.hidden = false;
       ui.toggleHideBadgesModeNote.textContent = t('hideBadgesAlwaysOnModeNote');
@@ -3275,7 +3277,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
   }
 
   function applyHideBadgesToggle(checked) {
-    coord.saveMeta({ hideBadgesFromAct1: checked });
+    if (coord.canRecordPersonalProfile() && !appState.staleSession) {
+      coord.saveMeta({ hideBadgesFromAct1: checked });
+    }
     if (kernel.S && !(kernel.S.run && kernel.S.run.active) && !(kernel.S.daily && kernel.S.daily.active)) {
       setSettings(kernel.S, { hideBadgesFromAct1: checked });
       if (!checked && appState.levelEntrySnapshot) {

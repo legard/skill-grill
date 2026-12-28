@@ -1381,11 +1381,23 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const prev = appState.activeModal;
     if (prev === next) return;
     const leavingDebrief = appState.bookHistory.some(state => state.page === 'debrief');
+    const wasStandaloneCodex = appState.standaloneCodex;
     if (!navigating) {
       appState.standaloneCodex = false;
       appState.bookHistory.length = 0;
       appState.bookPage = 'catalog';
       appState.bookAxis = 0;
+      if (wasStandaloneCodex) {
+        const isSeeded = appState.sessionScope === 'seeded';
+        const isDuel = Boolean(appState.activeDuelChallenge || appState.sessionScope === 'duel');
+        coord.clearOneShotUrlParams({
+          keepChallenge: isDuel,
+          keepSeed: isSeeded,
+          keepMode: isSeeded,
+          keepDate: isSeeded,
+          keepCodex: false,
+        });
+      }
     }
     const startNextStage = (prev === 'debrief' || leavingDebrief) && appState.debriefModalSource === 'transition' && next === null;
     if (startNextStage) {
@@ -1428,7 +1440,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ui.codexShowAll.checked = true;
       }
     }
-    if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0) {
+    if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0 && coord.canRecordPersonalProfile() && !appState.staleSession) {
       coord.saveMeta({ unseenTrophies: [] });
     }
     if (!skipSync) coord.syncDOM();
@@ -3547,7 +3559,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   function syncDeskShortcutBadge() {
     const S = kernel.S;
-    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge)
+    const newCount = (S && isMainCampaignState(S) && S.stagesCleared > 0 && !(S.campaignStart > 1) && !appState.activeDuelChallenge && coord.canRecordPersonalProfile())
       ? Math.max(0, Number(appState.meta.deskNewItems) || 0)
       : 0;
     const menuDesk = $('#menu-desk');
@@ -3592,7 +3604,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const S = kernel.S;
     if (!isMainCampaignState(S) || S.campaignStart > 1 || appState.activeDuelChallenge) return;
     if (weekDesk.open || appState.lazyInFlight.has('desk')) return;
-    if ((appState.meta.deskNewItems || 0) > 0) {
+    if ((appState.meta.deskNewItems || 0) > 0 && coord.canRecordPersonalProfile() && !appState.staleSession) {
       coord.saveMeta({ deskNewItems: 0 });
       syncDeskShortcutBadge();
     }
@@ -3890,7 +3902,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if (ui.endDuelNickInput) {
       ui.endDuelNickInput.addEventListener('input', () => {
-        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value });
+        coord.saveMeta({ duelNickname: ui.endDuelNickInput.value }, { allowIsolated: true });
         const S = kernel.S;
         if (S && S.daily && S.daily.active && G.status() === 'won' && ui.dailySharePreview && ui.dailyShareCopyBtn) {
           const view = getViewModel(S, appState.currentLocale);

@@ -6013,5 +6013,10 @@
   "synergy_blitz_grill_benefit": "/grill-with-docs 仅需 1h（OT6+ 额外 −6k）、/grill-me −4k 且 /to-spec 耗时 0h",
   "synergy_blitz_grill_tradeoff": "0h /to-spec 会让上下文栈多占 +10k",
   "synergy_glass_cannon_tdd_benefit": "/diagnose 仅需 1h，/implement 与 /diagnose 消耗 −8k，/implement 审查风险 −12%",
-  "synergy_glass_cannon_tdd_tradeoff": "审查修复多花 +1h 且强推多掉 +10% 仓库健康度"
+  "synergy_glass_cannon_tdd_tradeoff": "审查修复多花 +1h 且强推多掉 +10% 仓库健康度",
+  "confirmOverwriteOtherTabCampaign": "另一个标签页有更新的上线周进度（第 {n} 关）。在这里开启新一周会覆盖那段进度。",
+  "confirmBossTitle": "开启新的暗黑 Matt 对决？",
+  "confirmNewBoss": "与暗黑 Matt 的对决已打到第 {n} 回合。开启新对决会清空这段进度。",
+  "confirmOverwriteOtherTabBoss": "另一个标签页正在进行暗黑 Matt 对决（第 {n} 回合）。在这里开启新对决会覆盖那段进度。",
+  "confirmOvernightDaily": "昨天的每日拷问（第 {n}/2 关）仍可继续。开启今天的每日拷问会覆盖这次未完成的挑战。"
 }
