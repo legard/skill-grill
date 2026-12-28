@@ -87,7 +87,7 @@ export function releaseTargets(S,id) {
   if (['wizard','to-spec'].includes(id)) return [{target:id}];
   if (id==='wayfinder_pick_audience') return scopes(S).map(target=>({target,key:'relScope_'+target}));
   if (id==='prototype') return [{target:'full-flow',key:'relProto_full'},{target:'short-path',key:'relProto_short'}];
-  if (['wayfinder_pick_confirmation','wayfinder_pick_visibility'].includes(id)) return [{target:id}];
+  if (id==='wayfinder_pick_confirmation') return [{target:id}];
   if (id==='questionnaire') {
     const scopes=r.permissions.audience?['expand','all']:['pilot','draft'];
     return scopes.map(target=>({target,key:'relAsk_'+target}));
@@ -175,7 +175,6 @@ export function releaseLesson(id,field) {
   if (field === 'stage') {
     return {
       'to-spec': 'relSpec',
-      wayfinder_pick_visibility: 'relVisibility',
       wayfinder_pick_confirmation: 'relConfirmStage',
       wayfinder_pick_audience: 'relMonitor',
       questionnaire: 'relOwners',
@@ -277,10 +276,6 @@ function planMove(S,id,target) {
           ? {trial:r.trial,status:'proposed',checks:['succeeded'],limits:['relProtoShortRisk']}
           : {trial:r.trial,status:'verified',checks:['requires_action','cancel','retry','succeeded']})
         : {author:'lena'});
-  } else if (id==='wayfinder_pick_visibility') {
-    key='relVisibility';
-    r.affected=S.project.access?.policy==='local'?['payments','history']:[];
-    r.visibility=note('Q-visibility',key,{affected:r.affected,policy:S.project.access?.id});
   } else if (id==='wayfinder_pick_audience') {
     key='relScope_'+target;
     const pilot=target!=='demo';

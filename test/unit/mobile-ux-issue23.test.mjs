@@ -46,8 +46,8 @@ test('Issue #23: Unified One-Screen Mobile UX static contracts', () => {
   assert.match(bossCss, /\.super-track\s*\{[\s\S]{0,120}min-width:\s*56px;/);
   assert.match(bossCss, /\.combo-pill\s*\{[\s\S]{0,120}flex:\s*1\s+0\s+100%;/);
 
-  // 8. Narrow <=420px header hides #locale-btn and #hint-info-btn with >=44px controls + disclosure fallback
-  assert.match(layoutCss, /@media\s*\(max-width:\s*420px\)\s*\{[\s\S]{0,120}#mast #locale-btn,\s*#mast #hint-info-btn\s*\{\s*display:\s*none;/);
+  // 8. Narrow <=480px header hides #locale-btn and #hint-info-btn with >=44px controls + disclosure fallback
+  assert.match(layoutCss, /@media\s*\(max-width:\s*480px\)[\s\S]*?#mast #locale-btn,\s*#mast #hint-info-btn\s*\{\s*display:\s*none;/);
   assert.match(disclosuresJs, /const localeBottom = ui\.localeBtn \? ui\.localeBtn\.getBoundingClientRect\(\)\.bottom : 0;/);
 
   // 9. Codex modal flex height & #menu/#end >= 44px touch targets

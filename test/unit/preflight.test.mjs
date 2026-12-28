@@ -337,7 +337,7 @@ describe('preflight checks', () => {
     assert.equal(res.ok, true, `Expected real repo preflight to pass, got errors: ${res.errors.join('; ')}`);
     assert.equal(res.errors.length, 0);
     assert.equal(res.verifiedAssets, 122);
-    assert.equal(res.checkedHtmlKeys, 78, `Expected 78 data-i18n-html keys verified, got ${res.checkedHtmlKeys}`);
+    assert.equal(res.checkedHtmlKeys, 75, `Expected 75 data-i18n-html keys verified, got ${res.checkedHtmlKeys}`);
     assert.ok(res.checkedLinks > 40, `Expected >40 checked local HTML/CSS links, got ${res.checkedLinks}`);
   });
 

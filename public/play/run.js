@@ -323,7 +323,6 @@ export const OVERTIME_MILESTONE_TWISTS = [
   {
     id: 'zero_hour_lock',
     cycle: 1,
-    zeroHourLockout: true,
     reviewRiskBonus: 8,
     cleanRewardHeal: 6,
     cleanRewardScore: 80,

@@ -2420,15 +2420,6 @@ function applyWeeklyTrailToStage(S, nextMission) {
       msgKey: halved ? 'core_trail_debt_tax_halved' : 'core_trail_debt_tax',
       msgParams: { taxK, riskAdd },
     });
-    if (!isV2 && nextMission.num === 10 && !nextMission.bugActive && !nextMission.offRepo && !(S.run && S.run.active) && !(S.daily && S.daily.active)) {
-      nextMission.bugActive = true;
-      nextMission.bugFixed = false;
-      nextMission.redLoopBuilt = false;
-      nextMission.trailEffects.push({
-        id: 'debt-echo-bug',
-        msgKey: 'core_trail_debt_echo_bug',
-      });
-    }
   }
   if (Array.isArray(nextMission.overtimeModifiers) && nextMission.overtimeModifiers.length > 0) {
     nextMission.trailEffects.push({
@@ -3900,7 +3891,6 @@ function applyWithTeachingInner(S, act, tools = null) {
     if (S.daily.stageMoves[dailyStageIdx].length > 80) S.daily.stageMoves[dailyStageIdx].shift();
   }
 
-  if (inRetro && S.mission.num !== levelNum) return;
   const hoursLost = (!S.ok && !S.rolledBack)
     ? Math.max(0, beforeHours - Number(S.hoursLeft || 0))
     : 0;
@@ -6197,21 +6187,6 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReview
       return;
     }
 
-    let glossaryProofClean = false;
-    if (m.glossaryWordingReadyForProof) {
-      m.glossaryWordingReadyForProof = false;
-      if (S.shelf.glossaryWording === 'vague' && !m.reviewBouncedOnce) {
-        m.glossaryProofResult = 'mismatch';
-        openGlossaryMismatchChoice(S, id, buildMeta);
-        return;
-      }
-      if (S.shelf.glossaryWording === 'precise') {
-        m.glossaryProofResult = 'clean';
-        glossaryProofClean = true;
-        if (getModePolicy(S).hasRankAndScore) S.score += 10;
-      }
-    }
-
     if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
@@ -6221,9 +6196,7 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReview
       ...buildMeta,
       reviewClean: true,
     });
-    if (glossaryProofClean) {
-      S.lastConsequence = msg(getModePolicy(S).hasRankAndScore ? 'notice_glossary_proof_clean' : 'notice_glossary_proof_clean_v2');
-    } else if (interceptedReviewChip) {
+    if (interceptedReviewChip) {
       S.lastConsequence = guardrailInterceptMsg(S, interceptedReviewChip, 'notice_guardrail_intercept_review', S.lastConsequence);
     }
     checkLossCause(S);
@@ -6331,21 +6304,6 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReview
       return;
     }
 
-    let glossaryProofClean = false;
-    if (m.glossaryWordingReadyForProof) {
-      m.glossaryWordingReadyForProof = false;
-      if (S.shelf.glossaryWording === 'vague' && !m.reviewBouncedOnce) {
-        m.glossaryProofResult = 'mismatch';
-        openGlossaryMismatchChoice(S, id, buildMeta);
-        return;
-      }
-      if (S.shelf.glossaryWording === 'precise') {
-        m.glossaryProofResult = 'clean';
-        glossaryProofClean = true;
-        if (getModePolicy(S).hasRankAndScore) S.score += 10;
-      }
-    }
-
     if (!S._forecastNoRng && risk > 0 && reviewRoll < risk / 100) {
       openReviewDefectChoice(S, id, buildMeta);
       return;
@@ -6353,13 +6311,10 @@ function applyPlanningOrBuildAction(S, act, id, m, cost, hCost, tools, preReview
 
     finishPendingBuild(S, id, buildMeta, {
       reviewClean: true,
-      overrideConsequence: !glossaryProofClean && interceptedReviewChip
+      overrideConsequence: interceptedReviewChip
         ? guardrailInterceptMsg(S, interceptedReviewChip, 'notice_guardrail_intercept_review', null)
         : null,
     });
-    if (glossaryProofClean) {
-      S.lastConsequence = msg(getModePolicy(S).hasRankAndScore ? 'notice_glossary_proof_clean' : 'notice_glossary_proof_clean_v2');
-    }
     checkLossCause(S);
   }
 }

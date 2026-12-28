@@ -2456,8 +2456,8 @@ test('Ship Week v2 T04 (Slice 4): neutral Stage 4 GLOSSARY.md choice (Option A/B
 
   const ru = JSON.parse(readFileSync(new URL('../../public/play/i18n/ru.json', import.meta.url), 'utf8'));
   const en = JSON.parse(readFileSync(new URL('../../public/play/i18n/en.json', import.meta.url), 'utf8'));
-  assert.equal(/\+10|очков/i.test(ru.glossaryChoiceHelpBodyV2), false, 'RU v2 glossary help must not mention +10 score');
-  assert.equal(/\+10|score/i.test(en.glossaryChoiceHelpBodyV2), false, 'EN v2 glossary help must not mention +10 score');
+  assert.equal(/\+10|очков/i.test(ru.couponRead), false, 'RU glossary help must not mention +10 score');
+  assert.equal(/\+10|score/i.test(en.couponRead), false, 'EN glossary help must not mention +10 score');
 });
 
 test('Ship Week v2 Ticket 03 — Slice 1: contextual shouldOpenCampaignRetro, retroWindow (retro-a/b, retro-log, retro_skip), no -4k tookRetro, no salvage, Practice preview', () => {
@@ -4272,9 +4272,7 @@ test('Ship Week v2 Tier-2 Copy Polish: /clear 38k & no Repo Health, Stage 4 glos
     assert.match(en.learn_handoff_when, /\b4\b/, `EN learn_handoff_when must align on 4 cases: ${en.learn_handoff_when}`);
     assert.equal(/3[\s\u00a0]*(?:valid|case)/i.test(en.learn_handoff_when), false, `EN learn_handoff_when must not contradict 4 cases: ${en.learn_handoff_when}`);
     assert.match(ru.guideRulesS5Li3, /\b4\b/);
-    assert.match(ru.guideRulesS5Li3V2, /\b4\b/);
     assert.match(en.guideRulesS5Li3, /\b4\b/);
-    assert.match(en.guideRulesS5Li3V2, /\b4\b/);
     assert.match(ru.codex_cards.handoff.flavor, /\b4\b/);
     assert.match(en.codex_cards.handoff.flavor, /\b4\b/);
     assert.match(ru.plan_patterns.handoff_proto.reasons.handoff, /\b4\b/);

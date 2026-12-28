@@ -5,7 +5,6 @@ import { formatUnit } from './i18n/plural.js';
 import {
   PERSONA_PORTRAIT_MAP,
   escapeHtml,
-  normalizeLegacyScenarioIntro,
 } from './ui-shared.js';
 
 export { PERSONA_PORTRAIT_MAP };
@@ -109,12 +108,10 @@ export function renderRunMap({ elements, data, commands }) {
     title,
     seedPill,
     recordPill,
-    personaPill,
     daysTrack,
     overtimeStrip,
     hintBanner,
     forkGrid,
-    buildBar,
     buildSummary,
   } = elements;
   const { view, locale, t, runBestDays, mapHintOpen } = data;
@@ -141,12 +138,6 @@ export function renderRunMap({ elements, data, commands }) {
     recordPill.textContent = t('runMapRecord', { days: formatUnit(locale, 'day', runBestDays) });
   } else {
     recordPill.hidden = true;
-  }
-  if (personaPill) {
-    // Persona lives in the left-rail Run Build Summary; hide duplicate header pill when rail is present.
-    const pName = view.persona && view.persona.name ? view.persona.name : '';
-    personaPill.hidden = Boolean(buildSummary) || !pName;
-    if (pName) personaPill.textContent = `👤 ${pName}`;
   }
 
   // Tier 1: Visual 5-day route graph (collapses to golden stamp + fiery Overtime track on Day 6+)
@@ -331,11 +322,7 @@ export function renderRunMap({ elements, data, commands }) {
     head.className = 'run-node-head';
     const port = document.createElement('div');
     port.className = 'portrait-frame portrait-sm';
-    const nodePortrait = normalizeLegacyScenarioIntro(
-      { speaker: node.speaker || 'lena', emotion: node.emotion || 'pitch' },
-      node.scenarioId,
-    );
-    renderPortraitInto(port, nodePortrait.speaker || 'lena', nodePortrait.emotion || 'pitch');
+    renderPortraitInto(port, node.speaker || 'lena', node.emotion || 'pitch');
 
     const titleWrap = document.createElement('div');
     titleWrap.className = 'run-node-title-wrap';
@@ -378,15 +365,10 @@ export function renderRunMap({ elements, data, commands }) {
     forkGrid.appendChild(card);
   });
 
-  // Left-rail Run Build Summary inside #bot-world (replaces redundant bottom #run-map-build-bar)
+  // Left-rail Run Build Summary inside #bot-world
   const repoFiles = (shelf || []).filter((i) => i.scope === 'repo' && !i.id.startsWith('chip-')).map((i) => i.code);
   const synList = synergies || [];
   const maxSlots = view.maxRetroSlots || 4;
-
-  if (buildBar) {
-    buildBar.hidden = true;
-    buildBar.innerHTML = '';
-  }
 
   if (buildSummary) {
     const lockedRank = run.fiveDayRank && run.fiveDayRank.rank ? run.fiveDayRank.rank : '';

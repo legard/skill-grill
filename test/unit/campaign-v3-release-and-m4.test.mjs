@@ -2664,7 +2664,7 @@ test('Stage Clarity Ticket 02 (Slice 1): #card-info separates stageContext vs no
 
     // Stage 10: wayfinder_pick_* branches keep their distinct releaseLesson stageContext (not collapsed to generic relMap)
     if (stageNum === 10) {
-      for (const branchId of ['wayfinder_pick_visibility', 'wayfinder_pick_confirmation', 'wayfinder_pick_audience']) {
+      for (const branchId of ['wayfinder_pick_confirmation', 'wayfinder_pick_audience']) {
         const bRu = vmRu.actions.all.find((a) => a.id === branchId);
         const bEn = vmEn.actions.all.find((a) => a.id === branchId);
         if (bRu && bEn) {
@@ -3850,7 +3850,7 @@ test('Stage Clarity Ticket 08 (Slice 2): full 10-stage RU/EN parity, <=110 missi
   assert.ok(api.step('research'));
   assert.ok(api.step('clear'));
   assert.ok(api.step('wayfinder'));
-  const wfBranches = ['wayfinder_pick_visibility', 'wayfinder_pick_confirmation', 'wayfinder_pick_audience'];
+  const wfBranches = ['wayfinder_pick_confirmation', 'wayfinder_pick_audience'];
   const resolvedStageKeys = new Set();
   for (const branchId of wfBranches) {
     const stageKey = RULES_MOD.resolveLearnCopyKey(api.state(), branchId, 'stage', 'ru');

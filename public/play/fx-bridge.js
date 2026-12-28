@@ -973,11 +973,7 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     }
   }
 
-  const pendingAudioCueTimers = new Set();
-
   function clearPendingAudioCues() {
-    for (const tid of pendingAudioCueTimers) clearTimeout(tid);
-    pendingAudioCueTimers.clear();
     soundEngine.cancelScheduledCues();
   }
 

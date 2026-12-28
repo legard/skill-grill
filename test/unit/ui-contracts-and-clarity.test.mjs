@@ -2287,12 +2287,12 @@ test('UI Clarity T03 (Slice 1): /wayfinder localizes RU branch types & map label
   assert.match(en.codex_cards.wayfinder.shelfEffect, /Fog of War/i, 'EN wayfinder Codex card must explain Fog of War');
   assert.match(en.codex_cards.wayfinder.shelfEffect, /\/to-spec/i, 'EN wayfinder Codex card must explain inplace vs /to-spec');
 
-  // 3. Choice modals wire RU/EN toggle buttons and hotkey badges 1/2
+  // 3. Choice modals wire RU/EN toggle buttons and hotkey badges 1/2 (legacy #wayfinder-choice-modal removed in #37)
   const modalsSrc = readFileSync(new URL('modals-ui.js', gameDir), 'utf8');
   assert.ok(html.includes('id="glossary-locale-btn"'), 'index.html must include #glossary-locale-btn');
-  assert.ok(html.includes('id="wayfinder-locale-btn"'), 'index.html must include #wayfinder-locale-btn');
-  assert.ok(mainSrc.includes('ui.glossaryLocaleBtn') && mainSrc.includes('ui.wayfinderLocaleBtn'), 'main.js getLocaleSwitchButtons must register glossary/wayfinder locale toggles');
-  for (const fnName of ['renderReviewChoiceModal', 'renderGlossaryChoiceModal', 'renderWayfinderChoiceModal']) {
+  assert.equal(html.includes('id="wayfinder-choice-modal"'), false, 'Legacy #wayfinder-choice-modal must be removed from index.html');
+  assert.ok(mainSrc.includes('ui.glossaryLocaleBtn'), 'main.js getLocaleSwitchButtons must register glossary locale toggle');
+  for (const fnName of ['renderReviewChoiceModal', 'renderGlossaryChoiceModal']) {
     const start = modalsSrc.indexOf(`function ${fnName}(`);
     const nextFn = modalsSrc.indexOf('\n  function ', start + 1);
     const body = modalsSrc.slice(start, nextFn > start ? nextFn : modalsSrc.length);

@@ -9,7 +9,6 @@ export const DEFAULT_LOCALE = 'en';
 const RU_REGION_LANGS = new Set(['ru', 'uk', 'be', 'kk']);
 const PACKS = new Map();
 const IN_FLIGHT = new Map();
-const REGISTERED_LISTENERS = new Set();
 
 function getSharedLocaleRegistry() {
   if (typeof globalThis === 'undefined') return null;
@@ -143,13 +142,6 @@ export function registerLocale(locale, pack) {
   PACKS.set(norm, pack);
   const registry = getSharedLocaleRegistry();
   if (registry && registry.loaded instanceof Set) registry.loaded.add(norm);
-  for (const listener of REGISTERED_LISTENERS) {
-    try {
-      listener(norm, pack);
-    } catch {
-      // Keep locale registration resilient to listener errors.
-    }
-  }
 }
 
 export function unregisterLocale(locale) {
@@ -158,12 +150,6 @@ export function unregisterLocale(locale) {
   const registry = getSharedLocaleRegistry();
   if (registry && registry.loaded instanceof Set) registry.loaded.delete(norm);
   return PACKS.delete(norm);
-}
-
-export function onLocaleRegistered(listener) {
-  if (typeof listener !== 'function') return () => {};
-  REGISTERED_LISTENERS.add(listener);
-  return () => REGISTERED_LISTENERS.delete(listener);
 }
 
 export function hasLocalePack(locale) {
@@ -316,7 +302,6 @@ export default {
   saveLocalePreference,
   registerLocale,
   unregisterLocale,
-  onLocaleRegistered,
   hasLocalePack,
   getLocalePack,
   getLocaleEntry,
