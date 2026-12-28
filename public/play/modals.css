@@ -1687,6 +1687,21 @@
   box-shadow: 0 0 0 2px #ffe174, 2px 3px 0 var(--ga-ink);
 }
 
+#toggle-golden-bot:disabled {
+  opacity: 1;
+  background: #e8dfd0;
+  color: #241f3a;
+  border-color: #6b6182;
+  cursor: not-allowed;
+}
+
+#stage[data-shift="night"] #toggle-golden-bot:disabled,
+#stage.in-boss-fight #toggle-golden-bot:disabled {
+  background: #352d52;
+  color: #ece6fa;
+  border-color: #9e90c4;
+}
+
 .equipped-badge-bar {
   display: flex;
   align-items: center;
@@ -2286,6 +2301,7 @@
   width: auto;
   inline-size: auto;
   min-width: 0;
+  max-width: 100%;
   min-height: 36px;
   padding: 6px 11px;
   font-size: 12px;
@@ -2353,13 +2369,13 @@
 
 .modal-card .end-archetype { color: var(--modal-accent-fg); }
 
-#stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled), #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled) {
+#stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled), #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled) {
   background: var(--modal-btn-bg);
   color: var(--modal-btn-fg);
   border-color: var(--ga-ink);
 }
 
-#stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled):hover, #stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled):focus-visible, #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled):hover, #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(:disabled):focus-visible {
+#stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled):hover, #stage[data-shift="night"] .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled):focus-visible, #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled):hover, #stage.in-boss-fight .modal-card .ga-button:not([data-primary]):not(.tool-lang):not(.persona-btn):not(.end-sec-btn):not(.menu-reset-all-btn):not(.archive-day-btn):not(.is-active):not(:disabled):focus-visible {
   background: var(--modal-btn-hover-bg);
   color: var(--modal-btn-hover-fg);
 }
@@ -3488,6 +3504,16 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   border-color: #ffe174;
 }
 
+#scene-modal .scene-locale-btn .lang-opt.is-active {
+  color: #ffe174;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#scene-modal .scene-locale-btn:is(:hover, :focus-visible) .lang-opt.is-active {
+  color: #6b153c;
+}
+
 #scene-modal .scene-body {
   padding: 16px;
   display: flex;
@@ -3738,12 +3764,16 @@ html:not([data-reduced="1"]) .is-celebrating .result-stats>div:nth-child(3) { an
   .end-card.is-boss-defeat .end-col-lead { display: none; }
 
   .end-actions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    row-gap: 8px;
     overflow: visible;
     max-height: none;
   }
 
-  .end-actions-secondary, .end-actions-primary { flex-wrap: nowrap; }
+  .end-actions-secondary, .end-actions-primary {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 
 @media (min-width: 1151px) {

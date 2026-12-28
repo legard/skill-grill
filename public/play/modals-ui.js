@@ -3881,6 +3881,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (ui.modesTrophiesBtn) ui.modesTrophiesBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('trophies'); });
     if (ui.menuGuideBtn) ui.menuGuideBtn.addEventListener('click', () => { soundEngine.playClick(); setModal('guide'); });
     if (ui.trophiesClose) ui.trophiesClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
+    if (ui.comicsClose) ui.comicsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
+    if (ui.levelsClose) ui.levelsClose.addEventListener('click', () => { soundEngine.playClick(); setModal(null); });
     if (ui.endScrollHint) {
       ui.endScrollHint.addEventListener('click', () => {
         scrollContainerByStep(ui.endBodyScroll, coord.updateEndScrollHint);

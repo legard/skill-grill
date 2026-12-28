@@ -2240,7 +2240,18 @@
 #stage[data-shift="night"] .mode-daily-mod-box,
 #stage.in-boss-fight .mode-daily-mod-box {
   background: #2b2244;
+  color: #f6f0ff;
   border-color: #9e90c4;
+}
+
+#stage[data-shift="night"] .mode-daily-mod-box .mode-card-mod-desc,
+#stage.in-boss-fight .mode-daily-mod-box .mode-card-mod-desc {
+  color: #f6f0ff;
+}
+
+#stage[data-shift="night"] .mode-daily-mod-box .mode-card-legend,
+#stage.in-boss-fight .mode-daily-mod-box .mode-card-legend {
+  color: #e6dcf7;
 }
 
 #stage[data-shift="night"] .modes-detail-pane,
@@ -2258,6 +2269,13 @@
 #stage[data-shift="night"] .ga-button.modes-detail-tab.is-active,
 #stage.in-boss-fight .ga-button.modes-detail-tab.is-active {
   background: #ffe174;
+  color: #1f1933;
+  border-color: #ffe174;
+}
+
+#stage[data-shift="night"] .ga-button.modes-detail-tab.is-active:is(:hover, :focus-visible),
+#stage.in-boss-fight .ga-button.modes-detail-tab.is-active:is(:hover, :focus-visible) {
+  background: #ffd952;
   color: #1f1933;
   border-color: #ffe174;
 }
