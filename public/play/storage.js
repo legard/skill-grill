@@ -1868,6 +1868,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       && (normalizeDailyDate(kernel.S.daily.dateStr) === liveToday || Boolean(kernel.S.daily.startedAsLiveToday)),
     );
     const liveSavedDaily = loadSavedDaily(liveToday, { allowMidnightLive: true });
+    const liveTodaySaved = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) === liveToday);
     const liveOvernightInState = Boolean(liveInPersonalDaily && normalizeDailyDate(kernel.S.daily.dateStr) !== liveToday);
     const liveOvernightInStorage = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) !== liveToday);
     const remoteFresher = Boolean((appState.staleSession && liveInPersonalDaily) || isRemoteSaveFresher('daily'));
@@ -1899,7 +1900,7 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
     if (remoteFresher || liveOvernightInState || liveOvernightInStorage || liveProgress || (!liveInPersonalDaily && liveSavedDaily)) {
       const textKey = remoteFresher
         ? 'confirmOverwriteOtherTabDaily'
-        : ((liveOvernightInState || liveOvernightInStorage) ? 'confirmOvernightDaily' : 'confirmNewDaily');
+        : ((!liveTodaySaved && (liveOvernightInState || liveOvernightInStorage)) ? 'confirmOvernightDaily' : 'confirmNewDaily');
       coord.openConfirmModal({
         titleKey: 'confirmDailyTitle',
         textKey,
@@ -1926,9 +1927,10 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       && (normalizeDailyDate(kernel.S.daily.dateStr) === liveToday || Boolean(kernel.S.daily.startedAsLiveToday)),
     );
     const liveSavedDaily = loadSavedDaily(liveToday, { allowMidnightLive: true });
+    const liveTodaySaved = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) === liveToday);
     const liveOvernightInState = Boolean(liveInPersonalDaily && normalizeDailyDate(kernel.S.daily.dateStr) !== liveToday);
     const liveOvernightInStorage = Boolean(liveSavedDaily && normalizeDailyDate(liveSavedDaily.state.daily.dateStr) !== liveToday);
-    if (liveOvernightInState || liveOvernightInStorage) {
+    if (!liveTodaySaved && (liveOvernightInState || liveOvernightInStorage)) {
       const overnightStage = Math.max(
         liveOvernightInState && kernel.S ? Math.min((kernel.S.stage || 0) + 1, kernel.S.totalStages || 2) : 1,
         liveOvernightInStorage ? Math.min((liveSavedDaily.state.stage || 0) + 1, liveSavedDaily.state.totalStages || 2) : 1,
@@ -1946,16 +1948,23 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
             coord.setModal('modes');
             return;
           }
+          const latestSaved = loadSavedDaily(confirmToday, { allowMidnightLive: true });
+          if (latestSaved && normalizeDailyDate(latestSaved.state.daily.dateStr) === confirmToday) {
+            coord.setModal(null);
+            if (!resumeSavedDaily(confirmToday)) coord.startDailyGrill(confirmToday);
+            return;
+          }
           if (hasSlotChangedSince('daily', confirmedSnapshot)) {
             requestPlayDailyFromModes(confirmToday, { skipIsolatedGuard: true });
             return;
           }
+          coord.setModal(null);
           coord.startDailyGrill(confirmToday);
         }),
       });
       return;
     }
-    if (liveInPersonalDaily && !appState.staleSession && !isRemoteSaveFresher('daily')) {
+    if (liveInPersonalDaily && !liveOvernightInState && !appState.staleSession && !isRemoteSaveFresher('daily')) {
       coord.setModal(null);
       return;
     }

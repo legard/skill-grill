@@ -730,3 +730,137 @@ test('Issue #30 (R1-F8): TOCTOU confirm-modal races resume newly created saves a
     h.cleanup();
   }
 });
+
+test('Issue #30 (R2 / R1-F8): active yesterday Daily in Tab A prioritizes resuming Tab B live today save without loop or overwrite', () => {
+  const h = createHarness();
+  try {
+    h.storage.bindListeners();
+    const origStartDailyGrill = h.coord.startDailyGrill;
+    h.coord.startDailyGrill = (dateStr, opts = {}) => {
+      origStartDailyGrill(dateStr, opts);
+      startDaily(h.G, dateStr, { startedAsLiveToday: true });
+      h.storage.beginPersonalSession('daily');
+      h.storage.saveDailyProgress();
+    };
+
+    const today = getTodayDateStr();
+    const yesterdayDate = new Date(`${today}T12:00:00Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+    const stepOneRealMove = (api) => {
+      const legal = api.legalActions().map((a) => (typeof a === 'string' ? a : a.id));
+      const pick = legal.find((id) => id !== 'clear' && id !== 'compact' && id !== 'handoff' && id !== 'wait') || legal[0];
+      assert.equal(api.step(pick), true, `Expected real move ${pick} to succeed`);
+    };
+
+    // Case 1: Active personal yesterday Daily in Tab A -> click Play Daily in Modes -> confirmOvernightDaily opens ->
+    // Tab B starts today Daily and makes a real move (rev 2, turn 1) + storage event -> accepting ONCE resumes Tab B save!
+    startDaily(h.G, yesterday, { startedAsLiveToday: true });
+    stepOneRealMove(h.G);
+    h.storage.setSessionScope('personal');
+    h.appState.activeModal = 'modes';
+    h.appState.activeSessionId = 'tabA-yesterday-1';
+    h.appState.activeSessionRev = 2;
+    const yestPayload = JSON.stringify({
+      version: 1,
+      sessionId: 'tabA-yesterday-1',
+      writerId: TAB_WRITER_ID,
+      rev: 2,
+      dateStr: yesterday,
+      startedAsLiveToday: true,
+      state: h.G.snapshot(),
+    });
+    h.store.setItem(DAILY_SAVE_KEY, yestPayload);
+    h.storage.captureSessionBaseline(DAILY_SAVE_KEY, yestPayload);
+
+    h.storage.requestPlayDailyFromModes(today);
+    assert.equal(h.confirmCalls.length, 1, 'Case 1: must open confirmOvernightDaily');
+    assert.equal(h.confirmCalls[0].textKey, 'confirmOvernightDaily');
+
+    // Tab B starts today Daily, executes a real kernel move, writes rev 2, and dispatches cross-tab storage event
+    const tabB = loadKernel();
+    startDaily(tabB.api, today, { startedAsLiveToday: true });
+    stepOneRealMove(tabB.api);
+    assert.equal(tabB.api.state().turn, 1);
+    const todayPayload = JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-today-live-1',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: tabB.api.snapshot(),
+    });
+    h.store.setItem(DAILY_SAVE_KEY, todayPayload);
+    h.dispatchStorage({ key: DAILY_SAVE_KEY, newValue: todayPayload });
+    assert.equal(h.appState.staleSession, true, 'Case 1: storage event marks Tab A stale');
+
+    // Accepting ONCE must resume Tab B today save directly (no second overnight prompt, no startDailyGrill overwrite)
+    h.confirmCalls[0].run();
+    assert.equal(h.confirmCalls.length, 1, 'Case 1: single acceptance must NOT re-open a second overnight prompt');
+    assert.equal(h.startCalls.length, 0, 'Case 1: must NOT call startDailyGrill and overwrite Tab B save');
+    assert.equal(h.appState.activeModal, null, 'Case 1: modes modal closes after resume');
+    assert.equal(h.appState.staleSession, false, 'Case 1: staleSession cleared after resume');
+    assert.equal(h.appState.activeSessionId, 'tabB-today-live-1', 'Case 1: adopts Tab B sessionId');
+    assert.equal(h.G.state().daily?.dateStr, today, 'Case 1: Tab A must now be on today Daily');
+    assert.equal(h.G.state().turn, 1, 'Case 1: Tab A must preserve Tab B turn 1');
+    const storedAfter1 = JSON.parse(h.store.getItem(DAILY_SAVE_KEY));
+    assert.equal(storedAfter1.sessionId, 'tabB-today-live-1');
+    assert.equal(storedAfter1.state.turn, 1);
+
+    // Case 2: Active personal yesterday Daily in Tab A -> Tab B starts today Daily and makes a real move BEFORE Tab A clicks Play Daily ->
+    // clicking Play Daily in Tab A resumes Tab B today save immediately without an overnight prompt!
+    h.confirmCalls.length = 0;
+    h.startCalls.length = 0;
+    h.appState.staleSession = false;
+    h.appState.activeModal = 'modes';
+    startDaily(h.G, yesterday, { startedAsLiveToday: true });
+    stepOneRealMove(h.G);
+    h.storage.setSessionScope('personal');
+    h.appState.activeSessionId = 'tabA-yesterday-2';
+    h.appState.activeSessionRev = 2;
+    const yestPayload2 = JSON.stringify({
+      version: 1,
+      sessionId: 'tabA-yesterday-2',
+      writerId: TAB_WRITER_ID,
+      rev: 2,
+      dateStr: yesterday,
+      startedAsLiveToday: true,
+      state: h.G.snapshot(),
+    });
+    h.store.setItem(DAILY_SAVE_KEY, yestPayload2);
+    h.storage.captureSessionBaseline(DAILY_SAVE_KEY, yestPayload2);
+
+    const tabB2 = loadKernel();
+    startDaily(tabB2.api, today, { startedAsLiveToday: true });
+    stepOneRealMove(tabB2.api);
+    assert.equal(tabB2.api.state().turn, 1);
+    const todayPayload2 = JSON.stringify({
+      version: 1,
+      sessionId: 'tabB-today-live-2',
+      writerId: 'other-tab-writer',
+      rev: 2,
+      dateStr: today,
+      startedAsLiveToday: true,
+      state: tabB2.api.snapshot(),
+    });
+    h.store.setItem(DAILY_SAVE_KEY, todayPayload2);
+    h.dispatchStorage({ key: DAILY_SAVE_KEY, newValue: todayPayload2 });
+    assert.equal(h.appState.staleSession, true, 'Case 2: storage event marks Tab A stale');
+
+    h.storage.requestPlayDailyFromModes(today);
+    assert.equal(h.confirmCalls.length, 0, 'Case 2: must resume live today save immediately without an overnight overwrite prompt');
+    assert.equal(h.startCalls.length, 0, 'Case 2: must NOT call startDailyGrill');
+    assert.equal(h.appState.activeModal, null, 'Case 2: modes modal closes after resume');
+    assert.equal(h.appState.staleSession, false, 'Case 2: staleSession cleared after resume');
+    assert.equal(h.appState.activeSessionId, 'tabB-today-live-2', 'Case 2: adopts Tab B sessionId');
+    assert.equal(h.G.state().daily?.dateStr, today);
+    assert.equal(h.G.state().turn, 1);
+    const storedAfter2 = JSON.parse(h.store.getItem(DAILY_SAVE_KEY));
+    assert.equal(storedAfter2.sessionId, 'tabB-today-live-2');
+    assert.equal(storedAfter2.state.turn, 1);
+  } finally {
+    h.cleanup();
+  }
+});
