@@ -595,8 +595,23 @@ function chooseEmergencyOrModeSlipAction(O, legalIds, ctx) {
     if (has(legalIds, 'clear')) return 'clear';
   }
 
-  // Multi-session /wayfinder requires /clear between charting and branches
+  // Multi-session /wayfinder requires /clear between charting and branches.
+  // In Daily Grill, piggyback an affordable Smart-Zone /arch + /grill right before that mandatory /clear
+  // so the reset clears both the arch/grill tokens and unlocks the next /wayfinder branch in one hour.
   if (O.epicScale && O.wayfinderCharted && !O.wayfound && O.wayfinderJustWorkedInWindow && has(legalIds, 'clear')) {
+    if (O.dailyActive && mode !== 'realistic') {
+      const { costK, costH, clearH } = ctx;
+      if (O.archSurveyed && !O.archPlanned && has(legalIds, 'grill') && contextK + (costK('grill') || 22) <= smartMax) {
+        return 'grill';
+      }
+      if (
+        O.mudDebt && !O.archRefactored && !O.archSurveyed && has(legalIds, 'arch')
+        && contextK + costK('arch') + (costK('grill') || 22) <= smartMax
+        && hrsLeft >= estRemH + clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + (costH('arch') > 0 ? 1 : 0)
+      ) {
+        return 'arch';
+      }
+    }
     return 'clear';
   }
 
