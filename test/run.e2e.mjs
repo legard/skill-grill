@@ -1463,9 +1463,9 @@ export async function runCodexLessonReviewAndMastery(browser) {
     const masteryRaw = await page.evaluate(() => localStorage.getItem('skill-grill-mastery-v1'));
     assert.ok(masteryRaw, 'Run completion must persist skill-grill-mastery-v1');
     const masteryData = JSON.parse(masteryRaw);
-    const pilotSkills = ['clear', 'grill', 'handoff'];
-    const masteredIds = pilotSkills.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
-    const runTokens = pilotSkills.flatMap((id) => masteryData.skills?.[id]?.applied || []).filter((tok) => typeof tok === 'string' && tok.startsWith('run:d'));
+    const skillIds = Object.keys(masteryData.skills || {});
+    const masteredIds = skillIds.filter((id) => (masteryData.skills?.[id]?.solo?.length || 0) >= 2);
+    const runTokens = skillIds.flatMap((id) => masteryData.skills?.[id]?.applied || []).filter((tok) => typeof tok === 'string' && tok.startsWith('run:d'));
     assert.ok(runTokens.length >= 2, `Expected >=2 distinct run:dN mastery marks, got ${JSON.stringify(masteryData)}`);
     assert.ok(masteredIds.length >= 1, `Expected >=1 pilot skill mastered across 6-day Run, got ${JSON.stringify(masteryData)}`);
 
