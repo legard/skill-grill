@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Records a concise ~16s 1280x800 gameplay walkthrough showcasing all 3 modes
-// (Ship Week, Open Run, Daily Grill) + live EN/ZH switching via Playwright and encodes:
-// - docs/media/gameplay.gif (optimized 640px GIF for README, <= ~1.2 MB)
+// Records a concise ~18s 1280x800 gameplay walkthrough showcasing the unified Variant C table,
+// 4-card Modes Hub, 2-column Free Run map, clean live Daily Grill, and live EN/ZH switching
+// via Playwright and encodes:
+// - docs/media/gameplay.gif (optimized GIF for README, <= ~1.2 MB)
 // - optional MP4 path via --mp4=<path> (1280x800 H.264 ready for X / Bluesky)
 
 import { execFileSync } from 'node:child_process';
@@ -87,6 +88,16 @@ try {
       recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
     });
     await ctx.addInitScript(() => {
+      const fixedTs = Date.parse('2026-06-15T12:00:00Z');
+      const RealDate = Date;
+      class FixedDate extends RealDate {
+        constructor(...args) {
+          if (args.length === 0) super(fixedTs);
+          else super(...args);
+        }
+        static now() { return fixedTs; }
+      }
+      window.Date = FixedDate;
       localStorage.setItem('skill-grill-seen-strips-v1', JSON.stringify(['strip_act1_open']));
       localStorage.setItem('skill_grill_tour_seen_v1', '1');
       localStorage.setItem('skill-grill-meta-v1', JSON.stringify({
@@ -97,57 +108,51 @@ try {
 
     // 1. Title Page -> Ship Week
     await page.goto(`${base}/?lang=en`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1000);
-    await smoothClick(page, '#link-campaign', 300, 450);
+    await page.waitForTimeout(950);
+    await smoothClick(page, '#link-campaign', 260, 420);
 
-    // 2. Ship Week Stage 1 — signature mattpocock/skills flow (/setup -> /grill -> /to-spec -> /clear)
+    // 2. Ship Week Stage 1 (Variant C unified table: /setup -> /grill-with-docs -> /clear)
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
-    await page.waitForTimeout(650);
+    await page.waitForTimeout(600);
 
     if (await page.locator('#hand-cards .playing-card[data-ga-action="setup"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 320, 720, true);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="setup"]', 280, 680, true);
     }
     if (await page.locator('#hand-cards .playing-card[data-ga-action="grill"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 300, 520);
+      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="grill"]', 260, 480);
       const interviewBtn = page.locator('[data-interview]:visible').first();
       if (await interviewBtn.count()) {
-        await smoothClick(page, '[data-interview]:visible', 320, 580, true);
+        await smoothClick(page, '[data-interview]:visible', 280, 520, true);
       }
       const wsSubmit = page.locator('#workshop-submit:visible').first();
       if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 260, 580, true);
-      }
-    }
-    if (await page.locator('#hand-cards .playing-card[data-ga-action="to-spec"]:not(:disabled)').count()) {
-      await smoothClick(page, '#hand-cards .playing-card[data-ga-action="to-spec"]', 300, 520);
-      const wsChoice = page.locator('#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible').first();
-      if (await wsChoice.count()) {
-        await smoothClick(page, '#workshop button[data-ws-pick]:visible, #workshop .ws-opt:visible', 260, 400);
-      }
-      const wsSubmit = page.locator('#workshop-submit:visible').first();
-      if (await wsSubmit.count()) {
-        await smoothClick(page, '#workshop-submit:visible', 260, 580, true);
+        await smoothClick(page, '#workshop-submit:visible', 240, 520, true);
       }
     }
     const clearSel = '[data-ga-action="clear"]:visible';
     if (await page.locator(clearSel).count()) {
-      await smoothClick(page, clearSel, 340, 820, true);
+      await smoothClick(page, clearSel, 280, 720, true);
     }
 
-    // 3. Open Run (5-day branching roguelite map)
+    // 3. 4-card Modes Hub (above-the-fold showcase)
+    await smoothClick(page, '#modes-btn', 240, 1250, true);
+    await page.waitForSelector('#modes-modal:not([hidden])');
+    await smoothClick(page, '#modes-close', 220, 320, true);
+
+    // 4. Free Run (2-column 5-day branching roguelite map)
     await page.goto(`${base}/play/?mode=run&seed=42&lang=en&fast=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
     await page.waitForSelector('#run-map-panel:not([hidden])');
     await page.waitForTimeout(1050);
-    await smoothClick(page, '[data-ga-action="choose_node_0"]', 300, 850, true);
+    await smoothClick(page, '[data-ga-action="choose_node_0"]', 280, 820, true);
 
-    // 4. Daily Grill (deterministic daily modifier challenge) + live EN -> ZH switch
+    // 5. Clean live Daily Grill (mocked 2026-06-15, zero ARCHIVE DAY clutter) + live EN -> ZH switch
     await page.goto(`${base}/play/?mode=daily&date=2026-06-15&lang=en&fast=1`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 10000 });
     await page.waitForSelector('#daily-mod-banner:not([hidden])');
     await page.waitForTimeout(950);
-    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 260, 1050, true);
-    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 260, 650, true);
+    await smoothClick(page, '#locale-btn [data-lang-opt="zh"]', 240, 1050, true);
+    await smoothClick(page, '#locale-btn [data-lang-opt="en"]', 240, 620, true);
 
     const video = page.video();
     await ctx.close();

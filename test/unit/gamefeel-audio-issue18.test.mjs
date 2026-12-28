@@ -1,19 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import {
   AUDIO_MIX_STORAGE_KEY,
   SoundEngine,
 } from '../../public/play/sound.js';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function readText(relPath) {
-  return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
-}
 
 function makeMockAudioContext() {
   let constructed = 0;
@@ -167,45 +158,4 @@ test('Issue #18: SoundEngine auto-clears masterMuted on slider > 0 and enabling 
   assert.ok(eng._recentCues.some((c) => c.kind === 'risk_zone'), 'risk_zone cue must be synthesized and recorded');
 
   eng.destroy();
-});
-
-test('Issue #18: source contracts for Boss VFX, Phase 2 banner hold, idle prefetch, Pause mute UI, localized 100cqw scanner, and .card-slot deal', () => {
-  const mainSrc = readText('public/play/main.js');
-  const fxSrc = readText('public/play/fx-bridge.js');
-  const modalsSrc = readText('public/play/modals-ui.js');
-  const boardSrc = readText('public/play/board-ui.js');
-  const bossCss = readText('public/play/boss.css');
-  const cardsCss = readText('public/play/cards-board.css');
-  const html = readText('public/play/index.html');
-
-  // 1. main.js routes boss moves to orchestrateMoveVfx and emits risk_zone cue
-  assert.equal(mainSrc.includes('!(view.boss && view.boss.active) && !(view.run.active'), false, 'main.js must not skip orchestrateMoveVfx during Dark Matt boss fights');
-  assert.ok(mainSrc.includes("soundEngine.playCue('risk_zone')"), 'main.js must fire risk_zone cue on Smart -> Risk crossing');
-
-  // 2. fx-bridge.js fixes scheduleIdlePrefetch options and unlocks before toggleMasterMute
-  assert.ok(fxSrc.includes('prefetchedStore: prefetchedAssets'), 'scheduleIdlePrefetch must pass prefetchedStore');
-  assert.ok(fxSrc.includes('onComplete:'), 'scheduleIdlePrefetch must pass onComplete');
-  assert.equal(fxSrc.includes('onPrefetched:'), false, 'scheduleIdlePrefetch must not use legacy onPrefetched key');
-  const muteFnIdx = fxSrc.indexOf('function handleQuickMuteToggle');
-  const muteFnBody = fxSrc.slice(muteFnIdx, muteFnIdx + 360);
-  assert.ok(
-    muteFnBody.indexOf('soundEngine.unlock(') !== -1
-    && muteFnBody.indexOf('soundEngine.unlock(') < muteFnBody.indexOf('soundEngine.toggleMasterMute()'),
-    'handleQuickMuteToggle must call soundEngine.unlock() BEFORE soundEngine.toggleMasterMute()',
-  );
-
-  // 3. Boss Phase 2 banner holds ~1500ms and has reduced-motion static fallback
-  assert.ok(modalsSrc.includes('}, 1500);'), 'renderBossArena must hold #boss-phase-banner for 1500ms');
-  assert.match(bossCss, /bossPhaseBannerPop\s+1500ms/, 'boss.css must animate bossPhaseBannerPop for 1500ms');
-  assert.ok(bossCss.includes('.boss-phase-banner.is-reduced-static'), 'boss.css must define reduced-motion static fallback for Phase 2 banner');
-  assert.ok(modalsSrc.includes('boss-move-icon'), 'renderBossArena must render WebP .boss-move-icon on boss counter buttons');
-
-  // 4. Localized review-scanner with 100cqw sweep & .card-slot.is-dealing
-  assert.ok(html.includes('data-i18n="reviewScannerStandards"') && html.includes('data-i18n="reviewScannerSpec"'), '#review-scanner must use data-i18n keys');
-  assert.ok(html.includes('id="menu-mute-banner"'), '#menu must include #menu-mute-banner');
-  assert.ok(cardsCss.includes('container-type: inline-size'), '.shelf-panel must establish inline-size container for 100cqw');
-  assert.ok(cardsCss.includes('100cqw'), '@keyframes reviewSweep must use 100cqw instead of 100vw');
-  assert.equal(cardsCss.includes('calc(100vw * 0.72)'), false, 'reviewSweep must not sweep with 100vw');
-  assert.ok(cardsCss.includes('.desk-world .card-slot.is-dealing'), 'cards-board.css must apply .is-dealing to .card-slot');
-  assert.ok(boardSrc.includes("slot.className = `card-slot${isFifthSlot ? ' is-slot-5' : ''}${shouldDealAnimate ? ' is-dealing' : ''}`"), 'board-ui.js must apply is-dealing to .card-slot');
 });
