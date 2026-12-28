@@ -1431,6 +1431,81 @@ export async function dailyCodexLessonReviewAndMastery(browser) {
   console.log('✓ daily-codex-lesson-review-and-mastery (Stage 1 lessonReview, skill-grill-mastery-v1 persistence, EN/ZH/RU Codex Mastery, Duel isolation)');
 }
 
+// 8. Issue #34: Doomed 1h off-path Daily Ask Matt L2 deadline guidance (EN/ZH/RU) + 6h debt S-rank recovery
+export async function dailyIssue34DeadlineAndDebt(browser) {
+  // 8A. Doomed 1h off-path Daily position explains deadline & retry/rollback instead of recommending /implement into Tornado
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=2026-01-03&lang=en&fast=1`,
+    });
+    try {
+      await page.waitForSelector('#hand-cards .playing-card');
+      await page.evaluate(() => {
+        const s = window.__GA__.state();
+        s.hoursLeft = 1;
+        s.turnsLeft = 1;
+        s.contextK = 132;
+        s.tokens = 132;
+        s.stack = [{
+          id: 'doomed-e2e-1',
+          kind: 'task',
+          msgKey: 'stack_daily_friday_95k',
+          tokensK: 132,
+          noise: false,
+          jargon: false,
+          ephemeral: true,
+          compacted: false,
+          clarified: false,
+        }];
+        s.mission.grilled = true;
+        s.mission.jargonFog = false;
+        s.mission.jargonCleared = true;
+        s.mission.multiTicket = false;
+        window.__GA__.restore(s);
+      });
+
+      for (const loc of ['en', 'zh', 'ru']) {
+        if (loc !== 'en') await switchLocale(page, loc, '#locale-btn');
+        await page.click('#hint-btn');
+        await page.waitForSelector('#news-consequence:not(:empty)');
+        const hintCheck = await page.evaluate(() => ({
+          highlighted: document.querySelector('#hand-cards .playing-card.is-hint')?.dataset?.gaAction || null,
+          text: document.getElementById('news-consequence')?.textContent?.trim() || '',
+          stamp: document.getElementById('news-stamp')?.textContent?.trim() || '',
+        }));
+        assert.equal(hintCheck.highlighted, null, `${loc}: doomed 1h Daily L2 must not highlight /implement (got ${hintCheck.highlighted})`);
+        assert.ok(hintCheck.text.includes('1') && !hintCheck.text.includes('{left}'), `${loc}: doomed 1h Daily L2 must explain 1h deadline: ${hintCheck.text}`);
+        await assertLayoutHygiene(page, `daily-issue34-doomed-${loc}`, {
+          consoleErrors, pageErrors, failedResources, expectedLang: loc, checkLangPurity: true,
+        });
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 8B. 6h debt date 2026-06-04 completes cleanly with S-rank
+  {
+    const { ctx, page, consoleErrors, pageErrors, failedResources } = await openDailyPage(browser, {
+      url: `${BASE_URL}/?mode=daily&date=2026-06-04&lang=en&fast=1`,
+    });
+    try {
+      const endSnap = await playDailyToEnd(page);
+      assert.equal(endSnap.status, 'won');
+      await page.waitForSelector('#end:not([hidden])');
+      const rank = await page.evaluate(() => document.getElementById('end-rank-stamp')?.dataset?.rank || '');
+      assert.equal(rank, 'S', `2026-06-04 must recover to S-rank in E2E (got ${rank})`);
+      await assertLayoutHygiene(page, 'daily-issue34-debt-s-rank-en', {
+        consoleErrors, pageErrors, failedResources, expectedLang: 'en', checkLangPurity: true,
+      });
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  console.log('✓ daily-issue34-deadline-and-debt (doomed 1h L2 EN/ZH/RU guidance + 2026-06-04 S-rank recovery)');
+}
+
 const SUITES = [
   { name: 'daily-smoke', fn: dailySmoke },
   { name: 'daily-modifiers-matrix', fn: dailyModifiersMatrix },
@@ -1440,6 +1515,7 @@ const SUITES = [
   { name: 'daily-mobile-and-locales', fn: dailyMobileAndLocalesHygiene },
   { name: 'daily-ux-polish-m4', fn: dailyUxPolishM4 },
   { name: 'daily-codex-lesson-review-and-mastery', fn: dailyCodexLessonReviewAndMastery },
+  { name: 'daily-issue34-deadline-and-debt', fn: dailyIssue34DeadlineAndDebt },
 ];
 
 export async function dailyE2eSuite(browser, options = {}) {

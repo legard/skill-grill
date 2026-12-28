@@ -3704,7 +3704,7 @@
   "boss_move_boss_guard_callout": "抓到虚招！",
   "boss_move_boss_ex_cmd": "EX 破防",
   "boss_move_boss_ex_label": "⚡ EX 破防（50%）",
-  "boss_move_boss_ex_sub": "−28 HP + 连击、0 受伤、清冷却 · 对虚招无效",
+  "boss_move_boss_ex_sub": "−20 HP + 连击、0 受伤、清冷却 · 对虚招无效",
   "boss_move_boss_ex_flavor": "消耗 50% 充能无伤破冷却陷阱，或攒满 100% 放大招。",
   "boss_move_boss_ex_callout": "EX 破防！",
   "boss_move_boss_ex_charging_sub": "充能 {pct}/50%——消耗 50% 无伤破解冷却陷阱",
@@ -3719,7 +3719,7 @@
   "boss_move_boss_super_label": "💥 大招：/retro + 并发扇出！",
   "boss_move_boss_super_sub": "−50 HP 并回复 +10 HP · 破除任何招式或虚招！",
   "boss_move_boss_super_feint_surge_sub": "−50 HP 并回复 +10 HP · 破常规招，但对虚招会反伤！",
-  "boss_move_boss_super_feint_active_sub": "⚠ 虚招生效中：放大招会反伤 −16 HP 并断连！请按 🛡 硬防。",
+  "boss_move_boss_super_feint_active_sub": "⚠ 虚招生效中：放大招会反伤 −{dmg} HP 并断连！请按 🛡 硬防。",
   "boss_super_feint_warn_badge": "⚠ 虚招反伤",
   "boss_move_boss_super_flavor": "修好工程护栏，放飞 Subagent 并发扇出！",
   "boss_move_boss_super_callout": "大招 −50 HP！",
@@ -6013,5 +6013,8 @@
   "synergy_blitz_grill_benefit": "/grill-with-docs 仅需 1h（OT6+ 额外 −6k）、/grill-me −4k 且 /to-spec 耗时 0h",
   "synergy_blitz_grill_tradeoff": "0h /to-spec 会让上下文栈多占 +10k",
   "synergy_glass_cannon_tdd_benefit": "/diagnose 仅需 1h，/implement 与 /diagnose 消耗 −8k，/implement 审查风险 −12%",
-  "synergy_glass_cannon_tdd_tradeoff": "审查修复多花 +1h 且强推多掉 +10% 仓库健康度"
+  "synergy_glass_cannon_tdd_tradeoff": "审查修复多花 +1h 且强推多掉 +10% 仓库健康度",
+  "boss_conseq_super_feint_recoil": "大招撞上 Matt 的虚招！反伤打掉 Bot −{dmg} HP、耗尽 100% 充能并断连（仅对 Matt 造成 −{bossDmg} HP）——遇到虚招请按“🛡 硬防”。",
+  "boss_conseq_ex_wrong_feint": "EX 破防撞进 Matt 的虚招（−{dmg} HP，充能 −{chargeLoss}%，连击归零）！遇到虚招请按“🛡 硬防”。",
+  "deadlineDailyUnrecoverableHint": "只剩 {left}h，现在任何出牌都会超时或冲进战术龙卷风。请重开每日拷问或回退一步，提前清理上下文。"
 }

@@ -172,21 +172,16 @@ export function chooseBossOptimalAction(O, legal) {
 
   if (has(legalIds, 'boss_super') && b.superCharge >= 100) {
     const feintBaited = isFeintSurge && inferred.isFeint;
-    const lethal = feintBaited
-      ? (b.bossHp <= 20 && b.playerHp > 20)
-      : b.bossHp <= 50;
+    const lethal = !feintBaited && b.bossHp <= 50;
     const cdExhausted = (b.cdConflictsDone || 0) >= (b.cdMax || 2);
     const lowHp = b.playerHp <= 70;
     if (!feintBaited && (lethal || cdTrap || (b.phase >= 2 && atk && !inferred.isFeint && (cdExhausted || lowHp)))) {
       return 'boss_super';
     }
-    if (feintBaited && lethal) {
-      return 'boss_super';
-    }
   }
   // EX Break (50% Charge): tactical spend on CD-trap (preserves combo + 0 HP taken) or lethal finish (never into a Feint!)
   if (has(legalIds, 'boss_ex') && b.superCharge >= 50 && atk && !inferred.isFeint) {
-    const exLethal = b.bossHp <= 28 + comboBonus;
+    const exLethal = b.bossHp <= 20 + comboBonus;
     if (exLethal || (cdTrap && b.superCharge < 100)) {
       return 'boss_ex';
     }
@@ -389,7 +384,7 @@ function scoreRetroChip(O, cid, mode, hp, otDay, preOt6) {
   }
   const hasGloss = Boolean(O.glossary || O.personaId === 'matt');
   const weights = {
-    deep_modules: preOt6 ? 52 : 41,
+    deep_modules: preOt6 ? 52 : (O.dailyModifierId === 'denis_mud' ? 58 : 41),
     clean_pr: preOt6 ? 50 : 42,
     double_review: preOt6 ? 52 : 45,
     tdd_seams: preOt6 ? 50 : 40,
@@ -651,6 +646,19 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
       return 'clear';
     }
     if (
+      O.dailyActive
+      && onlyJargonBlocksNight
+      && O.mudDebt
+      && !O.archRefactored
+      && !O.archSurveyed
+      && has(legalIds, 'clear')
+      && clearH <= 1
+      && hrsLeft >= clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + Math.max(1, estRemH - 1)
+      && (contextK + costK('arch') + (costK('grill') || 22) > safePlanMax)
+    ) {
+      return 'clear';
+    }
+    if (
       (O.overtimeDay || 0) > 0
       && contextK >= 120
       && !O.grilled
@@ -686,6 +694,17 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     && !O.subagentReviewed
     && !(O.uiFog && !O.prototyped && !O.handoffReady)
     && !(O.dailyActive && O.multiTicket && O.ticketsDone && O.windowCompacted && clearSafe)
+    && !(
+      O.dailyActive
+      && clearSafe
+      && O.mudDebt
+      && !O.archRefactored
+      && !O.archSurveyed
+      && has(legalIds, 'clear')
+      && clearH <= 1
+      && contextK >= smartMax
+      && hrsLeft >= clearH + costH('arch') + (O.grilled ? (O.personaId === 'matt' ? 1 : 2) : 0) + estRemH
+    )
     && hrsLeft > subH
     && (
       (O.dailyModifierId === 'no_compact' && contextK >= 68)
@@ -726,7 +745,50 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
     const estGrillK = costK('grill') || 22;
     const estPostPlanK = postArchK + estGrillK + (O.humanWall && !O.wizardDone ? costK('wizard') : 0);
     const needClearForArch = postArchK >= smartMax || estPostPlanK > safePlanMax;
-    const riskBuf = needClearForArch ? (O.clearTax ? clearH + 1 : Math.max(2, clearH)) : 1;
+    let riskBuf = needClearForArch ? (O.clearTax ? clearH + 1 : Math.max(2, clearH)) : 1;
+    let dailyClearBeforeArch = false;
+    let dailyHandoffBeforeArch = false;
+    if (O.dailyActive) {
+      const hasHandoffReset = Boolean(
+        (O.uiFog && !O.prototypeReturned)
+        || (O.handoffExternal && !O.handoffExternalDone),
+      );
+      const estBuildK = O.multiTicket ? (costK('implement-spec') || 27) : (costK('implement') || 24);
+      const estMultiPlanK = O.multiTicket ? ((costK('to-spec') || 24) + (costK('to-tickets') || 17)) : 0;
+      const estAfterAllK = estPostPlanK + estMultiPlanK + estBuildK;
+      const safeBuildCap = O.multiTicket ? smartMax : (RISK_MAX - 17);
+      if (hasHandoffReset) {
+        if (O.handoffExternal && !O.handoffExternalDone && !O.uiFog && contextK > 42 && has(legalIds, 'handoff')) {
+          dailyHandoffBeforeArch = true;
+          riskBuf = 0;
+        } else if (O.multiTicket) {
+          // Multi-ticket prototype stages still need a clean /clear before /implement-spec after returning from handoff
+          riskBuf = clearH;
+        } else {
+          riskBuf = (postArchK > RISK_MAX || estPostPlanK > RISK_MAX) ? clearH : 0;
+        }
+      } else if (postArchK < smartMax && estPostPlanK <= safePlanMax && estAfterAllK <= safeBuildCap) {
+        riskBuf = 0;
+      } else if (clearSafe && has(legalIds, 'clear') && contextK > 0) {
+        const mustClearForTornado = postArchK > RISK_MAX || estPostPlanK > RISK_MAX || estAfterAllK > (RISK_MAX - 17);
+        const canAffordClearWithMargin = hrsLeft >= estRemH + archH + extraGrillH + clearH + 1;
+        if (mustClearForTornado) {
+          // Reserve clearH + 1h mid-stage buffer when pre-arch /clear is mandatory to avoid Tornado
+          riskBuf = clearH + 1;
+          dailyClearBeforeArch = true;
+        } else if (canAffordClearWithMargin) {
+          riskBuf = clearH;
+          dailyClearBeforeArch = true;
+        } else {
+          riskBuf = O.multiTicket ? clearH : 0;
+        }
+      } else if (postArchK <= RISK_MAX && estPostPlanK <= RISK_MAX) {
+        const needReset = estAfterAllK > safeBuildCap || (O.multiTicket && estPostPlanK > safePlanMax);
+        riskBuf = needReset ? clearH : (estPostPlanK > smartMax ? 1 : 0);
+      } else {
+        riskBuf = clearH;
+      }
+    }
     const minNeededForArch = estRemH + archH + extraGrillH + riskBuf;
     const shouldArch = d3Force === 'arch'
       ? hrsLeft >= (estRemH + archH + extraGrillH)
@@ -739,6 +801,8 @@ function choosePreparationAndPlanningAction(O, legalIds, ctx) {
               ? (hrsLeft >= minNeededForArch && (realisticRoll >= (hrsLeft >= 6 ? 65 : 25) || (O.repoHealth ?? 100) <= 50))
               : (hrsLeft >= minNeededForArch && ((O.overtimeDay || 0) === 0 || (O.repoHealth ?? 100) <= 85 || archH === 0))
         );
+    if (shouldArch && dailyHandoffBeforeArch && mode !== 'realistic') return 'handoff';
+    if (shouldArch && dailyClearBeforeArch && mode !== 'realistic' && hrsLeft >= estRemH + archH + extraGrillH + clearH) return 'clear';
     if (shouldArch && policy.projectHistory && O.scenarioId === 'auth-middleware-debt'
       && mode === 'optimal' && postArchK > smartMax && has(legalIds, 'clear')
       && hrsLeft >= clearH + archH + costH('grill') + costH('implement')) return 'clear';
