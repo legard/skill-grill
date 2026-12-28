@@ -1381,7 +1381,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
   function setDisclosurePillText(el, text) {
     if (!el) return;
-    setHtmlIfChanged(el, `${escapeHtml(text)} <span class="disc-cue" aria-hidden="true">ⓘ</span>`);
+    setHtmlIfChanged(el, `<span class="disc-label">${escapeHtml(text)}</span> <span class="disc-cue" aria-hidden="true">ⓘ</span>`);
   }
 
   function setModal(next, { skipSync = false, navigating = false } = {}) {

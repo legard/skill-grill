@@ -184,6 +184,10 @@
   gap: 8px;
 }
 
+.daily-share-btns:empty {
+  display: none;
+}
+
 .daily-share-btns .ga-button {
   flex: 1 1 180px;
   text-align: center;
@@ -199,13 +203,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px 10px;
-  padding: 5px 10px;
+  gap: 4px 8px;
+  padding: 4px 9px;
   background: #ffe174;
   border: 2.5px solid var(--ga-ink);
   box-shadow: 3px 3px 0 var(--ga-ink);
   font-family: var(--comic-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--ga-ink);
   text-align: center;
@@ -1631,8 +1635,12 @@
   width: min(540px, 94vw);
 }
 
+.overtime-modal {
+  padding: 12px 16px;
+}
+
 .overtime-modal-banner {
-  margin: -4px 0 10px;
+  margin: -2px 0 8px;
   border: 2.5px solid var(--ga-ink);
   border-radius: 8px;
   overflow: hidden;
@@ -1644,9 +1652,25 @@
   display: block;
   width: 100%;
   height: auto;
-  max-height: 108px;
+  max-height: 82px;
   aspect-ratio: 3 / 1;
   object-fit: cover;
+}
+
+.overtime-seed-pill {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+#overtime-tally {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.run-map-mobile-health {
+  display: none;
 }
 
 .review-choice-head {
@@ -1783,7 +1807,21 @@
   max-height: 92dvh;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 14px;
+  padding: 0;
+}
+
+.modes-modal > .guide-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 0;
+  padding: 10px 14px 8px;
+  background: var(--modal-bg, var(--ga-surface));
+  border-bottom: 2px solid var(--ga-ink);
+}
+
+.modes-modal > .modes-grid {
+  padding: 10px 14px 12px;
 }
 
 .modes-modal[hidden] {
@@ -1868,11 +1906,7 @@
   font-size: 11.5px;
   font-weight: 700;
   color: var(--ga-mid);
-  line-height: 1.28;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.26;
 }
 
 .mode-card-meta {
@@ -2437,7 +2471,7 @@
   position: relative;
   width: calc(100% + 18px);
   margin: 0 -9px 2px;
-  height: 66px;
+  height: 58px;
   overflow: hidden;
   border-bottom: 2.5px solid var(--ga-ink);
   background: #241f3a;
@@ -2567,6 +2601,34 @@
     line-height: 1.15;
   }
 
+  .modes-modal {
+    max-height: 94dvh;
+  }
+
+  .modes-modal > .guide-header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .modes-modal > .modes-grid {
+    padding: 8px 10px 12px;
+  }
+
+  .modes-modal .guide-header .tab-btn,
+  .mode-card-actions .mode-launch-btn,
+  .mode-card-actions .mode-secondary-btn,
+  .modes-detail-tabs .ga-button.modes-detail-tab,
+  .modes-collection-bar .ga-button.modes-col-open-btn,
+  .modes-daily-share-actions .ga-button,
+  .modes-progress-row .ga-button.modes-boss-go-campaign-btn {
+    min-height: 44px;
+    padding: 6px 10px;
+  }
+
+  .modes-detail-tabs .ga-button.modes-detail-tab {
+    font-size: 12px;
+  }
+
   .run-fork-grid,
   .review-choice-actions,
   .modes-cards-row {
@@ -2597,9 +2659,91 @@
 
   #stage.in-run-map #mast .tool-btn,
   #stage.in-run-map #mast .issue-tag {
-    min-height: 36px;
-    padding: 3px 7px;
-    font-size: 11px;
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  .run-map-mobile-health {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    background: var(--comic-card-paper);
+    color: var(--ga-ink);
+    border: 2px solid var(--ga-ink);
+    border-radius: 8px;
+    box-shadow: 0 2px 0 rgba(36, 31, 58, 0.22);
+    text-align: left;
+    cursor: pointer;
+    appearance: none;
+    font-family: inherit;
+  }
+
+  .run-map-mobile-health[data-ga-level="warn"] {
+    background: #fff4d6;
+    border-color: #9e5a00;
+  }
+
+  .run-map-mobile-health[data-ga-level="danger"] {
+    background: #ffe3e6;
+    border-color: var(--ga-danger);
+  }
+
+  #stage[data-shift="night"] .run-map-mobile-health {
+    background: #221a38;
+    color: #f6f0ff;
+    border-color: rgba(255, 225, 116, 0.45);
+  }
+
+  .run-map-mobile-health .rmmh-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+  }
+
+  .run-map-mobile-health .rmmh-label {
+    font-family: var(--comic-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+  }
+
+  .run-map-mobile-health .rmmh-val {
+    font-family: var(--comic-mono);
+    font-size: 12.5px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .run-map-mobile-health .rmmh-val.is-ok { color: var(--ga-success); }
+  .run-map-mobile-health .rmmh-val.is-warn { color: #8c4d00; }
+  .run-map-mobile-health .rmmh-val.is-danger { color: var(--ga-danger); }
+
+  #stage[data-shift="night"] .run-map-mobile-health .rmmh-val.is-ok { color: #5fe1bf; }
+  #stage[data-shift="night"] .run-map-mobile-health .rmmh-val.is-warn { color: #ffd479; }
+  #stage[data-shift="night"] .run-map-mobile-health .rmmh-val.is-danger { color: #ff8089; }
+
+  .run-map-mobile-health .rmmh-bar {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 48px;
+    height: 9px;
+  }
+
+  .run-map-mobile-health .rmmh-bar .measure-fill {
+    display: block;
+  }
+
+  .run-map-mobile-health .rmmh-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .run-map-panel {
@@ -2966,22 +3110,28 @@ html:not([data-reduced="1"]) #stage #stats .desk-shortcut .desk-new-badge {
 .desk-world #shelf-space.is-pitstop #shelf-chips-bar.is-retro-mode .shelf-chips {
   flex: none;
   max-height: none;
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: visible;
+  flex-wrap: wrap;
 }
 
 .retro-pitstop-banner {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   margin-top: 1px;
-  padding: 4px 8px;
+  padding: 4px 7px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
   background: linear-gradient(135deg, #fff4d6 0%, #ffe6cc 100%);
   border: 2px solid #9e2a2b;
   border-radius: 7px;
   box-shadow: 2px 2px 0 rgba(36, 31, 58, 0.22);
   color: #241f3a;
-  font-size: 10.5px;
-  line-height: 1.2;
+  font-size: 10px;
+  line-height: 1.18;
 }
 
 .retro-pitstop-banner .pitstop-head {

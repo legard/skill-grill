@@ -374,48 +374,127 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     ui.tourSpotlight.style.width = `${Math.round(spotW)}px`;
     ui.tourSpotlight.style.height = `${Math.round(spotH)}px`;
 
-    // ADR 0005 / ADR 0009: For tall left-column anchors (#bot-world on desktop or 92px #stack-space flask on mobile),
-    // place #tour-card to the right (spotRight + 14) with >= 8px margin and zero overlap.
+    // ADR 0005 / ADR 0009 / #35: Evaluate all 4 sides around #tour-spotlight and pick a
+    // zero-overlap placement (constraining maxWidth to the largest available free side if needed).
+    const gap = 14;
     const isMobileStackTarget = Boolean(targetSel === '#stack-space' && vw <= 780);
-    const availRightMob = Math.floor(vw - (spotRight + 14) - margin);
-    if (isMobileStackTarget && availRightMob >= 200) {
-      ui.tourCard.style.maxWidth = `${availRightMob}px`;
-    } else {
-      ui.tourCard.style.maxWidth = '';
-    }
+    ui.tourCard.style.maxWidth = '';
 
-    // Measure rendered card and clamp strictly inside viewport with 8px margin
-    const measuredW = ui.tourCard.offsetWidth || Math.min(410, vw - margin * 2);
-    const measuredH = ui.tourCard.offsetHeight || 195;
-    const cardW = Math.min(measuredW, vw - margin * 2);
-    const cardH = Math.min(measuredH, vh - margin * 2);
+    const measureCard = (maxW) => {
+      ui.tourCard.style.maxWidth = maxW ? `${Math.floor(maxW)}px` : '';
+      return {
+        w: Math.min(ui.tourCard.offsetWidth || Math.min(410, vw - margin * 2), vw - margin * 2),
+        h: Math.min(ui.tourCard.offsetHeight || 195, vh - margin * 2),
+      };
+    };
 
-    const canPlaceRight = spotRight + 14 + cardW <= vw - margin;
+    const availRight = Math.floor(vw - (spotRight + 14) - margin);
+    const availLeft = Math.floor((spotLeft - gap) - margin);
+    const availBelow = Math.floor(vh - (spotBottom + gap) - margin);
+    const availAbove = Math.floor((spotTop - gap) - margin);
+
+    const baseSize = measureCard(isMobileStackTarget && availRight >= 200 ? availRight : 0);
+    const cardW = baseSize.w;
+    const cardH = baseSize.h;
     const isTallLeftTarget = (targetSel === '#bot-world' || targetSel === '#stack-space')
       || (spotLeft < vw * 0.35 && spotH > vh * 0.35);
 
-    let cardLeft;
-    let cardTop;
-    if (isTallLeftTarget && canPlaceRight) {
-      cardLeft = Math.max(margin, Math.min(vw - cardW - margin, spotRight + 14));
-      cardTop = Math.max(margin, Math.min(vh - cardH - margin, isMobileStackTarget ? spotTop : (spotTop + spotH / 2 - cardH / 2)));
-    } else if (spotBottom + 14 + cardH <= vh - margin) {
-      cardLeft = Math.max(margin, Math.min(vw - cardW - margin, spotLeft + spotW / 2 - cardW / 2));
-      cardTop = spotBottom + 14;
-    } else if (spotTop - 14 - cardH >= margin) {
-      cardLeft = Math.max(margin, Math.min(vw - cardW - margin, spotLeft + spotW / 2 - cardW / 2));
-      cardTop = spotTop - 14 - cardH;
-    } else if (canPlaceRight) {
-      cardLeft = Math.max(margin, Math.min(vw - cardW - margin, spotRight + 14));
-      cardTop = Math.max(margin, Math.min(vh - cardH - margin, spotTop + spotH / 2 - cardH / 2));
-    } else {
-      cardLeft = Math.max(margin, Math.min(vw - cardW - margin, spotLeft + spotW / 2 - cardW / 2));
-      cardTop = spotTop >= vh - spotBottom ? margin : Math.max(margin, vh - cardH - margin);
-    }
-    cardTop = Math.max(margin, Math.min(vh - cardH - margin, cardTop));
+    const clampX = (x, w) => Math.max(margin, Math.min(vw - w - margin, x));
+    const clampY = (y, h) => Math.max(margin, Math.min(vh - h - margin, y));
+    const overlapsSpot = (left, top, w, h) => {
+      const ox = Math.min(left + w, spotRight) - Math.max(left, spotLeft);
+      const oy = Math.min(top + h, spotBottom) - Math.max(top, spotTop);
+      return ox > 0 && oy > 0;
+    };
 
-    ui.tourCard.style.left = `${Math.round(cardLeft)}px`;
-    ui.tourCard.style.top = `${Math.round(cardTop)}px`;
+    const candidates = [];
+    const pushRight = (w, h) => {
+      if (availRight >= w) {
+        candidates.push({
+          left: clampX(spotRight + 14, w),
+          top: clampY(isMobileStackTarget ? spotTop : (spotTop + spotH / 2 - h / 2), h),
+          w,
+          h,
+        });
+      }
+    };
+    const pushLeft = (w, h) => {
+      if (availLeft >= w) {
+        candidates.push({
+          left: clampX(spotLeft - gap - w, w),
+          top: clampY(spotTop + spotH / 2 - h / 2, h),
+          w,
+          h,
+        });
+      }
+    };
+    const pushBelow = (w, h) => {
+      if (availBelow >= h) {
+        candidates.push({
+          left: clampX(spotLeft + spotW / 2 - w / 2, w),
+          top: spotBottom + gap,
+          w,
+          h,
+        });
+      }
+    };
+    const pushAbove = (w, h) => {
+      if (availAbove >= h) {
+        candidates.push({
+          left: clampX(spotLeft + spotW / 2 - w / 2, w),
+          top: spotTop - gap - h,
+          w,
+          h,
+        });
+      }
+    };
+
+    if (isTallLeftTarget) {
+      pushRight(cardW, cardH);
+      pushBelow(cardW, cardH);
+      pushAbove(cardW, cardH);
+      pushLeft(cardW, cardH);
+    } else {
+      pushBelow(cardW, cardH);
+      pushAbove(cardW, cardH);
+      pushLeft(cardW, cardH);
+      pushRight(cardW, cardH);
+    }
+
+    let chosen = candidates.find((c) => !overlapsSpot(c.left, c.top, c.w, c.h));
+
+    // If default width didn't fit cleanly on left/right, try narrowing card to fit the wider side
+    if (!chosen) {
+      const sideTries = [
+        { side: 'left', avail: availLeft },
+        { side: 'right', avail: availRight },
+      ].sort((a, b) => b.avail - a.avail);
+      for (const s of sideTries) {
+        if (s.avail < 210) continue;
+        const shrunk = measureCard(s.avail);
+        if (shrunk.w <= s.avail && shrunk.h <= vh - margin * 2) {
+          const left = s.side === 'right' ? clampX(spotRight + gap, shrunk.w) : clampX(spotLeft - gap - shrunk.w, shrunk.w);
+          const top = clampY(spotTop + spotH / 2 - shrunk.h / 2, shrunk.h);
+          if (!overlapsSpot(left, top, shrunk.w, shrunk.h)) {
+            chosen = { left, top, w: shrunk.w, h: shrunk.h };
+            break;
+          }
+        }
+      }
+    }
+
+    // Final fallback: pick whichever vertical side has more space (never cover small targets unnecessarily)
+    if (!chosen) {
+      const fallbackSize = measureCard(0);
+      const left = clampX(spotLeft + spotW / 2 - fallbackSize.w / 2, fallbackSize.w);
+      const top = availAbove >= availBelow
+        ? clampY(margin, fallbackSize.h)
+        : clampY(vh - fallbackSize.h - margin, fallbackSize.h);
+      chosen = { left, top, w: fallbackSize.w, h: fallbackSize.h };
+    }
+
+    ui.tourCard.style.left = `${Math.round(chosen.left)}px`;
+    ui.tourCard.style.top = `${Math.round(chosen.top)}px`;
   }
 
   function renderTourStep() {
@@ -627,24 +706,20 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
       ui.cardInfo.style.maxHeight = '';
       if (!appState.infoPinned && ui.objects.contains(anchor) && window.innerHeight > 460) {
         // Keep the hovered card, More button, and any open #more-drawer cards clear of #card-info.
-        const card = anchor.getBoundingClientRect();
-        const panel = ui.cardInfo.getBoundingClientRect();
+        // Never lift #card-info above #more-drawer (that would obscure main #hand-cards and #more-toggle-btn);
+        // keep #more-drawer previews cleanly docked inside #inspector-anchor below the drawer.
         const drawerOpen = Boolean(appState.moreDrawerOpen && ui.moreDrawer && !ui.moreDrawer.hidden);
-        const insideDrawer = Boolean(drawerOpen && ui.moreDrawer.contains(anchor));
-        const drawerRect = drawerOpen ? ui.moreDrawer.getBoundingClientRect() : null;
-        const moreBottom = drawerRect
-          ? drawerRect.bottom
-          : (ui.moreToggleBtn ? ui.moreToggleBtn.getBoundingClientRect().bottom : 0);
-        const mastEl = document.getElementById('mast');
-        const mastBottom = mastEl ? mastEl.getBoundingClientRect().bottom : 0;
-        const overlapsCardOrDrawer = panel.top < Math.max(card.bottom, moreBottom);
-        if (overlapsCardOrDrawer) {
-          const clearanceTop = insideDrawer && drawerRect ? Math.min(card.top, drawerRect.top) : card.top;
-          if (clearanceTop - mastBottom > panel.height + 12) {
+        const insideDrawer = Boolean(drawerOpen && (ui.moreDrawer.contains(anchor) || (ui.moreToggleBtn && ui.moreToggleBtn.contains(anchor))));
+        if (!insideDrawer && !drawerOpen) {
+          const card = anchor.getBoundingClientRect();
+          const panel = ui.cardInfo.getBoundingClientRect();
+          const mastEl = document.getElementById('mast');
+          const mastBottom = mastEl ? mastEl.getBoundingClientRect().bottom : 0;
+          if (panel.top < card.bottom && card.top - mastBottom > panel.height + 12) {
             ui.cardInfo.classList.add('is-above-card');
             const bottom = ui.inspectorAnchor.getBoundingClientRect().bottom;
             const maxOffset = Math.max(0, bottom - (mastBottom + panel.height + 8));
-            const rawOffset = bottom - clearanceTop + 8;
+            const rawOffset = bottom - card.top + 8;
             ui.cardInfo.style.setProperty('--preview-offset', `${Math.round(Math.min(rawOffset, maxOffset))}px`);
           }
         }

@@ -3782,7 +3782,23 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     min-height: var(--tg-vh, 100dvh);
   }
 
-  #duel-challenge-banner { grid-column: 1 / -1; margin: 6px 12px 0; }
+  #duel-challenge-banner { grid-column: 1 / -1; margin: 4px 10px 0; }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world {
+    gap: 5px;
+    padding-block: 5px;
+  }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .mission-bubble,
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world #news {
+    padding: 5px 8px;
+  }
+
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .portrait-frame,
+  .app-shell:has(#duel-challenge-banner:not([hidden])) .desk-world .portrait-frame.portrait-sm {
+    width: 54px;
+    height: 54px;
+  }
 
   .bot-world[hidden] { display: none; }
 
@@ -4784,14 +4800,14 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
 
   #stage.has-mobile-dock {
     --m2-dock-body-h: 48px;
-    --m2-dock-total-h: calc(var(--m2-dock-body-h) + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
+    --m2-dock-total-h: calc(max(var(--m2-dock-body-h), 64px) + max(env(safe-area-inset-bottom), var(--tg-safe-bottom, 0px)));
   }
 
   #stage.has-mobile-dock:has(.mobile-confirm-dock.is-active) {
-    --m2-dock-body-h: 124px;
+    --m2-dock-body-h: 148px;
   }
 
-  #stage.has-mobile-dock .app-shell { padding-bottom: calc(var(--m2-dock-total-h, 48px) + 8px); }
+  #stage.has-mobile-dock .app-shell { padding-bottom: calc(var(--m2-dock-total-h, 64px) + 18px); }
 
   #stage.has-mobile-dock button, #stage.has-mobile-dock a, #stage.has-mobile-dock summary, #stage.has-mobile-dock [tabindex]:not([tabindex="-1"]) {
     scroll-margin-bottom: calc(var(--m2-dock-total-h, 48px) + 20px);
@@ -5466,14 +5482,16 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
   #stage[data-focused-table="1"] #news.is-stage-summary .news-details-cue {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 3px;
-    margin-top: 1px;
-    padding: 2px 8px;
+    min-height: 44px;
+    margin-top: 2px;
+    padding: 6px 12px;
     border: 1.5px solid currentColor;
     border-radius: 999px;
     background: transparent;
     color: inherit;
-    font: 700 10.5px/1.2 var(--comic-body);
+    font: 700 11px/1.2 var(--comic-body);
     cursor: pointer;
   }
 

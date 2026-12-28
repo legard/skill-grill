@@ -376,11 +376,19 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     ui.stage.classList.toggle('has-mobile-dock', showDock);
     if (!showDock) {
       ui.stage.style.removeProperty('--m2-dock-space');
+      ui.stage.style.removeProperty('--m2-dock-total-h');
       ui.mobileConfirmDock.classList.remove('is-active');
       syncMobileFocusVisuals();
       return;
     }
     ui.stage.style.setProperty('--m2-dock-space', '112px');
+    requestAnimationFrame(() => {
+      if (!ui.mobileConfirmDock || ui.mobileConfirmDock.hidden) return;
+      const measured = Math.ceil(ui.mobileConfirmDock.getBoundingClientRect().height || 0);
+      if (measured > 0) {
+        ui.stage.style.setProperty('--m2-dock-total-h', `${Math.max(56, measured)}px`);
+      }
+    });
 
     const resolved = resolveMobileFocusInfo(view);
     if (!resolved) {
@@ -496,12 +504,13 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
   function computeProportionalFlaskHeights(tokensList, availPx, gapPx = 4, scaleMax = 172, minBlkPx = 22) {
     const n = tokensList.length;
     if (!n || !(availPx > 20)) return [];
+    const safeMin = Math.max(20, Number(minBlkPx) || 22);
     const sumK = tokensList.reduce((acc, k) => acc + Math.max(0, Number(k) || 0), 0);
-    if (sumK <= 0) return tokensList.map(() => minBlkPx);
+    if (sumK <= 0) return tokensList.map(() => safeMin);
     const totalGaps = Math.max(0, n - 1) * gapPx;
     const targetTopPx = availPx * (sumK / scaleMax);
-    const availBlocksPx = Math.max(n * 4, targetTopPx - totalGaps);
-    const effMin = Math.min(minBlkPx, availBlocksPx / n);
+    const availBlocksPx = Math.max(n * safeMin, targetTopPx - totalGaps);
+    const effMin = safeMin;
     const weights = tokensList.map((k) => Math.max(1, Number(k) || 1));
     const heights = new Array(n).fill(0);
     const fixed = new Array(n).fill(false);
@@ -528,11 +537,11 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         break;
       }
     }
-    const rounded = heights.map((h) => Math.max(4, Math.floor(h * 10) / 10));
+    const rounded = heights.map((h) => Math.max(safeMin, Math.floor(h * 10) / 10));
     const totalRounded = rounded.reduce((a, b) => a + b, 0);
     if (totalRounded > availBlocksPx + 0.05 && totalRounded > 0) {
       const scale = availBlocksPx / totalRounded;
-      return rounded.map((h) => Math.max(4, Math.floor(h * scale * 10) / 10));
+      return rounded.map((h) => Math.max(safeMin, Math.floor(h * scale * 10) / 10));
     }
     return rounded;
   }
@@ -562,10 +571,10 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       const baseGapPx = 4;
       const targetTopPx = availPx * (sumK / 172);
       const needsDense = blocks.length > 1
-        && (targetTopPx - (blocks.length - 1) * baseGapPx < blocks.length * 18);
+        && (targetTopPx - (blocks.length - 1) * baseGapPx < blocks.length * 22);
       const effGapPx = needsDense ? 2 : baseGapPx;
-      const heights = computeProportionalFlaskHeights(tokensList, availPx, effGapPx, 172, needsDense ? 10 : 22);
-      const isDense = needsDense || heights.some((h) => h < 18);
+      const heights = computeProportionalFlaskHeights(tokensList, availPx, effGapPx, 172, needsDense ? 20 : 22);
+      const isDense = needsDense || heights.some((h) => h <= 22);
       ui.stackBlocks.classList.toggle('is-dense-stack', isDense);
       blocks.forEach((b, i) => {
         if (heights[i] > 0) b.style.setProperty('--blk-px', `${heights[i]}px`);
@@ -2919,7 +2928,9 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
 
     // Round 11 (Q1-A / Q9-A): 4-Slot (or 5-Slot Lena) Shelf Replace / Salvage bar (inline on desktop, unified Bottom Sheet on mobile M2!)
     if (ui.retroSalvageBar) {
-      if (shelfFull && isPlaying) {
+      const mobileRetroActive = isMobileM2Viewport();
+      const showRetroBar = Boolean(shelfFull && isPlaying && (!mobileRetroActive || appState.activeMobileSheet === 'retro'));
+      if (showRetroBar) {
         ui.retroSalvageBar.hidden = false;
         const owned = view.synergies || [];
         const maxSlotsCount = view.maxRetroSlots || 4;

@@ -264,7 +264,10 @@
 #workshop h2 {
   margin: 0;
   font-size: 1.2em;
-  flex: 1;
+  flex: 1 1 170px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 #workshop p { margin: .6em 0; }
@@ -2235,11 +2238,24 @@
 
   #workshop.action-sheet { margin: auto auto max(8px,env(safe-area-inset-bottom)); }
 
-  #workshop.action-sheet header { gap: 6px; padding: 6px 8px; }
+  #workshop.action-sheet header { gap: 6px 8px; padding: 6px 8px; flex-wrap: wrap; }
 
-  #workshop.action-sheet header img { width: 43px; height: 39px; }
+  #workshop.action-sheet header img { width: 40px; height: 36px; flex-shrink: 0; }
 
-  #workshop.action-sheet h2 { font-size: 15px; }
+  #workshop.action-sheet h2 {
+    font-size: 15px;
+    line-height: 1.2;
+    flex: 1 1 calc(100% - 54px);
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  #workshop.action-sheet .workshop-head-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
 
   #workshop.action-sheet > section { padding: 9px; }
 
