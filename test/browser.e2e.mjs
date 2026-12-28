@@ -23,6 +23,9 @@ import {
 } from './e2e-helper.mjs';
 import { graphs } from './graph.e2e.mjs';
 import { interactiveGuide, skillComics } from './guide.e2e.mjs';
+import { issue29UiContrastE2e } from './issue29-ui-contrast.e2e.mjs';
+import { issue30SaveIsolationE2e } from './issue30-save-isolation.e2e.mjs';
+import { issue31LazyDuelsE2e } from './issue31-lazy-duels.e2e.mjs';
 import { partner } from './partner.e2e.mjs';
 import { perf0010ColdStartAndRuntime } from './perf-0010.e2e.mjs';
 import { projectWeek, reviewWeek } from './project.e2e.mjs';
@@ -1310,6 +1313,9 @@ export const SUITE_REGISTRY = [
   { id: 'mobile-campaign-zh', groups: ['campaign', 'campaign-3', 'smoke'], fn: mobileCampaignZh },
   { id: 'subpath-hosting', groups: ['campaign', 'campaign-3'], fn: subpathHosting },
   { id: 'seams-fix-issue17', groups: ['campaign', 'campaign-3'], fn: seamsFixIssue17E2e },
+  { id: 'issue29-ui-contrast', groups: ['campaign', 'campaign-1'], fn: issue29UiContrastE2e },
+  { id: 'issue30-save-isolation', groups: ['campaign', 'campaign-3'], fn: issue30SaveIsolationE2e },
+  { id: 'issue31-lazy-duels', groups: ['campaign', 'campaign-1'], fn: issue31LazyDuelsE2e },
   { id: 'run-smoke', groups: ['smoke'], fn: runSmoke },
   { id: 'daily-smoke', groups: ['smoke'], fn: dailySmoke },
   { id: 'boss-smoke', groups: ['smoke'], fn: bossSmoke },
