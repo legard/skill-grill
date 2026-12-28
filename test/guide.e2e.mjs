@@ -60,8 +60,9 @@ export async function interactiveGuide(browser) {
       return page.locator(sel).first().click();
     };
     try {
-      await page.goto(`${BASE_URL}/?seed=${seed}&lang=${locale}&fast=1`);
+      await page.goto(`${BASE_URL}/?lang=${locale}&fast=1`);
       await page.waitForFunction(() => window.__GA_READY__);
+      await page.evaluate((s) => window.__GA__.reset(s), seed);
       if (await page.isVisible('#comic-skip')) await page.click('#comic-skip');
       const lead = locale === 'ru' ? /техлид/i : /tech lead/i;
       assert.match(await page.innerText('#news-stamp'), lead);
@@ -219,7 +220,7 @@ export async function skillComics(browser) {
       });
     });
     try {
-      await page.goto(`${BASE_URL}/?lang=${locale}&fast=1&seed=1000`);
+      await page.goto(`${BASE_URL}/?lang=${locale}&fast=1`);
       await page.waitForFunction(() => window.__GA_READY__);
       if (await page.isVisible('#comic-skip')) await page.click('#comic-skip');
       const snapshot = () => page.evaluate(() => JSON.stringify(window.__GA__.state()));

@@ -210,7 +210,7 @@ export async function bossMobileAndRematch(browser) {
 // 3. #toggle-hide-badges profile reflection in Campaign + active Dark Matt combat parameter lock
 export async function bossToggleHideBadgesSync(browser) {
   const { ctx, page, consoleErrors, pageErrors, failedResources } = await openModePage(browser, {
-    url: `${BASE_URL}/?mode=campaign&seed=1000&lang=en&fast=1`,
+    url: `${BASE_URL}/?mode=campaign&lang=en&fast=1`,
   });
   try {
     // Enable #toggle-hide-badges in Campaign pause menu and verify it stays checked on re-open

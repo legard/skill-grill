@@ -4143,8 +4143,8 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     });
     $('#skip-cards').addEventListener('click', () => {
       const target =
-        (!ui.runMapPanel?.hidden && ui.runMapPanel.querySelector('.run-node-btn:not(:disabled), button:not(:disabled)'))
-        || (!ui.bossArena?.hidden && ui.bossArena.querySelector('.boss-move-btn:not(:disabled), button:not(:disabled)'))
+        (!ui.runMapPanel?.hidden && (ui.runMapPanel.querySelector('.run-node-btn:not(:disabled)') || ui.runMapPanel.querySelector('button:not(:disabled)')))
+        || (!ui.bossArena?.hidden && (ui.bossArena.querySelector('.boss-move-btn:not(:disabled)') || ui.bossArena.querySelector('button:not(:disabled)')))
         || $('#hand-cards .playing-card:not(:disabled)')
         || $('#boundary-controls button:not(:disabled)');
       if (target) {
