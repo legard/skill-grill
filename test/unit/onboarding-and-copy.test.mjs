@@ -3798,7 +3798,7 @@ test('Text Clarity T09 (Slice 4 — TXT-29 Hygiene & Dead-Key Gate): 0 dead i18n
     add(`dilemma_${dId}_title`);
     add(`dilemma_${dId}_summary`);
   }
-  for (const cid of ['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact']) {
+  for (const cid of ['quick_clear', 'auto_wizard', 'async_senior', 'monorepo_steroids', 'subagent_pool', 'handoff_relay', 'smart_compact', 'blitz_grill', 'deep_modules']) {
     add(`synergy_${cid}_ot6_note`);
   }
   for (const cid of ['yolo_deploy', 'monorepo_steroids', 'async_senior', 'iron_lint', 'hotfix_gremlin', 'blitz_grill', 'glass_cannon_tdd']) {

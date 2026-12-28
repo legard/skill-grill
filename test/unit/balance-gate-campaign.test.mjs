@@ -1117,7 +1117,7 @@ test('Review & Playtest Regressions (F1-F12 + Hydrogen): all confirmed fixes', (
     Sdenis.persona.curseMult = 1.5;
     Sdenis.persona.hoursDelta = 0;
     GAME_RULES.reconcileSavedPersona(Sdenis);
-    assert.equal(Sdenis.persona.standardsRiskPenalty, 10);
+    assert.equal(Sdenis.persona.standardsRiskPenalty, 15);
     assert.equal(Sdenis.persona.curseMult, 1);
     assert.equal(Sdenis.persona.hoursDelta, 1);
   }
@@ -3949,7 +3949,7 @@ test('Astra 6.3 Review Regressions (F1–F4, F6–F7): honest review_fix/push de
     assert.equal(unplanned.forecast.total, unplanned.actualDrop, 'F3: forecast must match actual HP drop');
     assert.equal(planned.forecast.debtHpLoss, 0, 'F3: planned refactor must forecast 0% debt loss');
     assert.equal(planned.actualDrop, 0);
-    assert.equal(deepMod.forecast.debtHpLoss, 11, 'F3: deep_modules halves debt damage to 11%');
+    assert.equal(deepMod.forecast.debtHpLoss, 18, 'F3: deep_modules reduces debt damage to 18%');
     assert.equal(deepMod.forecast.total, deepMod.actualDrop);
   }
 

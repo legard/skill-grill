@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  GAME_RULES,
   OT6_SHIFT_GUARDRAIL_IDS,
   OVERTIME_MILESTONE_TWISTS,
   computeRank,
@@ -12,69 +11,61 @@ import {
   getReviewRisk,
   getViewModel,
   hourCost,
-  legalActionIds,
-  observe,
   tokenCost,
 } from '../../public/play/rules.js';
 import { localizeOvertimeMilestoneTwist, localizeOvertimeModifiers } from '../../public/play/run.js';
 import { makePolicy } from '../../agents/policy.mjs';
-import { loadKernel, jumpRogueliteStage, startRun } from './_helpers.mjs';
+import { loadKernel, jumpRogueliteStage, simulateFreeRunKernel, startRun } from './_helpers.mjs';
 
-const makeLcg = (seed) => {
-  let w = (seed >>> 0) || 42;
-  return {
-    rand() {
-      w = (Math.imul(w, 1664525) + 1013904223) >>> 0;
-      return w / 4294967296;
-    },
-  };
-};
+const SHARED_KERNEL = loadKernel();
 
 function simulateRun(seed, personaId = 'default', opts = {}, maxSteps = 600) {
-  const S = GAME_RULES.makeRunState(seed, makeLcg(seed), { personaId });
-  const pol = makePolicy('optimal', opts);
-  let steps = 0;
+  const pol = makePolicy('optimal', {
+    ...opts,
+    ...(opts.skipAllRetro ? { skipRetro: true } : {}),
+  });
   let fridayHoursLimit = null;
   let fridayHadTightDeadline = false;
   let freshOffered = 0;
   let freshPicked = 0;
   let preOt6Choices = null;
 
-  while (GAME_RULES.status(S) === 'playing' && steps < maxSteps) {
-    if (opts.lockChips && S.mission && S.mission.debtAuditCleanEntry) {
-      S.mission.debtAuditCleanEntry = false;
-    }
-    if (S.run.day === 5 && S.run.phase === 'stage' && fridayHoursLimit === null) {
-      fridayHoursLimit = S.hoursLimit;
-      fridayHadTightDeadline = Boolean(
-        S.mission.tightDeadline
-        || (S.mission.complications || []).some((c) => (typeof c === 'string' ? c : c && c.id) === 'tight-deadline'),
-      );
-    }
-    if (S.mission && S.mission.retroWindow && S.mission.preOt6Rebuild && !preOt6Choices) {
-      preOt6Choices = (S.mission.retroChoices || []).slice();
-    }
-    const O = observe(S);
-    const l = legalActionIds(S);
-    if (!l.length) break;
-    if (O.retroWindow && Array.isArray(O.retroChoices) && O.retroChoices.includes('fresh_glossary')) {
-      freshOffered += 1;
-    }
-    const act = (opts.skipAllRetro && O.retroWindow)
-      ? (l.includes('clear') ? 'clear' : l[0])
-      : pol({ observation: O, legal: l });
-    if (O.retroWindow && ['retro-a', 'retro-b', 'retro-c'].includes(act)) {
-      const idx = act === 'retro-a' ? 0 : (act === 'retro-b' ? 1 : 2);
-      if ((O.retroChoices || [])[idx] === 'fresh_glossary') freshPicked += 1;
-    }
-    GAME_RULES.apply(S, { id: act });
-    S.turn += 1;
-    steps += 1;
-  }
+  const { S, status } = simulateFreeRunKernel(seed, {
+    kernelSession: SHARED_KERNEL,
+    personaId,
+    policyFn: ({ observation: O, legal: l }) => {
+      const act = (opts.skipAllRetro && O.retroWindow)
+        ? (l.includes('retro_skip') ? 'retro_skip' : l[0])
+        : pol({ observation: O, legal: l });
+      if (O.retroWindow && ['retro-a', 'retro-b', 'retro-c'].includes(act)) {
+        const idx = act === 'retro-a' ? 0 : (act === 'retro-b' ? 1 : 2);
+        if ((O.retroChoices || [])[idx] === 'fresh_glossary') freshPicked += 1;
+      }
+      return act;
+    },
+    maxSteps,
+    lockChips: Boolean(opts.lockChips),
+    skipAllRetro: Boolean(opts.skipAllRetro),
+    onStepBefore: ({ S: st, O }) => {
+      if (st.run.day === 5 && st.run.phase === 'stage' && fridayHoursLimit === null) {
+        fridayHoursLimit = st.hoursLimit;
+        fridayHadTightDeadline = Boolean(
+          st.mission.tightDeadline
+          || (st.mission.complications || []).some((c) => (typeof c === 'string' ? c : c && c.id) === 'tight-deadline'),
+        );
+      }
+      if (st.mission && st.mission.retroWindow && st.mission.preOt6Rebuild && !preOt6Choices) {
+        preOt6Choices = (st.mission.retroChoices || []).slice();
+      }
+      if (O.retroWindow && Array.isArray(O.retroChoices) && O.retroChoices.includes('fresh_glossary')) {
+        freshOffered += 1;
+      }
+    },
+  });
 
   return {
     S,
-    won: GAME_RULES.status(S) === 'won' || Boolean(S.run.bossDefeated),
+    won: status === 'won' || Boolean(S.run.bossDefeated),
     days: (S.run.completedNodes || []).length,
     otDays: Math.max(0, (S.run.completedNodes || []).length - 5),
     fridayHoursLimit,
@@ -135,7 +126,7 @@ test('Issue #14 AC2: Pre-OT6 Overtime Pit-Stop exposes OT6 preview, highlights s
   S.run.isOvertime = true;
   S.run.bossDefeated = true;
   S.run.phase = 'stage';
-  S.shelf.retroChips = ['quick_clear', 'subagent_pool', 'handoff_relay', 'deep_modules'];
+  S.shelf.retroChips = ['quick_clear', 'subagent_pool', 'handoff_relay', 'deep_modules', 'clean_pr'];
   S.shelf.collectedRetroChips = S.shelf.retroChips.slice();
   S.mission = {
     ...S.mission,
@@ -190,14 +181,17 @@ test('Issue #14 AC2: Pre-OT6 Overtime Pit-Stop exposes OT6 preview, highlights s
     );
     assert.deepEqual(
       [...vm.mission.preOt6PitStop.shiftingChipIds],
-      ['quick_clear', 'subagent_pool', 'handoff_relay'],
-      `${loc}: Pit-Stop must highlight equipped 0h-shifting guardrails`,
+      ['quick_clear', 'subagent_pool', 'handoff_relay', 'deep_modules'],
+      `${loc}: Pit-Stop must highlight all equipped 0h-shifting guardrails including deep_modules`,
     );
     const qcSyn = vm.synergies.find((x) => x.id === 'quick_clear');
     const dmSyn = vm.synergies.find((x) => x.id === 'deep_modules');
+    const cpSyn = vm.synergies.find((x) => x.id === 'clean_pr');
     assert.equal(qcSyn.ot6Shifted, true, `${loc}: quick_clear must be flagged ot6Shifted`);
     assert.ok(qcSyn.ot6EffectNote.length >= 10, `${loc}: quick_clear must carry localized ot6EffectNote`);
-    assert.equal(dmSyn.ot6Shifted, false, `${loc}: deep_modules must not be flagged ot6Shifted`);
+    assert.equal(dmSyn.ot6Shifted, true, `${loc}: deep_modules must be flagged ot6Shifted (0h /arch shifts at OT6)`);
+    assert.ok(dmSyn.ot6EffectNote.length >= 10, `${loc}: deep_modules must carry localized ot6EffectNote`);
+    assert.equal(cpSyn.ot6Shifted, false, `${loc}: clean_pr must not be flagged ot6Shifted`);
   }
 
   // 2. Verify retroShelfFullHint click order ("below" first, then "above") across EN/ZH/RU

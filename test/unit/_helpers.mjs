@@ -61,6 +61,7 @@ export function startRun(api, seed, options = {}) {
     _rng: rng.state,
     seed,
     turn: 0,
+    stepSeq: 0,
     log: [],
     ...GAME_RULES.makeRunState(seed, { rand: () => rng.rand() }, options),
   };
@@ -277,4 +278,62 @@ export function runBalanceEpisode(S, policyFn, maxSteps = 260, opts = {}) {
     stageSpares,
     actionCounts,
   };
+}
+
+/**
+ * Shared deterministic real-kernel Free Run / Overtime episode simulator.
+ * Runs exclusively through GAKernel (`loadKernel` + `startRun` + `api.step`),
+ * asserts integer `S.turn` before and after every step, verifies step legality,
+ * and uses real `retro_skip` when `skipAllRetro` is enabled.
+ */
+export function simulateFreeRunKernel(seed, {
+  kernelSession = null,
+  personaId = 'default',
+  policyFn = null,
+  maxSteps = 600,
+  initChips = null,
+  lockChips = false,
+  skipAllRetro = false,
+  onStepBefore = null,
+  onStepAfter = null,
+} = {}) {
+  const session = kernelSession || loadKernel();
+  const { kernel, api } = session;
+  startRun(api, seed, { personaId });
+  if (Array.isArray(initChips)) {
+    kernel.S.shelf.retroChips = initChips.slice();
+    kernel.S.shelf.collectedRetroChips = initChips.slice();
+  }
+  assert.equal(Number.isInteger(kernel.S.turn), true, `Seed ${seed}: initial S.turn must be an integer`);
+  let steps = 0;
+  while (api.status() === 'playing' && steps < maxSteps) {
+    const S = kernel.S;
+    if (lockChips && S.mission && S.mission.debtAuditCleanEntry) {
+      S.mission.debtAuditCleanEntry = false;
+    }
+    const O = observe(S);
+    const legal = legalActionIds(S);
+    if (!legal.length) break;
+    if (typeof onStepBefore === 'function') onStepBefore({ S, O, legal, steps });
+    const act = (skipAllRetro && O.retroWindow)
+      ? (legal.includes('retro_skip') ? 'retro_skip' : legal[0])
+      : policyFn({ observation: O, legal, state: S });
+    assert.ok(
+      legal.includes(act),
+      `Seed ${seed} step ${steps}: policy returned illegal action "${act}" (legal: ${legal.join(', ')})`,
+    );
+    assert.equal(
+      api.step(act),
+      true,
+      `Seed ${seed} step ${steps}: kernel rejected legal action "${act}"`,
+    );
+    assert.equal(
+      Number.isInteger(kernel.S.turn),
+      true,
+      `Seed ${seed} step ${steps}: S.turn must remain an integer (got ${kernel.S.turn})`,
+    );
+    if (typeof onStepAfter === 'function') onStepAfter({ S: kernel.S, act, steps });
+    steps += 1;
+  }
+  return { S: kernel.S, api, status: api.status(), steps };
 }

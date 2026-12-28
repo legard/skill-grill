@@ -439,7 +439,7 @@ export async function runPersonasAndLenaFifthSlot(browser) {
   for (const [personaId, verifyFn] of [
     ['denis', (st, denisHackHidden) => {
       assert.equal(st.persona.id, 'denis');
-      assert.equal(st.repoHealth, 85, 'Denis must start at 85% Repo Health');
+      assert.equal(st.repoHealth, 80, 'Denis must start at 80% Repo Health');
       assert.ok(st.shelf.retroChips.includes('spec_fanout'), 'Denis must start with spec_fanout');
       assert.equal(st.persona.hoursDelta, 1);
       assert.equal(denisHackHidden, false, 'Denis must still have access to Denis Hack');
