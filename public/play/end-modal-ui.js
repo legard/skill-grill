@@ -1670,6 +1670,12 @@ export function renderEndModal({ elements, data, commands }) {
   elements.end.classList.toggle('is-daily-end', isDaily);
   elements.end.classList.toggle('is-run-end', isRun);
 
+  // Restore permanent structural sections (defense-in-depth after offline fallback)
+  if (elements.rankStamp) elements.rankStamp.hidden = false;
+  if (elements.headMetrics) elements.headMetrics.hidden = false;
+  if (elements.tally) elements.tally.hidden = false;
+  if (elements.debrief) elements.debrief.hidden = false;
+
   // Reset optional mode-specific blocks before filling
   if (elements.restartBtn) elements.restartBtn.hidden = false;
   if (elements.teamFates) { elements.teamFates.hidden = true; elements.teamFates.innerHTML = ''; }

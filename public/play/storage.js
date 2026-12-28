@@ -4,8 +4,15 @@
 import {
   applyDailyOutcome,
   normalizeDailyDate,
+  parseStrictDailyDate,
   recomputeDailyStats,
 } from './daily.js';
+import {
+  BOSS_ATTACKS,
+  BOSS_MOVES,
+  BOSS_REMATCH_PATTERNS,
+} from './boss.js';
+import { PERSONAS, TROPHIES } from './scenarios.js';
 import { sanitizeDuelNickname } from './duels.js';
 import GAME_RULES, {
   buildDuelVerdictData,
@@ -108,11 +115,20 @@ export function readResetGeneration() {
   }
 }
 
+const VALID_TROPHY_IDS = new Set(TROPHIES.map((tr) => tr.id));
+const VALID_STICKER_IDS = new Set(['zen_master', 'run_winner', 'king_duct_tape', 'survived_vibecode']);
+const VALID_PERSONA_IDS = new Set(PERSONAS.map((p) => p.id));
+const BOSS_ATTACK_BY_ID = new Map(BOSS_ATTACKS.map((a) => [a.id, a]));
+const VALID_BOSS_PATTERN_IDS = new Set(BOSS_REMATCH_PATTERNS);
+const VALID_MOVE_COLORS = new Set(['green', 'yellow', 'red']);
+
 export function sanitizeEquippedBadge(raw, unlockedTrophies = []) {
   if (!isPlainObject(raw)) return null;
   const kind = raw.kind === 'sticker' ? 'sticker' : (raw.kind === 'trophy' ? 'trophy' : '');
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   if (!kind || !id) return null;
+  if (kind === 'trophy' && !VALID_TROPHY_IDS.has(id)) return null;
+  if (kind === 'sticker' && !VALID_STICKER_IDS.has(id)) return null;
   if (Array.isArray(unlockedTrophies) && !unlockedTrophies.includes(id)) return null;
   return { kind, id };
 }
@@ -129,7 +145,7 @@ export function validateAndMigrateSavedState(st) {
   ) {
     return null;
   }
-  if (typeof st.turn !== 'number' || !Number.isInteger(st.turn) || st.turn < 0) return null;
+  if (typeof st.turn !== 'number' || !Number.isInteger(st.turn) || st.turn < 0 || st.turn > 5000) return null;
   if (st._rng !== undefined && (typeof st._rng !== 'number' || !Number.isFinite(st._rng))) return null;
   if (st._rng === undefined) st._rng = Math.imul((Number(st.seed) >>> 0) || 1, 2654435761) >>> 0;
   const numFields = [
@@ -138,7 +154,12 @@ export function validateAndMigrateSavedState(st) {
     st.contextK, st.score, st.mission.num, st.mission.act, st.mission.difficulty,
   ];
   if (!numFields.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (!Number.isInteger(st.stage) || st.stage < 0 || st.stage > 50) return null;
+  if (!Number.isInteger(st.stagesCleared) || st.stagesCleared < 0 || st.stagesCleared > 50) return null;
+  if (st.hoursLeft < 0 || st.hoursLeft > 200 || st.hoursLimit < 0 || st.hoursLimit > 200) return null;
+  if (st.contextK < 0 || st.contextK > 2000 || st.score < -100000 || st.score > 1000000) return null;
   if (!Array.isArray(st.shelf.retroChips) || !Array.isArray(st.future)) return null;
+  if (st.stack.length > 200 || st.future.length > 20 || st.shelf.retroChips.length > 12) return null;
   if (!st.shelf.retroChips.every((cid) => typeof cid === 'string' && cid.length > 0)) return null;
   if (st.mission.midEventsFired !== undefined && !Array.isArray(st.mission.midEventsFired)) return null;
   st.mission.midEventsFired = Array.isArray(st.mission.midEventsFired)
@@ -148,13 +169,13 @@ export function validateAndMigrateSavedState(st) {
     if (
       !isPlainObject(fm)
       || typeof fm.num !== 'number' || !Number.isFinite(fm.num)
-      || typeof fm.hoursBudget !== 'number' || !Number.isFinite(fm.hoursBudget)
-      || !Array.isArray(fm.startStack)
+      || typeof fm.hoursBudget !== 'number' || !Number.isFinite(fm.hoursBudget) || fm.hoursBudget < 0 || fm.hoursBudget > 200
+      || !Array.isArray(fm.startStack) || fm.startStack.length > 200
     ) {
       return null;
     }
     for (const blk of fm.startStack) {
-      if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK)) return null;
+      if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK) || blk.tokensK < 0 || blk.tokensK > 500) return null;
     }
     if (fm.midEventsFired !== undefined && !Array.isArray(fm.midEventsFired)) return null;
     fm.midEventsFired = Array.isArray(fm.midEventsFired)
@@ -162,7 +183,23 @@ export function validateAndMigrateSavedState(st) {
       : [];
   }
   for (const blk of st.stack) {
-    if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK)) return null;
+    if (!isPlainObject(blk) || typeof blk.tokensK !== 'number' || !Number.isFinite(blk.tokensK) || blk.tokensK < 0 || blk.tokensK > 500) return null;
+  }
+  if (st.daily && st.daily.active) {
+    if (!isPlainObject(st.daily) || !parseStrictDailyDate(st.daily.dateStr)) return null;
+    if (st.daily.stageMoves !== undefined) {
+      if (
+        !Array.isArray(st.daily.stageMoves)
+        || st.daily.stageMoves.length > 2
+        || st.daily.stageMoves.some((row) => !Array.isArray(row))
+      ) {
+        return null;
+      }
+      st.daily.stageMoves = st.daily.stageMoves.map((row) => (
+        row.filter((c) => typeof c === 'string' && VALID_MOVE_COLORS.has(c)).slice(-80)
+      ));
+      while (st.daily.stageMoves.length < 2) st.daily.stageMoves.push([]);
+    }
   }
   if (st.run && st.run.active) {
     const validPhases = new Set(['map', 'stage', 'overtime_choice', 'finished']);
@@ -170,6 +207,7 @@ export function validateAndMigrateSavedState(st) {
     if (!Array.isArray(st.run.usedScenarioIds) || !Array.isArray(st.run.completedNodes) || !Array.isArray(st.run.mapDays)) {
       return null;
     }
+    if (st.run.usedScenarioIds.length > 400 || st.run.completedNodes.length > 400 || st.run.mapDays.length > 400) return null;
     if (!st.run.usedScenarioIds.every((id) => typeof id === 'string')) return null;
     if (!st.run.completedNodes.every(isPlainObject) || !st.run.mapDays.every(isPlainObject)) return null;
     if (st.run.phase === 'map') {
@@ -182,11 +220,34 @@ export function validateAndMigrateSavedState(st) {
   if (st.boss && st.boss.active) {
     if (!isPlainObject(st.boss) || !isPlainObject(st.boss.currentAttack)) return null;
     const bossNums = [st.boss.bossHp, st.boss.bossMaxHp, st.boss.playerHp, st.boss.playerMaxHp, st.boss.round, st.boss.phase];
-    if (!bossNums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
-    if (!Array.isArray(st.boss.attackBag)) st.boss.attackBag = [];
+    if (!bossNums.every((n) => typeof n === 'number' && Number.isInteger(n))) return null;
+    if (st.boss.bossMaxHp < 1 || st.boss.bossMaxHp > 1000) return null;
+    if (st.boss.bossHp < 1 || st.boss.bossHp > st.boss.bossMaxHp) return null;
+    if (st.boss.playerMaxHp < 1 || st.boss.playerMaxHp > 500) return null;
+    if (st.boss.playerHp < 1 || st.boss.playerHp > st.boss.playerMaxHp) return null;
+    if (st.boss.round < 1 || st.boss.round > 500) return null;
+    if (st.boss.phase !== 1 && st.boss.phase !== 2) return null;
+    const catAtk = typeof st.boss.currentAttack.id === 'string' ? BOSS_ATTACK_BY_ID.get(st.boss.currentAttack.id) : null;
+    if (!catAtk || st.boss.currentAttack.counterId !== catAtk.counterId || st.boss.currentAttack.dmg !== catAtk.dmg) return null;
+    st.boss.currentAttack = {
+      ...catAtk,
+      ...(st.boss.currentAttack.isCdTrap ? { isCdTrap: true } : {}),
+    };
+    if (st.boss.lockedMoveId != null && (typeof st.boss.lockedMoveId !== 'string' || !Object.hasOwn(BOSS_MOVES, st.boss.lockedMoveId))) {
+      return null;
+    }
+    if (st.boss.pattern !== undefined && (typeof st.boss.pattern !== 'string' || !VALID_BOSS_PATTERN_IDS.has(st.boss.pattern))) {
+      return null;
+    }
+    st.boss.attackBag = Array.isArray(st.boss.attackBag)
+      ? st.boss.attackBag.filter((id) => typeof id === 'string' && BOSS_ATTACK_BY_ID.has(id)).slice(0, 50)
+      : [];
+    st.boss.superCharge = Math.min(100, toSafeNonNegInt(st.boss.superCharge));
+    st.boss.combo = Math.min(500, toSafeNonNegInt(st.boss.combo));
+    st.boss.maxCombo = Math.min(500, Math.max(st.boss.combo, toSafeNonNegInt(st.boss.maxCombo)));
   }
   // Normalize numeric counters (guards against malformed localStorage strings/HTML)
-  st.peakTokens = toSafeNonNegInt(st.peakTokens);
+  st.peakTokens = Math.min(2000, toSafeNonNegInt(st.peakTokens));
   st.trail.tornadoHits = toSafeNonNegInt(st.trail.tornadoHits);
   st.trail.unresolvedDebt = toSafeNonNegInt(st.trail.unresolvedDebt);
   st.trail.denisHacksUsed = toSafeNonNegInt(st.trail.denisHacksUsed);
@@ -211,7 +272,7 @@ export function validateAndMigrateSavedState(st) {
   } else {
     st.peakContextStage = null;
   }
-  // Safe migration defaults for optional/newer fields
+  // Safe migration defaults & size bounds for optional/newer fields
   if (!Array.isArray(st.lastCascade)) st.lastCascade = [];
   if (!Array.isArray(st.playedScenarios)) st.playedScenarios = [];
   if (!Array.isArray(st.playedSkills)) st.playedSkills = [];
@@ -219,6 +280,12 @@ export function validateAndMigrateSavedState(st) {
   if (!Array.isArray(st.runLog)) st.runLog = [];
   if (!Array.isArray(st.moveHistory)) st.moveHistory = [];
   if (!Array.isArray(st.handSlots)) st.handSlots = [];
+  if (st.levelLog.length > 2000 || st.runLog.length > 5000 || st.handSlots.length > 30) return null;
+  st.levelLog = st.levelLog.slice(-500);
+  st.runLog = st.runLog.slice(-2000);
+  st.moveHistory = st.moveHistory.slice(-80);
+  st.playedScenarios = st.playedScenarios.slice(-200);
+  st.playedSkills = st.playedSkills.slice(-100);
   if (!Array.isArray(st.shelf.denisBombs)) st.shelf.denisBombs = [];
   if (!Array.isArray(st.shelf.archCandidates)) st.shelf.archCandidates = [];
   if (!Array.isArray(st.shelf.collectedRetroChips)) st.shelf.collectedRetroChips = st.shelf.retroChips.slice();
@@ -264,8 +331,9 @@ export function validateAndMigrateSavedState(st) {
   }
   if (!isPlainObject(st.synergyState)) st.synergyState = { usesThisStage: {}, triggeredThisStep: [] };
   if (!isPlainObject(st.settings)) st.settings = { hideBadgesFromAct1: false };
+  st.settings.hideBadgesFromAct1 = st.settings.hideBadgesFromAct1 === true;
   if (typeof st.hardcoreQualified !== 'boolean') {
-    st.hardcoreQualified = Boolean(st.settings.hideBadgesFromAct1);
+    st.hardcoreQualified = st.settings.hideBadgesFromAct1;
   }
   st.totalStages = Math.max(1, Math.min(20, Math.round(st.totalStages)));
   st.shelf.ticketsTotal = Math.min(20, toSafeNonNegInt(st.shelf.ticketsTotal));
@@ -413,28 +481,33 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
 
   function loadMetaFromStorage() {
     const raw = loadPlainObject(META_KEY);
-    const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies));
+    const trophies = migrateTrophyIds(sanitizeStringArray(raw.trophies)).filter((id) => VALID_TROPHY_IDS.has(id));
+    const unseenTrophies = migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)).filter((id) => VALID_TROPHY_IDS.has(id));
+    const clearedStages = [...new Set(sanitizeNumberArray(raw.clearedStages).filter((n) => n >= 1 && n <= 10))].sort((a, b) => a - b);
+    const selectedPersona = typeof raw.selectedPersona === 'string' && VALID_PERSONA_IDS.has(raw.selectedPersona)
+      ? raw.selectedPersona
+      : 'default';
     return {
-      campaignRunCount: safeNonNegNumber(raw.campaignRunCount, 0),
-      rotateFinale: Boolean(raw.rotateFinale),
+      campaignRunCount: Math.min(100000, safeNonNegNumber(raw.campaignRunCount, 0)),
+      rotateFinale: raw.rotateFinale === true,
       recentScenarios: sanitizeStringArray(raw.recentScenarios).slice(-18),
-      hideBadgesFromAct1: Boolean(raw.hideBadgesFromAct1),
-      clearedStages: sanitizeNumberArray(raw.clearedStages),
-      seenCues: sanitizeStringArray(raw.seenCues),
-      bossUnlocked: Boolean(raw.bossUnlocked),
-      bossDefeated: Boolean(raw.bossDefeated),
+      hideBadgesFromAct1: raw.hideBadgesFromAct1 === true,
+      clearedStages,
+      seenCues: sanitizeStringArray(raw.seenCues).slice(-100),
+      bossUnlocked: raw.bossUnlocked === true,
+      bossDefeated: raw.bossDefeated === true,
       bossCertificateJson: typeof raw.bossCertificateJson === 'string' ? raw.bossCertificateJson : '',
-      bossRematchCount: safeNonNegNumber(raw.bossRematchCount, 0),
-      lastBossPattern: typeof raw.lastBossPattern === 'string' && raw.lastBossPattern ? raw.lastBossPattern : null,
+      bossRematchCount: Math.min(100000, safeNonNegNumber(raw.bossRematchCount, 0)),
+      lastBossPattern: typeof raw.lastBossPattern === 'string' && VALID_BOSS_PATTERN_IDS.has(raw.lastBossPattern) ? raw.lastBossPattern : null,
       trophies,
-      unseenTrophies: migrateTrophyIds(sanitizeStringArray(raw.unseenTrophies)),
+      unseenTrophies,
       equippedBadge: sanitizeEquippedBadge(raw.equippedBadge, trophies),
       duelNickname: sanitizeDuelNickname(raw.duelNickname),
-      goldenBot: Boolean(raw.goldenBot),
-      deskNewItems: safeNonNegNumber(raw.deskNewItems, 0),
-      bestCleanBoundaryStreak: safeNonNegNumber(raw.bestCleanBoundaryStreak, 0),
-      bestRunDenisHacks: safeNonNegNumber(raw.bestRunDenisHacks, 0),
-      selectedPersona: typeof raw.selectedPersona === 'string' ? raw.selectedPersona : 'default',
+      goldenBot: raw.goldenBot === true,
+      deskNewItems: Math.min(100, safeNonNegNumber(raw.deskNewItems, 0)),
+      bestCleanBoundaryStreak: Math.min(1000, safeNonNegNumber(raw.bestCleanBoundaryStreak, 0)),
+      bestRunDenisHacks: Math.min(1000, safeNonNegNumber(raw.bestRunDenisHacks, 0)),
+      selectedPersona,
       lastCampaignSummary: isPlainObject(raw.lastCampaignSummary) ? raw.lastCampaignSummary : null,
     };
   }
@@ -586,12 +659,12 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       ...(fresh.trophies || []),
       ...(appState.meta.trophies || []),
       ...(Array.isArray(patch.trophies) ? patch.trophies : []),
-    ]);
+    ]).filter((id) => VALID_TROPHY_IDS.has(id));
     const nextUnseenTrophies = migrateTrophyIds(
       Array.isArray(patch.unseenTrophies)
         ? patch.unseenTrophies
         : [...(fresh.unseenTrophies || []), ...(appState.meta.unseenTrophies || [])],
-    );
+    ).filter((id) => VALID_TROPHY_IDS.has(id));
     const nextEquippedRaw = Object.hasOwn(patch, 'equippedBadge')
       ? patch.equippedBadge
       : (fresh.equippedBadge ?? appState.meta.equippedBadge);

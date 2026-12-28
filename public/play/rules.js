@@ -3843,6 +3843,7 @@ function applyWithTeachingInner(S, act, tools = null) {
       Math.max(0, Number(S.mission && S.mission.dailyStageIndex !== undefined ? S.mission.dailyStageIndex : S.stagesCleared) || 0),
     );
     while (S.daily.stageMoves.length <= dailyStageIdx) S.daily.stageMoves.push([]);
+    if (!Array.isArray(S.daily.stageMoves[dailyStageIdx])) S.daily.stageMoves[dailyStageIdx] = [];
     S.daily.stageMoves[dailyStageIdx].push(moveColor);
     if (S.daily.stageMoves[dailyStageIdx].length > 80) S.daily.stageMoves[dailyStageIdx].shift();
   }

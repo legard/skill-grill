@@ -786,7 +786,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       ui.duelBanner.hidden = !banner.visible;
       if (banner.visible) {
         const titleHtml = banner.nickname
-          ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
+          ? escapeHtml(t('duelBannerTitleFrom', { name: '\u0000' })).replace('\u0000', () => `<bdi>${escapeHtml(banner.nickname)}</bdi>`)
           : escapeHtml(banner.title);
         const guestNoteHtml = banner.guestStreakNote
           ? `<span class="duel-goal-chip is-guest-note">${escapeHtml(banner.guestStreakNote)}</span>`
@@ -961,9 +961,14 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         prop = appState.deskMod.deskMiniature(S, friday, urgent);
       } else {
         prop = { svg: deskProp(false, false), item: 11 };
-        coord.loadDeskMod().then(() => {
-          if (kernel.S && !appState.isBooting) syncDOM();
-        }).catch(() => {});
+        if (!appState.deskPrefetchFailed && !appState.deskModPromise) {
+          coord.loadDeskMod().then(() => {
+            appState.deskPrefetchFailed = false;
+            if (kernel.S && !appState.isBooting) syncDOM();
+          }).catch(() => {
+            appState.deskPrefetchFailed = true;
+          });
+        }
       }
     }
     const deskLabel = escapeHtml(t('deskOpen'));
@@ -984,8 +989,12 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
         : '');
     if (prop) {
       const shortcut = ui.stats.querySelector('.desk-shortcut');
-      shortcut.addEventListener('pointerenter', () => { coord.loadDeskMod().catch(() => {}); }, { once: true });
-      shortcut.addEventListener('focus', () => { coord.loadDeskMod().catch(() => {}); }, { once: true });
+      shortcut.addEventListener('pointerenter', () => {
+        if (!appState.deskPrefetchFailed) coord.loadDeskMod().catch(() => { appState.deskPrefetchFailed = true; });
+      }, { once: true });
+      shortcut.addEventListener('focus', () => {
+        if (!appState.deskPrefetchFailed) coord.loadDeskMod().catch(() => { appState.deskPrefetchFailed = true; });
+      }, { once: true });
       shortcut.onclick = () => coord.showWeekDesk(shortcut, prop.item);
     }
     for (const statBtn of ui.stats.querySelectorAll('.measure[data-stat-id]')) {

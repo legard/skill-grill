@@ -615,10 +615,16 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const storyOpen = ui.debriefBody.querySelector('.result-story')?.open;
     const retroRecord = stageNum === 3 && view.project?.materials.findLast(item => item.stage === 3 && item.action === 'retro');
     const diagnosis = retroRecord && view.project.materials.findLast(item=>item.name === 'diagnosis');
-    const hasIntegrationJobs = Boolean(view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs));
-    if (hasIntegrationJobs && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
+    const needsWorkshopForResult = Boolean(
+      view.project?.materials.some(item => item.stage === stageNum && ['PR', 'branch'].includes(item.name) && item.jobs)
+      || ([6, 8].includes(stageNum) && (view.project?.access || view.project?.churn)),
+    );
+    if (needsWorkshopForResult && !appState.workshopUiMod && !appState.lazyInFlight.has('stage-result-workshop')) {
       appState.lazyInFlight.add('stage-result-workshop');
+      const startRunToken = appState.currentRunToken;
+      const startResetGen = appState.localResetGeneration;
       const rerenderStageResult = () => {
+        if (startRunToken !== appState.currentRunToken || startResetGen !== appState.localResetGeneration) return;
         if (appState.activeModal === 'debrief' && appState.debriefModalSource === 'transition' && kernel.S) {
           const reviewWasOpen = Boolean(ui.debriefBody.querySelector('.book-review')?.open);
           const nextView = getViewModel(kernel.S, appState.currentLocale);
@@ -633,7 +639,9 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         rerenderStageResult();
       }).catch(() => {
         appState.lazyInFlight.delete('stage-result-workshop');
-        coord.showLazyLoadErrorToast(rerenderStageResult);
+        if (startRunToken === appState.currentRunToken && startResetGen === appState.localResetGeneration) {
+          coord.showLazyLoadErrorToast(rerenderStageResult);
+        }
       });
     }
     const integrationHtml = appState.workshopUiMod ? appState.workshopUiMod.integrationResult(view, stageNum, t, escapeHtml) : '';
@@ -726,7 +734,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     }
     if ([6,8].includes(stageNum) && (view.project?.access || view.project?.churn)) {
       const guest = renderGuest(ui.debriefBody,view.project.access || kernel.S.project.reportAccess);
-      ui.debriefBody.querySelector('.result-next').before(guest);
+      if (guest) ui.debriefBody.querySelector('.result-next').before(guest);
     }
     if (replay) {
       const parts = ui.debriefBody.querySelectorAll(':scope > :is(.result-dialogue,.result-close-bark,.graph-result,p)');
@@ -3597,11 +3605,14 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       syncDeskShortcutBadge();
     }
     coord.hideCardInfo();
+    const startRunToken = appState.currentRunToken;
+    const startResetGen = appState.localResetGeneration;
     const startModal = appState.activeModal;
     const startComic = appState.activeComic;
     const startTour = appState.activeTour;
     const launch = (mod) => {
       if (weekDesk.open) return;
+      if (appState.currentRunToken !== startRunToken || appState.localResetGeneration !== startResetGen) return;
       if (appState.activeModal !== startModal || appState.activeComic !== startComic || appState.activeTour !== startTour) return;
       if (document.querySelector('dialog[open]')) return;
       if (!appState.openWeekDeskFn) {
@@ -3618,10 +3629,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       appState.lazyInFlight.add('desk');
       coord.loadDeskMod().then((mod) => {
         appState.lazyInFlight.delete('desk');
+        appState.deskPrefetchFailed = false;
         launch(mod);
       }).catch(() => {
         appState.lazyInFlight.delete('desk');
-        coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+        if (appState.currentRunToken === startRunToken && appState.localResetGeneration === startResetGen) {
+          coord.showLazyLoadErrorToast(() => showWeekDesk(button, item));
+        }
       });
     }
   }
@@ -3631,8 +3645,13 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     delete ui.end.dataset.fallback;
     ui.end.querySelector('#end-fallback-modes-btn')?.remove();
     ui.end.querySelector('#end-fallback-retry-btn')?.remove();
-    const fold = $('#plan-fold');
-    if (fold) fold.hidden = false;
+    for (const el of ui.end.querySelectorAll('[data-fallback-hidden]')) {
+      el.hidden = false;
+      delete el.dataset.fallbackHidden;
+    }
+    for (const el of [$('#plan-fold'), ui.endRankStamp, ui.endHeadMetrics, ui.tally, ui.endDebrief]) {
+      if (el) el.hidden = false;
+    }
   }
 
   function renderEndFallbackModal(view, onRetryLoad) {
@@ -3642,13 +3661,18 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     const isBoss = Boolean(view.boss && view.boss.active);
     const isDaily = Boolean(view.daily && view.daily.active);
     const isRun = Boolean(view.run && view.run.active);
+    const overtimeStopped = Boolean(isRun && !won && (view.run.overtimeStopped || view.run.victoryLocked));
+    const effectiveWin = won || overtimeStopped;
     const isCampaign = !isBoss && !isDaily && !isRun;
 
     ui.end.dataset.fallback = '1';
+    ui.end.classList.toggle('lost', !effectiveWin);
     if (ui.endSeal) {
-      ui.endSeal.textContent = won
-        ? t('endSealCampaignWon')
-        : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
+      ui.endSeal.textContent = isRun && overtimeStopped
+        ? t('runEndSealOvertimeStop', { n: view.run.day || 1 })
+        : effectiveWin
+          ? t('endSealCampaignWon')
+          : t('endSealStageLost', { n: (view.campaign && view.campaign.stageNum) || 1 });
     }
     if (ui.endTitle) {
       ui.endTitle.textContent = isBoss
@@ -3656,7 +3680,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         : isDaily
           ? t(won ? 'dailyWonTitle' : 'dailyLostTitle', { n: view.daily.dayNumber || 1 })
           : isRun
-            ? t(won ? 'runWonTitle' : 'runLostTitle')
+            ? (won ? t('runWonTitle') : (overtimeStopped ? t('runOvertimeStopTitle', { n: view.run.day || 1 }) : t('runLostTitle')))
             : t(won ? 'wonTitle' : 'lostTitle');
     }
     if (ui.endCause) {
@@ -3692,7 +3716,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       ui.endBossHardcoreBtn,
     ];
     for (const el of hideEls) {
-      if (el) el.hidden = true;
+      if (el) {
+        if (!el.hidden) el.dataset.fallbackHidden = '1';
+        el.hidden = true;
+      }
     }
     if (ui.retryLevelBtn) {
       ui.retryLevelBtn.hidden = !(isCampaign && !won);
