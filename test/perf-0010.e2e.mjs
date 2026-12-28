@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 
 import {
   BASE_URL,
   PUBLIC_DIR,
   createGamePage,
+  withSuiteArtifacts,
 } from './e2e-helper.mjs';
 
 const HIDDEN_GUIDE_ONLY_IMGS = [
@@ -285,5 +289,278 @@ export async function perf0010ColdStartAndRuntime(browser) {
     }
   }
 
-  console.log('✓ perf-0010-cold-start-and-runtime (landing <=5KB & 0 EN fetch, /play/ 0 hidden guide/comic/deferred loads, inert/aria-busy boot, renderDeck=1, 0 rect on pointermove, dynamic modals & PNG)');
+  // 5. Issue #36 (SG-A3-19, SG-A3-20) regressions:
+  //    5a. Modal open/close zero-churn: dRenderDeck === 0 & dSyncDom === 0 & #hand-cards DOM preserved
+  //    5b. Mode switches run <= 1 syncDOM pass (no double syncDOM after G.restore)
+  //    5c. window.scroll triggers 0 synchronous getBoundingClientRect / getComputedStyle calls
+  //    5d. Card play overlay transition resets trigger 0 synchronous offsetWidth reflows
+  //    5e. Standalone ?codex=1 avoids hidden background portraits & #codex-grid artwork uses loading="lazy"
+  //    5f. Late i18n/preload.js never double-fetches locale JSON; mode-scoped idle prefetch
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const errors = [];
+    const reqUrls = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('request', (req) => {
+      reqUrls.push(req.url().replace(BASE_URL, '').split('?')[0]);
+    });
+    try {
+      await page.goto(`${BASE_URL}/play/?mode=campaign&seed=11&lang=en&fast=1`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
+
+      // 5a. Modal open/close zero-churn (dRenderDeck === 0, dSyncDom === 0, same card DOM node, inert & focus intact)
+      await page.evaluate(() => {
+        window.__FIRST_CARD_REF__ = document.querySelector('#hand-cards .playing-card');
+      });
+      const beforeModals = await page.evaluate(() => ({
+        renderDeck: window.__GA_PERF__?.renderDeckCount || 0,
+        syncDom: window.__GA_PERF__?.syncDomCount || 0,
+      }));
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        await page.click('#codex-btn');
+        await page.waitForSelector('#codex-modal:not([hidden])');
+        const codexInert = await page.evaluate(() => Boolean(document.querySelector('.app-shell')?.inert));
+        assert.equal(codexInert, true, 'App shell must be inert while Codex is open');
+        await page.click('#codex-close');
+        await page.waitForSelector('#codex-modal[hidden]', { state: 'attached' });
+
+        await page.click('#guide-btn');
+        await page.waitForSelector('#guide:not([hidden])');
+        await page.click('#guide-header-close');
+        await page.waitForSelector('#guide[hidden]', { state: 'attached' });
+
+        await page.click('#pause');
+        await page.waitForSelector('#menu:not([hidden])');
+        await page.click('#resume');
+        await page.waitForSelector('#menu[hidden]', { state: 'attached' });
+      }
+      const afterModals = await page.evaluate(() => ({
+        renderDeck: window.__GA_PERF__?.renderDeckCount || 0,
+        syncDom: window.__GA_PERF__?.syncDomCount || 0,
+        sameCardNode: document.querySelector('#hand-cards .playing-card') === window.__FIRST_CARD_REF__,
+        shellInert: Boolean(document.querySelector('.app-shell')?.inert),
+      }));
+      assert.equal(
+        afterModals.renderDeck - beforeModals.renderDeck,
+        0,
+        `Opening/closing modals must have dRenderDeck === 0, got ${afterModals.renderDeck - beforeModals.renderDeck}`,
+      );
+      assert.equal(
+        afterModals.syncDom - beforeModals.syncDom,
+        0,
+        `Opening/closing modals must have dSyncDom === 0, got ${afterModals.syncDom - beforeModals.syncDom}`,
+      );
+      assert.equal(afterModals.sameCardNode, true, '#hand-cards DOM nodes must not be torn down by modal cycles');
+      assert.equal(afterModals.shellInert, false, 'App shell inert must clear after modals close');
+
+      // 5b. Mode switches run <= 1 syncDOM pass each
+      await page.click('#modes-btn');
+      await page.waitForSelector('#modes-modal:not([hidden]) .mode-card');
+      const syncBeforeDaily = await page.evaluate(() => window.__GA_PERF__?.syncDomCount || 0);
+      await page.click('#modes-modal .mode-daily [data-mode-action="start-daily"]');
+      await page.waitForFunction(() => window.__GA__.state().daily?.active === true);
+      const syncAfterDaily = await page.evaluate(() => window.__GA_PERF__?.syncDomCount || 0);
+      assert.ok(
+        syncAfterDaily - syncBeforeDaily <= 1,
+        `Switching to Daily Grill must run <= 1 syncDOM pass, got ${syncAfterDaily - syncBeforeDaily}`,
+      );
+
+      await page.click('#modes-btn');
+      await page.waitForSelector('#modes-modal:not([hidden]) .mode-run [data-mode-action="start-run"]');
+      const syncBeforeRun = await page.evaluate(() => window.__GA_PERF__?.syncDomCount || 0);
+      await page.click('#modes-modal .mode-run [data-mode-action="start-run"]');
+      await page.waitForFunction(() => window.__GA__.state().run?.active === true);
+      const syncAfterRun = await page.evaluate(() => window.__GA_PERF__?.syncDomCount || 0);
+      assert.ok(
+        syncAfterRun - syncBeforeRun <= 1,
+        `Switching to Free Run must run <= 1 syncDOM pass, got ${syncAfterRun - syncBeforeRun}`,
+      );
+
+      // 5c. window.scroll triggers 0 synchronous getBoundingClientRect / getComputedStyle calls
+      const scrollStats = await page.evaluate(() => {
+        let rectCalls = 0;
+        let styleCalls = 0;
+        const origRect = Element.prototype.getBoundingClientRect;
+        const origStyle = window.getComputedStyle;
+        Element.prototype.getBoundingClientRect = function patchedRect() {
+          rectCalls += 1;
+          return origRect.call(this);
+        };
+        window.getComputedStyle = function patchedStyle(...args) {
+          styleCalls += 1;
+          return origStyle.apply(this, args);
+        };
+        try {
+          for (let i = 0; i < 6; i += 1) {
+            window.dispatchEvent(new Event('scroll'));
+          }
+        } finally {
+          Element.prototype.getBoundingClientRect = origRect;
+          window.getComputedStyle = origStyle;
+        }
+        return { rectCalls, styleCalls };
+      });
+      assert.equal(scrollStats.rectCalls, 0, `window.scroll must call getBoundingClientRect 0 times, got ${scrollStats.rectCalls}`);
+      assert.equal(scrollStats.styleCalls, 0, `window.scroll must call getComputedStyle 0 times, got ${scrollStats.styleCalls}`);
+
+      assert.deepEqual(errors, [], `Unexpected page errors in section 5a-5c: ${errors.join('; ')}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 5d. Non-fast card play overlay resets trigger 0 synchronous offsetWidth reflows (rAF batched)
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    try {
+      await page.goto(`${BASE_URL}/play/?mode=daily&date=2026-01-06&lang=en`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
+      const offsetReads = await page.evaluate(() => {
+        const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+        let reads = 0;
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+          configurable: true,
+          get() {
+            reads += 1;
+            return desc.get.call(this);
+          },
+        });
+        try {
+          // Two consecutive moves exercise both fresh class adds and active animation restarts
+          window.__GA__.step('wait');
+          window.__GA__.step('wait');
+        } finally {
+          Object.defineProperty(HTMLElement.prototype, 'offsetWidth', desc);
+        }
+        return reads;
+      });
+      assert.equal(offsetReads, 0, `Consecutive card plays must trigger 0 synchronous offsetWidth reflows, got ${offsetReads}`);
+      assert.deepEqual(errors, [], `Unexpected page errors in section 5d: ${errors.join('; ')}`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 5e. Standalone ?codex=1 avoids loading hidden background portraits & #codex-grid uses loading="lazy"
+  {
+    const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const reqs = [];
+    page.on('request', (req) => {
+      reqs.push(req.url().replace(BASE_URL, '').split('?')[0]);
+    });
+    try {
+      await page.goto(`${BASE_URL}/play/?codex=1&seed=11&lang=en`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
+      await page.waitForSelector('#codex-grid .codex-card');
+
+      const bgPortraitReqs = reqs.filter((u) => u.includes('/assets/characters/'));
+      assert.deepEqual(
+        bgPortraitReqs,
+        [],
+        `Standalone ?codex=1 must not fetch hidden background portraits, saw: ${bgPortraitReqs.join(', ')}`,
+      );
+      const codexImgStats = await page.evaluate(() => {
+        const imgs = [...document.querySelectorAll('#codex-grid img')];
+        return {
+          total: imgs.length,
+          allLazy: imgs.every((img) => img.getAttribute('loading') === 'lazy'),
+        };
+      });
+      assert.ok(codexImgStats.total >= 20, `Expected >= 20 #codex-grid artwork images, got ${codexImgStats.total}`);
+      assert.equal(codexImgStats.allLazy, true, 'All #codex-grid artwork images must have loading="lazy"');
+
+      // Closing standalone Codex hydrates background portraits without rebuilding #hand-cards
+      const deckBeforeClose = await page.evaluate(() => window.__GA_PERF__?.renderDeckCount || 0);
+      await page.click('#codex-done-btn');
+      await page.waitForSelector('#codex-modal[hidden]', { state: 'attached' });
+      const afterClose = await page.evaluate(() => ({
+        deckCount: window.__GA_PERF__?.renderDeckCount || 0,
+        botPortraitImg: Boolean(document.querySelector('#bot-portrait img')),
+        missionPortraitImg: Boolean(document.querySelector('#mission-portrait img')),
+      }));
+      assert.equal(afterClose.deckCount, deckBeforeClose, 'Closing standalone Codex must not rebuild #hand-cards');
+      assert.equal(afterClose.botPortraitImg, true, 'Closing standalone Codex must hydrate #bot-portrait');
+      assert.equal(afterClose.missionPortraitImg, true, 'Closing standalone Codex must hydrate #mission-portrait');
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 5f. Mode-scoped idle prefetch (no denis-hack.webp in Ship Week; no workshop-ui/desk in Daily Grill)
+  //     + late i18n/preload.js never double-fetches locale JSON
+  {
+    // Ship Week: idle asset prefetch must NOT include denis-hack.webp
+    const { ctx: c1, page: p1 } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const shipWeekReqs = [];
+    p1.on('request', (req) => shipWeekReqs.push(req.url().replace(BASE_URL, '').split('?')[0]));
+    try {
+      await p1.goto(`${BASE_URL}/play/?mode=campaign&seed=11&lang=en`, { waitUntil: 'networkidle' });
+      await p1.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
+      await p1.waitForFunction(() => (window.__GA_VFX__?.prefetched?.length || 0) >= 5, null, { timeout: 8000 });
+      const prefetched = await p1.evaluate(() => window.__GA_VFX__?.prefetched || []);
+      assert.equal(
+        prefetched.some((u) => u.includes('denis-hack.webp')),
+        false,
+        `Ship Week idle prefetch must exclude denis-hack.webp, got: ${prefetched.join(', ')}`,
+      );
+      assert.equal(
+        shipWeekReqs.some((u) => u.includes('denis-hack.webp')),
+        false,
+        'Ship Week must never request denis-hack.webp',
+      );
+    } finally {
+      await c1.close();
+    }
+
+    // Daily Grill: lazy-module idle prefetch loads modes/end ONLY (never workshop-ui.js or desk.js)
+    // AND delayed i18n/preload.js triggers at most 1 fetch of /play/i18n/en.json
+    const { ctx: c2, page: p2 } = await createGamePage(browser, { width: 1280, height: 800 }, {
+      routeOptions: { gameDir: PUBLIC_DIR },
+    });
+    const dailyReqs = [];
+    p2.on('request', (req) => dailyReqs.push(req.url().replace(BASE_URL, '').split('?')[0]));
+    await p2.route('**/play/i18n/preload.js', async (route) => {
+      await new Promise((r) => setTimeout(r, 350));
+      await route.continue();
+    });
+    try {
+      await p2.goto(`${BASE_URL}/play/?mode=daily&date=2026-01-06&lang=en`, { waitUntil: 'networkidle' });
+      await p2.waitForFunction(() => window.__GA_READY__ === true, null, { timeout: 15000 });
+      // Wait for post-load 3s idle lazy module prefetch to warm modes/end
+      await p2.waitForTimeout(3600);
+      const enJsonFetches = dailyReqs.filter((u) => u === '/play/i18n/en.json').length;
+      assert.equal(enJsonFetches, 1, `Delayed preload.js must not double-fetch en.json, got ${enJsonFetches} fetches`);
+      assert.equal(dailyReqs.includes('/play/workshop-ui.js'), false, 'Daily Grill must NOT idle-prefetch workshop-ui.js');
+      assert.equal(dailyReqs.includes('/play/desk.js'), false, 'Daily Grill must NOT idle-prefetch desk.js');
+    } finally {
+      await c2.close();
+    }
+  }
+
+  console.log('✓ perf-0010-cold-start-and-runtime (landing <=5KB & 0 EN fetch, /play/ modulepreload + scoped prefetch, zero-churn modals, <=1 mode-switch syncDOM, 0 scroll/overlay reflows, standalone ?codex=1)');
+}
+
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  withSuiteArtifacts('perf-0010', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      await perf0010ColdStartAndRuntime(browser);
+    } finally {
+      await browser.close();
+    }
+  }).catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
 }

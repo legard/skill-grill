@@ -1,9 +1,8 @@
 // Motion, Canvas VFX, portrait animation, audio mood/SFX bridge, and __GA_VFX__ / __GA_SOUND__ / __GA_PERF__.
 
 import {
-  IDLE_PREFETCH_NEAR_CARDS,
-  IDLE_PREFETCH_NIGHT_BOUNDARIES,
   MotionVfxEngine,
+  getModeIdlePrefetchUrls,
   idlePrefetchAssets,
 } from './motion-vfx.js';
 import {
@@ -153,17 +152,43 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     const danger = zone === 'dumb' || zone === 'risk' || kernel.S.botEmotion === 'strained';
     const beat = danger ? 'warning' : 'look';
     gaze.tired = kernel.S.shift === 'night';
-    if (event && appState.cachedBotPortraitCenter) {
-      gaze.look = Math.tanh((event.clientX - appState.cachedBotPortraitCenter.x) / (innerWidth * .48));
-      gaze.gazeY = Math.tanh((event.clientY - appState.cachedBotPortraitCenter.y) / (innerHeight * .48));
+    if (event) {
+      let center = appState.cachedBotPortraitCenter;
+      if (!center && ui.botPortrait) {
+        center = getElCenter(ui.botPortrait);
+        appState.cachedBotPortraitCenter = center;
+      }
+      if (center) {
+        gaze.look = Math.tanh((event.clientX - center.x) / (innerWidth * .48));
+        gaze.gazeY = Math.tanh((event.clientY - center.y) / (innerHeight * .48));
+      }
     }
     if (current && gaze.beat === beat && ui.botPortrait.querySelector('[data-beat="' + beat + '"]')) return;
     gaze.beat = beat;
     playPortrait(ui.botPortrait, 'bot', danger ? 2 : 0, gaze);
   }
 
+  const pendingOverlayRestarts = new Map();
+  const overlayCleanupTimers = new Map();
+  let overlayRestartRaf1 = null;
+  let overlayRestartRaf2 = null;
+
+  function cancelOverlayRestarts() {
+    if (overlayRestartRaf1 !== null) {
+      cancelAnimationFrame(overlayRestartRaf1);
+      overlayRestartRaf1 = null;
+    }
+    if (overlayRestartRaf2 !== null) {
+      cancelAnimationFrame(overlayRestartRaf2);
+      overlayRestartRaf2 = null;
+    }
+    pendingOverlayRestarts.clear();
+    overlayCleanupTimers.clear();
+  }
+
   function clearVfxTimers() {
     stopEffects();
+    cancelOverlayRestarts();
     clearTimeout(appState.idleTimer);
     for (const stop of activePortraits.values()) stop();
     const pending = appState.activeVfxTimers;
@@ -229,11 +254,15 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
   }
 
   function syncArtStageSnapshot() {
-    appState.lastArtStageSnapshot = computeArtStageSnapshot();
-    if (ui.botPortrait && isElementRendered(ui.botPortrait)) {
-      appState.cachedBotPortraitCenter = getElCenter(ui.botPortrait);
+    const snapshot = computeArtStageSnapshot();
+    appState.lastArtStageSnapshot = snapshot;
+    const isBoss = Boolean(kernel.S && kernel.S.boss && kernel.S.boss.active);
+    if (!isBoss && snapshot.actors.length > 0) {
+      appState.cachedBotPortraitCenter = { x: snapshot.actors[0].x, y: snapshot.actors[0].y };
+    } else if (isBoss) {
+      appState.cachedBotPortraitCenter = null;
     }
-    return appState.lastArtStageSnapshot;
+    return snapshot;
   }
 
   function getElCenter(el, fallback = null) {
@@ -247,12 +276,78 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
     return { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 };
   }
 
+  function flushOverlayRestarts() {
+    overlayRestartRaf2 = null;
+    if (isMotionReduced()) {
+      pendingOverlayRestarts.clear();
+      return;
+    }
+    const batches = [...pendingOverlayRestarts.entries()];
+    pendingOverlayRestarts.clear();
+    for (const [el, classMap] of batches) {
+      if (!el || !el.isConnected) continue;
+      for (const [cls, durationMs] of classMap.entries()) {
+        el.classList.add(cls);
+        if (Number.isFinite(durationMs) && durationMs > 0) {
+          const timerMap = overlayCleanupTimers.get(el) || new Map();
+          overlayCleanupTimers.set(el, timerMap);
+          const timerId = scheduleVfxTimer(() => {
+            el.classList.remove(cls);
+            if (timerMap.get(cls) === timerId) timerMap.delete(cls);
+          }, durationMs, () => {
+            el.classList.remove(cls);
+            if (timerMap.get(cls) === timerId) timerMap.delete(cls);
+          });
+          timerMap.set(cls, timerId);
+        }
+      }
+    }
+  }
+
+  function scheduleOverlayRestartFlush() {
+    if (overlayRestartRaf1 !== null || overlayRestartRaf2 !== null) return;
+    overlayRestartRaf1 = requestAnimationFrame(() => {
+      overlayRestartRaf1 = null;
+      overlayRestartRaf2 = requestAnimationFrame(flushOverlayRestarts);
+    });
+  }
+
   function triggerOverlayAnim(el, cls, durationMs) {
     if (!el || isMotionReduced()) return;
+    const prevTimers = overlayCleanupTimers.get(el);
+    if (prevTimers && prevTimers.has(cls)) {
+      const prevId = prevTimers.get(cls);
+      clearTimeout(prevId);
+      appState.activeVfxTimers = appState.activeVfxTimers.filter((item) => item.id !== prevId);
+      prevTimers.delete(cls);
+    }
+    const wasActive = el.classList.contains(cls);
+    const pendingForEl = pendingOverlayRestarts.get(el);
+    if (!wasActive) {
+      if (pendingForEl) {
+        pendingForEl.delete(cls);
+        if (pendingForEl.size === 0) pendingOverlayRestarts.delete(el);
+      }
+      el.classList.add(cls);
+      if (Number.isFinite(durationMs) && durationMs > 0) {
+        const timerMap = overlayCleanupTimers.get(el) || new Map();
+        overlayCleanupTimers.set(el, timerMap);
+        const timerId = scheduleVfxTimer(() => {
+          el.classList.remove(cls);
+          if (timerMap.get(cls) === timerId) timerMap.delete(cls);
+        }, durationMs, () => {
+          el.classList.remove(cls);
+          if (timerMap.get(cls) === timerId) timerMap.delete(cls);
+        });
+        timerMap.set(cls, timerId);
+      }
+      return;
+    }
     el.classList.remove(cls);
-    void el.offsetWidth;
-    el.classList.add(cls);
-    scheduleVfxTimer(() => el.classList.remove(cls), durationMs);
+    const classMap = pendingForEl || new Map();
+    classMap.set(cls, durationMs);
+    pendingOverlayRestarts.set(el, classMap);
+    scheduleOverlayRestartFlush();
   }
 
   function reactToMove(container, emotion, { clear, tornado, built, forgot, look = 0 }) {
@@ -1207,7 +1302,9 @@ export function createFxBridge({ ui, appState, kernel, G, t, coord }) {
   function clearVfxCanvas() { vfxEngine.clearAll(); }
 
   function scheduleIdlePrefetch() {
-    return idlePrefetchAssets([...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS], {
+    const mode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : 'campaign';
+    const urls = getModeIdlePrefetchUrls(mode);
+    return idlePrefetchAssets(urls, {
       prefetchedStore: prefetchedAssets,
       onComplete: () => {},
     });

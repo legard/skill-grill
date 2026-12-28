@@ -62,10 +62,13 @@ test('Task 0010 AC2: /play/index.html lazy-loads hidden guide/phase-tree images,
   const html = fs.readFileSync(path.join(PLAY_DIR, 'index.html'), 'utf8');
 
   assert.equal(fs.existsSync(path.join(PLAY_DIR, 'style-pack', 'entry.css')), false, 'style-pack/entry.css must be removed');
+  assert.equal(fs.existsSync(path.join(PLAY_DIR, 'style-pack', 'theme.css')), false, 'style-pack/theme.css must be merged into kit.css and removed');
   assert.equal(html.includes('style-pack/entry.css'), false, 'index.html must not reference style-pack/entry.css');
+  assert.equal(html.includes('style-pack/theme.css'), false, 'index.html must not reference style-pack/theme.css');
   assert.ok(html.includes('href="style-pack/tokens.css"'), 'index.html must link tokens.css directly');
   assert.ok(html.includes('href="style-pack/kit.css"'), 'index.html must link kit.css directly');
-  assert.ok(html.includes('href="style-pack/theme.css"'), 'index.html must link theme.css directly');
+  const kitCss = fs.readFileSync(path.join(PLAY_DIR, 'style-pack', 'kit.css'), 'utf8');
+  assert.ok(kitCss.includes('border-block-end-width: 5px'), 'kit.css must include merged .ga-menu border-block-end-width rule');
 
   assert.equal(
     /rel="preload"[^>]*strip_act1_open-p1\.webp/.test(html),

@@ -218,6 +218,7 @@ const appState = {
   activeTour: null,
   tourSavedMobileShelfOpen: null,
   standaloneCodex: false,
+  deferredPortraits: new Map(),
   bookPage: 'catalog',
   bookAxis: 0,
   onlyViewed: false,
@@ -308,10 +309,29 @@ const coord = {
   loadEndUi,
   loadDeskMod,
   renderPortraitInto(container, speaker, emotion = 'calm') {
+    if (
+      appState.standaloneCodex
+      && (container === ui.missionPortrait
+        || container === ui.newsPortrait
+        || container === ui.botPortrait
+        || container === ui.bossPlayerPortrait
+        || container === ui.bossEnemyPortrait)
+    ) {
+      appState.deferredPortraits.set(container, { speaker, emotion });
+      return;
+    }
     renderPortraitIntoShared(container, speaker, emotion, {
       t,
       onPlayTeamPose: (el) => fx.playTeamPose(el),
     });
+  },
+  hydrateDeferredPortraits() {
+    if (appState.standaloneCodex || appState.deferredPortraits.size === 0) return;
+    const pending = [...appState.deferredPortraits.entries()];
+    appState.deferredPortraits.clear();
+    for (const [container, { speaker, emotion }] of pending) {
+      coord.renderPortraitInto(container, speaker, emotion);
+    }
   },
   getRetroClearLabel(mission) {
     return getRetroClearLabelShared(mission, t);
@@ -1157,7 +1177,6 @@ function startDailyGrill(dateStr = null, { keepDuel = false, isolated = false, s
     }
   }
   coord.persistActiveState();
-  coord.syncDOM();
 }
 
 function startBossFight(customSeed = null, { scope = 'personal', rematchCount = null, prevPattern = null, hideBadgesFromAct1 = null } = {}) {
@@ -1231,7 +1250,6 @@ function startBossFight(customSeed = null, { scope = 'personal', rematchCount = 
     }
   }
   coord.persistActiveState();
-  coord.syncDOM();
   if (shouldShowBossIntro) {
     coord.openComicStrip('strip_boss_matt_intro', { isRewatch: false });
   }
@@ -1297,7 +1315,6 @@ function startFreeRun(customSeed = null, personaId = null, { allowDuelPersona = 
     }
   }
   coord.persistActiveState();
-  coord.syncDOM();
 }
 
 function startFreshCampaign(seed, {

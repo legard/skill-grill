@@ -217,8 +217,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     coord.markStripSeen(closedStripId);
     appState.activeComic = null;
     ui.comicOverlay.hidden = true;
-    coord.syncAudioMood();
-    coord.syncDOM();
+    coord.syncModalsAndFocus();
     if (!wasRewatch && closedStripId === 'strip_victory_epilogue' && G.status() === 'won') {
       coord.playVictory(getViewModel(kernel.S, appState.currentLocale), false);
     } else if (!wasRewatch) coord.playTeamPose(ui.missionPortrait);
@@ -1451,7 +1450,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     if (next === 'trophies' && Array.isArray(appState.meta.unseenTrophies) && appState.meta.unseenTrophies.length > 0 && coord.canRecordPersonalProfile() && !appState.staleSession) {
       coord.saveMeta({ unseenTrophies: [] });
     }
-    if (!skipSync) coord.syncDOM();
+    if (wasStandaloneCodex && next === null && typeof coord.hydrateDeferredPortraits === 'function') {
+      coord.hydrateDeferredPortraits();
+    }
+    if (!skipSync) coord.syncModalsAndFocus();
     if (sceneReturnJournal && next === null) {
       const ret = sceneReturnJournal;
       setTimeout(() => {
@@ -2064,7 +2066,7 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
       const emptyMsg = noMatch ? t('codexTryAgain')
         : (appState.codexSeen.size === 0 ? codex.labels.emptyInitial : codex.labels.emptyCategory);
       ui.codexGrid.innerHTML = `<div class="codex-empty">
-        <img src="assets/characters/${noMatch ? 'bot-strained' : 'bot-focus'}.webp" alt="">
+        <img src="assets/characters/${noMatch ? 'bot-strained' : 'bot-focus'}.webp" alt="" loading="lazy" decoding="async">
         <div><h3>${escapeHtml(t(noMatch ? 'codexNoMatch' : 'codexBrowse'))}</h3>
         <p>${escapeHtml(emptyMsg)}</p>
         <button class="ga-button" type="button" data-primary>${escapeHtml(noMatch ? t('codexReset') : codex.labels.showAll)}</button></div>
@@ -2465,10 +2467,10 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
         ui.bossPhaseBanner.textContent = t('boss_phase2_banner');
         ui.bossPhaseBanner.hidden = false;
         ui.bossPhaseBanner.classList.toggle('is-reduced-static', reducedBanner);
-        ui.bossArena.classList.remove('is-phase-transition');
-        if (!reducedBanner) {
-          void ui.bossArena.offsetWidth;
-          ui.bossArena.classList.add('is-phase-transition');
+        if (reducedBanner) {
+          ui.bossArena.classList.remove('is-phase-transition');
+        } else {
+          coord.triggerOverlayAnim(ui.bossArena, 'is-phase-transition', 1500);
         }
         if (appState.bossPhaseBannerTimer) clearTimeout(appState.bossPhaseBannerTimer);
         appState.bossPhaseBannerTimer = setTimeout(() => {
@@ -2525,10 +2527,11 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
 
     if (ex.seq !== appState.lastBossExchangeSeq) {
       appState.lastBossExchangeSeq = ex.seq;
-      ui.bossArena.classList.remove('fx-shake');
-      ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
-      ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
-      if (!appState.reducedMotion.matches && !appState.fastMode) {
+      if (appState.reducedMotion.matches || appState.fastMode) {
+        ui.bossArena.classList.remove('fx-shake');
+        ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+        ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
+      } else {
         if (ex.seq && b.bossHp > 0) {
           const hit = ex.kind === 'hit' || ex.kind === 'trap';
           coord.reactToMove(ui.bossPlayerPortrait, hit ? 'strained' : view.bot.emotion, {
@@ -2538,17 +2541,28 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
             color: hit ? '#ff9189' : '#74e6ef',
           });
         }
-        void ui.bossArena.offsetWidth;
         if (ex.kind === 'counter' || ex.kind === 'super' || ex.kind === 'ko') {
-          ui.fighterPlayer.classList.add('fx-lunge-right');
-          ui.fighterBoss.classList.add('fx-hurt');
-          ui.bossArena.classList.add('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-hurt');
+          ui.fighterBoss.classList.remove('fx-lunge-left');
+          coord.triggerOverlayAnim(ui.fighterPlayer, 'fx-lunge-right', 420);
+          coord.triggerOverlayAnim(ui.fighterBoss, 'fx-hurt', 420);
+          coord.triggerOverlayAnim(ui.bossArena, 'fx-shake', 420);
         } else if (ex.kind === 'hit' || ex.kind === 'trap') {
-          if (ex.kind === 'hit') ui.fighterBoss.classList.add('fx-lunge-left');
-          ui.fighterPlayer.classList.add('fx-hurt');
-          ui.bossArena.classList.add('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-lunge-right');
+          ui.fighterBoss.classList.remove('fx-hurt');
+          if (ex.kind === 'hit') coord.triggerOverlayAnim(ui.fighterBoss, 'fx-lunge-left', 420);
+          else ui.fighterBoss.classList.remove('fx-lunge-left');
+          coord.triggerOverlayAnim(ui.fighterPlayer, 'fx-hurt', 420);
+          coord.triggerOverlayAnim(ui.bossArena, 'fx-shake', 420);
         } else if (ex.kind === 'guard') {
-          ui.fighterBoss.classList.add('fx-lunge-left');
+          ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+          ui.fighterBoss.classList.remove('fx-hurt');
+          ui.bossArena.classList.remove('fx-shake');
+          coord.triggerOverlayAnim(ui.fighterBoss, 'fx-lunge-left', 420);
+        } else {
+          ui.bossArena.classList.remove('fx-shake');
+          ui.fighterPlayer.classList.remove('fx-lunge-right', 'fx-hurt');
+          ui.fighterBoss.classList.remove('fx-lunge-left', 'fx-hurt');
         }
       }
     }
@@ -3778,22 +3792,44 @@ export function createModalsUi({ ui, appState, kernel, G, t, coord }) {
     syncDialogFocusAndInert();
   }
 
+  function getLazyModulePrefetchLoaders() {
+    const mode = kernel.S ? GAME_RULES.resolveMode(kernel.S) : 'campaign';
+    if (mode === 'campaign') {
+      return [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
+    }
+    // Free Run, Daily Grill, and Dark Matt never open Ship Week workshops or the Week Desk.
+    return [coord.loadModesUi, coord.loadEndUi];
+  }
+
   function scheduleLazyModulePrefetch() {
     if (appState.standaloneCodex || appState.fastMode) return;
     if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
-    const loaders = [coord.loadModesUi, coord.loadEndUi, coord.loadWorkshopUi, coord.loadDeskMod];
-    const runNext = (idx) => {
-      if (idx >= loaders.length) return;
-      const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
-        ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
-        : (cb) => setTimeout(cb, 120);
-      scheduleIdle(() => {
-        Promise.resolve().then(() => loaders[idx]()).catch(() => {}).finally(() => {
-          runNext(idx + 1);
+    const startAfterDelay = () => {
+      if (appState.standaloneCodex || appState.fastMode) return;
+      if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+      const runNext = (idx) => {
+        if (appState.standaloneCodex || appState.fastMode) return;
+        if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+        const loaders = getLazyModulePrefetchLoaders();
+        if (idx >= loaders.length) return;
+        const scheduleIdle = typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+          ? (cb) => window.requestIdleCallback(cb, { timeout: 2500 })
+          : (cb) => setTimeout(cb, 120);
+        scheduleIdle(() => {
+          const activeLoaders = getLazyModulePrefetchLoaders();
+          if (idx >= activeLoaders.length) return;
+          Promise.resolve().then(() => activeLoaders[idx]()).catch(() => {}).finally(() => {
+            runNext(idx + 1);
+          });
         });
-      });
+      };
+      setTimeout(() => runNext(0), 3000);
     };
-    setTimeout(() => runNext(0), 3000);
+    if (typeof document !== 'undefined' && document.readyState !== 'complete' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('load', startAfterDelay, { once: true });
+      return;
+    }
+    startAfterDelay();
   }
 
   function bindListeners() {

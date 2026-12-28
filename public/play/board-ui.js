@@ -2152,6 +2152,21 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     }
     renderMobileConfirmDock(view);
 
+    syncModalsAndFocus(view);
+    coord.syncArtStageSnapshot();
+  }
+
+  function syncModalsAndFocus(precomputedView = null) {
+    const S = kernel.S;
+    if (!S || appState.isBooting) return;
+    const view = precomputedView || getViewModel(S, appState.currentLocale);
+    const isBoss = Boolean(view.boss && view.boss.active);
+    const hasDesk = isMainCampaignState(S) && !(S.campaignStart > 1) && !appState.activeDuelChallenge;
+    const isCampaignRetro = Boolean(view.policy && view.policy.retroMode === 'campaign_interceptors');
+
+    // Keep unseen trophies badge current when opening/closing trophies modal without rebuilding deck
+    syncUnseenTrophiesUI();
+
     // 7. Settings, Review Choice, Overtime & Modals
     // Show actual saved profile state in personal Campaign/Run/Daily; show active fight/isolated state in Boss or isolated sessions.
     ui.toggleHideBadges.checked = isBoss
@@ -2243,7 +2258,6 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     if (anyModalVisible) coord.hideCardInfo();
     coord.syncAudioMood();
     coord.syncDialogFocusAndInert();
-    coord.syncArtStageSnapshot();
     coord.resetIdle();
   }
 
@@ -2718,7 +2732,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
       }
       const badges = [...urgentBadges, ...forecastBadges, ...metaBadges].slice(0, 2);
 
-      const artLoading = (act.id === 'setup' || act.id === 'grill' || act.id === 'implement') ? 'eager' : 'lazy';
+      const artLoading = (!appState.standaloneCodex && (act.id === 'setup' || act.id === 'grill' || act.id === 'implement')) ? 'eager' : 'lazy';
       const bKeyPill = isBoundaryCard && BOUNDARY_HOTKEY[act.id]
         ? `<span class="hk-pill is-boundary-hk">${BOUNDARY_HOTKEY[act.id]}</span>`
         : '';
@@ -3890,6 +3904,7 @@ export function createBoardUi({ ui, appState, kernel, G, t, coord }) {
     syncFlaskProportions,
     syncMobileFocusVisuals,
     syncMobileSheetInert,
+    syncModalsAndFocus,
     syncUnseenTrophiesUI,
     toggleMoreDrawer,
     usesCardConfirmation,

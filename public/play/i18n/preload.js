@@ -69,14 +69,22 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof fetch === 'function' && typeof globalThis !== 'undefined') {
-  const url = `i18n/${locale}.json`;
-  const promise = fetch(url).then((res) => {
-    if (!res || res.ok === false) {
-      throw new Error(`Failed to preload locale "${locale}" from ${url}`);
-    }
-    return res.json();
+  const registry = globalThis.__GA_LOCALE_REGISTRY__ || (globalThis.__GA_LOCALE_REGISTRY__ = {
+    inFlight: new Map(),
+    loaded: new Set(),
   });
-  // Prevent unhandledrejection if boot() never consumes this preload (e.g. offline fallback).
-  promise.catch(() => {});
-  globalThis.__GA_LOCALE_PRELOAD__ = { locale, url, promise };
+  const url = `i18n/${locale}.json`;
+  if (!registry.loaded.has(locale) && !registry.inFlight.has(url)) {
+    const promise = fetch(url).then((res) => {
+      if (!res || res.ok === false) {
+        throw new Error(`Failed to preload locale "${locale}" from ${url}`);
+      }
+      return res.json();
+    });
+    registry.inFlight.set(url, promise);
+    // Prevent unhandledrejection and clear failed entries so later retries can proceed.
+    promise.catch(() => {
+      if (registry.inFlight.get(url) === promise) registry.inFlight.delete(url);
+    });
+  }
 }
