@@ -26,7 +26,7 @@
 **[Открыть Скилл-Гриль →](https://legard.github.io/skill-grill/?lang=ru)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Геймплей Скилл-Гриля: Неделя до прода, Свободный забег, Гриль дня и живое переключение языка" width="820">
+  <img src="docs/media/gameplay.gif" alt="Геймплей Скилл-Гриля: Неделя до прода, хаб 4 режимов, Свободный забег, Гриль дня и живое переключение языка" width="820">
 </p>
 
 ## Как это устроено
@@ -107,12 +107,12 @@ npm run check          # Запускает lint (--max-warnings=0), preflight, 
 
 ```bash
 npm run lint           # Строгий ESLint (--max-warnings=0, разделение zero-DOM / браузер / Node)
-npm run preflight      # Node >=22.13, синтаксис, 122/122 SHA-256 ассетов, локальные ссылки, EN/ZH/RU i18n и HTML-whitelist
+npm run preflight      # Node >=22.13, синтаксис, 122/122 SHA-256 ассетов, локальные ссылки, EN/ZH/RU i18n, slash- и HTML-проверки
 npm test               # Параллельные детерминированные unit-, балансные, security-, perf- и i18n-тесты
 npm run test:balance   # Балансные гейты кампании и релиза
 npm run test:smoke     # Playwright smoke для EN, ZH и RU (десктоп + мобильный CJK)
-npm run test:e2e       # Полный набор браузерных E2E-тестов (Campaign, Run, Daily, Dark Matt)
-node scripts/capture-roguelite-screenshots.mjs --check  # 36-кадровый визуальный гейт без ошибок и overflow
+npm run test:e2e       # Полный набор браузерных E2E-тестов (шардированный Campaign, Run, Daily, Dark Matt)
+npm run test:visual    # Блокирующий 36-кадровый визуальный гейт EN/ZH/RU (ошибки, overflow, обрезка)
 ```
 
 ## Документация

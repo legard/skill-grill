@@ -5011,13 +5011,13 @@ html[data-reduced="1"] .desk-world .ga-button.playing-card:is(:hover, :focus-vis
     text-overflow: ellipsis;
   }
 
-  #stage:not(.in-boss-fight):not(.in-run-map) #mission-caprice-pill {
+  #stage:not(.in-boss-fight):not(.in-run-map) #mission-callout .mission-meta > #mission-caprice-pill {
     display: inline-flex;
     align-items: center;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    max-width: none;
     text-align: left;
   }
 

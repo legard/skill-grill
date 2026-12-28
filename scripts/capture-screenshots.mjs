@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Capture fresh deterministic screenshots of Skill Grill across all 3 modes (Ship Week, Open Run, Daily Grill),
+// Capture fresh deterministic screenshots of Skill Grill across all 3 modes (Ship Week, Free Run, Daily Grill),
 // Skill Codex, and EN / ZH / RU into docs/media/ using Playwright + palette PNG optimization.
 // Uses page.route (no local port binding required).
 
@@ -84,7 +84,7 @@ async function capture() {
     // 1. Ship Week main table (EN)
     sizes['01-table-en.png'] = await captureTableShot(browser, 'en', '01-table-en.png', tmpDir);
 
-    // 2. Open Run 5-day branching roguelite map (EN)
+    // 2. Free Run 5-day branching roguelite map (EN)
     {
       const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
       try {
@@ -99,37 +99,71 @@ async function capture() {
       }
     }
 
-    // 3. Daily Grill table with rotating modifier banner (EN)
+    // 3. Daily Grill table with rotating modifier banner (EN, mocked live date — no ARCHIVE DAY clutter)
     {
       const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
       try {
         await seedDefaults(page);
+        await page.addInitScript((isoDate) => {
+          const fixedTs = Date.parse(`${isoDate}T12:00:00Z`);
+          const RealDate = Date;
+          class FixedDate extends RealDate {
+            constructor(...args) {
+              if (args.length === 0) super(fixedTs);
+              else super(...args);
+            }
+            static now() { return fixedTs; }
+          }
+          window.Date = FixedDate;
+        }, FIXED_DAILY_DATE);
         await page.goto(`${BASE_URL}/?mode=daily&date=${FIXED_DAILY_DATE}&lang=en&fast=1`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__GA_READY__ === true);
         await dismissOverlays(page);
         await page.waitForSelector('#daily-mod-banner:not([hidden])');
         await page.waitForSelector('#hand-cards .playing-card');
+        const archiveHidden = await page.evaluate(() => document.getElementById('archive-day-pill')?.hidden === true);
+        if (!archiveHidden) throw new Error('Expected live Daily Grill without #archive-day-pill in 03-daily-en.png');
         sizes['03-daily-en.png'] = await snap(page, '03-daily-en.png', tmpDir);
       } finally {
         await ctx.close();
       }
     }
 
-    // 4. 25-card Skill Codex (EN)
+    // 4. 25-card Skill Codex (EN, personal scope with realistic unlocked cards — never 0/25)
     {
       const { ctx, page } = await createGamePage(browser, { width: 1280, height: 800 });
       try {
         await seedDefaults(page);
-        await page.goto(`${BASE_URL}/?seed=11&lang=en&fast=1`, { waitUntil: 'networkidle' });
+        await page.addInitScript(() => {
+          const unlockedSkills = [
+            'setup',
+            'grill',
+            'grill-me',
+            'prototype',
+            'to-spec',
+            'to-tickets',
+            'implement',
+            'implement-spec',
+            'tdd',
+            'code-review',
+            'pr',
+            'retro',
+            'diagnose',
+            'arch',
+            'clear',
+            'handoff',
+          ];
+          localStorage.setItem('skill-grill-codex-seen-v1', JSON.stringify(unlockedSkills));
+        });
+        await page.goto(`${BASE_URL}/?lang=en&fast=1`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => window.__GA_READY__ === true);
         await dismissOverlays(page);
-        await page.evaluate(() => {
-          window.__GA__.step('setup');
-          window.__GA__.step('grill');
-        });
         await page.click('#codex-btn');
         await page.waitForSelector('#codex-modal:not([hidden])');
-        await page.check('#codex-show-all');
+        const progressText = await page.textContent('#codex-progress');
+        if (!progressText || /\b0\/25\b/.test(progressText)) {
+          throw new Error(`Expected realistic unlocked Codex progress, got "${progressText}"`);
+        }
         sizes['04-codex-en.png'] = await snap(page, '04-codex-en.png', tmpDir);
       } finally {
         await ctx.close();

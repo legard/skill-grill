@@ -37,14 +37,14 @@ npm run lint && node scripts/preflight.mjs --no-browser && npm test
 # Balance & policy simulation gates (Ship Week + Release)
 npm run test:balance
 
-# Full Playwright E2E regression suite (Campaign, Open Run, Daily Grill, Dark Matt)
+# Full Playwright E2E regression suite (sharded Campaign, Free Run, Daily Grill, Dark Matt)
 npm run test:e2e
 
 # Targeted E2E filter
 node test/browser.e2e.mjs --filter="desktop-smoke"
 
-# Deterministic 36-frame visual audit across EN/ZH/RU (desktop + mobile)
-node scripts/capture-roguelite-screenshots.mjs --check
+# Blocking 36-frame visual, control-visibility & zero-clipping audit across EN/ZH/RU (desktop + mobile)
+npm run test:visual
 ```
 
 ## Localization Guidelines

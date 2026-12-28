@@ -26,7 +26,7 @@ Runs in your browser with no install, no account, and no backend. Progress saves
 **[Open Skill Grill →](https://legard.github.io/skill-grill/)**
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Skill Grill gameplay across Ship Week, Open Run, Daily Grill, and live EN/ZH switching" width="820">
+  <img src="docs/media/gameplay.gif" alt="Skill Grill gameplay across Ship Week, 4-card Modes Hub, Free Run, Daily Grill, and live EN/ZH switching" width="820">
 </p>
 
 ## How It Plays
@@ -69,7 +69,7 @@ The **25-card Skill Codex** covers **20 agent skills** from [`mattpocock/skills`
 <table>
   <tr>
     <td><img src="docs/media/01-table-en.png" alt="Ship Week main table in English"><br><sub>Ship Week: Context Stack, Repo Files, and action hand</sub></td>
-    <td><img src="docs/media/02-run-map-en.png" alt="Open Run 5-day branching roguelite map"><br><sub>Open Run: 5-day branching route map with risk/reward forecasts</sub></td>
+    <td><img src="docs/media/02-run-map-en.png" alt="Free Run 5-day branching roguelite map"><br><sub>Free Run: 5-day branching route map with risk/reward forecasts</sub></td>
   </tr>
   <tr>
     <td><img src="docs/media/03-daily-en.png" alt="Daily Grill table with rotating modifier banner"><br><sub>Daily Grill: deterministic daily modifier, Risk Zone management &amp; duels</sub></td>
@@ -107,12 +107,12 @@ Or run checks individually:
 
 ```bash
 npm run lint           # Strict ESLint (--max-warnings=0, zero-DOM/browser/Node split)
-npm run preflight      # Node >=22.13, syntax, 122/122 SHA-256 assets, local links, EN/ZH/RU i18n & HTML whitelist
+npm run preflight      # Node >=22.13, syntax, 122/122 SHA-256 assets, local links, EN/ZH/RU i18n, slash & HTML guards
 npm test               # Parallel deterministic unit, simulation, security, perf & i18n test suites
 npm run test:balance   # Ship Week & Release policy balance gates
 npm run test:smoke     # Playwright smoke across EN, ZH, and RU (desktop + mobile CJK)
-npm run test:e2e       # Full Playwright E2E regression suite (Campaign, Run, Daily, Dark Matt)
-node scripts/capture-roguelite-screenshots.mjs --check  # 36-frame EN/ZH/RU visual & overflow gate
+npm run test:e2e       # Full Playwright E2E regression suite (sharded Campaign, Free Run, Daily, Dark Matt)
+npm run test:visual    # Blocking 36-frame EN/ZH/RU visual, control-visibility & zero-clipping gate
 ```
 
 ## Documentation
