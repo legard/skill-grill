@@ -158,7 +158,9 @@ export async function reviewWeek(browser) {
       await page.locator('#hand-cards [data-ga-action="begin-demo"]').press('Enter');
       await page.locator('#demo-defer').press('Enter');
       await page.locator('#demo-prepare').press('Enter');
-      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),4);
+      // Issue #32 tightened Stage 10 budget 16h -> 15h (12h demo rc1 leaves 3h after defer -> prepare).
+      assert.equal(await page.evaluate(()=>__GA__.state().hoursLeft),3);
+      await page.evaluate(()=>{ const s=__GA__.snapshot(); s.hoursLeft=4; __GA__.restore(s); });
       await reach(['clear','wayfinder_pick_audience','to-spec','to-tickets','wizard']);
       await build.press('Enter');
       await page.waitForFunction(()=>__GA__.state().mission.release.candidate?.version==='RELEASE-100/rc2');
