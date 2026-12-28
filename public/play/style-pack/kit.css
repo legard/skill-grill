@@ -49,7 +49,7 @@
   outline: 3px solid var(--ga-focus-ring, var(--ga-ink));
   outline-offset: 2px;
 }
-.ga-menu { padding: var(--ga-space-md); min-inline-size: min(15rem, 90vw); }
+.ga-menu { padding: var(--ga-space-md); min-inline-size: min(15rem, 90vw); border-block-end-width: 5px; }
 .ga-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ga-space-sm); }
 .ga-menu .ga-button { inline-size: 100%; text-align: start; }
 

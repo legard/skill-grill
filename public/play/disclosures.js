@@ -224,10 +224,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     soundEngine.playClick();
     renderMattPokeIntoNews(appState.activeMattPokeIndex);
     if (!appState.fastMode && !appState.reducedMotion.matches) {
-      container.classList.remove('is-poked');
-      void container.offsetWidth;
-      container.classList.add('is-poked');
-      container.addEventListener('animationend', () => container.classList.remove('is-poked'), { once: true });
+      coord.triggerOverlayAnim(container, 'is-poked', 280);
     }
   }
 
@@ -1769,10 +1766,6 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     ui.tourPrev.addEventListener('click', () => advanceTourStep(-1));
     ui.tourNext.addEventListener('click', () => advanceTourStep(1));
     ui.tourSkip.addEventListener('click', () => { soundEngine.playClick(); closeSpotlightTour(); });
-    window.addEventListener('scroll', () => {
-      if (appState.activeTour) positionTourElements();
-      coord.syncArtStageSnapshot();
-    }, { passive: true });
     window.addEventListener('resize', () => {
       if (appState.activeTour) {
         syncTourMobileShelfForStep(appState.activeTour.steps[appState.activeTour.currentIdx]);
@@ -1815,7 +1808,7 @@ export function createDisclosuresController({ ui, appState, kernel, G, t, coord 
     });
     window.addEventListener('scroll', () => {
       if (appState.activeTour) positionTourElements();
-    }, true);
+    }, { passive: true, capture: true });
     ui.missionPortrait.addEventListener('click', () => handleMattPortraitPoke(ui.missionPortrait));
     ui.newsPortrait.addEventListener('click', () => handleMattPortraitPoke(ui.newsPortrait));
     if (ui.botZonePill) {

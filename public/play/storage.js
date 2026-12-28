@@ -956,7 +956,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         G.restore(next);
         appState.levelEntrySnapshot = G.snapshot();
       }
-      coord.syncDOM();
     }
   }
 
@@ -1618,7 +1617,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
       G.restore(saved.state);
       if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode('campaign');
-      coord.syncDOM();
       if (
         isMainCampaignState(kernel.S)
         && kernel.S.mission && kernel.S.mission.num === 1
@@ -1664,7 +1662,6 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         Number(saved.hintsUsed) || 0,
         saved.runHintsUsed != null ? (Number(saved.runHintsUsed) || 0) : (Number(saved.hintsUsed) || 0),
       );
-      G.restore(saved.state);
       if (mode === 'run') {
         appState.lastRunEarnedTrophies = migrateTrophyIds(sanitizeStringArray(saved.earnedTrophies));
       } else if (mode === 'boss' && saved.state && saved.state.boss) {
@@ -1672,10 +1669,10 @@ export function createStorageController({ ui, appState, kernel, G, t, coord }) {
         appState.lastBossPhase = saved.state.boss.phase || 1;
         appState.lastBossPattern = saved.state.boss.pattern || appState.lastBossPattern;
       }
+      G.restore(saved.state);
       appState.levelEntrySnapshot = G.snapshot();
       if (!appState.isBooting) clearOneShotUrlParams();
       saveActiveMode(mode);
-      coord.syncDOM();
       return true;
     } catch {
       clearFn();

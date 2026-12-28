@@ -3803,8 +3803,7 @@ function applyWithTeachingInner(S, act, tools = null) {
     act = {...act,target:assignmentOptions(S)[0]?.target};
   }
   const forecast = getModePolicy(S).projectHistory ? campaignForecast(S, rawActId, act.target) : null;
-  const legal = legalActionIds(S);
-  const rec = recommendAction(S, legal);
+  const rec = S._forecastNoRng ? null : recommendAction(S, legalActionIds(S));
   const shieldedNotices = Array.isArray(m && m.tutorialShieldedNotices)
     ? m.tutorialShieldedNotices
     : [];
@@ -3862,6 +3861,9 @@ function applyWithTeachingInner(S, act, tools = null) {
   if (isReceipt(S) && S.ok && m.receipt && ['grill','grill-me','to-spec'].includes(act.id)) S.lastConsequence = msg(m.receipt.key);
   if (status(S) === 'playing') {
     syncHandSlots(S);
+  }
+  if (S._forecastNoRng) {
+    return;
   }
 
   if (

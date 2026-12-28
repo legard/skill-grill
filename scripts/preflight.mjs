@@ -82,7 +82,6 @@ const REQUIRED_RUNTIME_FILES = [
   'desk.js',
   path.join('style-pack', 'tokens.css'),
   path.join('style-pack', 'kit.css'),
-  path.join('style-pack', 'theme.css'),
   path.join('i18n', 'en.json'),
   path.join('i18n', 'zh.json'),
   path.join('i18n', 'ru.json'),

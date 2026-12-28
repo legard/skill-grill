@@ -220,7 +220,50 @@ function clonePreviewForCaller(preview) {
   return out;
 }
 
-function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = undefined, precomputedLegalById = null) {
+export function prepareForecastSimulationBase(S) {
+  if (!S || typeof S !== 'object') return S;
+  const base = {
+    ...S,
+    runLog: [],
+    levelLog: [],
+    log: [],
+    moveHistory: [],
+    events: [],
+    lastStageDebrief: null,
+    playedSkills: [],
+    playedScenarios: [],
+  };
+  if (S.run && typeof S.run === 'object') {
+    const r = S.run;
+    base.run = {
+      ...r,
+      mapDays: Array.isArray(r.mapDays)
+        ? r.mapDays.map((d) => (d ? {
+          day: d.day,
+          overtimeDay: d.overtimeDay || 0,
+          completed: Boolean(d.completed),
+          chosenNodeId: d.chosenNodeId || null,
+        } : d))
+        : [],
+      completedNodes: Array.isArray(r.completedNodes)
+        ? r.completedNodes.map((n) => (n ? {
+          day: n.day,
+          overtimeDay: n.overtimeDay || 0,
+        } : n))
+        : [],
+      lastClosedSnapshot: null,
+    };
+  }
+  if (S.daily && typeof S.daily === 'object') {
+    base.daily = {
+      ...S.daily,
+      stageMoves: [[], []],
+    };
+  }
+  return base;
+}
+
+function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = undefined, precomputedLegalById = null, precomputedSimBase = null) {
   const curK = S.contextK || 0;
   const smartMax = typeof rulesApi.getEffectiveSmartMax === 'function'
     ? rulesApi.getEffectiveSmartMax(S)
@@ -402,9 +445,10 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
     return cloneState && cloneState.ok === false ? 'unneeded' : 'ok';
   };
 
+  const simSource = precomputedSimBase || prepareForecastSimulationBase(S);
   const clone = typeof structuredClone === 'function'
-    ? structuredClone(S)
-    : JSON.parse(JSON.stringify(S));
+    ? structuredClone(simSource)
+    : JSON.parse(JSON.stringify(simSource));
   clone._forecastNoRng = true;
   const legalAct = precomputedLegalById instanceof Map
     ? precomputedLegalById.get(actId)
@@ -572,7 +616,7 @@ function computeActionContextPreviewUncached(rulesApi, S, actId, loc, target = u
   };
 }
 
-export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE, target = undefined, precomputedLegalById = null) {
+export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT_LOCALE, target = undefined, precomputedLegalById = null, precomputedSimBase = null) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   if (S.mission && S.mission.retroWindow) return null;
   const curStatus = typeof rulesApi.status === 'function' ? rulesApi.status(S) : (S.status || 'playing');
@@ -586,7 +630,7 @@ export function predictActionContextPreview(rulesApi, S, actId, locale = DEFAULT
     return clonePreviewForCaller(cache.get(key));
   }
 
-  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc, target, precomputedLegalById);
+  const computed = computeActionContextPreviewUncached(rulesApi, S, actId, loc, target, precomputedLegalById, precomputedSimBase);
   if (computed) {
     if (!Number.isFinite(computed.buildNextK)) computed.buildNextK = computed.nextK;
     if (!Number.isFinite(computed.buildDeltaK)) computed.buildDeltaK = computed.deltaK;
@@ -657,10 +701,11 @@ export function buildUnifiedActionForecast(rulesApi, S, actId, {
   sessionChange = null,
   _legalIds = null,
   _legalById = null,
+  _simBase = null,
 } = {}) {
   if (!rulesApi || !S || !actId || CASCADE_ONLY_SKILL_IDS.has(actId)) return null;
   const loc = ensureLocale(locale);
-  const preview = predictActionContextPreview(rulesApi, S, actId, loc, target, _legalById);
+  const preview = predictActionContextPreview(rulesApi, S, actId, loc, target, _legalById, _simBase);
   if (!preview) return null;
 
   const policy = typeof rulesApi.getModePolicy === 'function' ? rulesApi.getModePolicy(S) : getModePolicy(S);
@@ -998,10 +1043,15 @@ export function getHandForecastMap(rulesApi, S, actIds = [], opts = {}) {
     }
   }
 
+  const policy = rulesApi && S && typeof rulesApi.getModePolicy === 'function'
+    ? rulesApi.getModePolicy(S)
+    : getModePolicy(S);
+  const simBase = (policy && policy.declarativeForecast) ? null : prepareForecastSimulationBase(S);
   const sharedOpts = {
     ...opts,
     _legalIds: legalIds,
     _legalById: legalById,
+    _simBase: simBase,
   };
   for (const id of uniqueIds) {
     const fc = buildUnifiedActionForecast(rulesApi, S, id, sharedOpts);
@@ -1013,6 +1063,7 @@ export function getHandForecastMap(rulesApi, S, actIds = [], opts = {}) {
 export default {
   clearForecastCache,
   getForecastStateFingerprint,
+  prepareForecastSimulationBase,
   predictActionContextPreview,
   canShowCodexForecast,
   buildUnifiedActionForecast,

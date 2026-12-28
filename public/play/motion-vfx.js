@@ -26,6 +26,18 @@ export const IDLE_PREFETCH_NEAR_CARDS = [
   'assets/cards/denis-hack.webp',
 ];
 
+export function getModeIdlePrefetchUrls(mode = 'campaign') {
+  if (mode === 'boss') return [];
+  if (mode === 'run' || mode === 'daily') {
+    return [...IDLE_PREFETCH_NIGHT_BOUNDARIES, ...IDLE_PREFETCH_NEAR_CARDS];
+  }
+  // Ship Week campaign never uses Denis's Shortcut (denis-hack.webp).
+  return [
+    ...IDLE_PREFETCH_NIGHT_BOUNDARIES,
+    ...IDLE_PREFETCH_NEAR_CARDS.filter((u) => !u.endsWith('/denis-hack.webp')),
+  ];
+}
+
 import { FALLBACK_CJK_STACK, readCssFontVar } from './ui-shared.js';
 
 export { FALLBACK_CJK_STACK };
@@ -924,8 +936,16 @@ export function idlePrefetchAssets(urls = [], opts = {}) {
   const setTimer = opts.setTimeoutFn !== undefined
     ? opts.setTimeoutFn
     : (typeof setTimeout === 'function' ? setTimeout : null);
+  const win = opts.windowObj !== undefined
+    ? opts.windowObj
+    : (typeof window !== 'undefined' ? window : null);
+  const doc = opts.documentObj !== undefined
+    ? opts.documentObj
+    : (typeof document !== 'undefined' ? document : null);
+  const waitForLoad = opts.waitForLoad !== false;
 
   const run = () => {
+    if (nav && nav.connection && nav.connection.saveData) return;
     for (const url of uniqueUrls) {
       if (prefetched.includes(url)) continue;
       if (ImageCtor) {
@@ -944,13 +964,25 @@ export function idlePrefetchAssets(urls = [], opts = {}) {
     }
   };
 
-  if (typeof ric === 'function') {
-    ric(run, { timeout: 2500 });
-    return { scheduled: true, skippedReason: null, urls: uniqueUrls, prefetched };
+  const scheduleNow = () => {
+    if (nav && nav.connection && nav.connection.saveData) return false;
+    if (typeof ric === 'function') {
+      ric(run, { timeout: 2500 });
+      return true;
+    }
+    if (typeof setTimer === 'function') {
+      setTimer(run, 1200);
+      return true;
+    }
+    return false;
+  };
+
+  if (waitForLoad && doc && doc.readyState !== 'complete' && win && typeof win.addEventListener === 'function') {
+    win.addEventListener('load', () => { scheduleNow(); }, { once: true });
+    return { scheduled: true, skippedReason: null, deferredUntilLoad: true, urls: uniqueUrls, prefetched };
   }
-  if (typeof setTimer === 'function') {
-    setTimer(run, 1200);
-    return { scheduled: true, skippedReason: null, urls: uniqueUrls, prefetched };
+  if (scheduleNow()) {
+    return { scheduled: true, skippedReason: null, deferredUntilLoad: false, urls: uniqueUrls, prefetched };
   }
   return { scheduled: false, skippedReason: 'noScheduler', urls: [], prefetched };
 }

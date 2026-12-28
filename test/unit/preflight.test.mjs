@@ -71,7 +71,6 @@ const REQUIRED_RUNTIME = [
   'desk.js',
   'style-pack/tokens.css',
   'style-pack/kit.css',
-  'style-pack/theme.css',
   'i18n/en.json',
   'i18n/zh.json',
   'i18n/ru.json',
@@ -165,7 +164,6 @@ function createValidFixture(t) {
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="style-pack/tokens.css">
   <link rel="stylesheet" href="style-pack/kit.css">
-  <link rel="stylesheet" href="style-pack/theme.css">
   <link rel="stylesheet" href="layout.css">
   <link rel="stylesheet" href="cards-board.css">
   <link rel="stylesheet" href="modals.css">
@@ -503,7 +501,6 @@ describe('preflight checks', () => {
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="style-pack/tokens.css">
   <link rel="stylesheet" href="style-pack/kit.css">
-  <link rel="stylesheet" href="style-pack/theme.css">
   <link rel="stylesheet" href="layout.css">
   <link rel="stylesheet" href="cards-board.css">
   <link rel="stylesheet" href="modals.css">
